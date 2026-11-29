@@ -180014,21 +180014,27 @@ def ap_modules_route():
                     'gaps': _ap_gaps(user.company_id, datetime.utcnow().date())}), 200
 
 
-def _ap_collect(user, keys, start, end, limit):
+AP_PERSON_COLS = {'Owner', 'Inspector', 'Person', 'Worker', 'Presenter', 'Requested by', 'Decided by', 'Isolated by', 'Verified by', 'Tester', 'By',
+                  'Outgoing', 'Incoming', 'Started by', 'Authorised by', 'Entrants', 'Attendant', 'Who'}
+
+
+def _ap_collect(user, keys, start, end, limit, mask=False):
+    """mask=True (sharing outside the company): columns that name people are left out."""
     mods = [m for m in _ap_modules() if m.key in keys]
     out = []
     for m in mods:
+        cols = [(c, fn) for c, fn in m.cols if not (mask and c in AP_PERSON_COLS)]
         try:
             q = m.query(user.company_id, start, end)
             total = q.count()
             rows = q.limit(limit).all()
-            names = _in_names(_ap_name_ids(rows))
-            table = [[_rc_text(fn(r, names), 300) if fn(r, names) is not None else '' for _, fn in m.cols] for r in rows]
-            out.append({'m': m, 'total': total, 'rows': table, 'summary': m.summary(rows) if m.summary else [], 'cut': total > len(rows)})
+            names = {} if mask else _in_names(_ap_name_ids(rows))
+            table = [[_rc_text(fn(r, names), 300) if fn(r, names) is not None else '' for _, fn in cols] for r in rows]
+            out.append({'m': m, 'cols': [c for c, _ in cols], 'total': total, 'rows': table, 'summary': m.summary(rows) if m.summary else [], 'cut': total > len(rows)})
         except Exception as ex:
             db.session.rollback()
             logger.error(f'audit pack {m.key}: {ex}')
-            out.append({'m': m, 'total': 0, 'rows': [], 'summary': [], 'cut': False, 'error': True})
+            out.append({'m': m, 'cols': [c for c, _ in cols], 'total': 0, 'rows': [], 'summary': [], 'cut': False, 'error': True})
     return out
 
 
@@ -180045,10 +180051,11 @@ def _ap_pdf(user, sections, s, e, gaps):
     for sec in sections:
         h.append(f'<tr><td>{_e(sec["m"].group)}: {_e(sec["m"].label)}</td><td>{sec["total"]}</td></tr>')
     h.append('</table>')
-    h.append('<h2>Readiness: open points an auditor will ask about</h2>')
+    if gaps is not None:
+        h.append('<h2>Readiness: open points an auditor will ask about</h2>')
     if gaps:
         h.append('<table><tr><th>Count</th><th>Open point</th></tr>' + ''.join(f'<tr><td class="bad">{g["count"]}</td><td>{_e(g["text"])}</td></tr>' for g in gaps) + '</table>')
-    else:
+    elif gaps is not None:
         h.append('<p>No open points found in the records.</p>')
     for sec in sections:
         m = sec['m']
@@ -180061,7 +180068,7 @@ def _ap_pdf(user, sections, s, e, gaps):
         if not sec['rows']:
             h.append('<p>No records.</p>')
             continue
-        h.append('<table><tr>' + ''.join(f'<th>{_e(c)}</th>' for c, _ in m.cols) + '</tr>' +
+        h.append('<table><tr>' + ''.join(f'<th>{_e(c)}</th>' for c in sec['cols']) + '</tr>' +
                  ''.join('<tr>' + ''.join(f'<td>{_e(str(v))}</td>' for v in row) + '</tr>' for row in sec['rows']) + '</table>')
         if sec['cut']:
             h.append(f'<p class="note">Showing the latest {len(sec["rows"])} of {sec["total"]}. The CSV export has all of them.</p>')
@@ -180098,7 +180105,7 @@ def _ap_zip(sections, gaps, s, e):
         for sec in sections:
             sio = io.StringIO()
             w = _capa_csv.writer(sio)
-            w.writerow([c for c, _ in sec['m'].cols])
+            w.writerow(sec['cols'])
             for row in sec['rows']:
                 w.writerow([("'" + v) if isinstance(v, str) and v[:1] in ('=', '+', '-', '@') else v for v in row])   # no spreadsheet formulas
             z.writestr(f'{sec["m"].key}.csv', '﻿' + sio.getvalue())
@@ -181622,6 +181629,217 @@ def pt_thresholds():
     return jsonify({'success': True, 'data': _cs_mh_core(rows),
                     'note': 'Screening only: your competent authority decides. Seveso III also counts dangerous substances that could be '
                             'generated in an accident; OSHA PSM has exemptions (for example retail and normally unoccupied remote facilities).'}), 200
+# ============================================================================
+# SHARE YOUR SAFETY RECORD WITH CLIENTS (2026-11-28)
+#   A contractor sends a client a private, read-only link to its live safety record: chosen audit-pack modules over a
+#   rolling period, the open points, and a PDF. Names of people are left out; modules with personal data cannot be
+#   shared. The link expires, can be revoked, and every view is logged for the contractor. Only a hash of the token is kept.
+# ============================================================================
+import types
+import hashlib
+SHARE_MAX_DAYS = 365
+SHARE_ROWS = 25
+
+
+class SafetyShare(db.Model):
+    __tablename__ = 'safety_shares'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    token_hash = db.Column(db.String(64), nullable=False, unique=True, index=True)
+    client_name = db.Column(db.String(160), nullable=False)
+    client_email = db.Column(db.String(200))
+    message = db.Column(db.String(1000))
+    modules = db.Column(db.Text, nullable=False)                              # JSON [module key]
+    period_days = db.Column(db.Integer, nullable=False, default=365)
+    include_gaps = db.Column(db.Boolean, nullable=False, default=True)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    revoked_at = db.Column(db.DateTime)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    view_count = db.Column(db.Integer, nullable=False, default=0)
+    last_viewed_at = db.Column(db.DateTime)
+
+
+class SafetyShareView(db.Model):
+    __tablename__ = 'safety_share_views'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    share_id = db.Column(db.Integer, db.ForeignKey('safety_shares.id', ondelete='CASCADE'), nullable=False, index=True)
+    viewed_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    kind = db.Column(db.String(8), nullable=False, default='page')            # page | pdf
+    ip_hash = db.Column(db.String(16))
+    agent = db.Column(db.String(160))
+
+
+def _share_hash(token):
+    return hashlib.sha256(str(token or '').encode()).hexdigest()
+
+
+def _share_shareable():
+    """Audit-pack modules a contractor may share: never the ones with personal data."""
+    return [m for m in _ap_modules() if not m.staff_only]
+
+
+def _share_dict(s, names=None):
+    now = datetime.utcnow()
+    state = 'revoked' if s.revoked_at else 'expired' if s.expires_at < now else 'active'
+    return {'id': s.id, 'client_name': s.client_name, 'client_email': s.client_email, 'message': s.message, 'modules': _tbt_json(s.modules, []),
+            'period_days': s.period_days, 'include_gaps': s.include_gaps, 'expires_at': _in_iso(s.expires_at), 'revoked_at': _in_iso(s.revoked_at),
+            'created_at': _in_iso(s.created_at), 'created_by': (names or {}).get(s.created_by), 'view_count': s.view_count,
+            'last_viewed_at': _in_iso(s.last_viewed_at), 'state': state}
+
+
+@app.route('/api/safety-shares', methods=['GET', 'POST'])
+@jwt_required
+def share_list_route():
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Supervisors and admins share the safety record.'}), 403
+    if request.method == 'GET':
+        rows = SafetyShare.query.filter(SafetyShare.company_id == user.company_id).order_by(SafetyShare.created_at.desc()).limit(200).all()
+        names = _in_names([r.created_by for r in rows])
+        return jsonify({'success': True, 'data': [_share_dict(r, names) for r in rows],
+                        'modules': [{'key': m.key, 'label': m.label, 'group': m.group} for m in _share_shareable()]}), 200
+    data = _in_body()
+    client = _rc_text(data.get('client_name'), 160)
+    if len(client) < 2:
+        return jsonify({'success': False, 'error': 'Who is this for? Give the client name.'}), 400
+    allowed = {m.key for m in _share_shareable()}
+    mods = [k for k in (data.get('modules') or []) if k in allowed]
+    if not mods:
+        return jsonify({'success': False, 'error': 'Choose at least one module to share. Modules with personal data cannot be shared.'}), 400
+    try:
+        days = int(data.get('period_days') or 365)
+        valid = int(data.get('valid_days') or 90)
+    except (TypeError, ValueError):
+        return jsonify({'success': False, 'error': 'Period and validity must be numbers of days.'}), 400
+    if not (30 <= days <= 3 * 366) or not (1 <= valid <= SHARE_MAX_DAYS):
+        return jsonify({'success': False, 'error': f'Period 30 days to 3 years; the link can stay valid up to {SHARE_MAX_DAYS} days.'}), 400
+    email = _rc_text(data.get('client_email'), 200) or None
+    if email and not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', email):
+        return jsonify({'success': False, 'error': 'That e-mail address does not look right.'}), 400
+    token = secrets.token_urlsafe(32)
+    s = SafetyShare(company_id=user.company_id, token_hash=_share_hash(token), client_name=client, client_email=email,
+                    message=_rc_text(data.get('message'), 1000) or None, modules=json.dumps(mods), period_days=days,
+                    include_gaps=bool(data.get('include_gaps', True)), expires_at=datetime.utcnow() + timedelta(days=valid), created_by=user.id)
+    db.session.add(s)
+    db.session.commit()
+    try:
+        _sec_record('safety_share_created', 'info', f'Safety record shared with {client} ({len(mods)} modules, {valid} days)', user_id=user.id)
+    except Exception:
+        pass
+    return jsonify({'success': True, 'data': _share_dict(s, _in_names([user.id])), 'link': f'{_wf_frontend_url()}/shared/{token}',
+                    'note': 'Copy the link now: for security it is shown only once. You can revoke it at any time.'}), 201
+
+
+@app.route('/api/safety-shares/<int:sid>', methods=['DELETE', 'GET'])
+@jwt_required
+def share_one_route(sid):
+    """DELETE revokes; GET lists the views."""
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Supervisors and admins only.'}), 403
+    s = db.session.get(SafetyShare, sid)
+    if not s or s.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    if request.method == 'GET':
+        views = SafetyShareView.query.filter(SafetyShareView.share_id == s.id).order_by(SafetyShareView.viewed_at.desc()).limit(200).all()
+        return jsonify({'success': True, 'data': _share_dict(s), 'views': [{'at': _in_iso(v.viewed_at), 'kind': v.kind, 'agent': v.agent} for v in views]}), 200
+    if not s.revoked_at:
+        s.revoked_at = datetime.utcnow()
+        db.session.commit()
+    return jsonify({'success': True, 'data': _share_dict(s)}), 200
+
+
+def _share_from_token(token):
+    if not re.fullmatch(r'[A-Za-z0-9_-]{30,60}', str(token or '')):
+        return None, 'This link is not valid.'
+    s = SafetyShare.query.filter_by(token_hash=_share_hash(token)).first()
+    if not s:
+        return None, 'This link is not valid.'
+    if s.revoked_at:
+        return None, 'The company has withdrawn this link. Ask them for a new one.'
+    if s.expires_at < datetime.utcnow():
+        return None, 'This link has expired. Ask the company for a new one.'
+    return s, None
+
+
+def _share_log(s, kind):
+    now = datetime.utcnow()
+    first = not s.view_count
+    s.view_count = (s.view_count or 0) + 1
+    s.last_viewed_at = now
+    db.session.add(SafetyShareView(share_id=s.id, kind=kind, viewed_at=now, ip_hash=_share_hash(_sec_ip())[:16],
+                                   agent=(request.headers.get('User-Agent') or '')[:160]))
+    db.session.commit()
+    if first:
+        _in_notify([(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(s.company_id)], f'{s.client_name} opened your safety record'[:200],
+                   'The client opened the link you shared for the first time.', '/capa?tab=share', 'medium')
+
+
+def _share_period(s):
+    end = datetime.utcnow()
+    start = end - timedelta(days=s.period_days)
+    return start.date(), end.date(), datetime.combine(start.date(), datetime.min.time()), datetime.combine(end.date() + timedelta(days=1), datetime.min.time())
+
+
+@app.route('/api/public/shared/<token>', methods=['GET'])
+def share_public_view(token):
+    s, why = _share_from_token(token)
+    if not s:
+        return jsonify({'success': False, 'error': why}), 404
+    sd, ed, start, end = _share_period(s)
+    owner = types.SimpleNamespace(company_id=s.company_id, name='Shared record', email='')
+    sections = _ap_collect(owner, set(_tbt_json(s.modules, [])), start, end, SHARE_ROWS, mask=True)
+    order = {m.key: i for i, m in enumerate(_ap_modules())}
+    sections.sort(key=lambda x: order.get(x['m'].key, 999))
+    comp = db.session.get(_TbtCompany, s.company_id)
+    _share_log(s, 'page')
+    resp = jsonify({'success': True, 'data': {
+        'company': getattr(comp, 'name', None), 'industry': getattr(comp, 'industry', None), 'client_name': s.client_name, 'message': s.message,
+        'from': sd.isoformat(), 'to': ed.isoformat(), 'expires_at': _in_iso(s.expires_at), 'generated_at': _in_iso(datetime.utcnow()),
+        'gaps': _ap_gaps(s.company_id, datetime.utcnow().date()) if s.include_gaps else None,
+        'sections': [{'key': x['m'].key, 'label': x['m'].label, 'group': x['m'].group, 'total': x['total'], 'summary': [[k, v] for k, v in x['summary']],
+                      'cols': x['cols'], 'rows': x['rows'], 'cut': x['cut'], 'error': bool(x.get('error')), 'snapshot': x['m'].snapshot} for x in sections],
+        'note': 'Live figures counted from the company\'s own records in SafeTrack Pro. Names of people are not shared.'}})
+    resp.headers['Cache-Control'] = 'private, no-store'
+    resp.headers['X-Robots-Tag'] = 'noindex, nofollow'
+    return resp, 200
+
+
+@app.route('/api/public/shared/<token>/pdf', methods=['GET'])
+def share_public_pdf(token):
+    s, why = _share_from_token(token)
+    if not s:
+        return jsonify({'success': False, 'error': why}), 404
+    sd, ed, start, end = _share_period(s)
+    comp = db.session.get(_TbtCompany, s.company_id)
+    owner = types.SimpleNamespace(company_id=s.company_id, name=f'{getattr(comp, "name", "")} for {s.client_name}', email='')
+    sections = _ap_collect(owner, set(_tbt_json(s.modules, [])), start, end, AP_MAX_PDF_ROWS, mask=True)
+    order = {m.key: i for i, m in enumerate(_ap_modules())}
+    sections.sort(key=lambda x: order.get(x['m'].key, 999))
+    try:
+        pdf = _ap_pdf(owner, sections, sd, ed, _ap_gaps(s.company_id, datetime.utcnow().date()) if s.include_gaps else None)
+    except Exception as e:
+        logger.error(f'share pdf: {e}')
+        return jsonify({'success': False, 'error': 'The PDF could not be made.'}), 500
+    _share_log(s, 'pdf')
+    resp = send_file(io.BytesIO(pdf), mimetype='application/pdf', as_attachment=True,
+                     download_name=f'safety_record_{re.sub(r"[^A-Za-z0-9]+", "_", getattr(comp, "name", "") or "company")[:40]}_{ed.isoformat()}.pdf')
+    resp.headers['Cache-Control'] = 'private, no-store'
+    return resp
+
+
+_HARDEN_RULES = (
+    ('GET', 'prefix', '/api/public/shared/', 60, 600),
+) + globals().get('_HARDEN_RULES', ())
 # =====================================================================================================
 # AUTO MIGRATIONS (2026-11-23)
 # Railway's Data tab appends LIMIT to every query, so CREATE/ALTER statements fail there. Instead the
@@ -181632,7 +181850,7 @@ def pt_thresholds():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
