@@ -90007,7 +90007,7 @@ def start_document_approval(document_id):
         db.session.flush()
         
         # ✅ Create step statuses - order by step_number
-        steps = chain.steps.order_by(ApprovalStep.step_number).all()  # ✅ Use step_number
+        steps = sorted(chain.steps, key=lambda s: s.step_number or 0)  # steps is a plain list relationship
         for step in steps:
             step_status = ApprovalStepStatus(
                 approval_id=approval.id,
@@ -138990,6 +138990,14 @@ def create_document_control():
 # 5. UPDATE DOCUMENT
 # ============================================================
 
+def _doc_pk(document_id):
+    """Document ids are integers; some older routes expected UUIDs. Accept both (raises ValueError otherwise)."""
+    s = str(document_id).strip()
+    if s.isdigit():
+        return int(s)
+    return uuid.UUID(s)
+
+
 @app.route('/api/documents/<document_id>', methods=['PUT'])
 @cross_origin()
 @jwt_required
@@ -139013,7 +139021,7 @@ def update_document_control(document_id):
         from models import Document
         
         try:
-            doc_uuid = uuid.UUID(document_id)
+            doc_uuid = _doc_pk(document_id)
         except ValueError:
             return jsonify({
                 'success': False,
@@ -140910,7 +140918,7 @@ def delete_document_control(document_id):
         from models import Document
         
         try:
-            doc_uuid = uuid.UUID(document_id)
+            doc_uuid = _doc_pk(document_id)
         except ValueError:
             return jsonify({
                 'success': False,
@@ -140997,7 +141005,7 @@ def restore_document_control(document_id):
         from models import Document
         
         try:
-            doc_uuid = uuid.UUID(document_id)
+            doc_uuid = _doc_pk(document_id)
         except ValueError:
             return jsonify({
                 'success': False,
@@ -141396,7 +141404,7 @@ def get_document_versions(document_id):
         from models import Document, DocumentVersion
         
         try:
-            doc_uuid = uuid.UUID(document_id)
+            doc_uuid = _doc_pk(document_id)
         except ValueError:
             return jsonify({
                 'success': False,
@@ -141642,7 +141650,7 @@ def rollback_document_version(document_id):
         from models import Document, DocumentVersion
         
         try:
-            doc_uuid = uuid.UUID(document_id)
+            doc_uuid = _doc_pk(document_id)
         except ValueError:
             return jsonify({
                 'success': False,
@@ -141903,7 +141911,7 @@ def review_document(document_id):
         from models import Document, DocumentComment
         
         try:
-            doc_uuid = uuid.UUID(document_id)
+            doc_uuid = _doc_pk(document_id)
         except ValueError:
             return jsonify({
                 'success': False,
@@ -142239,7 +142247,7 @@ def publish_document(document_id):
         from models import Document
         
         try:
-            doc_uuid = uuid.UUID(document_id)
+            doc_uuid = _doc_pk(document_id)
         except ValueError:
             return jsonify({
                 'success': False,
@@ -142341,7 +142349,7 @@ def archive_document(document_id):
         from models import Document
         
         try:
-            doc_uuid = uuid.UUID(document_id)
+            doc_uuid = _doc_pk(document_id)
         except ValueError:
             return jsonify({
                 'success': False,
@@ -142441,7 +142449,7 @@ def download_document_control(document_id):
         from models import Document
         
         try:
-            doc_uuid = uuid.UUID(document_id)
+            doc_uuid = _doc_pk(document_id)
         except ValueError:
             return jsonify({
                 'success': False,
