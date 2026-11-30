@@ -47193,14 +47193,14 @@ def create_incident():
             'reported_by': current_user.id,
             'company_id': company_id,
             'title': title,
-            'type': data['type'],
+            'incident_type': data['type'],
             'description': description,
             'severity': data['severity'],
             'location': location,
             'department_id': department_id,
             'hospital_id': hospital_id,
             'date_occurred': date_occurred,
-            'status': 'Reported',
+            'status': 'reported',
             'investigation_details': investigation_details,
             'corrective_actions': corrective_actions,
             'root_cause': root_cause
@@ -47277,7 +47277,7 @@ def create_incident():
                 'id': incident.id,
                 'incident_number': getattr(incident, 'incident_number', f"INC-{incident.id:06d}"),
                 'title': incident.title,
-                'type': incident.type,
+                'type': incident.incident_type,
                 'severity': incident.severity,
                 'status': incident.status,
                 'location': incident.location,
@@ -47596,7 +47596,7 @@ def update_incident(incident_id):
                 'status': incident.status,
                 'severity': incident.severity,
                 'updated_at': incident.updated_at.isoformat() if incident.updated_at else None,
-                'resolved_date': incident.resolved_date.isoformat() if incident.resolved_date else None,
+                'resolved_date': incident.resolved_date.isoformat() if getattr(incident, 'resolved_date', None) else None,
                 'resolution_date': incident.resolution_date.isoformat() if hasattr(incident, 'resolution_date') and incident.resolution_date else None,
                 'company_id': incident.company_id
             },
@@ -128352,6 +128352,12 @@ def get_env_risk_assessment(assessment_id):
             'code': 'ASSESSMENT_FETCH_ERROR'
         }), 500
 
+def _ra_new(model, **kw):
+    """Build a row from only the columns the table really has (older code passed plan_used / created_by_system, which crashed every save)."""
+    cols = {c.key for c in model.__table__.columns}
+    return model(**{k: v for k, v in kw.items() if k in cols})
+
+
 @app.route('/api/risk-assessments/', methods=['POST'])
 @jwt_required
 def create_risk_assessment():
@@ -128419,7 +128425,7 @@ def create_risk_assessment():
         
         # Create assessment
         plan_to_use = 'enterprise' if request.is_system_team else request.effective_plan
-        assessment = RiskAssessment(
+        assessment = _ra_new(RiskAssessment, 
             assessment_number=assessment_number,
             title=data['title'],
             description=data.get('description'),
@@ -128439,7 +128445,7 @@ def create_risk_assessment():
         db.session.commit()
         
         # Add history entry
-        history = RiskAssessmentHistory(
+        history = _ra_new(RiskAssessmentHistory, 
             assessment_id=assessment.id,
             action='created',
             new_value=json.dumps(assessment.to_dict()),
@@ -128461,7 +128467,7 @@ def create_risk_assessment():
             items_to_add = data['items'][:max_items] if len(data['items']) > max_items else data['items']
             
             for item_data in items_to_add:
-                item = RiskAssessmentItem(
+                item = _ra_new(RiskAssessmentItem, 
                     assessment_id=assessment.id,
                     hazard_description=item_data.get('hazard_description', ''),
                     existing_controls=item_data.get('existing_controls'),
