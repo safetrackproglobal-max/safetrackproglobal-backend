@@ -1,0 +1,50 @@
+-- Injury & illness cases + recordkeeping (2026-11-30)
+CREATE TABLE IF NOT EXISTS injury_cases (
+	id SERIAL NOT NULL, 
+	company_id INTEGER NOT NULL, 
+	incident_id INTEGER, 
+	year INTEGER NOT NULL, 
+	case_no INTEGER NOT NULL, 
+	employee_name VARCHAR(160) NOT NULL, 
+	job_title VARCHAR(120), 
+	department VARCHAR(120), 
+	is_contractor BOOLEAN NOT NULL, 
+	date_of_injury DATE NOT NULL, 
+	time_of_event VARCHAR(8), 
+	location VARCHAR(200), 
+	description TEXT NOT NULL, 
+	object_substance VARCHAR(200), 
+	body_part VARCHAR(80), 
+	nature VARCHAR(120), 
+	case_type VARCHAR(16) NOT NULL, 
+	outcome VARCHAR(16) NOT NULL, 
+	hospitalized BOOLEAN NOT NULL, 
+	amputation BOOLEAN NOT NULL, 
+	eye_loss BOOLEAN NOT NULL, 
+	treatment TEXT, 
+	provider VARCHAR(200), 
+	away_from DATE, 
+	away_to DATE, 
+	restricted_from DATE, 
+	restricted_to DATE, 
+	restrictions TEXT, 
+	next_review DATE, 
+	privacy_case BOOLEAN NOT NULL, 
+	country_rules VARCHAR(8) NOT NULL, 
+	reported_at TIMESTAMP WITHOUT TIME ZONE, 
+	reported_ref VARCHAR(120), 
+	status VARCHAR(12) NOT NULL, 
+	closed_at TIMESTAMP WITHOUT TIME ZONE, 
+	created_by INTEGER, 
+	created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	updated_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	PRIMARY KEY (id), 
+	FOREIGN KEY(company_id) REFERENCES companies (id) ON DELETE CASCADE, 
+	FOREIGN KEY(incident_id) REFERENCES incidents (id) ON DELETE SET NULL, 
+	FOREIGN KEY(created_by) REFERENCES users (id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS ix_injury_cases_year ON injury_cases (year);
+CREATE INDEX IF NOT EXISTS ix_injury_cases_incident_id ON injury_cases (incident_id);
+CREATE INDEX IF NOT EXISTS ix_injury_cases_date_of_injury ON injury_cases (date_of_injury);
+CREATE INDEX IF NOT EXISTS ix_injury_cases_company_id ON injury_cases (company_id);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_injury_cases_number ON injury_cases (company_id, year, case_no);
