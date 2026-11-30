@@ -128217,7 +128217,10 @@ def get_risk_assessments():
             # Add advanced data for business/enterprise and super admin
             if plan_to_use in ['business', 'enterprise']:
                 assessment_dict['risk_indicators'] = get_risk_indicators(assessment.id)
-                assessment_dict['compliance_status'] = get_environmental_compliance_status(assessment.id)
+                _nad = assessment.next_assessment_date
+                _nad = _nad.date() if isinstance(_nad, datetime) else _nad
+                assessment_dict['compliance_status'] = ('overdue' if _nad and _nad < datetime.utcnow().date()
+                                                        else 'current' if (assessment.status or '').lower() in ('approved', 'completed', 'closed', 'verified') else 'pending')
             
             assessment_data.append(assessment_dict)
         
@@ -128509,7 +128512,7 @@ def create_risk_assessment():
                 'currentPlan': request.effective_plan,
                 'effectivePlanUsed': plan_to_use,
                 'monthlyAssessments': monthly_assessments_total,
-                'assessmentLimit': 'unlimited' if request.is_system_team else assessment_limits.get(request.effective_plan, 1),
+                'assessmentLimit': 'unlimited' if (request.is_system_team or request.effective_plan == 'enterprise') else assessment_limits.get(request.effective_plan, 1),
                 'itemsAdded': len(items_to_add) if 'items' in data else 0,
                 'planCheckBypassed': request.is_system_team,
                 'createdBySystem': request.is_system_team
@@ -129615,7 +129618,7 @@ def calculate_completion_rate(assessments):
     
     for assessment in assessments:
         if hasattr(assessment, 'status'):
-            status = assessment.status.lower()
+            status = (assessment.status or '').lower()
             if status in ['completed', 'approved', 'closed', 'verified']:
                 completed += 1
         else:
@@ -129631,12 +129634,11 @@ def count_overdue_assessments(assessments):
     today = datetime.utcnow().date()
     
     for assessment in assessments:
-        if hasattr(assessment, 'next_assessment_date') and assessment.next_assessment_date:
-            if assessment.next_assessment_date < today:
-                overdue += 1
-        elif hasattr(assessment, 'due_date') and assessment.due_date:
-            if assessment.due_date < today:
-                overdue += 1
+        due = getattr(assessment, 'next_assessment_date', None) or getattr(assessment, 'due_date', None)
+        if isinstance(due, datetime):
+            due = due.date()
+        if due and due < today:
+            overdue += 1
     
     return overdue
 
