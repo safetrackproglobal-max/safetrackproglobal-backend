@@ -3011,6 +3011,52 @@ def get_healthcare_context():
             'is_hospital_endpoint': False
         }
 
+# ---------------------------------------------------------------------------
+# Every outgoing email: one brand name and no emoji, so mails read professional
+# and clean. Applied once at mail.send, so it also covers templates added later.
+# ---------------------------------------------------------------------------
+BRAND_NAME = 'SafeTrackPro Global'
+_MAIL_EMOJI = re.compile('[\U0001F000-\U0001FAFF☀-➿⬀-⯿⌀-⏿️‍⃣]')
+_MAIL_BRAND = re.compile(r'Safe(?:ty)?\s?Track\s?Pro(?:\s?Global)?(?![A-Za-z])')
+
+
+def clean_mail_text(text, subject=False):
+    """Remove emoji and normalise the brand name. Lowercase web/email addresses are not touched."""
+    if not text:
+        return text
+    out = _MAIL_BRAND.sub(BRAND_NAME, _MAIL_EMOJI.sub('', str(text)))
+    if subject:
+        return re.sub(r'\s{2,}', ' ', out).strip(' -:|')
+    return re.sub(r'(?<=\S)[ \t]{2,}(?=\S)', ' ', out)   # gap left where an emoji sat between words
+
+
+def _install_mail_cleaner(mail_ext):
+    if getattr(mail_ext, '_cleaner_installed', False):
+        return
+    original_send = mail_ext.send
+
+    def send_clean(message):
+        try:
+            message.subject = clean_mail_text(message.subject, subject=True)
+            if getattr(message, 'html', None):
+                message.html = clean_mail_text(message.html)
+            if getattr(message, 'body', None):
+                message.body = clean_mail_text(message.body)
+            sender = getattr(message, 'sender', None)
+            if isinstance(sender, str) and '<' in sender:
+                message.sender = f"{BRAND_NAME} <{sender.split('<', 1)[1].rstrip('>').strip()}>"
+            elif isinstance(sender, str) and '@' in sender:
+                message.sender = f"{BRAND_NAME} <{sender.strip()}>"
+            elif isinstance(sender, (tuple, list)) and len(sender) == 2:
+                message.sender = (BRAND_NAME, sender[1])
+        except Exception as e:   # never stop an email because of the cleaner
+            logger.warning(f"mail cleaner skipped: {e}")
+        return original_send(message)
+
+    mail_ext.send = send_clean
+    mail_ext._cleaner_installed = True
+
+
 def create_app():
     """Application factory pattern"""
     
@@ -3053,7 +3099,7 @@ def create_app():
         MAIL_USE_SSL=os.getenv('MAIL_USE_SSL', 'False').lower() == 'true',
         MAIL_USERNAME=os.getenv('MAIL_USERNAME'),
         MAIL_PASSWORD=os.getenv('MAIL_PASSWORD'),
-        MAIL_DEFAULT_SENDER=os.getenv('MAIL_DEFAULT_SENDER', 'SafeTrack Pro <noreply@safetrackproglobal.com>'),
+        MAIL_DEFAULT_SENDER=os.getenv('MAIL_DEFAULT_SENDER', 'SafeTrackPro Global <noreply@safetrackproglobal.com>'),
         
         # File Uploads
         UPLOAD_FOLDER=os.getenv('UPLOAD_FOLDER', 'uploads'),
@@ -3147,6 +3193,7 @@ def create_app():
     db.init_app(app)
     jwt.init_app(app)
     mail.init_app(app)
+    _install_mail_cleaner(mail)
     limiter.init_app(app)
     
     # ✅ Create Postgres tables on startup (idempotent)
@@ -162950,7 +162997,8 @@ def _ov_dashboard(user):
                   f'{what} ends {"today" if days <= 0 else f"in {days} day" + ("s" if days != 1 else "")}',
                   'Renew to keep access to paid features and your data.', '/subscription', key='plan:ends')
         try:
-            limit_mb = get_plan_storage_limit(user)
+            limit_bytes = get_plan_storage_limit(user)   # this helper returns BYTES
+            limit_mb = round(float(limit_bytes) / (1024 * 1024)) if isinstance(limit_bytes, (int, float)) and limit_bytes > 0 else None
         except Exception:
             limit_mb = None
         used = float(getattr(user, 'storage_used_mb', 0) or 0)
@@ -166411,8 +166459,21 @@ def feature_notices_get():
     rows = (ConsentRecord.query.filter(ConsentRecord.user_id == request.user.id,
                                        ConsentRecord.doc_type.in_([f'notice_{f}' for f in _FEATURE_NOTICES]))
             .order_by(ConsentRecord.accepted_at.asc()).all())
-    return jsonify({'success': True, 'current': _FEATURE_NOTICE_VERSION,
-                    'accepted': {r.doc_type[7:]: r.version for r in rows if r.accepted}}), 200
+    accepted = {r.doc_type[7:]: r.version for r in rows if r.accepted}
+    # Someone who signed up after the current policy notice was published already accepted those exact
+    # terms and privacy pages on the signup form, so do not ask them again on their first sign-in.
+    if accepted.get('policy') != _FEATURE_NOTICE_VERSION:
+        try:
+            since = datetime.strptime(_FEATURE_NOTICE_VERSION, '%Y-%m-%d')
+            signed = {r.doc_type for r in ConsentRecord.query.filter(
+                ConsentRecord.user_id == request.user.id, ConsentRecord.source.in_(['signup', 'admin_signup']),
+                ConsentRecord.accepted.is_(True), ConsentRecord.doc_type.in_(['terms', 'privacy']),
+                ConsentRecord.accepted_at >= since).all()}
+            if {'terms', 'privacy'} <= signed:
+                accepted['policy'] = _FEATURE_NOTICE_VERSION
+        except Exception as e:  # never block sign-in over this; the notice is simply shown
+            logger.warning(f"signup consent check failed: {e}")
+    return jsonify({'success': True, 'current': _FEATURE_NOTICE_VERSION, 'accepted': accepted}), 200
 
 
 @app.route('/api/consent/feature', methods=['POST'])
