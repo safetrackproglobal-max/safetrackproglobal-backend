@@ -9490,11 +9490,11 @@ def register():
                 'e_consent': True,
                 'marketing_consent': data.get('marketing_consent') is True,
                 'needs_consent': False,
-                'date_of_birth': dob,
+                
                 'is_minor': is_minor,
                 'guardian_email': guardian_email if is_minor else None,
                 'guardian_consent_given': False if is_minor else True,
-                'industry': industry,
+                
             }
 
         def record_consents(user_id):
