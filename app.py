@@ -6930,9 +6930,9 @@ def jwt_required(f):
             ai_requests_limit  = get_limit_value(plan_limits.get('ai_requests_per_month'), 10)
             video_limit        = get_limit_value(plan_limits.get('video_analysis_minutes'), 10)
 
-            # storage_used_mb is a real column now but keep safe_int for defense
-            storage_used_mb    = safe_int(getattr(user, 'storage_used_mb', 0))
-            storage_limit_mb   = 1024
+            # storage: real file sizes (compute_storage_used_mb), limit from the plan
+            storage_used_mb    = compute_storage_used_mb(user)
+            storage_limit_mb   = round(get_plan_storage_limit(user) / (1024 * 1024))
 
             video_used         = safe_int(getattr(user, 'monthly_video_minutes_used', 0))
 
@@ -9688,7 +9688,7 @@ def register():
                         <p>🎁 <strong>You have been granted a 14-day free trial</strong> of our Professional plan!</p>
                         
                         <p>If you didn't create an account, please ignore this email.</p>
-                        <p style="margin-top: 30px;">Need help? Contact us at <a href="mailto:support@safetrackproglobal.com">support@safetytrack.com</a></p>
+                        <p style="margin-top: 30px;">Need help? Contact us at <a href="mailto:support@safetrackproglobal.com">support@safetrackproglobal.com</a></p>
                     </div>
                     <div class="footer">
                         <p>Best regards,<br><strong>SafeTrackPro Global Team</strong></p>
@@ -9698,7 +9698,9 @@ def register():
             </html>
             """
             
-            send_email(email, email_subject, email_body)
+            # Social sign-up: Google/Microsoft/LinkedIn already confirmed this mailbox, so no code email.
+            if getattr(g, 'social_signup_email', None) != email:
+                send_email(email, email_subject, email_body)
             
             # ✅ EXACT MATCH
             return jsonify({
@@ -9964,12 +9966,7 @@ def get_user_usage_stats():
                 pass
         
         # Storage used
-        storage_used_mb = 0
-        try:
-            if hasattr(user, 'storage_used_mb'):
-                storage_used_mb = user.storage_used_mb
-        except:
-            pass
+        storage_used_mb = compute_storage_used_mb(user)
         
         video_minutes_used = getattr(user, 'monthly_video_minutes_used', 0)
         
@@ -9977,7 +9974,7 @@ def get_user_usage_stats():
             'uploads': {'used': uploads_used, 'total': plan_limits['uploads']},
             'apiCalls': {'used': api_calls_used, 'total': plan_limits['api_calls']},
             'teamMembers': {'used': team_members_used, 'total': plan_limits['team_members']},
-            'storage': {'used': storage_used_mb, 'total': plan_limits['storage']},
+            'storage': {'used': storage_used_mb, 'total': round(get_plan_storage_limit(user) / (1024 * 1024))},
             'videoMinutes': {'used': video_minutes_used, 'total': plan_limits['video_minutes']},
             'allowedFileTypes': allowed_types  # Add this to the response
         }
@@ -10729,8 +10726,8 @@ def get_profile():
                     'tasks': task_count,
                     'unread_notifications': notification_count,
                     'recent_activity': recent_activity,
-                    'storage_used_mb': getattr(user, 'storage_used_mb', 0),
-                    'storage_limit_mb': getattr(user, 'storage_limit_mb', plan_limits.get('storage_mb', 1024))
+                    'storage_used_mb': compute_storage_used_mb(user),
+                    'storage_limit_mb': round(get_plan_storage_limit(user) / (1024 * 1024))
                 },
                 'module_access': module_access,
                 'plan_limits': plan_limits,
@@ -19398,9 +19395,7 @@ def get_user_storage_usage(user_id):
             }
         
         # Calculate total bytes from all user documents
-        total_bytes = db.session.query(func.coalesce(func.sum(Document.file_size), 0)).filter(
-            Document.user_id == user_id
-        ).scalar() or 0
+        total_bytes = compute_storage_used_bytes(user)
         
         # Get storage limit based on user's plan
         storage_limit = get_plan_storage_limit(user)
@@ -19438,6 +19433,62 @@ def get_user_storage_usage(user_id):
             'error': str(e),
             'status': 'error'
         }
+
+
+# ── Storage actually used (2026-12-02) ──────────────────────────────────────
+# users.storage_used_mb was never incremented anywhere, so every account showed 0 MB.
+# Usage is now the sum of recorded file sizes, for the whole company (or the person when they
+# have no company). Tables that do not exist on this database are skipped.
+_STORAGE_TABLES = (
+    # (table, how the row belongs to the company/person)
+    ('documents', "company_id = :cid OR user_id = ANY(:uids)"),
+    ('document_versions', "document_id IN (SELECT id FROM documents WHERE company_id = :cid OR user_id = ANY(:uids))"),
+    ('incident_attachments', "uploaded_by = ANY(:uids)"),
+    ('uploaded_files', "user_id = ANY(:uids)"),
+    ('risk_assessment_attachments', "uploaded_by = ANY(:uids)"),
+    ('user_documents', "user_id = ANY(:uids)"),
+    ('construction_documents', "user_id = ANY(:uids)"),
+    ('video_evidence', "company_id = :cid OR user_id = ANY(:uids)"),
+    ('lift_attachments', "company_id = :cid OR uploaded_by = ANY(:uids)"),
+)
+_storage_tables_present = None
+
+
+def compute_storage_used_bytes(user):
+    """Bytes of files this account (company-wide for company users) has stored. Never raises."""
+    global _storage_tables_present
+    if not user:
+        return 0
+    try:
+        from sqlalchemy import inspect as _sa_inspect, text as _sa_text
+        if _storage_tables_present is None:
+            _storage_tables_present = set(_sa_inspect(db.engine).get_table_names())
+        cid = getattr(user, 'company_id', None)
+        if cid:
+            uids = [r[0] for r in db.session.query(User.id).filter(User.company_id == cid).all()] or [user.id]
+        else:
+            uids = [user.id]
+        total = 0
+        for table, where in _STORAGE_TABLES:
+            if table not in _storage_tables_present:
+                continue
+            if 'company_id' in where and not cid:
+                where = where.replace('company_id = :cid OR ', '')
+            total += int(db.session.execute(
+                _sa_text(f"SELECT COALESCE(SUM(file_size), 0) FROM {table} WHERE {where}"),
+                {'cid': cid or -1, 'uids': uids}).scalar() or 0)
+        return total
+    except Exception as e:
+        logger.warning(f"Storage usage for user {getattr(user, 'id', None)} failed: {e}")
+        try:
+            db.session.rollback()
+        except Exception:
+            pass
+        return 0
+
+
+def compute_storage_used_mb(user):
+    return round(compute_storage_used_bytes(user) / (1024 * 1024), 1)
 
 
 def get_plan_storage_limit(user):
@@ -39357,6 +39408,228 @@ def _login_stage_for(user):
     }
 
 
+def _finish_login(user):
+    """Everything after the credential check: account gates, consent, MFA, approval/plan stage,
+    session + token. Shared by password login and social login (Google/Microsoft/LinkedIn)."""
+    # ==================== ACCOUNT STATE GATES ====================
+    # Order: guardian -> verified -> active -> consent -> MFA -> admin approval
+
+    # Guardian consent (minors)
+    if getattr(user, 'is_minor', False) and not getattr(user, 'guardian_consent_given', False):
+        return jsonify({
+            'error': 'Guardian consent pending',
+            'message': 'Your parent or guardian must approve your account before you can log in.',
+            'requires_guardian_consent': True,
+            'guardian_email': user.guardian_email
+        }), 403
+
+    if not user.verified:
+        return jsonify({
+            'error': 'Email not verified',
+            'message': 'Please verify your email before logging in',
+            'requires_verification': True,
+            'email': user.email
+        }), 403
+
+    if not user.is_active:
+        return jsonify({
+            'error': 'Account deactivated',
+            'message': 'Your account has been deactivated. Contact support.'
+        }), 403
+
+    # ==================== COMPLIANCE GATES ====================
+
+    # CHECK A: Consent re-acceptance
+    needs_consent = getattr(user, 'needs_consent', False)
+    if getattr(user, 'terms_version', None) != CURRENT_TERMS_VERSION or \
+       getattr(user, 'privacy_version', None) != CURRENT_PRIVACY_VERSION:
+        needs_consent = True
+
+    if needs_consent:
+        consent_token = create_access_token(
+            identity=str(user.id),
+            additional_claims={'user_id': user.id, 'purpose': 'consent'},
+            expires_delta=timedelta(hours=1)
+        )
+        return jsonify({
+            'success': True,
+            'stage': 'needs_consent',
+            'access_token': consent_token,
+            'token_type': 'bearer',
+            'expires_in': 3600,
+            'user': {
+                'id': user.id, 'email': user.email, 'name': user.name,
+                'user_type': user.user_type,
+                'terms_version': getattr(user, 'terms_version', None),
+                'privacy_version': getattr(user, 'privacy_version', None),
+            },
+            'terms_version_expected': CURRENT_TERMS_VERSION,
+            'privacy_version_expected': CURRENT_PRIVACY_VERSION,
+            'redirect_to': '/accept-terms',
+            'message': 'Please review and accept our updated policies.',
+        }), 200
+
+    # CHECK B: MFA required (only when a real TOTP secret exists)
+    mfa_response = _mfa_challenge_response(user)
+    if mfa_response:
+        return mfa_response
+
+    # CHECK C: Admin approval
+    # Approval / company / plan gates (shared with MFA login via _login_stage_for)
+    gate = _login_stage_for(user)
+    if not isinstance(gate, dict):
+        return gate
+    stage = gate['stage']
+    redirect_to = gate['redirect_to']
+    requires_payment = gate['requires_payment']
+    requires_plan_selection = gate['requires_plan_selection']
+    needs_approval = gate['needs_approval']
+    requires_company_setup = gate['requires_company_setup']
+    payment_status = gate['payment_status']
+    company = gate['company']
+    company_found = gate['company_found']
+
+    # ==================== LOG SUCCESSFUL LOGIN ====================
+    user.last_login = datetime.utcnow()
+    user.login_count = (user.login_count or 0) + 1
+
+    company_logo = None
+    if user.company_id:
+        company = Company.query.get(user.company_id)
+        if company:
+            company_logo = company.logo_url
+            user.company_logo = company_logo
+    db.session.commit()
+
+    # Create session
+    session_id = str(uuid.uuid4())
+    user_session = UserSession(
+        user_id=user.id,
+        session_id=session_id,
+        ip_address=request.remote_addr,
+        user_agent=request.headers.get('User-Agent', '')[:512],
+        expires_at=datetime.utcnow() + timedelta(hours=24),
+        is_active=True
+    )
+    db.session.add(user_session)
+    db.session.commit()
+
+    # ✅ Forensically log the successful login
+    try:
+        track_login(
+            user_id=user.id,
+            ip_address=request.remote_addr,
+            user_agent=request.headers.get('User-Agent', ''),
+            login_type=user.user_type or 'user'
+        )
+    except Exception as log_err:
+        logger.warning(f"track_login failed (non-fatal): {log_err}")
+
+    # ==================== CACHE + TOKEN ====================
+    if user.user_type in ['admin', 'employee', 'company_admin']:
+        user_plan = user.subscription_plan
+        subscription_status = user.subscription_status
+    else:
+        user_plan = getattr(user, 'subscription_plan', 'free')
+        subscription_status = getattr(user, 'subscription_status', 'inactive')
+
+    user_data = {
+        'id': user.id,
+        'email': user.email,
+        'name': user.name,
+        'user_type': user.user_type,
+        'role': user.role,
+        'is_super_admin': getattr(user, 'is_super_admin', False),
+        'is_platform_owner': getattr(user, 'is_platform_owner', False),
+        'is_system_team': getattr(user, 'is_system_team', False) or user.user_type in ['safetypro', 'platform_owner'],
+        'subscription_plan': user_plan,
+        'subscription_status': subscription_status,
+        'company_id': user.company_id,
+        'company_name': user.company_name,
+        'company_logo': company_logo,
+        'is_active': user.is_active,
+        'verified': user.verified,
+        'approval_status': user.approval_status,
+        'token_version': getattr(user, 'token_version', 1),
+        'login_count': user.login_count,
+        'country': getattr(user, 'country', 'default'),
+        'industry': getattr(user, 'industry', 'Other'),
+        'preferred_language': getattr(user, 'preferred_language', 'en'),
+        'stage': stage,
+        'last_login': user.last_login.isoformat() if user.last_login else None,
+        'created_at': user.created_at.isoformat() if user.created_at else None
+    }
+    UserCache.set(user.id, user_data)
+
+    access_token = create_access_token(
+        identity=str(user.id),
+        additional_claims={
+            'user_id': user.id,
+            'session_id': session_id,
+            'token_version': getattr(user, 'token_version', 1)
+        }
+    )
+
+    trial_active = False
+    effective_plan = user_plan
+    if user.user_type == 'user':
+        trial_active = user.trial_ends_at and datetime.utcnow() < user.trial_ends_at
+        effective_plan = user.trial_plan if trial_active else user_plan
+
+    dashboard_config = get_dashboard_config(user, stage)
+    logger.info(f"Login successful for {user.email} - Stage: {stage} - User type: {user.user_type} - Plan: {user_plan}")
+
+    return jsonify({
+        'success': True,
+        'message': 'Login successful',
+        'access_token': access_token,
+        'token_type': 'bearer',
+        'expires_in': 24 * 3600,
+        'session_id': session_id,
+        'user': {
+            'id': user.id,
+            'name': user.name,
+            'email': user.email,
+            'role': user.role,
+            'user_type': user.user_type,
+            'company_id': user.company_id,
+            'company_name': user.company_name,
+            'company_logo': company_logo,
+            'logo_url': company_logo,
+            'plan': user_plan,
+            'effective_plan': effective_plan,
+            'subscription_status': subscription_status,
+            'trial_active': trial_active,
+            'trial_ends_at': user.trial_ends_at.isoformat() if user.trial_ends_at else None,
+            'verified': user.verified,
+            'is_active': user.is_active,
+            'country': user.country,
+            'industry': user.industry,
+            'preferred_language': user.preferred_language,
+            'approval_status': user.approval_status,
+            'last_login': user.last_login.isoformat() if user.last_login else None,
+            'created_at': user.created_at.isoformat() if user.created_at else None,
+            'login_count': user.login_count,
+            'mfa_enabled': getattr(user, 'mfa_enabled', False),
+            'terms_version': getattr(user, 'terms_version', None),
+            'privacy_version': getattr(user, 'privacy_version', None),
+            'needs_consent': False
+        },
+        'stage': stage,
+        'redirect_to': redirect_to,
+        'requires_payment': requires_payment,
+        'requires_plan_selection': requires_plan_selection,
+        'needs_approval': needs_approval,
+        'requires_company_setup': requires_company_setup,
+        'payment_status': payment_status,
+        'dashboard_config': dashboard_config,
+        '_cache_info': {
+            'cached': True,
+            'cached_at': datetime.utcnow().isoformat()
+        }
+    }), 200
+
+
 @app.route('/api/auth/login', methods=['POST', 'OPTIONS'])
 @app.route('/api/login', methods=['POST', 'OPTIONS'])
 @limiter.limit("5 per minute")
@@ -39523,223 +39796,7 @@ def login():
             )
             return jsonify({'error': 'Invalid credentials'}), 401
 
-        # ==================== ACCOUNT STATE GATES ====================
-        # Order: guardian -> verified -> active -> consent -> MFA -> admin approval
-
-        # Guardian consent (minors)
-        if getattr(user, 'is_minor', False) and not getattr(user, 'guardian_consent_given', False):
-            return jsonify({
-                'error': 'Guardian consent pending',
-                'message': 'Your parent or guardian must approve your account before you can log in.',
-                'requires_guardian_consent': True,
-                'guardian_email': user.guardian_email
-            }), 403
-
-        if not user.verified:
-            return jsonify({
-                'error': 'Email not verified',
-                'message': 'Please verify your email before logging in',
-                'requires_verification': True,
-                'email': user.email
-            }), 403
-
-        if not user.is_active:
-            return jsonify({
-                'error': 'Account deactivated',
-                'message': 'Your account has been deactivated. Contact support.'
-            }), 403
-
-        # ==================== COMPLIANCE GATES ====================
-
-        # CHECK A: Consent re-acceptance
-        needs_consent = getattr(user, 'needs_consent', False)
-        if getattr(user, 'terms_version', None) != CURRENT_TERMS_VERSION or \
-           getattr(user, 'privacy_version', None) != CURRENT_PRIVACY_VERSION:
-            needs_consent = True
-
-        if needs_consent:
-            consent_token = create_access_token(
-                identity=str(user.id),
-                additional_claims={'user_id': user.id, 'purpose': 'consent'},
-                expires_delta=timedelta(hours=1)
-            )
-            return jsonify({
-                'success': True,
-                'stage': 'needs_consent',
-                'access_token': consent_token,
-                'token_type': 'bearer',
-                'expires_in': 3600,
-                'user': {
-                    'id': user.id, 'email': user.email, 'name': user.name,
-                    'user_type': user.user_type,
-                    'terms_version': getattr(user, 'terms_version', None),
-                    'privacy_version': getattr(user, 'privacy_version', None),
-                },
-                'terms_version_expected': CURRENT_TERMS_VERSION,
-                'privacy_version_expected': CURRENT_PRIVACY_VERSION,
-                'redirect_to': '/accept-terms',
-                'message': 'Please review and accept our updated policies.',
-            }), 200
-
-        # CHECK B: MFA required (only when a real TOTP secret exists)
-        mfa_response = _mfa_challenge_response(user)
-        if mfa_response:
-            return mfa_response
-
-        # CHECK C: Admin approval
-        # Approval / company / plan gates (shared with MFA login via _login_stage_for)
-        gate = _login_stage_for(user)
-        if not isinstance(gate, dict):
-            return gate
-        stage = gate['stage']
-        redirect_to = gate['redirect_to']
-        requires_payment = gate['requires_payment']
-        requires_plan_selection = gate['requires_plan_selection']
-        needs_approval = gate['needs_approval']
-        requires_company_setup = gate['requires_company_setup']
-        payment_status = gate['payment_status']
-        company = gate['company']
-        company_found = gate['company_found']
-
-        # ==================== LOG SUCCESSFUL LOGIN ====================
-        user.last_login = datetime.utcnow()
-        user.login_count = (user.login_count or 0) + 1
-
-        company_logo = None
-        if user.company_id:
-            company = Company.query.get(user.company_id)
-            if company:
-                company_logo = company.logo_url
-                user.company_logo = company_logo
-        db.session.commit()
-
-        # Create session
-        session_id = str(uuid.uuid4())
-        user_session = UserSession(
-            user_id=user.id,
-            session_id=session_id,
-            ip_address=request.remote_addr,
-            user_agent=request.headers.get('User-Agent', '')[:512],
-            expires_at=datetime.utcnow() + timedelta(hours=24),
-            is_active=True
-        )
-        db.session.add(user_session)
-        db.session.commit()
-
-        # ✅ Forensically log the successful login
-        try:
-            track_login(
-                user_id=user.id,
-                ip_address=request.remote_addr,
-                user_agent=request.headers.get('User-Agent', ''),
-                login_type=user.user_type or 'user'
-            )
-        except Exception as log_err:
-            logger.warning(f"track_login failed (non-fatal): {log_err}")
-
-        # ==================== CACHE + TOKEN ====================
-        if user.user_type in ['admin', 'employee', 'company_admin']:
-            user_plan = user.subscription_plan
-            subscription_status = user.subscription_status
-        else:
-            user_plan = getattr(user, 'subscription_plan', 'free')
-            subscription_status = getattr(user, 'subscription_status', 'inactive')
-
-        user_data = {
-            'id': user.id,
-            'email': user.email,
-            'name': user.name,
-            'user_type': user.user_type,
-            'role': user.role,
-            'is_super_admin': getattr(user, 'is_super_admin', False),
-            'is_platform_owner': getattr(user, 'is_platform_owner', False),
-            'is_system_team': getattr(user, 'is_system_team', False) or user.user_type in ['safetypro', 'platform_owner'],
-            'subscription_plan': user_plan,
-            'subscription_status': subscription_status,
-            'company_id': user.company_id,
-            'company_name': user.company_name,
-            'company_logo': company_logo,
-            'is_active': user.is_active,
-            'verified': user.verified,
-            'approval_status': user.approval_status,
-            'token_version': getattr(user, 'token_version', 1),
-            'login_count': user.login_count,
-            'country': getattr(user, 'country', 'default'),
-            'industry': getattr(user, 'industry', 'Other'),
-            'preferred_language': getattr(user, 'preferred_language', 'en'),
-            'stage': stage,
-            'last_login': user.last_login.isoformat() if user.last_login else None,
-            'created_at': user.created_at.isoformat() if user.created_at else None
-        }
-        UserCache.set(user.id, user_data)
-
-        access_token = create_access_token(
-            identity=str(user.id),
-            additional_claims={
-                'user_id': user.id,
-                'session_id': session_id,
-                'token_version': getattr(user, 'token_version', 1)
-            }
-        )
-
-        trial_active = False
-        effective_plan = user_plan
-        if user.user_type == 'user':
-            trial_active = user.trial_ends_at and datetime.utcnow() < user.trial_ends_at
-            effective_plan = user.trial_plan if trial_active else user_plan
-
-        dashboard_config = get_dashboard_config(user, stage)
-        logger.info(f"Login successful for {user.email} - Stage: {stage} - User type: {user.user_type} - Plan: {user_plan}")
-
-        return jsonify({
-            'success': True,
-            'message': 'Login successful',
-            'access_token': access_token,
-            'token_type': 'bearer',
-            'expires_in': 24 * 3600,
-            'session_id': session_id,
-            'user': {
-                'id': user.id,
-                'name': user.name,
-                'email': user.email,
-                'role': user.role,
-                'user_type': user.user_type,
-                'company_id': user.company_id,
-                'company_name': user.company_name,
-                'company_logo': company_logo,
-                'logo_url': company_logo,
-                'plan': user_plan,
-                'effective_plan': effective_plan,
-                'subscription_status': subscription_status,
-                'trial_active': trial_active,
-                'trial_ends_at': user.trial_ends_at.isoformat() if user.trial_ends_at else None,
-                'verified': user.verified,
-                'is_active': user.is_active,
-                'country': user.country,
-                'industry': user.industry,
-                'preferred_language': user.preferred_language,
-                'approval_status': user.approval_status,
-                'last_login': user.last_login.isoformat() if user.last_login else None,
-                'created_at': user.created_at.isoformat() if user.created_at else None,
-                'login_count': user.login_count,
-                'mfa_enabled': getattr(user, 'mfa_enabled', False),
-                'terms_version': getattr(user, 'terms_version', None),
-                'privacy_version': getattr(user, 'privacy_version', None),
-                'needs_consent': False
-            },
-            'stage': stage,
-            'redirect_to': redirect_to,
-            'requires_payment': requires_payment,
-            'requires_plan_selection': requires_plan_selection,
-            'needs_approval': needs_approval,
-            'requires_company_setup': requires_company_setup,
-            'payment_status': payment_status,
-            'dashboard_config': dashboard_config,
-            '_cache_info': {
-                'cached': True,
-                'cached_at': datetime.utcnow().isoformat()
-            }
-        }), 200
+        return _finish_login(user)
 
     except Exception as e:
         logger.error(f"Login error: {str(e)}")
@@ -43834,13 +43891,14 @@ def admin_register():
         db.session.commit()
 
         try:
-            send_verification_email(
-                email=email,
-                verification_code=code,
-                user_name=name,
-                is_admin=True,
-                company_name=company.name
-            )
+            if getattr(g, 'social_signup_email', None) != email:  # social sign-up: mailbox already confirmed
+                send_verification_email(
+                    email=email,
+                    verification_code=code,
+                    user_name=name,
+                    is_admin=True,
+                    company_name=company.name
+                )
         except Exception as mail_err:
             logger.error(f"Failed to send admin verification email to {email}: {mail_err}")
 
@@ -111274,8 +111332,8 @@ def get_dashboard_usage_stats():
         video_analysis_total = 30
         
         # Storage usage - calculate based on documents
-        storage_used = Document.query.filter_by(user_id=user.id).count() * 10  # Assume 10MB per document
-        storage_total = 1000  # MB
+        storage_used = compute_storage_used_mb(user)
+        storage_total = round(get_plan_storage_limit(user) / (1024 * 1024))
         
         # Get user's remaining limits from user model
         remaining_limits = user.get_remaining_limits() if hasattr(user, 'get_remaining_limits') else {
@@ -163001,7 +163059,7 @@ def _ov_dashboard(user):
             limit_mb = round(float(limit_bytes) / (1024 * 1024)) if isinstance(limit_bytes, (int, float)) and limit_bytes > 0 else None
         except Exception:
             limit_mb = None
-        used = float(getattr(user, 'storage_used_mb', 0) or 0)
+        used = compute_storage_used_mb(user)
         if limit_mb:
             pct = round(100.0 * used / float(limit_mb), 1) if float(limit_mb) > 0 else 0
             account['storage'] = {'used_mb': round(used, 1), 'limit_mb': limit_mb, 'percent': pct}
@@ -184122,6 +184180,1862 @@ _HARDEN_RULES = (
 ) + globals().get('_HARDEN_RULES', ())
 
 
+# ============================================================================
+# LIFTING OPERATIONS (2026-12-02)
+# ============================================================================
+# Lift plans for every lifting type (mobile / crawler / tower / loader / overhead / offshore / port cranes,
+# telehandlers, forklifts, hoists, jacking, vacuum lifters, excavators; tandem and people lifts).
+# Numbers and rules: lift_calc.py (one source for the page, the approval gate and the PDF).
+# Workflow: draft -> submitted -> approved -> in_progress -> completed | stopped ; cancelled from any open state.
+#   - Submit and approve need: no "stop" check, nothing missing, crane + accessories safe to use in the
+#     equipment register. Critical lifts need an approver who is not the planner.
+#   - Changing an approved plan sends it back to draft (it must be approved again).
+#   - Start needs the pre-lift checklist (no "no"; critical items "yes"), wind measured now within the limit
+#     and at least one briefed person.
+# DB: sql/2026-12-02_lifting.sql (auto migration). Files: uploads/lifting/<company or u-user>/
+import math
+import lift_calc as _lc
+
+LIFT_STATUSES = ('draft', 'submitted', 'approved', 'in_progress', 'completed', 'stopped', 'cancelled')
+LIFT_OPEN = ('draft', 'submitted', 'approved', 'in_progress')
+LIFT_MAX_FILE = 20 * 1024 * 1024
+LIFT_MAX_FILES = 30
+LIFT_MIME = {b'\x89PNG': ('image/png', 'png'), b'\xff\xd8\xff': ('image/jpeg', 'jpg'), b'%PDF': ('application/pdf', 'pdf'),
+             b'RIFF': ('image/webp', 'webp')}
+LIFT_METHOD_LABELS = {'single': 'Single crane', 'tandem': 'Tandem (two cranes)', 'personnel': 'Lifting people (basket)'}
+LIFT_SLING_LABELS = {'single': 'Single leg', 'two_leg': 'Two-leg', 'three_leg': 'Three-leg', 'four_leg': 'Four-leg',
+                     'basket': 'Basket hitch', 'choke': 'Choke hitch'}
+LIFT_SOURCE_LABELS = {'manufacturer': "Maker's data / nameplate", 'drawing': 'Drawing', 'weighed': 'Weighed (load cell)',
+                      'calculated': 'Calculated', 'estimated': 'Estimated'}
+LIFT_FILE_KINDS = {'drawing': 'Drawing', 'load_chart': 'Load chart', 'certificate': 'Certificate', 'method': 'Method statement',
+                   'photo': 'Photo', 'other': 'Other'}
+
+
+class LiftPlan(db.Model):
+    __tablename__ = 'lift_plans'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), index=True)
+    ref = db.Column(db.String(20), nullable=False)
+    title = db.Column(db.String(200), nullable=False)
+    site = db.Column(db.String(200))
+    industry = db.Column(db.String(30))
+    equipment_type = db.Column(db.String(30), nullable=False, default='mobile_crane')
+    lift_method = db.Column(db.String(12), nullable=False, default='single')
+    planned_start = db.Column(db.DateTime)
+    planned_end = db.Column(db.DateTime)
+    status = db.Column(db.String(16), nullable=False, default='draft', index=True)
+    category = db.Column(db.String(10), nullable=False, default='routine')
+    data = db.Column(db.Text)
+    result = db.Column(db.Text)
+    drawing = db.Column(db.Text)
+    checklist = db.Column(db.Text)
+    briefing = db.Column(db.Text)
+    supervisor_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    submitted_at = db.Column(db.DateTime)
+    approved_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    approved_at = db.Column(db.DateTime)
+    approval_note = db.Column(db.String(1000))
+    started_at = db.Column(db.DateTime)
+    started_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    wind_at_start = db.Column(db.Float)
+    completed_at = db.Column(db.DateTime)
+    outcome = db.Column(db.String(12))
+    completion_note = db.Column(db.Text)
+    near_miss = db.Column(db.Boolean, nullable=False, default=False)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), index=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class LiftAttachment(db.Model):
+    __tablename__ = 'lift_attachments'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    plan_id = db.Column(db.Integer, db.ForeignKey('lift_plans.id', ondelete='CASCADE'), nullable=False, index=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'))
+    kind = db.Column(db.String(16), nullable=False, default='drawing')
+    file_name = db.Column(db.String(80), nullable=False)
+    original_name = db.Column(db.String(200))
+    mime = db.Column(db.String(60), nullable=False)
+    file_size = db.Column(db.Integer)
+    has_preview = db.Column(db.Boolean, nullable=False, default=False)
+    uploaded_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class LiftLog(db.Model):
+    __tablename__ = 'lift_log'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    plan_id = db.Column(db.Integer, db.ForeignKey('lift_plans.id', ondelete='CASCADE'), nullable=False, index=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'))
+    kind = db.Column(db.String(16), nullable=False)
+    text = db.Column(db.String(1000), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+# ------------------------------------------------------------------ pre-lift checklist
+# (key, text, critical). Critical items must be answered "yes" before the lift starts.
+LIFT_CHECK_BASE = [
+    ('plan_briefed', 'The lift plan is approved and the whole crew has been briefed on it', True),
+    ('certs', "Crane and every lifting accessory have in-date certificates and passed today's pre-use check", True),
+    ('weight', 'Load weight and centre of gravity are as in the plan; lifting points are rated and secure', True),
+    ('rigging', 'Slings, shackles and angles match the plan; shackle pins are secured', True),
+    ('zone', 'Exclusion zone is set up with barriers or sentries; nobody will be under the load', True),
+    ('wind', 'Wind speed checked just now and within the plan limit', True),
+    ('comms', 'Communication agreed and tested (radio channel, hand signals, emergency stop signal)', True),
+    ('setdown', 'Set-down area is prepared, level and able to take the load', False),
+    ('taglines', 'Tag lines fitted where the load could swing or rotate', False),
+    ('light', 'Lighting and visibility are good enough to see the load all the way', False),
+]
+LIFT_CHECK_TYPE = {
+    'tower_crane': [('anemometer', 'Anemometer working; crane will be left in free slew', False),
+                    ('zoning', 'Zoning / anti-collision system active and set for this lift', False)],
+    'overhead_crane': [('limits', 'Upper limit switch, travel limits and emergency stop tested', True),
+                       ('path', 'Travel path clear; warning horn and lights working', False)],
+    'offshore_crane': [('sea', "Sea state and vessel motion within the crane's limits", True),
+                       ('deck', 'Deck set-down area clear and marked; deck load limit known', True)],
+    'port_crane': [('twistlocks', 'Container twistlocks and lashings released and checked', True)],
+    'telehandler': [('attachment', 'Correct attachment fitted and its own capacity chart used', True),
+                    ('travel', 'Travel route firm, level and clear of pedestrians', True)],
+    'forklift': [('attachment', 'Forks or attachment rated for the load and fully under it', True),
+                 ('travel', 'Travel route firm, level and clear of pedestrians', True)],
+    'hoist': [('anchor', 'Suspension point / beam is rated and marked for this load', True),
+              ('brake', 'Brake holds the load on a short test lift', True)],
+    'jacking': [('jacks', 'Jacks, skids and packing rated; load monitored during every move', True)],
+    'vacuum': [('vacuum', 'Vacuum gauge in the green; surface clean and suitable; back-up supply working', True)],
+    'excavator': [('quickhitch', 'Quick hitch locked; rated lifting point used; check valves fitted', True)],
+}
+LIFT_CHECK_EXTRA = {
+    'rcl': ('rcl', 'Rated capacity limiter / load moment indicator tested and set for this configuration', True),
+    'ground': ('ground', 'Outriggers or tracks set as in the plan, on the planned mats; machine level', True),
+    'personnel': [('basket', 'Personnel basket inspected, rated and trial-lifted with a test weight first', True),
+                  ('harness', 'Everyone in the basket wears a harness clipped to the anchor point', True)],
+    'tandem': [('tandem', 'One person directs both cranes; load share and travel speeds agreed', True)],
+    'power_line': ('power', 'Power line isolated, or the minimum distance marked with barriers and a spotter watching', True),
+    'blind_lift': ('signaller', 'Signaller in place with sight of the load and contact with the operator', True),
+    'over_water': ('water', 'Means of rescue from the water ready', False),
+    'night': ('lights', 'Area lighting in place for the whole lift', True),
+    'cranes_overlap': ('overlap', 'Other crane operators know about this lift; overlap controls in place', True),
+}
+
+
+def _lift_checklist(plan, data=None):
+    data = data if data is not None else _tbt_json(plan.data, {})
+    site = data.get('site') if isinstance(data.get('site'), dict) else {}
+    et = plan.equipment_type
+    info = _lc.EQUIPMENT_TYPES.get(et, ('', '', False, False))
+    items = list(LIFT_CHECK_BASE)
+    if info[3]:
+        items.append(LIFT_CHECK_EXTRA['rcl'])
+    if info[2]:
+        items.append(LIFT_CHECK_EXTRA['ground'])
+    items += LIFT_CHECK_TYPE.get(et, [])
+    if plan.lift_method in ('personnel', 'tandem'):
+        items += LIFT_CHECK_EXTRA[plan.lift_method]
+    drawn_power = any(isinstance(x, dict) and x.get('type') == 'powerline' for x in (_tbt_json(plan.drawing, {}).get('shapes') or []))
+    for k in ('power_line', 'blind_lift', 'over_water', 'night', 'cranes_overlap'):
+        if site.get(k) or (k == 'power_line' and drawn_power):
+            items.append(LIFT_CHECK_EXTRA[k])
+    seen, out = set(), []
+    for k, t, c in items:
+        if k not in seen:
+            seen.add(k)
+            out.append({'key': k, 'text': t, 'critical': c})
+    return out
+
+
+# ------------------------------------------------------------------ helpers
+def _lift_scope(q, user):
+    if getattr(user, 'company_id', None):
+        return q.filter(LiftPlan.company_id == user.company_id)
+    return q.filter(LiftPlan.company_id.is_(None), LiftPlan.created_by == user.id)
+
+
+def _lift_get(user, pid):
+    p = db.session.get(LiftPlan, pid)
+    if not p:
+        return None
+    if getattr(user, 'company_id', None):
+        return p if p.company_id == user.company_id else None
+    return p if p.company_id is None and p.created_by == user.id else None
+
+
+def _lift_can_edit(user, p):
+    return p.status in ('draft', 'submitted', 'approved') and (p.created_by == user.id or _rc_staff(user))
+
+
+def _lift_can_run(user, p):
+    """Start / finish the lift on the day: the named supervisor, the planner or staff."""
+    return p.supervisor_id == user.id or p.created_by == user.id or _rc_staff(user)
+
+
+def _lift_log(p, kind, text, user_id=None):
+    db.session.add(LiftLog(plan_id=p.id, company_id=p.company_id, kind=kind[:16], text=text[:1000], user_id=user_id))
+
+
+def _lift_dir(p):
+    return os.path.join(BASE_UPLOAD_DIR, 'lifting', str(int(p.company_id)) if p.company_id else f'u{int(p.created_by or 0)}')
+
+
+def _lift_next_ref(user):
+    q = _lift_scope(LiftPlan.query, user)
+    n = q.count() + 1
+    while _lift_scope(LiftPlan.query, user).filter(LiftPlan.ref == f'LP-{n:04d}').first() is not None:
+        n += 1
+    return f'LP-{n:04d}'
+
+
+def _lift_people(user):
+    if not getattr(user, 'company_id', None):
+        return [{'id': user.id, 'name': user.name or user.email}]
+    rows = _TbtUser.query.filter(_TbtUser.company_id == user.company_id).order_by(_TbtUser.name).all()
+    return [{'id': u.id, 'name': u.name or u.email, 'role': getattr(u, 'role', None)} for u in rows if getattr(u, 'is_active', True) is not False]
+
+
+def _lift_equipment_state(user, data):
+    """(cranes_state, accessories_state) for lift_calc from the equipment register."""
+    if not getattr(user, 'company_id', None):
+        return [], []
+    today = datetime.utcnow().date()
+
+    def rows(ids, limit):
+        out = []
+        for raw in (ids or [])[:limit]:
+            try:
+                e = _eq_get(user, int(raw))
+            except (TypeError, ValueError):
+                e = None
+            if e is None:
+                out.append((f'Equipment #{raw}', 'missing', 'not found in your equipment register'))
+                continue
+            code, text, _lvl = _eq_state(e, today)
+            out.append((f'{e.tag_no} {e.name}', code, text))
+        return out
+    crane = data.get('crane') if isinstance(data.get('crane'), dict) else {}
+    rig = data.get('rigging') if isinstance(data.get('rigging'), dict) else {}
+    return rows(crane.get('equipment_ids'), 2), rows(rig.get('accessory_ids'), 20)
+
+
+def _lift_evaluate(user, p, data=None):
+    data = data if data is not None else _tbt_json(p.data, {})
+    data = dict(data)
+    data['equipment_type'] = p.equipment_type
+    data['lift_method'] = p.lift_method
+    data['drawing'] = _tbt_json(p.drawing, {})
+    cs, acc = _lift_equipment_state(user, data)
+    return _lc.evaluate(data, cs, acc)
+
+
+def _lift_iso(d):
+    return d.isoformat() if d else None
+
+
+def _lift_dict(p, names=None, full=False, user=None):
+    res = _tbt_json(p.result, {})
+    out = {'id': p.id, 'ref': p.ref, 'title': p.title, 'site': p.site, 'industry': p.industry, 'equipment_type': p.equipment_type,
+           'equipment_label': _lc.EQUIPMENT_TYPES.get(p.equipment_type, (p.equipment_type,))[0], 'lift_method': p.lift_method,
+           'planned_start': _lift_iso(p.planned_start), 'planned_end': _lift_iso(p.planned_end), 'status': p.status,
+           'category': p.category, 'utilization_pct': res.get('utilization_pct'), 'gross_t': res.get('gross_t'),
+           'can_approve': res.get('can_approve'), 'supervisor_id': p.supervisor_id,
+           'created_by': p.created_by, 'created_at': _lift_iso(p.created_at), 'updated_at': _lift_iso(p.updated_at),
+           'approved_at': _lift_iso(p.approved_at), 'started_at': _lift_iso(p.started_at), 'completed_at': _lift_iso(p.completed_at),
+           'outcome': p.outcome, 'near_miss': bool(p.near_miss)}
+    if names is not None:
+        out.update(created_by_name=names.get(p.created_by), approved_by_name=names.get(p.approved_by),
+                   supervisor_name=names.get(p.supervisor_id))
+    if full:
+        out.update(data=_tbt_json(p.data, {}), result=res, drawing=_tbt_json(p.drawing, {}), checklist=_tbt_json(p.checklist, {}),
+                   briefing=_tbt_json(p.briefing, {}), approval_note=p.approval_note, wind_at_start=p.wind_at_start,
+                   completion_note=p.completion_note, submitted_at=_lift_iso(p.submitted_at), approved_by=p.approved_by)
+    return out
+
+
+def _lift_names(ids):
+    ids = [i for i in set(ids) if i]
+    if not ids:
+        return {}
+    return {u.id: (u.name or u.email) for u in _TbtUser.query.filter(_TbtUser.id.in_(ids)).all()}
+
+
+def _lift_notify(targets, title, text, url, priority='medium', email=False):
+    targets = [t for t in targets if t and t[0]]
+    if not targets:
+        return
+
+    def run():
+        from html import escape as _esc
+        with app.app_context():
+            try:
+                for uid, _e in targets:
+                    try:
+                        if create_notification(uid, title[:200], text[:900], type='warning' if priority in ('critical', 'high') else 'info',
+                                               priority=priority, action_url=url, expires_in_hours=168) is None:
+                            db.session.rollback()
+                    except Exception as e:
+                        db.session.rollback()
+                        logger.error(f'lifting notification failed: {e}')
+                if email:
+                    for _uid, em in targets:
+                        if em:
+                            try:
+                                send_email(to=em, subject=title[:200],
+                                           body=f'<p>{_esc(text[:900])}</p><p>Open Lifting Operations in SafeTrackPro Global to review it.</p>')
+                            except Exception as e:
+                                logger.error(f'lifting e-mail failed: {e}')
+            finally:
+                db.session.remove()
+    threading.Thread(target=run, daemon=True).start()
+
+
+def _lift_staff_targets(p, exclude=None):
+    if not p.company_id:
+        return []
+    return [(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(p.company_id, exclude)]
+
+
+def _lift_user_target(uid):
+    u = db.session.get(_TbtUser, uid) if uid else None
+    return (u.id, getattr(u, 'email', None)) if u else None
+
+
+def _lift_dt(v):
+    if not v:
+        return None
+    try:
+        s = str(v).strip().replace('Z', '')
+        return datetime.fromisoformat(s[:19]) if 'T' in s or ' ' in s else datetime.strptime(s[:10], '%Y-%m-%d')
+    except (TypeError, ValueError):
+        return None
+
+
+def _lift_clean_data(raw):
+    """Keep the plan inputs as JSON; strip HTML from text and cap sizes."""
+    if not isinstance(raw, dict):
+        return {}
+
+    def clean(v, depth=0):
+        if depth > 6:
+            return None
+        if isinstance(v, dict):
+            return {str(k)[:40]: clean(x, depth + 1) for k, x in list(v.items())[:80]}
+        if isinstance(v, list):
+            return [clean(x, depth + 1) for x in v[:200]]
+        if isinstance(v, str):
+            return _rc_text(v, 4000)
+        if isinstance(v, (int, float, bool)) or v is None:
+            return v
+        return None
+    return clean(raw)
+
+
+def _lift_clean_drawing(raw):
+    if not isinstance(raw, dict):
+        return {}
+    kinds = {'crane', 'pick', 'setdown', 'obstacle', 'exclusion', 'powerline', 'path', 'text', 'measure'}
+    shapes = []
+    for s in (raw.get('shapes') or [])[:300]:
+        if not isinstance(s, dict) or s.get('type') not in kinds:
+            continue
+        o = {'id': _rc_text(s.get('id'), 40), 'type': s['type'], 'label': _rc_text(s.get('label'), 80)}
+        for k in ('x', 'y', 'w', 'h', 'radius_m', 'footprint_m'):
+            v = _lc._f(s.get(k))
+            if v is not None and abs(v) < 100000:
+                o[k] = round(v, 3)
+        if isinstance(s.get('points'), list):
+            pts = []
+            for a in s['points'][:200]:
+                if isinstance(a, dict):
+                    x, y = _lc._f(a.get('x')), _lc._f(a.get('y'))
+                    if x is not None and y is not None and abs(x) < 100000 and abs(y) < 100000:
+                        pts.append({'x': round(x, 3), 'y': round(y, 3)})
+            o['points'] = pts
+        if s['type'] == 'text':
+            o['text'] = _rc_text(s.get('text'), 200)
+        shapes.append(o)
+    out = {'shapes': shapes}
+    bg = raw.get('background')
+    if isinstance(bg, dict) and bg.get('file_id'):
+        try:
+            out['background'] = {'file_id': int(bg['file_id']), 'x': round(_lc._f(bg.get('x'), 0) or 0, 3),
+                                 'y': round(_lc._f(bg.get('y'), 0) or 0, 3), 'w': max(0.1, min(100000, _lc._f(bg.get('w'), 50) or 50)),
+                                 'opacity': max(0.1, min(1, _lc._f(bg.get('opacity'), 0.6) or 0.6))}
+        except (TypeError, ValueError):
+            pass
+    view = raw.get('view')
+    if isinstance(view, dict):
+        out['view'] = {k: _lc._f(view.get(k)) for k in ('x', 'y', 'scale') if _lc._f(view.get(k)) is not None}
+    return out
+
+
+def _lift_apply(p, body, user):
+    """Header fields + inputs. Returns an error string or None."""
+    if 'title' in body:
+        t = _rc_text(body.get('title'), 200)
+        if not t:
+            return 'Give the lift a title.'
+        p.title = t
+    if 'site' in body:
+        p.site = _rc_text(body.get('site'), 200) or None
+    if 'industry' in body:
+        v = body.get('industry')
+        p.industry = v if v in _lc.INDUSTRIES else None
+    if 'equipment_type' in body:
+        if body.get('equipment_type') not in _lc.EQUIPMENT_TYPES:
+            return 'Choose the lifting equipment.'
+        p.equipment_type = body['equipment_type']
+    if 'lift_method' in body:
+        if body.get('lift_method') not in ('single', 'tandem', 'personnel'):
+            return 'Unknown lift method.'
+        p.lift_method = body['lift_method']
+    for k in ('planned_start', 'planned_end'):
+        if k in body:
+            setattr(p, k, _lift_dt(body.get(k)))
+    if p.planned_start and p.planned_end and p.planned_end < p.planned_start:
+        return 'The end time is before the start time.'
+    if 'supervisor_id' in body:
+        sid = body.get('supervisor_id')
+        if sid in (None, ''):
+            p.supervisor_id = None
+        else:
+            try:
+                sid = int(sid)
+            except (TypeError, ValueError):
+                return 'Unknown supervisor.'
+            if sid not in {x['id'] for x in _lift_people(user)}:
+                return 'The supervisor must be someone in your company.'
+            p.supervisor_id = sid
+    if 'data' in body:
+        p.data = json.dumps(_lift_clean_data(body.get('data')))
+    if 'drawing' in body:
+        p.drawing = json.dumps(_lift_clean_drawing(body.get('drawing')))
+    return None
+
+
+def _lift_refresh(user, p):
+    res = _lift_evaluate(user, p)
+    p.result = json.dumps(res)
+    p.category = res['category']
+    return res
+
+
+# ------------------------------------------------------------------ meta + tools
+@app.route('/api/lifting/meta', methods=['GET'])
+@jwt_required
+def lift_meta_route():
+    user = request.user
+    equipment = []
+    if getattr(user, 'company_id', None):
+        today = datetime.utcnow().date()
+        for e in EquipmentItem.query.filter(EquipmentItem.company_id == user.company_id, EquipmentItem.status != 'retired',
+                                            EquipmentItem.category.in_(('crane', 'forklift', 'lifting_gear', 'mewp', 'vehicle', 'machinery'))
+                                            ).order_by(EquipmentItem.tag_no).all():
+            code, text, level = _eq_state(e, today)
+            equipment.append({'id': e.id, 'tag_no': e.tag_no, 'name': e.name, 'category': e.category, 'state': code,
+                              'state_text': text, 'level': level})
+    return jsonify({'success': True, 'data': {
+        'equipment_types': [{'key': k, 'label': v[0], 'group': v[1], 'ground': v[2], 'rcl': v[3]} for k, v in _lc.EQUIPMENT_TYPES.items()],
+        'industries': [{'key': k, 'label': v} for k, v in _lc.INDUSTRIES.items()],
+        'materials': [{'key': k, 'label': v[0], 'density': v[1]} for k, v in _lc.MATERIALS.items()],
+        'shapes': [{'key': k, 'label': v[0], 'dims': list(v[1])} for k, v in _lc.SHAPES.items()],
+        'ground_presets': [{'key': k, 'label': v[0], 'kpa': v[1]} for k, v in _lc.GROUND_PRESETS.items()],
+        'power_lines': [{'up_to_kv': a, 'min_m': b} for a, b in _lc.POWER_LINE_TABLE],
+        'rules': {'util_complex': _lc.UTIL_COMPLEX, 'util_critical': _lc.UTIL_CRITICAL, 'tandem_each_max': _lc.TANDEM_EACH_MAX,
+                  'personnel_max': _lc.PERSONNEL_MAX, 'estimate_contingency': _lc.ESTIMATE_CONTINGENCY, 'sail_standard': _lc.SAIL_STANDARD},
+        'file_kinds': [{'key': k, 'label': v} for k, v in LIFT_FILE_KINDS.items()],
+        'permit_types': [{'key': k, 'label': v[0], 'when': v[1], 'conditions': [{'key': a, 'text': b, 'critical': c} for a, b, c in v[2]]}
+                         for k, v in _le.PERMIT_TYPES.items()],
+        'doc_templates': [{'key': k, 'label': v[0], 'hint': v[1]} for k, v in _le.DOC_TEMPLATES.items()],
+        'golden_rules': _le.GOLDEN_RULES, 'hand_signals': [{'signal': a, 'how': b} for a, b in _le.HAND_SIGNALS],
+        'machine_instructions': _le.MACHINE_INSTRUCTIONS, 'machine_family': _le.MACHINE_FAMILY,
+        'people': _lift_people(user), 'equipment': equipment, 'is_staff': _rc_staff(user),
+    }}), 200
+
+
+@app.route('/api/lifting/calc', methods=['POST'])
+@jwt_required
+def lift_calc_route():
+    """Live numbers while the plan is being written (nothing is saved)."""
+    user = request.user
+    body = request.get_json(silent=True) or {}
+    data = _lift_clean_data(body.get('data'))
+    data['equipment_type'] = body.get('equipment_type') if body.get('equipment_type') in _lc.EQUIPMENT_TYPES else 'mobile_crane'
+    data['lift_method'] = body.get('lift_method') if body.get('lift_method') in ('single', 'tandem', 'personnel') else 'single'
+    data['drawing'] = _lift_clean_drawing(body.get('drawing'))
+    cs, acc = _lift_equipment_state(user, data)
+    return jsonify({'success': True, 'data': _lc.evaluate(data, cs, acc)}), 200
+
+
+@app.route('/api/lifting/weight', methods=['POST'])
+@jwt_required
+def lift_weight_route():
+    body = request.get_json(silent=True) or {}
+    items = [i for i in (body.get('items') or [])[:100] if isinstance(i, dict)]
+    return jsonify({'success': True, 'data': _lc.weight_tool(items)}), 200
+
+
+# ------------------------------------------------------------------ register
+@app.route('/api/lifting', methods=['GET'])
+@jwt_required
+def lift_list_route():
+    user = request.user
+    q = _lift_scope(LiftPlan.query, user)
+    st = request.args.get('status')
+    if st in LIFT_STATUSES:
+        q = q.filter(LiftPlan.status == st)
+    elif st == 'open':
+        q = q.filter(LiftPlan.status.in_(LIFT_OPEN))
+    term = _rc_text(request.args.get('q'), 80)
+    if term:
+        like = f'%{term}%'
+        q = q.filter(db.or_(LiftPlan.title.ilike(like), LiftPlan.ref.ilike(like), LiftPlan.site.ilike(like)))
+    rows = q.order_by(LiftPlan.planned_start.desc().nullslast(), LiftPlan.id.desc()).limit(300).all()
+    names = _lift_names([r.created_by for r in rows] + [r.approved_by for r in rows] + [r.supervisor_id for r in rows])
+    allq = _lift_scope(LiftPlan.query, user)
+    now = datetime.utcnow()
+    today0 = datetime(now.year, now.month, now.day)
+    stats = {
+        'open': allq.filter(LiftPlan.status.in_(LIFT_OPEN)).count(),
+        'awaiting_approval': allq.filter(LiftPlan.status == 'submitted').count(),
+        'critical_open': allq.filter(LiftPlan.status.in_(LIFT_OPEN), LiftPlan.category == 'critical').count(),
+        'today': allq.filter(LiftPlan.status.in_(('approved', 'in_progress')), LiftPlan.planned_start >= today0,
+                             LiftPlan.planned_start < today0 + timedelta(days=1)).count(),
+        'in_progress': allq.filter(LiftPlan.status == 'in_progress').count(),
+        'completed_30d': allq.filter(LiftPlan.status == 'completed', LiftPlan.completed_at >= now - timedelta(days=30)).count(),
+        'near_misses_90d': allq.filter(LiftPlan.near_miss.is_(True), LiftPlan.completed_at >= now - timedelta(days=90)).count(),
+    }
+    return jsonify({'success': True, 'data': [_lift_dict(r, names) for r in rows], 'stats': stats,
+                    'is_staff': _rc_staff(user)}), 200
+
+
+@app.route('/api/lifting', methods=['POST'])
+@jwt_required
+def lift_create_route():
+    user = request.user
+    body = request.get_json(silent=True) or {}
+    p = LiftPlan(company_id=getattr(user, 'company_id', None), created_by=user.id, status='draft', title='Lift plan',
+                 equipment_type='mobile_crane', lift_method='single')
+    err = _lift_apply(p, body, user)
+    if err:
+        return jsonify({'success': False, 'error': err}), 400
+    p.ref = _lift_next_ref(user)
+    if p.data is None:
+        p.data = json.dumps({})
+    db.session.add(p)
+    db.session.flush()
+    _lift_refresh(user, p)
+    _lift_log(p, 'created', f'{p.ref} created', user.id)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _lift_dict(p, _lift_names([p.created_by]), full=True)}), 201
+
+
+@app.route('/api/lifting/<int:pid>', methods=['GET', 'PUT', 'DELETE'])
+@jwt_required
+def lift_one_route(pid):
+    user = request.user
+    p = _lift_get(user, pid)
+    if not p:
+        return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+    if request.method == 'GET':
+        names = _lift_names([p.created_by, p.approved_by, p.supervisor_id, p.started_by])
+        out = _lift_dict(p, names, full=True)
+        out['started_by_name'] = names.get(p.started_by)
+        out['files'] = [_lift_file_dict(a) for a in LiftAttachment.query.filter(LiftAttachment.plan_id == p.id).order_by(LiftAttachment.id).all()]
+        logs = LiftLog.query.filter(LiftLog.plan_id == p.id).order_by(LiftLog.id.desc()).limit(100).all()
+        lnames = _lift_names([l.user_id for l in logs])
+        out['log'] = [{'kind': l.kind, 'text': l.text, 'by': lnames.get(l.user_id), 'at': _lift_iso(l.created_at)} for l in logs]
+        out['checklist_items'] = _lift_checklist(p)
+        out['permissions'] = {
+            'edit': _lift_can_edit(user, p), 'approve': p.status == 'submitted' and _rc_staff(user)
+            and not (p.category == 'critical' and p.created_by == user.id),
+            'run': p.status in ('approved', 'in_progress') and _lift_can_run(user, p),
+            'delete': p.status == 'draft' and (p.created_by == user.id or _rc_staff(user)),
+            'cancel': p.status in LIFT_OPEN and (p.created_by == user.id or _rc_staff(user)),
+        }
+        return jsonify({'success': True, 'data': out}), 200
+    if request.method == 'DELETE':
+        if p.status != 'draft' or not (p.created_by == user.id or _rc_staff(user)):
+            return jsonify({'success': False, 'error': 'Only a draft can be deleted. Cancel the plan instead.'}), 409
+        names = [a.file_name for a in LiftAttachment.query.filter(LiftAttachment.plan_id == p.id).all()]
+        folder = _lift_dir(p)
+        db.session.delete(p)
+        db.session.commit()
+        for n in names:
+            for fn in (n, n + '.png'):
+                try:
+                    os.remove(os.path.join(folder, fn))
+                except OSError:
+                    pass
+        return jsonify({'success': True}), 200
+    if not _lift_can_edit(user, p):
+        return jsonify({'success': False, 'error': 'This plan can no longer be changed.' if p.status not in ('draft', 'submitted', 'approved')
+                        else 'Only the planner or a supervisor can change this plan.'}), 409
+    body = request.get_json(silent=True) or {}
+    before = (p.data, p.drawing, p.equipment_type, p.lift_method, p.title, p.site, p.planned_start, p.planned_end, p.supervisor_id, p.industry)
+    err = _lift_apply(p, body, user)
+    if err:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': err}), 400
+    changed = before != (p.data, p.drawing, p.equipment_type, p.lift_method, p.title, p.site, p.planned_start, p.planned_end, p.supervisor_id, p.industry)
+    res = _lift_refresh(user, p)
+    p.updated_at = datetime.utcnow()
+    if changed and p.status in ('submitted', 'approved'):
+        old = p.status
+        p.status, p.approved_by, p.approved_at, p.approval_note, p.submitted_at = 'draft', None, None, None, None
+        _lift_log(p, 'reopened', f'Changed after it was {old}: back to draft, needs approval again.', user.id)
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'status': p.status, 'category': p.category, 'result': res,
+                                             'updated_at': _lift_iso(p.updated_at)}}), 200
+
+
+@app.route('/api/lifting/<int:pid>/copy', methods=['POST'])
+@jwt_required
+def lift_copy_route(pid):
+    user = request.user
+    src = _lift_get(user, pid)
+    if not src:
+        return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+    p = LiftPlan(company_id=src.company_id, created_by=user.id, status='draft', title=(f'Copy of {src.title}')[:200], site=src.site,
+                 industry=src.industry, equipment_type=src.equipment_type, lift_method=src.lift_method, data=src.data,
+                 drawing=json.dumps({k: v for k, v in _tbt_json(src.drawing, {}).items() if k != 'background'}),
+                 supervisor_id=src.supervisor_id, ref=_lift_next_ref(user))
+    db.session.add(p)
+    db.session.flush()
+    _lift_refresh(user, p)
+    _lift_log(p, 'created', f'Copied from {src.ref}', user.id)
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'id': p.id, 'ref': p.ref}}), 201
+
+
+# ------------------------------------------------------------------ workflow
+@app.route('/api/lifting/<int:pid>/submit', methods=['POST'])
+@jwt_required
+def lift_submit_route(pid):
+    user = request.user
+    p = _lift_get(user, pid)
+    if not p:
+        return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+    if p.status != 'draft' or not _lift_can_edit(user, p):
+        return jsonify({'success': False, 'error': 'Only a draft can be sent for approval.'}), 409
+    res = _lift_refresh(user, p)
+    if not res['can_approve']:
+        db.session.commit()
+        return jsonify({'success': False, 'error': 'Fix the red checks and fill in what is missing first.',
+                        'missing': res['missing'], 'stops': [c['text'] for c in res['checks'] if c['level'] == 'stop']}), 409
+    p.status, p.submitted_at = 'submitted', datetime.utcnow()
+    _lift_log(p, 'submitted', f'Sent for approval ({p.category} lift)', user.id)
+    db.session.commit()
+    _lift_notify(_lift_staff_targets(p, user.id), f'Lift plan {p.ref} needs approval',
+                 f'{p.title} ({p.category} lift{", " + p.site if p.site else ""}) was sent for approval by {user.name or user.email}.',
+                 f'/lifting/{p.id}', 'high' if p.category == 'critical' else 'medium', email=p.category == 'critical')
+    return jsonify({'success': True, 'data': {'status': p.status}}), 200
+
+
+@app.route('/api/lifting/<int:pid>/approve', methods=['POST'])
+@jwt_required
+def lift_approve_route(pid):
+    user = request.user
+    p = _lift_get(user, pid)
+    if not p:
+        return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+    if p.status != 'submitted':
+        return jsonify({'success': False, 'error': 'This plan is not waiting for approval.'}), 409
+    body = request.get_json(silent=True) or {}
+    decision = body.get('decision')
+    note = _rc_text(body.get('note'), 1000)
+    individual = not getattr(user, 'company_id', None)
+    if not individual and not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Only a supervisor or administrator can approve lift plans.'}), 403
+    if decision == 'return':
+        if not note:
+            return jsonify({'success': False, 'error': 'Say what needs to change.'}), 400
+        p.status, p.submitted_at, p.approval_note = 'draft', None, note
+        _lift_log(p, 'returned', f'Returned for changes: {note}', user.id)
+        db.session.commit()
+        t = _lift_user_target(p.created_by)
+        _lift_notify([t] if t and t[0] != user.id else [], f'Lift plan {p.ref} returned', f'{p.title}: {note}', f'/lifting/{p.id}')
+        return jsonify({'success': True, 'data': {'status': p.status}}), 200
+    if decision != 'approve':
+        return jsonify({'success': False, 'error': 'Approve or return the plan.'}), 400
+    res = _lift_refresh(user, p)
+    if p.category == 'critical' and p.created_by == user.id:
+        db.session.commit()
+        return jsonify({'success': False, 'error': 'A critical lift must be approved by someone other than the person who planned it.'}), 403
+    if not res['can_approve']:
+        db.session.commit()
+        return jsonify({'success': False, 'error': 'The plan no longer passes its checks (equipment, wind or inputs changed).',
+                        'missing': res['missing'], 'stops': [c['text'] for c in res['checks'] if c['level'] == 'stop']}), 409
+    p.status, p.approved_by, p.approved_at, p.approval_note = 'approved', user.id, datetime.utcnow(), note or None
+    _lift_log(p, 'approved', f'Approved ({p.category} lift)' + (f': {note}' if note else ''), user.id)
+    db.session.commit()
+    targets = [t for t in (_lift_user_target(p.created_by), _lift_user_target(p.supervisor_id)) if t and t[0] != user.id]
+    _lift_notify(list({t[0]: t for t in targets}.values()), f'Lift plan {p.ref} approved', f'{p.title} is approved. Brief the crew and run the pre-lift check on the day.',
+                 f'/lifting/{p.id}')
+    return jsonify({'success': True, 'data': {'status': p.status}}), 200
+
+
+@app.route('/api/lifting/<int:pid>/start', methods=['POST'])
+@jwt_required
+def lift_start_route(pid):
+    user = request.user
+    p = _lift_get(user, pid)
+    if not p:
+        return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+    if p.status != 'approved':
+        return jsonify({'success': False, 'error': 'Only an approved plan can start.'}), 409
+    if not _lift_can_run(user, p):
+        return jsonify({'success': False, 'error': 'Only the lift supervisor, the planner or a supervisor can start the lift.'}), 403
+    body = request.get_json(silent=True) or {}
+    items = _lift_checklist(p)
+    answers = body.get('answers') if isinstance(body.get('answers'), dict) else {}
+    problems = []
+    for it in items:
+        a = answers.get(it['key'])
+        if a not in ('yes', 'no', 'na'):
+            problems.append(f'Answer: {it["text"]}')
+        elif a == 'no':
+            problems.append(f'Not ready: {it["text"]}')
+        elif a == 'na' and it['critical']:
+            problems.append(f'Must be done (cannot be N/A): {it["text"]}')
+    res = _lift_refresh(user, p)
+    wind_now = _lc._f(body.get('wind_now_ms'))
+    limit = res.get('wind_limit_ms')
+    if wind_now is None or wind_now < 0:
+        problems.append('Enter the wind speed measured now.')
+    elif limit is not None and wind_now > limit:
+        problems.append(f'Wind now {wind_now:.1f} m/s is over the limit for this lift ({limit:.1f} m/s). Wait or re-plan.')
+    people = [_rc_text(x, 120) for x in (body.get('attendees') or []) if _rc_text(x, 120)][:60]
+    if not people:
+        problems.append('List the people who were briefed.')
+    stops = [c['text'] for c in res['checks'] if c['level'] == 'stop']
+    if stops or res['missing']:
+        problems += stops + [f'Missing: {m}' for m in res['missing']]
+    if _lp_needs_permit(p, res) and not _lp_active_now(p, body.get('tz_offset_min')):
+        problems.append('This lift needs an ACTIVE lifting permit, valid now (issued by a supervisor and accepted by the person in charge).')
+    if problems:
+        db.session.commit()
+        return jsonify({'success': False, 'error': 'The lift cannot start yet.', 'problems': problems[:30]}), 409
+    p.checklist = json.dumps({'answers': {it['key']: answers.get(it['key']) for it in items}, 'by': user.id,
+                              'at': datetime.utcnow().isoformat()})
+    p.briefing = json.dumps({'attendees': people, 'briefed_by': _rc_text(body.get('briefed_by'), 120) or (user.name or user.email),
+                             'notes': _rc_text(body.get('notes'), 2000)})
+    p.status, p.started_at, p.started_by, p.wind_at_start = 'in_progress', datetime.utcnow(), user.id, wind_now
+    _lift_log(p, 'started', f'Pre-lift check done, {len(people)} briefed, wind {wind_now:.1f} m/s. Lift started.', user.id)
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'status': p.status}}), 200
+
+
+@app.route('/api/lifting/<int:pid>/complete', methods=['POST'])
+@jwt_required
+def lift_complete_route(pid):
+    user = request.user
+    p = _lift_get(user, pid)
+    if not p:
+        return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+    if p.status != 'in_progress':
+        return jsonify({'success': False, 'error': 'Only a lift in progress can be finished.'}), 409
+    if not _lift_can_run(user, p):
+        return jsonify({'success': False, 'error': 'Only the lift supervisor, the planner or a supervisor can finish the lift.'}), 403
+    body = request.get_json(silent=True) or {}
+    outcome = body.get('outcome')
+    if outcome not in ('completed', 'stopped'):
+        return jsonify({'success': False, 'error': 'Say whether the lift was completed or stopped.'}), 400
+    note = _rc_text(body.get('note'), 4000)
+    if outcome == 'stopped' and not note:
+        return jsonify({'success': False, 'error': 'Say why the lift was stopped.'}), 400
+    p.near_miss = bool(body.get('near_miss'))
+    if p.near_miss and not note:
+        return jsonify({'success': False, 'error': 'Describe what happened.'}), 400
+    p.status, p.outcome, p.completed_at, p.completion_note = outcome, outcome, datetime.utcnow(), note or None
+    _lift_log(p, outcome, ('Lift completed' if outcome == 'completed' else 'Lift stopped') + (f': {note}' if note else '')
+              + (' (near miss reported)' if p.near_miss else ''), user.id)
+    db.session.commit()
+    if p.near_miss or outcome == 'stopped':
+        _lift_notify(_lift_staff_targets(p, user.id), f'Lift {p.ref} {"near miss" if p.near_miss else "stopped"}',
+                     f'{p.title}: {note}', f'/lifting/{p.id}', 'critical' if p.near_miss else 'high', email=True)
+    return jsonify({'success': True, 'data': {'status': p.status}}), 200
+
+
+@app.route('/api/lifting/<int:pid>/cancel', methods=['POST'])
+@jwt_required
+def lift_cancel_route(pid):
+    user = request.user
+    p = _lift_get(user, pid)
+    if not p:
+        return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+    if p.status not in LIFT_OPEN or not (p.created_by == user.id or _rc_staff(user)):
+        return jsonify({'success': False, 'error': 'This plan cannot be cancelled.'}), 409
+    reason = _rc_text((request.get_json(silent=True) or {}).get('reason'), 500)
+    p.status = 'cancelled'
+    _lift_log(p, 'cancelled', 'Cancelled' + (f': {reason}' if reason else ''), user.id)
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'status': p.status}}), 200
+
+
+# ------------------------------------------------------------------ files (drawings, load charts, certificates)
+def _lift_file_dict(a):
+    return {'id': a.id, 'kind': a.kind, 'kind_label': LIFT_FILE_KINDS.get(a.kind, a.kind), 'name': a.original_name or a.file_name,
+            'mime': a.mime, 'size': a.file_size, 'has_preview': bool(a.has_preview), 'uploaded_by': a.uploaded_by,
+            'created_at': _lift_iso(a.created_at)}
+
+
+@app.route('/api/lifting/<int:pid>/files', methods=['POST'])
+@jwt_required
+def lift_file_add_route(pid):
+    user = request.user
+    p = _lift_get(user, pid)
+    if not p:
+        return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+    if p.status in ('completed', 'stopped', 'cancelled'):
+        return jsonify({'success': False, 'error': 'Files of a closed lift are kept as they are.'}), 409
+    if LiftAttachment.query.filter(LiftAttachment.plan_id == p.id).count() >= LIFT_MAX_FILES:
+        return jsonify({'success': False, 'error': f'Up to {LIFT_MAX_FILES} files per lift plan.'}), 400
+    up = request.files.get('file')
+    if not up or not up.filename:
+        return jsonify({'success': False, 'error': 'Choose a file.'}), 400
+    raw = up.read(LIFT_MAX_FILE + 1)
+    if len(raw) > LIFT_MAX_FILE:
+        return jsonify({'success': False, 'error': 'The file is larger than 20 MB.'}), 400
+    kind = next((v for k, v in LIFT_MIME.items() if raw.startswith(k)), None)
+    if kind and kind[1] == 'webp' and raw[8:12] != b'WEBP':
+        kind = None
+    if not kind:
+        return jsonify({'success': False, 'error': 'Only PDF, PNG, JPG or WEBP files.'}), 400
+    preview = None
+    try:
+        if kind[1] == 'pdf':
+            import fitz as _fz
+            with _fz.open(stream=raw, filetype='pdf') as doc:
+                if doc.page_count < 1:
+                    raise ValueError('empty PDF')
+                page = doc[0]
+                zoom = min(2.0, 2400.0 / max(page.rect.width, page.rect.height, 1))
+                preview = page.get_pixmap(matrix=_fz.Matrix(zoom, zoom), alpha=False).tobytes('png')
+        else:
+            from PIL import Image as _PILImage
+            with _PILImage.open(io.BytesIO(raw)) as im:
+                im.verify()
+    except Exception:
+        return jsonify({'success': False, 'error': 'The file could not be read.'}), 400
+    fk = request.form.get('kind') if request.form.get('kind') in LIFT_FILE_KINDS else ('drawing' if kind[1] == 'pdf' else 'photo')
+    folder = _lift_dir(p)
+    os.makedirs(folder, exist_ok=True)
+    name = f'{uuid.uuid4().hex}.{kind[1]}'
+    with open(os.path.join(folder, name), 'wb') as fh:
+        fh.write(raw)
+    if preview:
+        with open(os.path.join(folder, name + '.png'), 'wb') as fh:
+            fh.write(preview)
+    a = LiftAttachment(plan_id=p.id, company_id=p.company_id, kind=fk, file_name=name, original_name=_rc_text(up.filename, 200),
+                       mime=kind[0], file_size=len(raw), has_preview=bool(preview), uploaded_by=user.id)
+    db.session.add(a)
+    _lift_log(p, 'file', f'Added {LIFT_FILE_KINDS[fk].lower()}: {a.original_name}', user.id)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _lift_file_dict(a)}), 201
+
+
+@app.route('/api/lifting/files/<int:fid>', methods=['GET', 'DELETE'])
+@jwt_required
+def lift_file_route(fid):
+    user = request.user
+    a = db.session.get(LiftAttachment, fid)
+    p = _lift_get(user, a.plan_id) if a else None
+    if not a or not p:
+        return jsonify({'success': False, 'error': 'File not found.'}), 404
+    ok_name = re.fullmatch(r'[0-9a-f]{32}\.(png|jpg|pdf|webp)', a.file_name or '')
+    path = os.path.join(_lift_dir(p), a.file_name) if ok_name else None
+    if request.method == 'DELETE':
+        if p.status in ('completed', 'stopped', 'cancelled') or not (a.uploaded_by == user.id or _rc_staff(user)):
+            return jsonify({'success': False, 'error': 'This file cannot be removed.'}), 409
+        dr = _tbt_json(p.drawing, {})
+        if (dr.get('background') or {}).get('file_id') == a.id:
+            dr.pop('background', None)
+            p.drawing = json.dumps(dr)
+        _lift_log(p, 'file', f'Removed {a.original_name or a.file_name}', user.id)
+        db.session.delete(a)
+        db.session.commit()
+        for fn in ((path, path + '.png') if path else ()):
+            try:
+                os.remove(fn)
+            except OSError:
+                pass
+        return jsonify({'success': True}), 200
+    want_preview = request.args.get('preview') == '1'
+    if want_preview and a.has_preview and path:
+        path, mime = path + '.png', 'image/png'
+    else:
+        mime = a.mime
+    if not path or not os.path.exists(path):
+        return jsonify({'success': False, 'error': 'The file is missing on the server.'}), 404
+    resp = send_file(path, mimetype=mime, as_attachment=request.args.get('download') == '1',
+                     download_name=a.original_name or a.file_name)
+    resp.headers['Cache-Control'] = 'private, max-age=300'
+    resp.headers['X-Content-Type-Options'] = 'nosniff'
+    return resp
+
+
+# ------------------------------------------------------------------ PDF
+def _lift_draw_page(doc, p, drawing, data):
+    """Vector plan view of the drawing on its own A4 landscape page."""
+    import fitz as _fz
+    shapes = drawing.get('shapes') or []
+    page = doc.new_page(width=842, height=595)
+    page.insert_text((40, 40), f'{p.ref} - {p.title} - lift drawing (plan view)', fontsize=13, color=(0.04, 0.24, 0.57))
+    box = _fz.Rect(40, 60, 802, 545)
+    xs, ys = [], []
+    for s in shapes:
+        for x, y in ([(s.get('x'), s.get('y'))] + [(a.get('x'), a.get('y')) for a in (s.get('points') or [])]):
+            if x is not None and y is not None:
+                xs.append(x)
+                ys.append(y)
+        if s.get('type') in ('obstacle', 'exclusion') and s.get('x') is not None:
+            xs.append(s['x'] + (s.get('w') or 0))
+            ys.append(s['y'] + (s.get('h') or 0))
+        if s.get('type') == 'crane' and s.get('x') is not None:
+            r = s.get('radius_m') or _lc._f((data.get('crane') or {}).get('radius_m')) or 0
+            xs += [s['x'] - r, s['x'] + r]
+            ys += [s['y'] - r, s['y'] + r]
+    bg = drawing.get('background')
+    bg_path = None
+    if bg:
+        a = db.session.get(LiftAttachment, bg.get('file_id'))
+        if a and a.plan_id == p.id:
+            fp = os.path.join(_lift_dir(p), a.file_name + ('.png' if a.has_preview else ''))
+            if os.path.exists(fp):
+                bg_path = fp
+                try:
+                    pix = _fz.Pixmap(fp)
+                    bw = bg['w']
+                    bh = bw * pix.height / max(pix.width, 1)
+                    xs += [bg['x'], bg['x'] + bw]
+                    ys += [bg['y'], bg['y'] + bh]
+                except Exception:
+                    bg_path = None
+    if not xs:
+        page.insert_text((40, 80), 'No drawing yet.', fontsize=11)
+        return
+    minx, maxx, miny, maxy = min(xs), max(xs), min(ys), max(ys)
+    span = max(maxx - minx, maxy - miny, 1.0) * 1.1
+    k = min(box.width, box.height) / span
+    ox = box.x0 + (box.width - (maxx - minx) * k) / 2 - minx * k
+    oy = box.y0 + (box.height - (maxy - miny) * k) / 2 - miny * k
+
+    def P(x, y):
+        return _fz.Point(ox + x * k, oy + y * k)
+    if bg_path:
+        try:
+            pix = _fz.Pixmap(bg_path)
+            bw = bg['w']
+            bh = bw * pix.height / max(pix.width, 1)
+            page.insert_image(_fz.Rect(P(bg['x'], bg['y']), P(bg['x'] + bw, bg['y'] + bh)), filename=bg_path, overlay=False)
+        except Exception:
+            pass
+    sh = page.new_shape()
+    red, blue, dark, orange, green = (0.8, 0.1, 0.1), (0.1, 0.35, 0.8), (0.2, 0.2, 0.2), (0.9, 0.5, 0.0), (0.1, 0.55, 0.25)
+    plan_r = _lc._f((data.get('crane') or {}).get('radius_m'))
+    for s in shapes:
+        t = s.get('type')
+        if t in ('obstacle', 'exclusion') and s.get('x') is not None:
+            r = _fz.Rect(P(s['x'], s['y']), P(s['x'] + (s.get('w') or 0), s['y'] + (s.get('h') or 0)))
+            sh.draw_rect(r)
+            sh.finish(color=red if t == 'exclusion' else dark, fill=(1, 0.9, 0.9) if t == 'exclusion' else (0.92, 0.92, 0.92),
+                      fill_opacity=0.35, dashes='[4] 0' if t == 'exclusion' else None, width=1.2)
+        elif t in ('powerline', 'path', 'measure') and len(s.get('points') or []) >= 2:
+            pts = [P(a['x'], a['y']) for a in s['points']]
+            sh.draw_polyline(pts)
+            sh.finish(color=red if t == 'powerline' else (blue if t == 'path' else dark), width=2.4 if t == 'powerline' else 1.4,
+                      dashes='[6 3] 0' if t == 'path' else None, closePath=False)
+        elif t == 'crane' and s.get('x') is not None:
+            c = P(s['x'], s['y'])
+            rr = s.get('radius_m') or plan_r
+            if rr:
+                sh.draw_circle(c, rr * k)
+                sh.finish(color=orange, dashes='[5 3] 0', width=1.2)
+            fp = (s.get('footprint_m') or 6) / 2
+            sh.draw_rect(_fz.Rect(P(s['x'] - fp, s['y'] - fp), P(s['x'] + fp, s['y'] + fp)))
+            sh.finish(color=orange, fill=(1, 0.85, 0.6), width=1.2)
+        elif t in ('pick', 'setdown') and s.get('x') is not None:
+            c = P(s['x'], s['y'])
+            sh.draw_circle(c, 5)
+            sh.finish(color=green if t == 'pick' else blue, fill=green if t == 'pick' else blue)
+    sh.commit()
+    for s in shapes:
+        t = s.get('type')
+        lab = s.get('label') or {'crane': 'Crane', 'pick': 'Pick', 'setdown': 'Set-down', 'powerline': 'Power line',
+                                  'exclusion': 'Exclusion zone', 'path': 'Load path'}.get(t, '')
+        if t == 'text':
+            lab = s.get('text') or ''
+        if t == 'measure' and len(s.get('points') or []) >= 2:
+            a, b = s['points'][0], s['points'][-1]
+            lab = f"{math.hypot(b['x'] - a['x'], b['y'] - a['y']):.1f} m"
+        pos = None
+        if s.get('x') is not None:
+            pos = P(s['x'], s['y'])
+        elif s.get('points'):
+            pos = P(s['points'][0]['x'], s['points'][0]['y'])
+        if lab and pos:
+            page.insert_text(pos + (7, -6), lab[:60], fontsize=8, color=(0, 0, 0))
+    # scale bar
+    step = next((v for v in (1, 2, 5, 10, 20, 50, 100, 200, 500, 1000) if v * k >= 60), 1000)
+    y0 = 560
+    page.draw_line(_fz.Point(40, y0), _fz.Point(40 + step * k, y0), color=(0, 0, 0), width=2)
+    page.insert_text((44 + step * k, y0 + 3), f'{step} m', fontsize=8)
+    page.insert_text((200, y0 + 3), 'Orange: crane and planned radius. Green: pick. Blue: set-down and load path. Red: power line and exclusion zone.',
+                     fontsize=7.5, color=(0.3, 0.3, 0.3))
+
+
+def _lift_pdf(p):
+    import fitz as _fz
+    from html import escape as _e
+    data = _tbt_json(p.data, {})
+    res = _tbt_json(p.result, {})
+    drawing = _tbt_json(p.drawing, {})
+    names = _lift_names([p.created_by, p.approved_by, p.supervisor_id, p.started_by])
+    comp = db.session.get(_TbtCompany, p.company_id) if p.company_id else None
+    ppl = data.get('people') or {}
+    load, crane, rig = data.get('load') or {}, data.get('crane') or {}, data.get('rigging') or {}
+    cat_color = {'critical': '#b00000', 'complex': '#b36b00', 'routine': '#1b6e2d'}.get(p.category, '#333')
+    lvl = {'stop': ('STOP', '#b00000'), 'warn': ('Check', '#b36b00'), 'ok': ('OK', '#1b6e2d'), 'info': ('Note', '#555')}
+
+    def v(x, unit=''):
+        return '-' if x in (None, '') else f'{x}{unit}'
+    h = [f'<h1>{_e(p.ref)} - {_e(p.title)}</h1>',
+         f'<p>{_e(getattr(comp, "name", "") or "")}{" - " + _e(p.site) if p.site else ""}</p>',
+         f'<p><b style="color:{cat_color}">{_e(p.category.upper())} LIFT</b> - status: {_e(p.status.replace("_", " "))}</p>',
+         '<table><tr><th>Equipment</th><th>Method</th><th>Planned</th><th>Industry</th></tr>'
+         f'<tr><td>{_e(_lc.EQUIPMENT_TYPES.get(p.equipment_type, (p.equipment_type,))[0])}</td><td>{_e(LIFT_METHOD_LABELS.get(p.lift_method, p.lift_method))}</td>'
+         f'<td>{p.planned_start.strftime("%d %b %Y %H:%M") if p.planned_start else "-"}</td>'
+         f'<td>{_e(_lc.INDUSTRIES.get(p.industry or "", "-"))}</td></tr></table>',
+         '<h2>People</h2><table><tr><th>Appointed person</th><th>Lift supervisor</th><th>Operator</th><th>Signaller</th><th>Riggers / slingers</th></tr>'
+         f'<tr><td>{_e(v(ppl.get("appointed_person")))}</td><td>{_e(v(ppl.get("supervisor")))}</td><td>{_e(v(ppl.get("operator")))}</td>'
+         f'<td>{_e(v(ppl.get("signaller")))}</td><td>{_e(v(ppl.get("riggers")))}</td></tr></table>',
+         '<h2>Load and capacity</h2><table>'
+         f'<tr><th>Load</th><td>{_e(v(load.get("description")))}</td><th>Weight source</th><td>{_e(v(LIFT_SOURCE_LABELS.get(load.get("weight_source"), load.get("weight_source"))))}</td></tr>'
+         f'<tr><th>Net load</th><td>{v(res.get("net_t"), " t")}</td><th>Contingency</th><td>{v(res.get("contingency_pct"), " %")}</td></tr>'
+         f'<tr><th>Hook block</th><td>{v(res.get("hook_t"), " t")}</td><th>Rigging</th><td>{v(res.get("rigging_t"), " t")}</td></tr>'
+         f'<tr><th>Total lifted</th><td><b>{v(res.get("gross_t"), " t")}</b></td><th>Rated capacity</th><td>{v(crane.get("chart_capacity_t"), " t")} at {v(crane.get("radius_m"), " m")}</td></tr>'
+         f'<tr><th>Utilisation</th><td><b>{v(res.get("utilization_pct"), " %")}</b>{" / crane 2: " + str(res.get("utilization2_pct")) + " %" if res.get("utilization2_pct") is not None else ""}</td>'
+         f'<th>Boom / jib</th><td>{v(crane.get("boom_m"), " m")}</td></tr>'
+         f'<tr><th>Slings</th><td>{_e(v(LIFT_SLING_LABELS.get(rig.get("config"), rig.get("config"))))} at {v(rig.get("angle_deg"), " deg")}, leg WLL {v(rig.get("sling_wll_t"), " t")}</td>'
+         f'<th>Sling assembly rating</th><td>{v(res.get("sling_assembly_t"), " t")}</td></tr>'
+         f'<tr><th>Ground pressure</th><td>{v(res.get("ground_kpa"), " kPa")}</td><th>Wind limit for this lift</th><td>{v(res.get("wind_limit_ms"), " m/s")}</td></tr>'
+         '</table>']
+    if res.get('parts'):
+        h.append('<h2>Load parts</h2><table><tr><th>Part</th><th>Weight</th></tr>' +
+                 ''.join(f'<tr><td>{_e(x.get("name") or "")}</td><td>{v(x.get("weight_t"), " t")}</td></tr>' for x in res['parts'][:40]) + '</table>')
+    reasons = (res.get('reasons') or {}).get('critical', []) + (res.get('reasons') or {}).get('complex', [])
+    if reasons:
+        h.append('<h2>Why this category</h2><ul>' + ''.join(f'<li>{_e(r)}</li>' for r in reasons) + '</ul>')
+    if res.get('checks'):
+        h.append('<h2>Checks</h2><table><tr><th>Result</th><th>Check</th><th>Basis</th></tr>' +
+                 ''.join(f'<tr><td style="color:{lvl.get(c["level"], ("", "#333"))[1]};font-weight:bold">{lvl.get(c["level"], (c["level"],))[0]}</td>'
+                         f'<td>{_e(c["text"])}</td><td>{_e(c.get("ref") or "")}</td></tr>' for c in res['checks']) + '</table>')
+    if res.get('missing'):
+        h.append('<p style="color:#b00000">Missing: ' + _e('; '.join(res['missing'])) + '</p>')
+    if data.get('method'):
+        h.append(f'<h2>Method and sequence</h2><p>{_e(str(data.get("method"))).replace(chr(10), "<br/>")}</p>')
+    h.append('<h2>Approval</h2><table><tr><th>Planned by</th><th>Approved by</th><th>Approved</th><th>Note</th></tr>'
+             f'<tr><td>{_e(names.get(p.created_by) or "-")}</td><td>{_e(names.get(p.approved_by) or "Not approved")}</td>'
+             f'<td>{p.approved_at.strftime("%d %b %Y %H:%M") + " UTC" if p.approved_at else "-"}</td><td>{_e(p.approval_note or "")}</td></tr></table>')
+    ck = _tbt_json(p.checklist, {})
+    if ck.get('answers'):
+        txt = {it['key']: it['text'] for it in _lift_checklist(p, data)}
+        h.append('<h2>Pre-lift check</h2><table><tr><th>Item</th><th>Answer</th></tr>' +
+                 ''.join(f'<tr><td>{_e(txt.get(k, k))}</td><td>{_e(str(a).upper())}</td></tr>' for k, a in ck['answers'].items()) + '</table>')
+        br = _tbt_json(p.briefing, {})
+        h.append(f'<p>Briefed by {_e(br.get("briefed_by") or "")}: {_e(", ".join(br.get("attendees") or []))}. '
+                 f'Wind at start {v(p.wind_at_start, " m/s")}.</p>')
+    if p.completed_at:
+        h.append(f'<h2>Close-out</h2><p>{_e(p.outcome or "")} on {p.completed_at.strftime("%d %b %Y %H:%M")} UTC'
+                 f'{" - NEAR MISS REPORTED" if p.near_miss else ""}. {_e(p.completion_note or "")}</p>')
+    h.append('<p style="color:#777;font-size:8pt">Generated by SafeTrackPro Global. The numbers are checks on the inputs given; '
+             "they do not replace the crane maker's load chart or a competent person's judgement. Times are UTC.</p>")
+    css = ('* { font-family: sans-serif; } body { font-size: 9pt; } h1 { color: #0b3d91; font-size: 15pt; } '
+           'h2 { color: #0b3d91; font-size: 11pt; margin-top: 10px; } table { border-collapse: collapse; width: 100%; } '
+           'td, th { border: 1px solid #d0d7e2; padding: 3px; text-align: left; vertical-align: top; } th { background: #eef3fb; }')
+    story = _fz.Story(html=''.join(h), user_css=css)
+    buf = io.BytesIO()
+    writer = _fz.DocumentWriter(buf)
+    box = _fz.paper_rect('a4')
+    more = True
+    while more:
+        dev = writer.begin_page(box)
+        more, _ = story.place(box + (36, 36, -36, -36))
+        story.draw(dev)
+        writer.end_page()
+    writer.close()
+    doc = _fz.open('pdf', buf.getvalue())
+    if (res.get('diagram') or {}).get('prims'):
+        _lift_draw_elevation(doc, f'{p.ref} - {p.title} - rigging diagram (side view)', res['diagram'])
+    if drawing.get('shapes'):
+        _lift_draw_page(doc, p, drawing, data)
+    out = doc.tobytes()
+    doc.close()
+    return out
+
+
+@app.route('/api/lifting/<int:pid>/pdf', methods=['GET'])
+@jwt_required
+def lift_pdf_route(pid):
+    user = request.user
+    p = _lift_get(user, pid)
+    if not p:
+        return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+    try:
+        pdf = _lift_pdf(p)
+    except Exception as e:
+        logger.error(f'lift pdf {pid}: {e}', exc_info=True)
+        return jsonify({'success': False, 'error': 'The PDF could not be made.'}), 500
+    safe = re.sub(r'[^A-Za-z0-9 _-]+', '', f'{p.ref} {p.title}').strip().replace(' ', '_')[:70] or 'lift_plan'
+    resp = send_file(io.BytesIO(pdf), mimetype='application/pdf', as_attachment=True, download_name=f'{safe}.pdf')
+    resp.headers['Cache-Control'] = 'private, no-store'
+    return resp
+
+
+# ------------------------------------------------------------------ LIFTING ENGINEERING, PERMITS, DOCUMENTS, AI (2026-12-03)
+# Rigging diagram geometry, hazards, overload behaviour: lift_engineering.py (called from lift_calc.evaluate).
+# Permits: draft -> issued (supervisor) -> active (performing person accepts) <-> suspended -> closed; cancelled.
+#   Complex / critical / tandem / people / power-line lifts cannot start without an ACTIVE permit valid now.
+# DB: sql/2026-12-03_lift_permits.sql (auto migration).
+import lift_engineering as _le
+
+LIFT_PERMIT_STATUSES = ('draft', 'issued', 'active', 'suspended', 'closed', 'cancelled')
+
+
+class LiftPermit(db.Model):
+    __tablename__ = 'lift_permits'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), index=True)
+    plan_id = db.Column(db.Integer, db.ForeignKey('lift_plans.id', ondelete='CASCADE'), nullable=False, index=True)
+    number = db.Column(db.String(20), nullable=False)
+    ptype = db.Column(db.String(20), nullable=False, default='general')
+    status = db.Column(db.String(12), nullable=False, default='draft')
+    valid_from = db.Column(db.DateTime)
+    valid_to = db.Column(db.DateTime)
+    conditions = db.Column(db.Text)
+    extra_conditions = db.Column(db.Text)
+    area_authority = db.Column(db.String(120))
+    receiver_name = db.Column(db.String(120))
+    issued_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    issued_at = db.Column(db.DateTime)
+    accepted_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    accepted_at = db.Column(db.DateTime)
+    closed_at = db.Column(db.DateTime)
+    close_note = db.Column(db.String(1000))
+    suspend_reason = db.Column(db.String(500))
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _lp_needs_permit(p, res=None):
+    res = res if res is not None else _tbt_json(p.result, {})
+    site = (_tbt_json(p.data, {}).get('site') or {})
+    return p.category in ('complex', 'critical') or p.lift_method in ('tandem', 'personnel') or bool(site.get('power_line'))
+
+
+def _lp_local_now(offset_min):
+    try:
+        off = int(offset_min)
+    except (TypeError, ValueError):
+        off = 0
+    return datetime.utcnow() - timedelta(minutes=max(-900, min(900, off)))
+
+
+def _lp_dict(t, names=None):
+    label, when, conds = _le.PERMIT_TYPES.get(t.ptype, (t.ptype, '', []))
+    return {'id': t.id, 'plan_id': t.plan_id, 'number': t.number, 'ptype': t.ptype, 'label': label, 'when': when, 'status': t.status,
+            'valid_from': _lift_iso(t.valid_from), 'valid_to': _lift_iso(t.valid_to), 'conditions': _tbt_json(t.conditions, {}),
+            'condition_items': [{'key': k, 'text': x, 'critical': c} for k, x, c in conds],
+            'extra_conditions': t.extra_conditions or '', 'area_authority': t.area_authority, 'receiver_name': t.receiver_name,
+            'issued_by': (names or {}).get(t.issued_by), 'issued_at': _lift_iso(t.issued_at), 'accepted_by': (names or {}).get(t.accepted_by),
+            'accepted_at': _lift_iso(t.accepted_at), 'closed_at': _lift_iso(t.closed_at), 'close_note': t.close_note,
+            'suspend_reason': t.suspend_reason, 'created_at': _lift_iso(t.created_at)}
+
+
+def _lp_next_number(p):
+    q = LiftPermit.query.filter(LiftPermit.company_id == p.company_id) if p.company_id else LiftPermit.query.filter(
+        LiftPermit.company_id.is_(None), LiftPermit.created_by == p.created_by)
+    n = q.count() + 1
+    while q.filter(LiftPermit.number == f'LPT-{n:04d}').first() is not None:
+        n += 1
+    return f'LPT-{n:04d}'
+
+
+def _lp_get(user, tid):
+    t = db.session.get(LiftPermit, tid)
+    if not t:
+        return None, None
+    p = _lift_get(user, t.plan_id)
+    return (t, p) if p else (None, None)
+
+
+@app.route('/api/lifting/<int:pid>/permits', methods=['GET', 'POST'])
+@jwt_required
+def lift_permits_route(pid):
+    user = request.user
+    p = _lift_get(user, pid)
+    if not p:
+        return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+    if request.method == 'GET':
+        rows = LiftPermit.query.filter(LiftPermit.plan_id == p.id).order_by(LiftPermit.id.desc()).all()
+        names = _lift_names([r.issued_by for r in rows] + [r.accepted_by for r in rows])
+        res = _tbt_json(p.result, {})
+        return jsonify({'success': True, 'data': [_lp_dict(r, names) for r in rows], 'suggested': res.get('permits_suggested') or [],
+                        'required': _lp_needs_permit(p, res)}), 200
+    if p.status in ('completed', 'stopped', 'cancelled'):
+        return jsonify({'success': False, 'error': 'This lift is closed.'}), 409
+    body = request.get_json(silent=True) or {}
+    ptype = body.get('ptype')
+    if ptype not in _le.PERMIT_TYPES:
+        return jsonify({'success': False, 'error': 'Choose the permit type.'}), 400
+    t = LiftPermit(company_id=p.company_id, plan_id=p.id, ptype=ptype, status='draft', number=_lp_next_number(p), created_by=user.id,
+                   valid_from=p.planned_start, valid_to=p.planned_end or (p.planned_start + timedelta(hours=12) if p.planned_start else None),
+                   conditions=json.dumps({}))
+    db.session.add(t)
+    _lift_log(p, 'permit', f'{t.number} {_le.PERMIT_TYPES[ptype][0]} drafted', user.id)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _lp_dict(t)}), 201
+
+
+@app.route('/api/lifting/permits', methods=['GET'])
+@jwt_required
+def lift_permit_register_route():
+    user = request.user
+    q = LiftPermit.query.join(LiftPlan, LiftPlan.id == LiftPermit.plan_id)
+    q = q.filter(LiftPlan.company_id == user.company_id) if getattr(user, 'company_id', None) else q.filter(
+        LiftPlan.company_id.is_(None), LiftPlan.created_by == user.id)
+    rows = q.order_by(LiftPermit.id.desc()).limit(300).all()
+    plans = {x.id: x for x in LiftPlan.query.filter(LiftPlan.id.in_([r.plan_id for r in rows] or [0])).all()}
+    names = _lift_names([r.issued_by for r in rows] + [r.accepted_by for r in rows])
+    out = []
+    for r in rows:
+        d = _lp_dict(r, names)
+        pl = plans.get(r.plan_id)
+        d.update(plan_ref=pl.ref if pl else None, plan_title=pl.title if pl else None, site=pl.site if pl else None)
+        out.append(d)
+    return jsonify({'success': True, 'data': out}), 200
+
+
+@app.route('/api/lifting/permits/<int:tid>', methods=['PUT'])
+@jwt_required
+def lift_permit_edit_route(tid):
+    user = request.user
+    t, p = _lp_get(user, tid)
+    if not t:
+        return jsonify({'success': False, 'error': 'Permit not found.'}), 404
+    if t.status not in ('draft', 'issued'):
+        return jsonify({'success': False, 'error': 'An active or closed permit cannot be changed.'}), 409
+    body = request.get_json(silent=True) or {}
+    if 'ptype' in body and body['ptype'] in _le.PERMIT_TYPES and t.status == 'draft':
+        t.ptype = body['ptype']
+    for k in ('valid_from', 'valid_to'):
+        if k in body:
+            setattr(t, k, _lift_dt(body.get(k)))
+    if t.valid_from and t.valid_to and t.valid_to <= t.valid_from:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': 'The permit must end after it starts.'}), 400
+    if 'conditions' in body and isinstance(body['conditions'], dict):
+        keys = {k for k, _x, _c in _le.PERMIT_TYPES[t.ptype][2]}
+        t.conditions = json.dumps({k: v for k, v in body['conditions'].items() if k in keys and v in ('yes', 'no', 'na')})
+    for k, n in (('extra_conditions', 2000), ('area_authority', 120), ('receiver_name', 120)):
+        if k in body:
+            setattr(t, k, _rc_text(body.get(k), n) or None)
+    if t.status == 'issued':
+        t.status, t.issued_by, t.issued_at = 'draft', None, None
+        _lift_log(p, 'permit', f'{t.number} changed after issue: back to draft', user.id)
+    t.updated_at = datetime.utcnow()
+    db.session.commit()
+    return jsonify({'success': True, 'data': _lp_dict(t)}), 200
+
+
+@app.route('/api/lifting/permits/<int:tid>/<action>', methods=['POST'])
+@jwt_required
+def lift_permit_action_route(tid, action):
+    user = request.user
+    t, p = _lp_get(user, tid)
+    if not t:
+        return jsonify({'success': False, 'error': 'Permit not found.'}), 404
+    body = request.get_json(silent=True) or {}
+    staff = _rc_staff(user) or not getattr(user, 'company_id', None)
+    now = datetime.utcnow()
+    if action == 'issue':
+        if t.status != 'draft':
+            return jsonify({'success': False, 'error': 'Only a draft permit can be issued.'}), 409
+        if not staff:
+            return jsonify({'success': False, 'error': 'Only a supervisor or administrator can issue permits.'}), 403
+        if p.status not in ('approved', 'in_progress'):
+            return jsonify({'success': False, 'error': 'Approve the lift plan before issuing its permit.'}), 409
+        if not t.valid_from or not t.valid_to:
+            return jsonify({'success': False, 'error': 'Set when the permit starts and ends.'}), 400
+        answers = _tbt_json(t.conditions, {})
+        bad = [x for k, x, c in _le.PERMIT_TYPES[t.ptype][2] if answers.get(k) not in ('yes', 'na') or (c and answers.get(k) != 'yes')]
+        if bad:
+            return jsonify({'success': False, 'error': 'Every condition must be met before the permit is issued.', 'problems': bad}), 409
+        t.status, t.issued_by, t.issued_at = 'issued', user.id, now
+        _lift_log(p, 'permit', f'{t.number} issued', user.id)
+    elif action == 'accept':
+        if t.status != 'issued':
+            return jsonify({'success': False, 'error': 'Only an issued permit can be accepted.'}), 409
+        name = _rc_text(body.get('receiver_name'), 120) or t.receiver_name
+        if not name:
+            return jsonify({'success': False, 'error': 'The person in charge of the work must give their name.'}), 400
+        if t.issued_by == user.id and getattr(user, 'company_id', None) and not body.get('on_behalf'):
+            return jsonify({'success': False, 'error': 'The person who issued the permit cannot also accept it.'}), 403
+        t.status, t.accepted_by, t.accepted_at, t.receiver_name = 'active', user.id, now, name
+        _lift_log(p, 'permit', f'{t.number} accepted by {name}: active', user.id)
+    elif action == 'suspend':
+        if t.status != 'active':
+            return jsonify({'success': False, 'error': 'Only an active permit can be suspended.'}), 409
+        reason = _rc_text(body.get('reason'), 500)
+        if not reason:
+            return jsonify({'success': False, 'error': 'Say why the work is stopped.'}), 400
+        t.status, t.suspend_reason = 'suspended', reason
+        _lift_log(p, 'permit', f'{t.number} suspended: {reason}', user.id)
+    elif action == 'resume':
+        if t.status != 'suspended' or not staff:
+            return jsonify({'success': False, 'error': 'Only a supervisor can resume a suspended permit.'}), 409
+        t.status, t.suspend_reason = 'active', None
+        _lift_log(p, 'permit', f'{t.number} resumed', user.id)
+    elif action == 'close':
+        if t.status not in ('active', 'suspended', 'issued'):
+            return jsonify({'success': False, 'error': 'This permit cannot be closed.'}), 409
+        note = _rc_text(body.get('note'), 1000)
+        if not note:
+            return jsonify({'success': False, 'error': 'Confirm how the area was left (e.g. load landed, gear removed, area clear).'}), 400
+        t.status, t.closed_at, t.close_note = 'closed', now, note
+        _lift_log(p, 'permit', f'{t.number} closed: {note}', user.id)
+    elif action == 'cancel':
+        if t.status in ('closed', 'cancelled'):
+            return jsonify({'success': False, 'error': 'Already closed.'}), 409
+        t.status = 'cancelled'
+        _lift_log(p, 'permit', f'{t.number} cancelled', user.id)
+    else:
+        return jsonify({'success': False, 'error': 'Unknown action.'}), 400
+    t.updated_at = now
+    db.session.commit()
+    names = _lift_names([t.issued_by, t.accepted_by])
+    return jsonify({'success': True, 'data': _lp_dict(t, names)}), 200
+
+
+def _lp_active_now(p, offset_min):
+    now_local = _lp_local_now(offset_min)
+    for t in LiftPermit.query.filter(LiftPermit.plan_id == p.id, LiftPermit.status == 'active').all():
+        if (not t.valid_from or t.valid_from <= now_local) and (not t.valid_to or now_local <= t.valid_to):
+            return t
+    return None
+
+
+# ------------------------------------------------------------------ hazards
+@app.route('/api/lifting/<int:pid>/suggest-hazards', methods=['GET'])
+@jwt_required
+def lift_suggest_hazards_route(pid):
+    user = request.user
+    p = _lift_get(user, pid)
+    if not p:
+        return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+    d = dict(_tbt_json(p.data, {}), equipment_type=p.equipment_type, lift_method=p.lift_method)
+    return jsonify({'success': True, 'data': _le.suggest_hazards(d)}), 200
+
+
+# ------------------------------------------------------------------ PDF helpers: story + rigging diagram
+def _lift_story_pdf(html, css=None):
+    import fitz as _fz
+    css = css or ('* { font-family: sans-serif; } body { font-size: 9pt; } h1 { color: #0b3d91; font-size: 15pt; } '
+                  'h2 { color: #0b3d91; font-size: 11pt; margin-top: 10px; } table { border-collapse: collapse; width: 100%; } '
+                  'td, th { border: 1px solid #c9d3e0; padding: 4px; text-align: left; vertical-align: top; } th { background: #eef3fb; } '
+                  '.blank { height: 22px; } .small { color: #666; font-size: 8pt; }')
+    story = _fz.Story(html=html, user_css=css)
+    buf = io.BytesIO()
+    writer = _fz.DocumentWriter(buf)
+    box = _fz.paper_rect('a4')
+    more = True
+    while more:
+        dev = writer.begin_page(box)
+        more, _ = story.place(box + (36, 36, -36, -36))
+        story.draw(dev)
+        writer.end_page()
+    writer.close()
+    return _fz.open('pdf', buf.getvalue())
+
+
+_LD_FILL = {'body': (0.98, 0.78, 0.25), 'cab': (0.75, 0.86, 0.95), 'wheel': (0.2, 0.2, 0.22), 'track': (0.3, 0.3, 0.32),
+            'counterweight': (0.45, 0.45, 0.48), 'boom': (0.98, 0.72, 0.18), 'steel': (0.55, 0.6, 0.66), 'mast': (0.98, 0.78, 0.25),
+            'pin': (0.15, 0.15, 0.15), 'block': (0.95, 0.55, 0.1), 'beam': (0.3, 0.45, 0.75), 'load': (0.55, 0.75, 0.95),
+            'mat': (0.55, 0.4, 0.25), 'concrete': (0.75, 0.75, 0.75), 'jack': (0.4, 0.5, 0.6), 'dropzone': (1.0, 0.85, 0.85), 'power': (0.85, 0.1, 0.1)}
+_LD_LAYER = {'dim': (0.1, 0.35, 0.75), 'warn': (0.8, 0.05, 0.05), 'power': (0.8, 0.05, 0.05), 'zone': (0.8, 0.2, 0.2),
+             'cap': (0.05, 0.45, 0.2), 'load': (0.05, 0.15, 0.35), 'label': (0.1, 0.1, 0.1)}
+
+
+def _lift_draw_elevation(doc, title, geo, subtitle=''):
+    import fitz as _fz
+    page = doc.new_page(width=842, height=595)
+    b = geo.get('bounds') or {}
+    if not geo.get('prims') or not b:
+        page.insert_text((40, 60), 'No rigging diagram yet.', fontsize=11)
+        return
+    box = _fz.Rect(30, 50, 812, 500)
+    w, h = (b['maxx'] - b['minx']) or 1, (b['maxy'] - b['miny']) or 1
+    k = min(box.width / w, box.height / h)
+    ox = box.x0 + (box.width - w * k) / 2 - b['minx'] * k
+    oy = box.y1 - (box.height - h * k) / 2 + b['miny'] * k
+
+    def P(x, y):
+        return _fz.Point(ox + x * k, oy - y * k)
+    page.insert_text((30, 32), title[:110], fontsize=13, color=(0.04, 0.24, 0.57))
+    if subtitle:
+        page.insert_text((30, 44), subtitle[:160], fontsize=8, color=(0.3, 0.3, 0.3))
+    sh = page.new_shape()
+    texts = []
+    for pr in geo['prims']:
+        kd, layer = pr.get('kind'), pr.get('layer')
+        col = _LD_LAYER.get(layer, (0.15, 0.15, 0.18))
+        try:
+            if kd == 'rect':
+                r = _fz.Rect(P(pr['x'], pr['y'] + pr['h']), P(pr['x'] + pr['w'], pr['y']))
+                sh.draw_rect(r)
+                sh.finish(color=(0.15, 0.15, 0.18), fill=_LD_FILL.get(pr.get('fill')), width=0.6, fill_opacity=0.5 if pr.get('fill') == 'dropzone' else 1)
+            elif kd == 'circle':
+                sh.draw_circle(P(pr['cx'], pr['cy']), max(1.2, pr['r'] * k))
+                fill = None if pr.get('fill') == 'none' else _LD_FILL.get(pr.get('fill'))
+                sh.finish(color=col if layer == 'power' else (0.15, 0.15, 0.18), fill=fill, width=0.6, dashes='[3 2] 0' if pr.get('style') == 'dashed' else None)
+            elif kd == 'line':
+                sh.draw_line(P(pr['x1'], pr['y1']), P(pr['x2'], pr['y2']))
+                st = pr.get('style')
+                c2 = (0.2, 0.2, 0.2) if st == 'rope' else (0.55, 0.2, 0.75) if st == 'sling' else col
+                sh.finish(color=c2, width=max(0.5, (pr.get('w') or 0.04) * k * 0.6), dashes='[3 2] 0' if st in ('dashed', 'sea') else None)
+            elif kd == 'poly':
+                pts = [P(a, c) for a, c in pr['points']]
+                sh.draw_polyline(pts + ([pts[0]] if pr.get('closed') else []))
+                sh.finish(color=(0.15, 0.15, 0.18), fill=_LD_FILL.get(pr.get('fill')) if pr.get('closed') else None, width=0.6)
+            elif kd == 'hatch':
+                r = _fz.Rect(P(pr['x'], pr['y'] + pr['h']), P(pr['x'] + pr['w'], pr['y']))
+                sh.draw_rect(r)
+                sh.finish(color=(0.8, 0.2, 0.2), fill=(1, 0.9, 0.9), width=0.5)
+                x = r.x0
+                while x < r.x1:
+                    sh.draw_line(_fz.Point(x, r.y1), _fz.Point(min(x + r.height, r.x1), r.y0))
+                    x += 6
+                sh.finish(color=(0.85, 0.35, 0.35), width=0.4)
+            elif kd == 'arc':
+                pts = [P(pr['cx'] + pr['r'] * math.cos(math.radians(a)), pr['cy'] + pr['r'] * math.sin(math.radians(a)))
+                       for a in [pr['a1'] + (pr['a2'] - pr['a1']) * i / 12 for i in range(13)]]
+                sh.draw_polyline(pts)
+                sh.finish(color=col, width=0.6)
+            elif kd == 'dim':
+                a, c = P(pr['x1'], pr['y1']), P(pr['x2'], pr['y2'])
+                sh.draw_line(a, c)
+                sh.finish(color=col, width=0.5)
+                for q in (a, c):
+                    sh.draw_circle(q, 1.3)
+                    sh.finish(color=col, fill=col)
+                texts.append(((a + c) / 2 + (3, -3), pr['text'], 7.5, col, 'start'))
+            elif kd == 'text':
+                texts.append((P(pr['x'], pr['y']), pr['text'], max(6, min(12, pr.get('size', 0.5) * k * 0.9)), col, pr.get('anchor') or 'start'))
+        except Exception:
+            continue
+    sh.commit()
+    for pos, t, size, col, anchor in texts:
+        t = str(t)[:120]
+        wid = _fz.get_text_length(t, fontsize=size)
+        x = pos.x - (wid / 2 if anchor == 'middle' else wid if anchor == 'end' else 0)
+        x = max(4, min(x, page.rect.width - wid - 4))
+        page.insert_text((x, pos.y), t, fontsize=size, color=col)
+    # title block
+    tb = _fz.Rect(560, 515, 812, 580)
+    page.draw_rect(tb, color=(0.1, 0.1, 0.1), width=0.8)
+    vals = geo.get('values') or {}
+    lines = [f'{title[:44]}', f"Boom angle {vals.get('boom_angle_deg', '-')} deg  Tip {vals.get('tip_height_m', '-')} m  Hook {vals.get('hook_height_m', '-')} m",
+             f"Sling {vals.get('sling_length_m', '-')} m  Load bottom {vals.get('load_bottom_m', '-')} m",
+             'Scale: fitted to page. Dimensions in metres.', 'SafeTrackPro Global - rigging diagram']
+    for i, ln in enumerate(lines):
+        page.insert_text((566, 528 + i * 11), ln, fontsize=7.5 if i else 8.5, color=(0.1, 0.1, 0.1))
+    if geo.get('assumed'):
+        page.insert_text((30, 525), 'Assumed (not entered): ' + ', '.join(geo['assumed'])[:150], fontsize=7, color=(0.6, 0.3, 0.0))
+
+
+# ------------------------------------------------------------------ document templates
+def _lift_doc_html(kind, p=None, user=None):
+    from html import escape as _e
+    data = _tbt_json(p.data, {}) if p else {}
+    res = _tbt_json(p.result, {}) if p else {}
+    ppl = data.get('people') or {}
+    comp = db.session.get(_TbtCompany, p.company_id) if p and p.company_id else None
+    fam = _le.MACHINE_FAMILY.get(p.equipment_type if p else '', 'boom')
+    label = _le.DOC_TEMPLATES.get(kind, (kind, ''))[0]
+
+    def v(x, unit=''):
+        return '' if x in (None, '') else f'{_e(str(x))}{unit}'
+    head = (f'<h1>{_e(label)}</h1><p>{_e(getattr(comp, "name", "") or "Company: ____________________")}</p>'
+            f'<table><tr><th>Lift</th><td>{v(p.ref) + " - " + _e(p.title) if p else ""}</td><th>Site</th><td>{v(p.site) if p else ""}</td></tr>'
+            f'<tr><th>Equipment</th><td>{_e(_lc.EQUIPMENT_TYPES.get(p.equipment_type, ("",))[0]) if p else ""}</td><th>Date</th>'
+            f'<td>{p.planned_start.strftime("%d %b %Y %H:%M") if p and p.planned_start else ""}</td></tr></table>')
+    blank = lambda n, cols: ''.join('<tr>' + ''.join('<td class="blank"></td>' for _ in range(cols)) + '</tr>' for _ in range(n))
+    h = [head]
+    if kind == 'method_statement':
+        steps = [s.strip() for s in str(data.get('method') or '').split('\n') if s.strip()]
+        h.append('<h2>1. Scope</h2><p>' + (v((data.get('load') or {}).get('description')) or '________________________________') + '</p>')
+        h.append('<h2>2. People</h2><table><tr><th>Role</th><th>Name</th></tr>' + ''.join(
+            f'<tr><td>{r}</td><td>{v(ppl.get(k))}</td></tr>' for r, k in (('Appointed person', 'appointed_person'), ('Lift supervisor', 'supervisor'),
+                                                                        ('Operator', 'operator'), ('Signaller', 'signaller'), ('Riggers', 'riggers'))) + '</table>')
+        h.append(f'<h2>3. Equipment and capacity</h2><p>Rated capacity {v(res.get("capacity_t"), " t")} at {v(res.get("governing_radius_m"), " m")}; '
+                 f'total lifted {v(res.get("gross_t"), " t")} ({v(res.get("utilization_pct"), " %")}).</p>')
+        h.append('<h2>4. Sequence</h2><ol>' + (''.join(f'<li>{_e(s)}</li>' for s in steps) or ''.join('<li class="blank">&nbsp;</li>' for _ in range(6))) + '</ol>')
+        hz = data.get('hazards') or []
+        h.append('<h2>5. Hazards and controls</h2><table><tr><th>Hazard</th><th>Controls</th></tr>' + (''.join(
+            f'<tr><td>{_e(str(x.get("hazard") or ""))}</td><td>{_e("; ".join(x.get("controls") or []))}</td></tr>' for x in hz if isinstance(x, dict)) or blank(5, 2)) + '</table>')
+        h.append('<h2>6. Emergency arrangements</h2><p>If the load cannot be landed, the crane fails or someone is hurt: stop, keep everyone clear, '
+                 'call ______________ on ______________. First aider: ______________. Rescue plan: see attached.</p>')
+        h.append('<h2>7. Sign-off</h2><table><tr><th>Prepared by</th><th>Checked by</th><th>Approved by</th></tr>' + blank(1, 3) + '</table>')
+    elif kind == 'risk_assessment':
+        hz = [x for x in (data.get('hazards') or []) if isinstance(x, dict)] or (_le.suggest_hazards(dict(data, equipment_type=p.equipment_type, lift_method=p.lift_method)) if p else [])
+        h.append('<p class="small">Risk = likelihood (1-5) x severity (1-5). Low 1-4, medium 5-9, high 10-16, extreme 20-25.</p>')
+        h.append('<table><tr><th>Hazard</th><th>What can happen</th><th>L x S</th><th>Controls</th><th>After controls</th></tr>' + ''.join(
+            f'<tr><td>{_e(str(x.get("hazard") or ""))}</td><td>{_e(str(x.get("consequence") or ""))}</td><td>{int(x.get("l") or 0) * int(x.get("s") or 0)}</td>'
+            f'<td>{_e("; ".join(x.get("controls") or []))}</td><td>{int(x.get("lr") or 0) * int(x.get("sr") or 0)} ({_le.risk_band(int(x.get("lr") or 0) * int(x.get("sr") or 0))})</td></tr>'
+            for x in hz) + blank(3, 5) + '</table>')
+    elif kind == 'briefing':
+        h.append('<h2>Key points</h2><ul>' + ''.join(f'<li>{_e(x)}</li>' for x in [
+            f'Load: {(data.get("load") or {}).get("description") or "-"}, total lifted {res.get("gross_t") or "-"} t',
+            f'Wind limit for this lift: {res.get("wind_limit_ms") or "-"} m/s', 'Exclusion zone and who controls it', 'Signals and the stop signal',
+            'Nobody under the load; tag lines only', 'Anyone can stop the lift']) + '</ul>')
+        h.append('<h2>Attendance</h2><table><tr><th>Name</th><th>Company / role</th><th>Signature</th></tr>' + blank(14, 3) + '</table>')
+    elif kind == 'preuse':
+        items = _le.PREUSE.get(fam, _le.PREUSE['boom'])
+        h.append('<table><tr><th>Check</th><th>OK</th><th>Defect / action</th></tr>' + ''.join(f'<tr><td>{_e(x)}</td><td></td><td></td></tr>' for x in items) + '</table>')
+        h.append('<p>Machine ID ______________ Hours ______ Checked by ______________ Signature ______________</p>'
+                 '<p class="small">Any defect that affects safety: do not use; tag out and report.</p>')
+    elif kind == 'accessories':
+        h.append('<table><tr><th>ID</th><th>Item</th><th>WLL (t)</th><th>Certificate no.</th><th>Next exam</th><th>Pre-use OK</th></tr>' + blank(14, 6) + '</table>')
+    elif kind == 'thorough_exam':
+        h.append('<table>' + ''.join(f'<tr><th style="width:40%">{_e(x)}</th><td class="blank"></td></tr>' for x in [
+            'Employer name and address', 'Address where examined', 'Equipment description and ID', 'Date of manufacture (if known)',
+            'Safe working load(s) and radius', 'Date of last thorough examination', 'Reason: periodic / after installation / after exceptional event',
+            'Defects that are a danger to people', 'Repairs needed and by when', 'Defects to be remedied (not yet dangerous)', 'Tests carried out',
+            'Date of next thorough examination', 'Examiner name and qualification', 'Signature and date', 'Employing organisation of the examiner']) + '</table>')
+    elif kind == 'hand_signals':
+        h.append('<table><tr><th>Signal</th><th>How to give it</th></tr>' + ''.join(f'<tr><td><b>{_e(a)}</b></td><td>{_e(b)}</td></tr>' for a, b in _le.HAND_SIGNALS) + '</table>')
+        h.append('<p class="small">Use one signaller at a time. Agree signals before the lift; anyone may give the emergency stop.</p>')
+    elif kind == 'rescue_plan':
+        h.append('<table>' + ''.join(f'<tr><th style="width:40%">{_e(x)}</th><td class="blank"></td></tr>' for x in [
+            'Who may need rescue (people in basket / rigging at height)', 'Primary rescue method (lower the basket, MEWP, rope rescue kit)',
+            'Back-up if the crane cannot move', 'Rescue team and their training', 'Equipment and where it is kept', 'How to raise the alarm',
+            'First aid and suspension trauma treatment', 'Emergency services number and access route', 'Rescue drill date']) + '</table>')
+    elif kind == 'wind_log':
+        h.append(f'<p>Wind limit for this lift: <b>{v(res.get("wind_limit_ms"), " m/s")}</b>. Stop when the reading reaches the limit.</p>')
+        h.append('<table><tr><th>Time</th><th>Wind (m/s)</th><th>Gust (m/s)</th><th>Where measured</th><th>OK to lift</th><th>Initials</th></tr>' + blank(16, 6) + '</table>')
+    elif kind == 'rigging_plan':
+        h.append('<h2>Rigging gear</h2><table><tr><th>Item</th><th>Value</th></tr>' + ''.join(f'<tr><td>{a}</td><td>{b}</td></tr>' for a, b in [
+            ('Sling arrangement', v(LIFT_SLING_LABELS.get((data.get('rigging') or {}).get('config'), ''))),
+            ('Angle from vertical', v((data.get('rigging') or {}).get('angle_deg'), ' deg')), ('Leg WLL', v((data.get('rigging') or {}).get('sling_wll_t'), ' t')),
+            ('Sling assembly rating', v(res.get('sling_assembly_t'), ' t')), ('Shackle WLL', v((data.get('rigging') or {}).get('shackle_wll_t'), ' t')),
+            ('Hook block', v(res.get('hook_t'), ' t')), ('Rigging weight', v(res.get('rigging_t'), ' t'))]) + '</table>')
+        h.append('<h2>Load against capacity</h2><table><tr><th>Item</th><th>Load</th><th>Capacity</th><th>Used</th></tr>' + ''.join(
+            f'<tr><td>{_e(m["label"])}</td><td>{m["load"]} {m["unit"]}</td><td>{m["capacity"]} {m["unit"]}</td><td>{m["pct"]} %</td></tr>' for m in res.get('meters') or []) + '</table>')
+        if res.get('drop'):
+            h.append(f'<p><b>Dropped load:</b> {_e(res["drop"]["text"])}</p>')
+        h.append('<p class="small">The rigging diagram is on the next page.</p>')
+    h.append('<p class="small">SafeTrackPro Global. Template to complete on site; keep with the lift records.</p>')
+    return ''.join(h)
+
+
+@app.route('/api/lifting/<int:pid>/documents/<kind>', methods=['GET'])
+@jwt_required
+def lift_document_route(pid, kind):
+    user = request.user
+    p = _lift_get(user, pid)
+    if not p:
+        return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+    if kind not in _le.DOC_TEMPLATES:
+        return jsonify({'success': False, 'error': 'Unknown document.'}), 404
+    try:
+        if kind == 'lift_plan':
+            pdf = _lift_pdf(p)
+        else:
+            doc = _lift_story_pdf(_lift_doc_html(kind, p, user))
+            if kind == 'rigging_plan':
+                _lift_draw_elevation(doc, f'{p.ref} - {p.title} - rigging diagram (side view)', _tbt_json(p.result, {}).get('diagram') or {})
+            pdf = doc.tobytes()
+            doc.close()
+    except Exception as e:
+        logger.error(f'lift document {pid}/{kind}: {e}', exc_info=True)
+        return jsonify({'success': False, 'error': 'The document could not be made.'}), 500
+    name = re.sub(r'[^A-Za-z0-9_-]+', '_', f'{p.ref}_{_le.DOC_TEMPLATES[kind][0]}')[:80]
+    resp = send_file(io.BytesIO(pdf), mimetype='application/pdf', as_attachment=True, download_name=f'{name}.pdf')
+    resp.headers['Cache-Control'] = 'private, no-store'
+    return resp
+
+
+@app.route('/api/lifting/templates/<kind>', methods=['GET'])
+@jwt_required
+def lift_template_route(kind):
+    if kind not in _le.DOC_TEMPLATES or kind == 'lift_plan':
+        return jsonify({'success': False, 'error': 'Unknown template.'}), 404
+    try:
+        doc = _lift_story_pdf(_lift_doc_html(kind, None, request.user))
+        pdf = doc.tobytes()
+        doc.close()
+    except Exception as e:
+        logger.error(f'lift template {kind}: {e}', exc_info=True)
+        return jsonify({'success': False, 'error': 'The template could not be made.'}), 500
+    resp = send_file(io.BytesIO(pdf), mimetype='application/pdf', as_attachment=True,
+                     download_name=re.sub(r'[^A-Za-z0-9_-]+', '_', _le.DOC_TEMPLATES[kind][0]) + '.pdf')
+    resp.headers['Cache-Control'] = 'private, no-store'
+    return resp
+
+
+@app.route('/api/lifting/<int:pid>/permits/<int:tid>/pdf', methods=['GET'])
+@jwt_required
+def lift_permit_pdf_route(pid, tid):
+    from html import escape as _e
+    user = request.user
+    t, p = _lp_get(user, tid)
+    if not t or t.plan_id != pid:
+        return jsonify({'success': False, 'error': 'Permit not found.'}), 404
+    d = _lp_dict(t, _lift_names([t.issued_by, t.accepted_by]))
+    ans = d['conditions']
+    html = (f'<h1>{_e(d["number"])} - {_e(d["label"])}</h1><p><b>Status: {_e(t.status.upper())}</b></p>'
+            f'<table><tr><th>Lift plan</th><td>{_e(p.ref)} - {_e(p.title)}</td><th>Site</th><td>{_e(p.site or "")}</td></tr>'
+            f'<tr><th>Valid from</th><td>{t.valid_from.strftime("%d %b %Y %H:%M") if t.valid_from else ""}</td><th>Valid to</th>'
+            f'<td>{t.valid_to.strftime("%d %b %Y %H:%M") if t.valid_to else ""}</td></tr></table>'
+            '<h2>Conditions</h2><table><tr><th>Condition</th><th>Answer</th></tr>' + ''.join(
+                f'<tr><td>{_e(c["text"])}{" *" if c["critical"] else ""}</td><td>{_e(str(ans.get(c["key"], "")).upper())}</td></tr>' for c in d['condition_items']) + '</table>'
+            + (f'<h2>Extra conditions</h2><p>{_e(d["extra_conditions"])}</p>' if d['extra_conditions'] else '') +
+            '<h2>Sign-off</h2><table><tr><th>Issued by</th><td>' + _e(d['issued_by'] or '') + ' ' + _e((d['issued_at'] or '')[:16].replace('T', ' ')) +
+            '</td></tr><tr><th>Area authority</th><td>' + _e(d['area_authority'] or '') + '</td></tr><tr><th>Accepted by (person in charge)</th><td>' +
+            _e(d['receiver_name'] or '') + ' ' + _e((d['accepted_at'] or '')[:16].replace('T', ' ')) + '</td></tr><tr><th>Closed</th><td>' +
+            _e((d['closed_at'] or '')[:16].replace('T', ' ')) + ' ' + _e(d['close_note'] or '') + '</td></tr></table>'
+            '<p class="small">Keep this permit at the lift location while it is active. * = must be YES.</p>')
+    try:
+        doc = _lift_story_pdf(html)
+        pdf = doc.tobytes()
+        doc.close()
+    except Exception as e:
+        logger.error(f'permit pdf {tid}: {e}', exc_info=True)
+        return jsonify({'success': False, 'error': 'The permit PDF could not be made.'}), 500
+    resp = send_file(io.BytesIO(pdf), mimetype='application/pdf', as_attachment=True, download_name=f'{t.number}.pdf')
+    resp.headers['Cache-Control'] = 'private, no-store'
+    return resp
+
+
+# ------------------------------------------------------------------ AI review and lift-day weather
+_LIFT_AI_SYSTEM = ("You are a senior lifting engineer (appointed person) reviewing a lift plan for a crane or lifting operation. "
+                   "Use ONLY the facts given; never invent numbers, standards or site details. Be direct and practical; no emojis. "
+                   "Return JSON: {\"verdict\": \"ready\" | \"needs_changes\" | \"do_not_lift\", \"summary\": string (at most 80 words), "
+                   "\"concerns\": [up to 6 short strings, most serious first], \"missing_controls\": [up to 6], "
+                   "\"sequence\": [4 to 10 short steps for the lift on the day], \"questions\": [up to 4 questions for the planner]}")
+
+
+def _lift_ai_facts(p, res):
+    data = _tbt_json(p.data, {})
+    vals = (res.get('diagram') or {}).get('values') or {}
+    lines = [f"Lift {p.ref}: {p.title}. Equipment: {_lc.EQUIPMENT_TYPES.get(p.equipment_type, (p.equipment_type,))[0]}. Method: {p.lift_method}. Category: {res.get('category')}.",
+             f"Load {res.get('net_t')} t net, contingency {res.get('contingency_pct')} %, total lifted {res.get('gross_t')} t; capacity {res.get('capacity_t')} t at {res.get('governing_radius_m')} m; utilisation {res.get('utilization_pct')} %.",
+             f"Boom angle {vals.get('boom_angle_deg')} deg, tip {vals.get('tip_height_m')} m, hook {vals.get('hook_height_m')} m, sling {vals.get('sling_length_m')} m.",
+             f"Wind limit for this lift {res.get('wind_limit_ms')} m/s; ground pressure {res.get('ground_kpa')} kPa."]
+    for m in res.get('meters') or []:
+        lines.append(f"- {m['label']}: {m['load']} of {m['capacity']} {m['unit']} ({m['pct']} %)")
+    for c in res.get('checks') or []:
+        if c['level'] in ('stop', 'warn'):
+            lines.append(f"{c['level'].upper()}: {c['text']}")
+    if res.get('missing'):
+        lines.append('Missing: ' + '; '.join(res['missing']))
+    site = data.get('site') or {}
+    flags = [k for k in ('power_line', 'over_people', 'blind_lift', 'over_live_plant', 'public_area', 'night', 'over_water', 'cranes_overlap') if site.get(k)]
+    if flags:
+        lines.append('Site: ' + ', '.join(flags))
+    for hzd in (data.get('hazards') or [])[:12]:
+        if isinstance(hzd, dict):
+            lines.append(f"Hazard: {hzd.get('hazard')} (after controls {int(hzd.get('lr') or 0) * int(hzd.get('sr') or 0)})")
+    ppl = data.get('people') or {}
+    lines.append('People named: ' + ', '.join(k for k in ('appointed_person', 'supervisor', 'operator', 'signaller', 'riggers') if str(ppl.get(k) or '').strip()))
+    if data.get('method'):
+        lines.append('Method: ' + str(data['method'])[:1200])
+    return '\n'.join(lines)[:5000]
+
+
+@app.route('/api/lifting/<int:pid>/ai-review', methods=['POST'])
+@jwt_required
+@limiter.limit("10 per minute")
+def lift_ai_review_route(pid):
+    user = request.user
+    p = _lift_get(user, pid)
+    if not p:
+        return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+    res = _lift_refresh(user, p)
+    db.session.commit()
+    try:
+        out, _mi, _u, _d = call_gemini(_lift_ai_facts(p, res), system_instruction=_LIFT_AI_SYSTEM, json_mode=True, temperature=0.2,
+                                       max_tokens=1400, feature='lift_review', use_cache=True, current_user=user)
+    except Exception as e:
+        logger.warning(f'lift AI review failed: {e}')
+        return jsonify({'success': False, 'error': 'The AI review is not available right now. The checks on the page still apply.'}), 503
+    if not isinstance(out, dict):
+        return jsonify({'success': False, 'error': 'The AI review came back empty.'}), 502
+
+    def lst(k, n):
+        return [_rc_text(x, 400) for x in (out.get(k) or []) if isinstance(x, str) and _rc_text(x, 400)][:n]
+    verdict = out.get('verdict') if out.get('verdict') in ('ready', 'needs_changes', 'do_not_lift') else 'needs_changes'
+    if any(c['level'] == 'stop' for c in res.get('checks') or []) and verdict == 'ready':
+        verdict = 'needs_changes'          # the rule checks win over the AI
+    review = {'verdict': verdict, 'summary': _rc_text(out.get('summary'), 800), 'concerns': lst('concerns', 6),
+              'missing_controls': lst('missing_controls', 6), 'sequence': lst('sequence', 10), 'questions': lst('questions', 4),
+              'at': datetime.utcnow().isoformat()}
+    _lift_log(p, 'ai', f'AI review: {verdict.replace("_", " ")}', user.id)
+    db.session.commit()
+    return jsonify({'success': True, 'data': review}), 200
+
+
+@app.route('/api/lifting/<int:pid>/weather', methods=['GET'])
+@jwt_required
+@limiter.limit("20 per minute")
+def lift_weather_route(pid):
+    """Weather, air quality and warnings for this lift's site, and the forecast wind at the planned hour against its limit."""
+    user = request.user
+    p = _lift_get(user, pid)
+    if not p:
+        return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+    data = _tbt_json(p.data, {})
+    where = _rc_text(request.args.get('q') or (data.get('site') or {}).get('location') or p.site or 'auto:ip', 120)
+    key = f'ws_raw_{where}'
+    raw = weather_cache.get(key)
+    if not raw:
+        raw = _ws_fetch_raw(where)
+        if raw:
+            weather_cache.set(key, raw)
+    if not raw:
+        return jsonify({'success': False, 'error': f'No weather found for "{where}". Add the town or coordinates under Site hazards > Location.'}), 502
+    try:
+        local_date = datetime.strptime(str((raw.get('location') or {}).get('localtime') or '')[:10], '%Y-%m-%d').date()
+    except ValueError:
+        local_date = datetime.utcnow().date()
+    res = _tbt_json(p.result, {})
+    analysis = _ws.analyse(raw, today=local_date, lifts=[{'id': p.id, 'ref': p.ref, 'title': p.title, 'wind_limit_ms': res.get('wind_limit_ms')}])
+    lift_hour = None
+    if p.planned_start:
+        want = p.planned_start.strftime('%Y-%m-%d %H')
+        for d in ((raw.get('forecast') or {}).get('forecastday') or []):
+            for h in d.get('hour') or []:
+                if str(h.get('time') or '')[:13] == want:
+                    g = _ws._gust_ms(h)
+                    lim = res.get('wind_limit_ms')
+                    lift_hour = {'time': str(h.get('time')), 'gust_ms': g, 'limit_ms': lim, 'temp_c': h.get('temp_c'),
+                                 'thunder': 'thunder' in _ws._cond(h), 'rain_pct': h.get('chance_of_rain'), 'vis_km': h.get('vis_km'),
+                                 'ok': (g is None or lim is None or g <= lim) and 'thunder' not in _ws._cond(h)}
+    analysis['ai'] = None
+    if request.args.get('ai', '1') == '1':
+        try:
+            facts = _ws.ai_prompt(analysis)
+            if lift_hour:
+                facts += f"\nPlanned lift at {lift_hour['time']}: forecast gust {lift_hour['gust_ms']} m/s against the lift limit {lift_hour['limit_ms']} m/s" + (' with thunder' if lift_hour['thunder'] else '')
+            parsed, _mi, _u, _d = call_gemini(facts, system_instruction=_ws.AI_SYSTEM, json_mode=True, temperature=0.3, max_tokens=900,
+                                              feature='lift_weather', use_cache=True, current_user=user)
+            analysis['ai'] = _ws_clean_ai(parsed)
+        except Exception as e:
+            logger.warning(f'lift weather AI failed: {e}')
+            analysis['ai_error'] = 'The AI briefing is not available right now. The checks below still apply.'
+    return jsonify({'success': True, 'data': {'analysis': analysis, 'lift_hour': lift_hour, 'location': where}}), 200
+
+
+# ============================================================================
+# WEATHER SAFETY ANALYSIS (2026-12-02)
+# ============================================================================
+# GET /api/weather/safety-analysis?q=<place>&ai=1
+#   Rules (weather_safety.py): heat stress (heat index, OSHA levels, WBGT estimate, Gulf midday bans), cold, air quality
+#   (EPA index, WHO PM guidelines), wind for cranes/MEWPs, thunder, rain, visibility, UV, dust, fire spread; hourly
+#   outlook and best working window; today's approved lift plans checked against forecast gusts.
+#   AI (optional): a short briefing written ONLY from those computed facts (call_gemini, cached). If the AI fails,
+#   the rule-based analysis is still returned.
+import weather_safety as _ws
+
+
+def _ws_fetch_raw(location):
+    """Raw WeatherAPI forecast (2 days, hourly, air quality, alerts). fetch_weather_data() flattens the response and
+    drops the hourly data and pollutant values this analysis needs."""
+    api_key = os.environ.get('WEATHERAPI_KEY')
+    if not api_key:
+        return None
+    from urllib.parse import quote as _q
+    q = _q(str(_weather_resolve_q(location or 'auto:ip')), safe=',.-:')
+    try:
+        r = requests.get(f'https://api.weatherapi.com/v1/forecast.json?key={api_key}&q={q}&days=2&aqi=yes&alerts=yes', timeout=15)
+        if r.status_code != 200:
+            logger.warning(f'weather safety: WeatherAPI {r.status_code}')
+            return None
+        data = r.json()
+        return data if isinstance(data, dict) and data.get('current') else None
+    except Exception as e:
+        logger.warning(f'weather safety fetch failed: {e}')
+        return None
+
+
+def _ws_today_lifts(user, local_date):
+    if not getattr(user, 'company_id', None) or local_date is None:
+        return []
+    start = datetime(local_date.year, local_date.month, local_date.day)
+    rows = LiftPlan.query.filter(LiftPlan.company_id == user.company_id, LiftPlan.status.in_(('approved', 'in_progress')),
+                                 LiftPlan.planned_start >= start, LiftPlan.planned_start < start + timedelta(days=1)).limit(50).all()
+    return [{'id': p.id, 'ref': p.ref, 'title': p.title, 'wind_limit_ms': _tbt_json(p.result, {}).get('wind_limit_ms'),
+             'planned_start': _lift_iso(p.planned_start)} for p in rows]
+
+
+def _ws_clean_ai(out):
+    if not isinstance(out, dict):
+        return None
+
+    def lst(k, n):
+        return [_rc_text(x, 300) for x in (out.get(k) or []) if isinstance(x, str) and _rc_text(x, 300)][:n]
+    briefing = _rc_text(out.get('briefing'), 1200)
+    if not briefing:
+        return None
+    return {'briefing': briefing, 'toolbox_points': lst('toolbox_points', 6), 'supervisor_actions': lst('supervisor_actions', 8),
+            'watch_for': lst('watch_for', 5)}
+
+
+@app.route('/api/weather/safety-analysis', methods=['GET'])
+@jwt_required
+@limiter.limit("30 per minute")
+def weather_safety_analysis_route():
+    user = request.user
+    location = get_location_from_request()
+    cache_key = f"ws_raw_{location}"
+    data = weather_cache.get(cache_key)
+    if not data:
+        data = _ws_fetch_raw(location)
+        if data:
+            weather_cache.set(cache_key, data)
+    if not isinstance(data, dict) or not data.get('current'):
+        return jsonify({'success': False, 'error': 'Weather data is not available for this place right now.'}), 502
+    local_date = None
+    try:
+        local_date = datetime.strptime(str((data.get('location') or {}).get('localtime') or '')[:10], '%Y-%m-%d').date()
+    except ValueError:
+        local_date = datetime.utcnow().date()
+    try:
+        lifts = _ws_today_lifts(user, local_date)
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f'weather analysis lifts: {e}')
+        lifts = []
+    analysis = _ws.analyse(data, today=local_date, lifts=lifts)
+    analysis['ai'] = None
+    if request.args.get('ai', '1') == '1':
+        try:
+            parsed, _mi, _usage, _dur = call_gemini(_ws.ai_prompt(analysis), system_instruction=_ws.AI_SYSTEM, json_mode=True,
+                                                    temperature=0.3, max_tokens=900, feature='weather_safety', use_cache=True,
+                                                    current_user=user)
+            analysis['ai'] = _ws_clean_ai(parsed)
+            if analysis['ai'] is None:
+                analysis['ai_error'] = 'The AI briefing came back empty.'
+        except Exception as e:
+            logger.warning(f'weather AI briefing failed: {e}')
+            analysis['ai_error'] = 'The AI briefing is not available right now. The checks below still apply.'
+    return jsonify({'success': True, 'data': analysis}), 200
+
+
 # =====================================================================================================
 # AUTO MIGRATIONS (2026-11-23)
 # Railway's Data tab appends LIMIT to every query, so CREATE/ALTER statements fail there. Instead the
@@ -184132,7 +186046,7 @@ _HARDEN_RULES = (
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -184208,6 +186122,272 @@ try:
         _run_auto_migrations()
 except Exception as _mig_err:
     logger.error('MIGRATION runner failed (app keeps running): %s', _mig_err)
+
+# ============================================================================
+# SOCIAL SIGN-IN — Google, Microsoft, LinkedIn (2026-12-02)
+# ============================================================================
+# Provider logic + models: social_auth.py.  DB: sql/2026-12-02_social_login.sql
+# Rules:
+#  - A provider login never skips our gates: it ends in _finish_login(user) (verified, active, consent,
+#    MFA, company approval, plan/payment) exactly like a password login.
+#  - We only trust an email the provider marks as verified. Linking to an existing account by email
+#    happens only then; linking an account that was never verified also resets its unknown password.
+#  - Platform/system accounts must use password + MFA.
+#  - New people still give country, date of birth and the Terms/Privacy (and DPA) ticks; companies still
+#    wait for approval and pay Enterprise. Only the 6-digit email code is skipped.
+import secrets as _sa_secrets
+from html import escape as _sa_escape
+from urllib.parse import urlencode as _sa_urlencode
+import social_auth as _sa
+
+_SA_STATE_SALT = 'oauth-state'
+_SA_SIGNUP_SALT = 'oauth-signup'
+_SA_SYSTEM_TYPES = ('super_admin', 'safetypro', 'platform_owner')
+
+
+def _sa_is_dev():
+    return app.config.get('ENV') == 'development' or os.getenv('FLASK_DEBUG', '').lower() == 'true'
+
+
+def _sa_is_system(user):
+    return bool(getattr(user, 'is_super_admin', False) or getattr(user, 'is_platform_owner', False)
+                or getattr(user, 'is_system_team', False) or (user.user_type or '') in _SA_SYSTEM_TYPES)
+
+
+def _sa_back_to_app(origin, **fragment):
+    """Back to the frontend login page. Values go in the #fragment so they never reach a server log."""
+    resp = redirect(f"{origin}/login#{_sa_urlencode(fragment)}")
+    resp.delete_cookie(_sa.STATE_COOKIE, path='/api/auth/oauth')
+    resp.headers['Cache-Control'] = 'no-store'
+    resp.headers['Referrer-Policy'] = 'no-referrer'
+    return resp
+
+
+def _sa_link_notice(user, label):
+    try:
+        send_email(user.email, f"{label} sign-in added to your account", f"""
+            <div style="font-family: Arial, sans-serif; color: #1f2937; max-width: 560px; line-height: 1.6;">
+              <p>Hello {_sa_escape(user.name or '')},</p>
+              <p>You can now sign in to SafeTrackPro Global with your {label} account ({_sa_escape(user.email)}).
+                 Your password still works as before.</p>
+              <p>If this was not you, reset your password straight away and contact
+                 <a href="mailto:support@safetrackproglobal.com">support@safetrackproglobal.com</a>.</p>
+              <p>SafeTrackPro Global</p>
+            </div>""")
+    except Exception as mail_err:
+        logger.warning(f"Social link notice not sent to user {user.id}: {mail_err}")
+
+
+def _sa_ticket_for(profile, account_type):
+    """Find or link the account for a verified provider identity and return a one-time ticket.
+    No account yet -> a sign-up ticket (the person finishes sign-up in the app)."""
+    from sqlalchemy import func
+    now = datetime.utcnow()
+    label = _sa.PROVIDERS[profile['provider']]['label']
+    ident = _sa.UserIdentity.query.filter_by(provider=profile['provider'], subject=profile['subject']).first()
+    user = User.query.get(ident.user_id) if ident else None
+
+    if user is None:
+        if not profile['email']:
+            raise _sa.SocialAuthError('no_email', f"{profile['provider']} returned no email")
+        if not profile['email_verified']:
+            raise _sa.SocialAuthError('email_unverified', f"{profile['provider']} email not verified")
+        user = User.query.filter(func.lower(User.email) == profile['email']).first()
+        if user is not None:
+            if _sa_is_system(user):
+                raise _sa.SocialAuthError('use_password', f'system account {user.id}')
+            was_verified = bool(user.verified)
+            if not was_verified:
+                # The provider just proved who owns this mailbox. Whoever started this unverified
+                # signup may not be them, so that password must stop working.
+                user.password_hash = generate_password_hash(_sa.strong_random_password())
+                user.verified = True
+                user.verified_at = now
+                user.is_active = True
+                if user.user_type != 'admin':
+                    user.approval_status = 'approved'
+                Verification.query.filter_by(email=user.email).delete()
+            ident = _sa.UserIdentity(user_id=user.id, provider=profile['provider'], subject=profile['subject'],
+                                     email=profile['email'])
+            db.session.add(ident)
+            db.session.commit()
+            logger.info(f"Social sign-in: {profile['provider']} linked to user {user.id} (was_verified={was_verified})")
+            if was_verified:
+                _sa_link_notice(user, label)
+
+    if user is not None:
+        if _sa_is_system(user):
+            raise _sa.SocialAuthError('use_password', f'system account {user.id}')
+        ident.last_used_at = now
+        db.session.commit()
+        return _sa.issue_ticket(profile, user_id=user.id)
+    return _sa.issue_ticket(profile, account_type=account_type)
+
+
+@app.route('/api/auth/oauth/providers', methods=['GET'])
+def social_providers():
+    """Which sign-in buttons to show. A provider appears only when its keys are set."""
+    return jsonify({'providers': [
+        {'id': n, 'label': _sa.PROVIDERS[n]['label'], 'start_url': f"{_sa.public_base()}/api/auth/oauth/{n}/start"}
+        for n in _sa.enabled_providers()
+    ]})
+
+
+@app.route('/api/auth/oauth/<provider>/start', methods=['GET'])
+@limiter.limit("20 per minute")
+def social_start(provider):
+    dev = _sa_is_dev()
+    origin = _sa.safe_origin(request.args.get('origin'), dev)
+    if provider not in _sa.enabled_providers():
+        return _sa_back_to_app(origin, social_error='unavailable')
+    account_type = 'admin' if request.args.get('type') == 'admin' else 'user'
+    st = _sa.new_state()
+    packed = _sa.pack(app.config['SECRET_KEY'], _SA_STATE_SALT, {
+        'p': provider, 's': st['state'], 'n': st['nonce'], 'v': st['verifier'], 'o': origin, 't': account_type})
+    resp = redirect(_sa.authorize_url(provider, st))
+    resp.set_cookie(_sa.STATE_COOKIE, packed, max_age=_sa.STATE_MAX_AGE, httponly=True,
+                    secure=not dev, samesite='Lax', path='/api/auth/oauth')
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
+
+
+@app.route('/api/auth/oauth/<provider>/callback', methods=['GET'])
+@limiter.limit("30 per minute")
+def social_callback(provider):
+    dev = _sa_is_dev()
+    origin = _sa.DEFAULT_ORIGINS[0]
+    try:
+        raw = request.cookies.get(_sa.STATE_COOKIE)
+        if not raw:
+            raise _sa.SocialAuthError('expired', 'no state cookie')
+        st = _sa.unpack(app.config['SECRET_KEY'], _SA_STATE_SALT, raw, _sa.STATE_MAX_AGE)
+        origin = _sa.safe_origin(st.get('o'), dev)
+        if st.get('p') != provider or provider not in _sa.enabled_providers():
+            raise _sa.SocialAuthError('invalid_state', 'provider mismatch')
+        if not _sa_secrets.compare_digest(str(request.args.get('state') or ''), str(st.get('s') or '')):
+            raise _sa.SocialAuthError('invalid_state', 'state mismatch')
+        err = request.args.get('error')
+        if err:
+            code = 'cancelled' if err in ('access_denied', 'user_cancelled_login', 'user_cancelled_authorize',
+                                          'consent_required') else 'provider_error'
+            raise _sa.SocialAuthError(code, f"{err}: {str(request.args.get('error_description') or '')[:200]}")
+        code = request.args.get('code')
+        if not code:
+            raise _sa.SocialAuthError('provider_error', 'no code')
+        tokens = _sa.exchange_code(provider, code, st['v'])
+        claims = _sa.verify_id_token(provider, tokens['id_token'], st['n'])
+        profile = _sa.profile_from_claims(provider, claims)
+        ticket = _sa_ticket_for(profile, st.get('t'))
+        return _sa_back_to_app(origin, social=ticket)
+    except _sa.SocialAuthError as e:
+        db.session.rollback()
+        logger.warning(f"Social sign-in ({provider}) failed: {e.code} {e.detail}")
+        return _sa_back_to_app(origin, social_error=e.code)
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f"Social sign-in ({provider}) error: {e}", exc_info=True)
+        return _sa_back_to_app(origin, social_error='server_error')
+
+
+@app.route('/api/auth/oauth/exchange', methods=['POST'])
+@limiter.limit("10 per minute")
+def social_exchange():
+    """Swap the one-time ticket for the normal login response (or the 'finish sign-up' step)."""
+    data = request.get_json(silent=True) or {}
+    t = _sa.consume_ticket(str(data.get('ticket') or ''))
+    if t is None:
+        return jsonify({'success': False, 'code': 'ticket_invalid',
+                        'error': 'This sign-in link has expired. Please try again.'}), 400
+    label = _sa.PROVIDERS.get(t.provider, {}).get('label', t.provider)
+    if t.user_id:
+        user = User.query.get(t.user_id)
+        if user is None or _sa_is_system(user):
+            return jsonify({'success': False, 'code': 'use_password',
+                            'error': 'Please sign in with your email and password.'}), 403
+        try:
+            return _finish_login(user)
+        except Exception as e:
+            db.session.rollback()
+            logger.error(f"Social login finish error for user {user.id}: {e}", exc_info=True)
+            return jsonify({'success': False, 'error': 'Authentication service temporarily unavailable'}), 500
+    signup_token = _sa.pack(app.config['SECRET_KEY'], _SA_SIGNUP_SALT,
+                            {'p': t.provider, 's': t.subject, 'e': t.email, 'n': t.name or ''})
+    return jsonify({'success': True, 'stage': 'social_signup', 'signup_token': signup_token,
+                    'email': t.email, 'name': t.name or '', 'provider': t.provider, 'provider_label': label,
+                    'account_type': t.account_type or 'user'}), 200
+
+
+@app.route('/api/auth/oauth/complete-signup', methods=['POST'])
+@limiter.limit("5 per minute")
+def social_complete_signup():
+    """New person from a provider: same form and same server rules as /api/auth/register or
+    /api/admin/register, with the provider's verified email and no 6-digit code."""
+    from sqlalchemy import func
+    try:
+        data = request.get_json()   # Flask caches this dict; register()/admin_register() read the same one
+    except Exception:
+        data = None
+    if not isinstance(data, dict):
+        return jsonify({'error': 'No JSON data provided'}), 400
+    try:
+        info = _sa.unpack(app.config['SECRET_KEY'], _SA_SIGNUP_SALT, str(data.pop('signup_token', '') or ''),
+                          _sa.SIGNUP_MAX_AGE)
+    except _sa.SocialAuthError:
+        return jsonify({'error': 'Your sign-up session expired. Please choose your sign-in option again.',
+                        'code': 'signup_expired'}), 400
+    email = info['e']
+    if User.query.filter(func.lower(User.email) == email).first() is not None \
+            or _sa.UserIdentity.query.filter_by(provider=info['p'], subject=info['s']).first() is not None:
+        return jsonify({'error': 'An account with this email already exists. Please sign in.', 'code': 'EMAIL_EXISTS'}), 409
+
+    is_admin = data.get('user_type') == 'admin'
+    data['email'] = email
+    data['name'] = (str(data.get('name') or '').strip() or info['n'] or email.split('@')[0])[:120]
+    data['password'] = _sa.strong_random_password()
+    g.social_signup_email = email
+    resp = admin_register() if is_admin else register()
+    r, status = (resp[0], resp[1]) if isinstance(resp, tuple) else (resp, resp.status_code)
+    body = r.get_json(silent=True) or {}
+    if status not in (200, 201):
+        body.pop('verification_code', None)
+        return jsonify(body), status
+
+    user = User.query.filter(func.lower(User.email) == email).first()
+    if user is None:
+        logger.error(f"Social sign-up: register returned {status} but no user for {email}")
+        return jsonify({'error': 'Registration failed. Please try again.'}), 500
+    now = datetime.utcnow()
+    user.verified = True
+    user.verified_at = now
+    Verification.query.filter_by(email=email).delete()
+    db.session.add(_sa.UserIdentity(user_id=user.id, provider=info['p'], subject=info['s'], email=email,
+                                    last_used_at=now))
+    label = _sa.PROVIDERS.get(info['p'], {}).get('label', info['p'])
+    logger.info(f"Social sign-up ({info['p']}): user {user.id} type={user.user_type}")
+
+    if user.user_type == 'admin':
+        db.session.commit()
+        return jsonify({'success': True, 'stage': 'needs_approval', 'redirect_to': '/pending-approval',
+                        'message': 'Your company is registered and waiting for approval by our team. '
+                                   'We will email you when it is approved (usually within 24 hours).'}), 201
+    if getattr(user, 'is_minor', False) and not getattr(user, 'guardian_consent_given', False):
+        db.session.commit()
+        return jsonify({'success': True, 'stage': 'needs_guardian_consent',
+                        'redirect_to': '/pending-approval?status=guardian',
+                        'message': 'Your parent or guardian must approve your account before you can sign in.'}), 201
+
+    user.is_active = True
+    user.approval_status = 'approved'
+    db.session.commit()
+    try:
+        create_notification(user.id, "Welcome to SafeTrackPro Global",
+                            f"Your account is active. You signed up with {label}.", "success", "medium")
+    except Exception as notify_error:
+        logger.warning(f"Welcome notification failed: {notify_error}")
+    ticket = _sa.issue_ticket({'provider': info['p'], 'subject': info['s'], 'email': email, 'name': user.name},
+                              user_id=user.id)
+    return jsonify({'success': True, 'stage': 'social_ready', 'ticket': ticket}), 201
+
 
 if __name__ == '__main__':
     print("\n" + "="*60)

@@ -44,6 +44,10 @@ COPY pdf_edit_engine.py .
 COPY permit_templates.py .
 COPY env_documents.py .
 COPY env_analytics.py .
+COPY social_auth.py .
+COPY lift_calc.py .
+COPY lift_engineering.py .
+COPY weather_safety.py .
 COPY sql/ ./sql/
 COPY detector/ ./detector/
 
