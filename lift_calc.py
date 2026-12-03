@@ -13,6 +13,7 @@ Units: tonnes (t), metres (m), metres per second (m/s), kilopascals (kPa = kN/m2
 import math
 
 import lift_engineering as E
+import lift_charts as LC
 
 G = 9.81  # m/s2
 
@@ -238,6 +239,16 @@ def drawing_measures(drawing):
     picks = [pt(s) for s in shapes if s.get('type') == 'pick' and pt(s)]
     downs = [pt(s) for s in shapes if s.get('type') == 'setdown' and pt(s)]
     out = {'radii': [], 'max_radius_m': None, 'power_line_clearance_m': None}
+    crane_shapes = [s for s in shapes if s.get('type') == 'crane' and pt(s)]
+    if crane_shapes:
+        c0 = pt(crane_shapes[0])
+        out['heading'] = _f(crane_shapes[0].get('heading_deg'))
+        if picks:
+            out['pick_bearing'] = _r(LC.bearing(c0, picks[0]), 1)
+            out['pick_radius'] = _r(math.hypot(picks[0][0] - c0[0], picks[0][1] - c0[1]), 2)
+        if downs:
+            out['setdown_bearing'] = _r(LC.bearing(c0, downs[0]), 1)
+            out['setdown_radius'] = _r(math.hypot(downs[0][0] - c0[0], downs[0][1] - c0[1]), 2)
     for label, c in cranes:
         for kind, pts in (('pick', picks), ('set-down', downs)):
             for p in pts:
@@ -307,25 +318,87 @@ def evaluate(data, cranes_state=None, accessories_state=None):
     # ── capacity ──
     radius = _f(crane.get('radius_m'))
     draw = drawing_measures(_d(data.get('drawing')))
+    # boom deflection: the loaded radius is larger than the unloaded one (planning allowance, % of radius)
+    defl = _f(crane.get('deflection_pct'))
+    if defl is None:
+        defl = LC.DEFLECTION_DEFAULT.get(etype, 0.0)
+    defl = max(0.0, min(defl, 15.0))
+    kdef = 1 + defl / 100.0
+    # crane library model (injected by the app as crane['_model'] = {'label', 'example', 'verified', 'config'})
+    model = crane.get('_model') if isinstance(crane.get('_model'), dict) else None
+    mcfg = model.get('config') if model and isinstance(model.get('config'), dict) else None
+    boom_m = _f(crane.get('boom_m'))
+    model_info = None
+    if mcfg:
+        rows_, note_ = LC.chart_list(mcfg, boom_m)
+        crane = dict(crane, chart=rows_)
+        model_info = {'label': model.get('label'), 'config': mcfg.get('label'), 'example': bool(model.get('example')),
+                      'verified': model.get('verified'), 'boom_m': boom_m, 'note': note_, 'zones': [z['name'] for z in mcfg.get('zones') or []]}
+        if model.get('example'):
+            check('model', 'stop', 'The EXAMPLE crane chart is made up for training. Use your crane\'s own chart for a real lift.')
+        elif not model.get('verified'):
+            check('model', 'warn', f"{model.get('label')}: the chart in the library has not been checked against the maker's chart yet.")
+        if boom_m is None:
+            missing.append('Boom length (to read the library chart)')
+        elif not rows_:
+            check('chart', 'stop', f"{note_ or 'No capacity'} in {model.get('label')} ({mcfg.get('label')}): this configuration cannot make the lift.")
+        elif note_:
+            check('chart', 'info', note_ + '.')
     chart = E.clean_chart(crane.get('chart'))
     pick_r, down_r = _f(crane.get('pick_radius_m')), _f(crane.get('setdown_radius_m'))
     radii = [x for x in (radius, pick_r, down_r, draw['max_radius_m']) if x is not None and x > 0]
     gov_r = max(radii) if radii else None
     cap = _f(crane.get('chart_capacity_t'))
     steps = []
+    if defl and gov_r and (chart or mcfg):
+        check('deflection', 'info', f'Boom deflection allowance {defl:g} %: the chart is read at {gov_r * kdef:.1f} m instead of {gov_r:.1f} m.')
     if chart:
         for label, r_ in (('Pick', pick_r), ('Set-down', down_r), ('Planned radius', radius), ('Largest on drawing', draw['max_radius_m'])):
             if r_:
-                c_ = E.capacity_from_chart(chart, r_)
-                steps.append({'label': label, 'radius_m': _r(r_, 2), 'capacity_t': c_, 'util_pct': _r(100.0 * gross / c_, 1) if c_ else None})
+                c_ = E.capacity_from_chart(chart, r_ * kdef)
+                steps.append({'label': label, 'radius_m': _r(r_, 2), 'loaded_radius_m': _r(r_ * kdef, 2), 'capacity_t': c_,
+                              'util_pct': _r(100.0 * gross / c_, 1) if c_ else None})
         if gov_r:
-            c_ = E.capacity_from_chart(chart, gov_r)
+            c_ = E.capacity_from_chart(chart, gov_r * kdef)
             if c_ is None:
-                check('chart', 'stop', f"{gov_r:.1f} m is beyond the load chart (it ends at {chart[-1]['radius_m']:g} m): this configuration cannot make the lift.")
+                check('chart', 'stop', f"{gov_r * kdef:.1f} m is beyond the load chart (it ends at {chart[-1]['radius_m']:g} m): this configuration cannot make the lift.")
             else:
                 if cap and abs(cap - c_) > 1e-6:
-                    check('chart', 'info', f'Capacity taken from the load chart at {gov_r:.1f} m: {c_:g} t (the typed figure {cap:g} t is not used).')
+                    check('chart', 'info', f'Capacity taken from the load chart at {gov_r * kdef:.1f} m: {c_:g} t (the typed figure {cap:g} t is not used).')
                 cap = c_
+    # ── capacity all along the slew, pick to set-down (needs a library chart and the angles) ──
+    slew = None
+    heading = _f(crane.get('heading_deg'))
+    if heading is None:
+        heading = draw.get('heading')
+    pb, db_ = _f(crane.get('pick_bearing_deg')), _f(crane.get('setdown_bearing_deg'))
+    if pb is None:
+        pb = draw.get('pick_bearing')
+    if db_ is None:
+        db_ = draw.get('setdown_bearing')
+    sp_r = pick_r or draw.get('pick_radius') or radius
+    sd_r = down_r or draw.get('setdown_radius') or radius
+    if mcfg and boom_m and method != 'tandem':
+        if None not in (heading, pb, db_, sp_r, sd_r):
+            slew = LC.slew_path(mcfg, boom_m, gross, heading, pb, db_, sp_r, sd_r, crane.get('slew_dir') or 'short', defl)
+        elif len(mcfg.get('zones') or []) > 1:
+            check('slew', 'info', 'Enter the crane heading and the pick and set-down bearings (or draw them) to check every zone along the slew. '
+                                  'Until then the lowest zone is used everywhere.')
+    if slew and slew['worst']:
+        w = slew['worst']
+        if w['capacity_t'] is None:
+            check('slew', 'stop', f"Not allowed at bearing {w['bearing']:.0f}° ({w['zone']} zone) at {w['radius_m']:.1f} m: re-plan the slew direction or the set-up.")
+        else:
+            lvl = 'stop' if w['util_pct'] > 100 else 'warn' if w['util_pct'] > UTIL_CRITICAL else 'ok'
+            check('slew', lvl, f"Slew {abs(slew['span_deg']):.0f}° {'clockwise' if slew['direction'] == 'cw' else 'anticlockwise'}: lowest capacity "
+                               f"{w['capacity_t']:g} t at bearing {w['bearing']:.0f}° ({w['zone']} zone, {w['radius_m']:.1f} m), {w['util_pct']:.0f} % used.")
+            # the path covers pick to set-down; it replaces the all-zones figure unless a larger radius lies outside it
+            covers = gov_r is None or gov_r <= max(sp_r, sd_r) + 1e-6
+            if covers or cap is None or w['capacity_t'] < cap:
+                cap = w['capacity_t']
+                gov_r = w['radius_m'] / kdef
+        for o in slew['over']:
+            check('slew_over', 'stop', f"Over capacity from bearing {o['from']:.0f}° to {o['to']:.0f}° ({o['zone']} zone). Slew the other way or re-plan.")
     util = util2 = share1 = None
     if not cap or cap <= 0:
         if not (chart and gov_r):
@@ -570,6 +643,8 @@ def evaluate(data, cranes_state=None, accessories_state=None):
         'overload': overload, 'drop': drop, 'diagram': geo, 'risk': hz,
         'permits_suggested': E.suggest_permits(data, category),
         'standards': E.STANDARDS.get(etype, []) + E.COMMON_STANDARDS,
+        'deflection_pct': _r(defl, 1), 'model': model_info, 'slew': slew,
+        'rose': LC.rose(mcfg, boom_m, (gov_r or 0) * kdef, heading or 0.0) if mcfg and boom_m and gov_r else [],
     }
 
 

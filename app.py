@@ -184441,7 +184441,7 @@ def _lift_evaluate(user, p, data=None):
     data['lift_method'] = p.lift_method
     data['drawing'] = _tbt_json(p.drawing, {})
     cs, acc = _lift_equipment_state(user, data)
-    return _lc.evaluate(data, cs, acc)
+    return _lc.evaluate(_lift_attach_model(user, data), cs, acc)
 
 
 def _lift_iso(d):
@@ -184543,7 +184543,10 @@ def _lift_clean_data(raw):
         if isinstance(v, (int, float, bool)) or v is None:
             return v
         return None
-    return clean(raw)
+    out = clean(raw)
+    if isinstance(out.get('crane'), dict):
+        out['crane'].pop('_model', None)        # the library chart is always loaded on the server
+    return out
 
 
 def _lift_clean_drawing(raw):
@@ -184555,7 +184558,7 @@ def _lift_clean_drawing(raw):
         if not isinstance(s, dict) or s.get('type') not in kinds:
             continue
         o = {'id': _rc_text(s.get('id'), 40), 'type': s['type'], 'label': _rc_text(s.get('label'), 80)}
-        for k in ('x', 'y', 'w', 'h', 'radius_m', 'footprint_m'):
+        for k in ('x', 'y', 'w', 'h', 'radius_m', 'footprint_m', 'heading_deg'):
             v = _lc._f(s.get(k))
             if v is not None and abs(v) < 100000:
                 o[k] = round(v, 3)
@@ -184681,7 +184684,7 @@ def lift_calc_route():
     data['lift_method'] = body.get('lift_method') if body.get('lift_method') in ('single', 'tandem', 'personnel') else 'single'
     data['drawing'] = _lift_clean_drawing(body.get('drawing'))
     cs, acc = _lift_equipment_state(user, data)
-    return jsonify({'success': True, 'data': _lc.evaluate(data, cs, acc)}), 200
+    return jsonify({'success': True, 'data': _lc.evaluate(_lift_attach_model(user, data), cs, acc)}), 200
 
 
 @app.route('/api/lifting/weight', methods=['POST'])
@@ -185287,6 +185290,8 @@ def _lift_pdf(p):
         _lift_draw_elevation(doc, f'{p.ref} - {p.title} - rigging diagram (side view)', res['diagram'])
     if drawing.get('shapes'):
         _lift_draw_page(doc, p, drawing, data)
+    if res.get('rose'):
+        _lift_draw_slew(doc, f'{p.ref} - {p.title} - capacity around the slew', res)
     out = doc.tobytes()
     doc.close()
     return out
@@ -185308,6 +185313,83 @@ def lift_pdf_route(pid):
     resp = send_file(io.BytesIO(pdf), mimetype='application/pdf', as_attachment=True, download_name=f'{safe}.pdf')
     resp.headers['Cache-Control'] = 'private, no-store'
     return resp
+
+
+def _lift_draw_slew(doc, title, res, info=None):
+    """Capacity rose at the working radius + the slew path coloured by utilisation (A4 landscape, vector)."""
+    import fitz as _fz
+    rose, slew, load = res.get('rose') or [], res.get('slew') or {}, res.get('gross_t') or 0
+    if not rose:
+        return
+    page = doc.new_page(width=842, height=595)
+    page.insert_text((30, 32), title[:110], fontsize=13, color=(0.04, 0.24, 0.57))
+    m = res.get('model') or {}
+    page.insert_text((30, 46), f"{m.get('label') or ''} - {m.get('config') or ''} - boom {m.get('boom_m') or '-'} m"[:150], fontsize=8, color=(0.3, 0.3, 0.3))
+    col = {'good': (0.04, 0.67, 0.14), 'warning': (0.98, 0.70, 0.08), 'serious': (0.95, 0.54, 0.35), 'critical': (0.86, 0.24, 0.24)}
+
+    def st(u, cap):
+        if cap is None:
+            return 'critical'
+        return 'critical' if u > 100 else 'serious' if u > 90 else 'warning' if u > 75 else 'good'
+    C, RR = _fz.Point(250, 300), 200.0
+    caps = [p['capacity_t'] for p in rose if p.get('capacity_t') is not None]
+    cmax = max([load] + caps + [1]) * 1.1
+
+    def pol(b, r):
+        return _fz.Point(C.x + r * math.sin(math.radians(b)), C.y - r * math.cos(math.radians(b)))
+    sh = page.new_shape()
+    for f in (0.25, 0.5, 0.75, 1.0):
+        sh.draw_circle(C, RR * f)
+    sh.finish(color=(0.85, 0.85, 0.85), width=0.5)
+    step = (rose[1]['bearing'] - rose[0]['bearing']) if len(rose) > 1 else 5
+    for p in rose:
+        cap = p.get('capacity_t')
+        r = 0 if cap is None else cap / cmax * RR
+        if r <= 0:
+            continue
+        pts = [C] + [pol(p['bearing'] - step / 2 + step * i / 4, r) for i in range(5)] + [C]
+        sh.draw_polyline(pts)
+        sh.finish(color=(1, 1, 1), fill=col[st(100.0 * load / cap, cap)], width=0.4, fill_opacity=0.6)
+    if load:
+        sh.draw_circle(C, load / cmax * RR)
+        sh.finish(color=(0.1, 0.1, 0.1), width=1, dashes='[3 2] 0')
+    pts = slew.get('points') or []
+    for a, b in zip(pts, pts[1:]):
+        sh.draw_line(pol(a['bearing'], RR + 12), pol(b['bearing'], RR + 12))
+        sh.finish(color=col[st(b.get('util_pct') or 0, b.get('capacity_t'))], width=5)
+    h = slew.get('heading')
+    if h is not None:
+        sh.draw_line(C, pol(h, RR * 0.3))
+        sh.finish(color=(0.1, 0.1, 0.1), width=2)
+    sh.commit()
+    for b, t in ((0, 'N'), (90, 'E'), (180, 'S'), (270, 'W')):
+        q = pol(b, RR + 28)
+        page.insert_text((q.x - 3, q.y + 3), t, fontsize=9, color=(0.4, 0.4, 0.4))
+    if pts:
+        for q, t in ((pts[0], 'P'), (pts[-1], 'S')):
+            z = pol(q['bearing'], RR + 12)
+            page.draw_circle(z, 6, color=(0.1, 0.1, 0.1), fill=(1, 1, 1))
+            page.insert_text((z.x - 3, z.y + 3), t, fontsize=8, color=(0.1, 0.1, 0.1))
+    # legend and figures
+    x, y = 500, 80
+    for k, lab in (('good', 'Within 75 %'), ('warning', '75 to 90 %'), ('serious', '90 to 100 %'), ('critical', 'Over capacity / not allowed')):
+        page.draw_rect(_fz.Rect(x, y - 7, x + 14, y + 1), color=None, fill=col[k])
+        page.insert_text((x + 20, y), lab, fontsize=8.5)
+        y += 14
+    page.insert_text((x, y + 4), f'Dashed ring: total load {load:g} t. Arrow: front of the carrier. P pick, S set-down.', fontsize=7.5, color=(0.3, 0.3, 0.3))
+    y += 26
+    w = slew.get('worst') or {}
+    gr, dp = res.get('governing_radius_m'), res.get('deflection_pct') or 0
+    lines = [f"Working radius {gr if gr is not None else '-'} m" + (f" (chart read at {gr * (1 + dp / 100):.2f} m with {dp:g} % boom deflection)" if gr and dp else ''),
+             f"Slew: {abs(slew.get('span_deg') or 0):.0f} deg {'clockwise' if slew.get('direction') == 'cw' else 'anticlockwise'}, "
+             f"bearing {slew.get('pick_bearing', '-')} to {slew.get('setdown_bearing', '-')}" if slew else 'Slew angles not entered: lowest zone used all round.',
+             f"Lowest capacity on the slew: {w.get('capacity_t', '-')} t at {w.get('bearing', '-')} deg ({w.get('zone', '-')} zone), {w.get('util_pct', '-')} % used" if w else '',
+             'Over capacity: ' + '; '.join(f"{o['from']:.0f} to {o['to']:.0f} deg" for o in slew.get('over') or []) if slew.get('over') else 'No part of the slew is over capacity.' if slew else '']
+    for ln in [x_ for x_ in lines if x_]:
+        page.insert_textbox(_fz.Rect(x, y, 820, y + 40), ln, fontsize=8.5)
+        y += 30
+    if info:
+        _lift_title_block(page, info)
 
 
 def _lift_title_block(page, info):
@@ -185369,6 +185451,10 @@ def lift_drawings_pdf_route(pid):
             info = _lift_drawing_info(p, res, user, 2, n)
             info[0] = ('Title', f'{p.ref} - {p.title} - plan view')
             _lift_title_block(doc[-1], info)
+        if res.get('rose'):
+            info = _lift_drawing_info(p, res, user, n + 1, n + 1)
+            info[0] = ('Title', f'{p.ref} - {p.title} - capacity around the slew')
+            _lift_draw_slew(doc, f'{p.ref} - {p.title} - capacity around the slew', res, info)
         if paper == 'a3':
             big = _fz.open()
             for i in range(doc.page_count):
@@ -186135,6 +186221,189 @@ def weather_safety_analysis_route():
 
 
 # =====================================================================================================
+# LIFTING: CRANE LIBRARY AND LOAD CHARTS (2026-12-04)
+# Each company keeps its cranes with the load charts from the maker (pasted / imported). Plans pick a crane, a
+# configuration and a boom length; lift_charts.py reads the chart (conservative rules), checks every slew zone
+# along the path from pick to set-down and adds a boom deflection allowance. Nothing from a maker is shipped:
+# the only built-in chart is a made-up EXAMPLE, and any plan that uses it gets a stop.
+# DB: sql/2026-12-04_lift_crane_models.sql (auto migration).
+import lift_charts as _lch
+
+
+class LiftCraneModel(db.Model):
+    __tablename__ = 'lift_crane_models'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), index=True)
+    owner_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    maker = db.Column(db.String(80), nullable=False)
+    model = db.Column(db.String(120), nullable=False)
+    equipment_type = db.Column(db.String(30), nullable=False, default='mobile_crane')
+    max_capacity_t = db.Column(db.Float)
+    data = db.Column(db.Text)
+    source = db.Column(db.String(300))
+    is_example = db.Column(db.Boolean, nullable=False, default=False)
+    verified_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    verified_name = db.Column(db.String(120))
+    verified_at = db.Column(db.DateTime)
+    archived = db.Column(db.Boolean, nullable=False, default=False)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _lcm_scope(q, user):
+    if getattr(user, 'company_id', None):
+        return q.filter(LiftCraneModel.company_id == user.company_id)
+    return q.filter(LiftCraneModel.company_id.is_(None), LiftCraneModel.owner_id == user.id)
+
+
+def _lcm_get(user, mid):
+    try:
+        mid = int(mid)
+    except (TypeError, ValueError):
+        return None
+    m = db.session.get(LiftCraneModel, mid)
+    if not m:
+        return None
+    if getattr(user, 'company_id', None):
+        return m if m.company_id == user.company_id else None
+    return m if m.company_id is None and m.owner_id == user.id else None
+
+
+def _lcm_can_edit(user):
+    return not getattr(user, 'company_id', None) or _rc_staff(user)
+
+
+def _lcm_label(m):
+    return f'{m.maker} {m.model}'.strip()
+
+
+def _lcm_dict(m, full=False):
+    data = _tbt_json(m.data, {})
+    cfgs = data.get('configs') or []
+    out = {'id': m.id, 'maker': m.maker, 'model': m.model, 'label': _lcm_label(m), 'equipment_type': m.equipment_type,
+           'equipment_label': _lc.EQUIPMENT_TYPES.get(m.equipment_type, (m.equipment_type,))[0], 'max_capacity_t': m.max_capacity_t,
+           'source': m.source, 'example': bool(m.is_example), 'verified_name': m.verified_name, 'verified_at': _lift_iso(m.verified_at),
+           'configs': [{'id': c.get('id'), 'label': c.get('label'), 'boom_lengths': c.get('boom_lengths'), 'zones': [z.get('name') for z in c.get('zones') or []],
+                        'counterweight_t': c.get('counterweight_t'), 'outriggers': c.get('outriggers')} for c in cfgs],
+           'updated_at': _lift_iso(m.updated_at)}
+    if full:
+        out['configs_full'] = cfgs
+    return out
+
+
+def _lift_attach_model(user, data):
+    """Load the chosen library crane into data['crane']['_model'] (never trusted from the client)."""
+    crane = data.get('crane') if isinstance(data.get('crane'), dict) else None
+    if crane is None:
+        return data
+    crane = dict(crane)
+    crane.pop('_model', None)
+    mid, cid = crane.get('model_id'), crane.get('model_config')
+    if mid:
+        m = _lcm_get(user, mid)
+        if m and not m.archived:
+            cfgs = _tbt_json(m.data, {}).get('configs') or []
+            cfg = next((c for c in cfgs if c.get('id') == cid), cfgs[0] if len(cfgs) == 1 else None)
+            if cfg:
+                crane['_model'] = {'id': m.id, 'label': _lcm_label(m), 'example': bool(m.is_example),
+                                   'verified': m.verified_name if m.verified_at else None, 'config': cfg}
+    data = dict(data)
+    data['crane'] = crane
+    return data
+
+
+@app.route('/api/lifting/cranes', methods=['GET', 'POST'])
+@jwt_required
+def lift_cranes_route():
+    user = request.user
+    if request.method == 'GET':
+        rows = _lcm_scope(LiftCraneModel.query, user).filter(LiftCraneModel.archived.is_(False)).order_by(LiftCraneModel.maker, LiftCraneModel.model).all()
+        return jsonify({'success': True, 'data': [_lcm_dict(m) for m in rows], 'can_edit': _lcm_can_edit(user)}), 200
+    if not _lcm_can_edit(user):
+        return jsonify({'success': False, 'error': 'Only supervisors and managers can add cranes to the library.'}), 403
+    body = request.get_json(silent=True) or {}
+    if body.get('example'):
+        raw = _lch.example_model()
+    else:
+        raw = body
+    clean, problems = _lch.clean_model(raw)
+    if problems:
+        return jsonify({'success': False, 'error': 'The crane chart needs fixing.', 'problems': problems[:20]}), 400
+    et = raw.get('equipment_type') if raw.get('equipment_type') in _lc.EQUIPMENT_TYPES else 'mobile_crane'
+    if _lcm_scope(LiftCraneModel.query, user).filter(LiftCraneModel.archived.is_(False)).count() >= 200:
+        return jsonify({'success': False, 'error': 'The library is full (200 cranes). Archive some first.'}), 400
+    m = LiftCraneModel(company_id=getattr(user, 'company_id', None), owner_id=user.id, maker=_rc_text(raw.get('maker'), 80),
+                       model=_rc_text(raw.get('model'), 120), equipment_type=et, max_capacity_t=clean['max_capacity_t'],
+                       data=json.dumps({'configs': clean['configs']}), source=_rc_text(raw.get('source'), 300) or None,
+                       is_example=bool(body.get('example')), created_by=user.id)
+    db.session.add(m)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _lcm_dict(m, True)}), 201
+
+
+@app.route('/api/lifting/cranes/<int:mid>', methods=['GET', 'PUT', 'DELETE'])
+@jwt_required
+def lift_crane_route(mid):
+    user = request.user
+    m = _lcm_get(user, mid)
+    if not m or m.archived:
+        return jsonify({'success': False, 'error': 'Crane not found.'}), 404
+    if request.method == 'GET':
+        return jsonify({'success': True, 'data': _lcm_dict(m, True)}), 200
+    if not _lcm_can_edit(user):
+        return jsonify({'success': False, 'error': 'Only supervisors and managers can change the crane library.'}), 403
+    if request.method == 'DELETE':
+        m.archived = True          # plans keep their saved results; the crane just leaves the list
+        m.updated_at = datetime.utcnow()
+        db.session.commit()
+        return jsonify({'success': True}), 200
+    if m.is_example:
+        return jsonify({'success': False, 'error': 'The example crane cannot be edited. Add your own crane instead.'}), 400
+    raw = request.get_json(silent=True) or {}
+    clean, problems = _lch.clean_model(raw)
+    if problems:
+        return jsonify({'success': False, 'error': 'The crane chart needs fixing.', 'problems': problems[:20]}), 400
+    m.maker, m.model = _rc_text(raw.get('maker'), 80), _rc_text(raw.get('model'), 120)
+    m.equipment_type = raw.get('equipment_type') if raw.get('equipment_type') in _lc.EQUIPMENT_TYPES else m.equipment_type
+    m.max_capacity_t = clean['max_capacity_t']
+    m.data = json.dumps({'configs': clean['configs']})
+    m.source = _rc_text(raw.get('source'), 300) or None
+    # any change to the chart needs checking again
+    m.verified_by = m.verified_name = m.verified_at = None
+    m.updated_at = datetime.utcnow()
+    db.session.commit()
+    return jsonify({'success': True, 'data': _lcm_dict(m, True)}), 200
+
+
+@app.route('/api/lifting/cranes/<int:mid>/verify', methods=['POST'])
+@jwt_required
+def lift_crane_verify_route(mid):
+    user = request.user
+    m = _lcm_get(user, mid)
+    if not m or m.archived:
+        return jsonify({'success': False, 'error': 'Crane not found.'}), 404
+    if not _lcm_can_edit(user):
+        return jsonify({'success': False, 'error': 'Only supervisors and managers can confirm a chart.'}), 403
+    if m.is_example:
+        return jsonify({'success': False, 'error': 'The example chart is made up and cannot be confirmed.'}), 400
+    m.verified_by, m.verified_name, m.verified_at = user.id, (getattr(user, 'name', None) or user.email)[:120], datetime.utcnow()
+    db.session.commit()
+    return jsonify({'success': True, 'data': _lcm_dict(m)}), 200
+
+
+@app.route('/api/lifting/cranes/parse', methods=['POST'])
+@jwt_required
+def lift_crane_parse_route():
+    """Pasted chart text -> grid (nothing saved)."""
+    body = request.get_json(silent=True) or {}
+    text = str(body.get('text') or '')[:200000]
+    booms, radii, table, problems = _lch.parse_grid(text)
+    return jsonify({'success': True, 'data': {'boom_lengths': booms, 'radii': radii, 'table': table, 'problems': problems[:20]}}), 200
+
+
+# =====================================================================================================
 # AUTO MIGRATIONS (2026-11-23)
 # Railway's Data tab appends LIMIT to every query, so CREATE/ALTER statements fail there. Instead the
 # backend applies the idempotent files in sql/AUTO_MIGRATIONS once, at startup:
@@ -186144,7 +186413,7 @@ def weather_safety_analysis_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 

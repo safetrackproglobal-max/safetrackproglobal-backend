@@ -17,6 +17,7 @@
 !social_auth.py
 !lift_calc.py
 !lift_engineering.py
+!lift_charts.py
 !weather_safety.py
 !sql/
 !requirements.txt
