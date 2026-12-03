@@ -184208,7 +184208,7 @@ LIFT_SLING_LABELS = {'single': 'Single leg', 'two_leg': 'Two-leg', 'three_leg': 
 LIFT_SOURCE_LABELS = {'manufacturer': "Maker's data / nameplate", 'drawing': 'Drawing', 'weighed': 'Weighed (load cell)',
                       'calculated': 'Calculated', 'estimated': 'Estimated'}
 LIFT_FILE_KINDS = {'drawing': 'Drawing', 'load_chart': 'Load chart', 'certificate': 'Certificate', 'method': 'Method statement',
-                   'photo': 'Photo', 'other': 'Other'}
+                   'photo': 'Photo', 'setup': 'Set-up photo (outriggers, mats, crane)', 'other': 'Other'}
 
 
 class LiftPlan(db.Model):
@@ -184354,6 +184354,10 @@ def _lift_checklist(plan, data=None):
     for k in ('power_line', 'blind_lift', 'over_water', 'night', 'cranes_overlap'):
         if site.get(k) or (k == 'power_line' and drawn_power):
             items.append(LIFT_CHECK_EXTRA[k])
+    # site checks from the lift path (heights that are unknown or only estimated)
+    for c in ((_tbt_json(plan.result, {}).get('lift_path') or {}).get('confirm') or [])[:20]:
+        if isinstance(c, dict) and c.get('key') and c.get('text'):
+            items.append((f"path_{c['key']}"[:30], str(c['text'])[:300], True))
     seen, out = set(), []
     for k, t, c in items:
         if k not in seen:
@@ -184572,6 +184576,10 @@ def _lift_clean_drawing(raw):
             o['points'] = pts
         if s['type'] == 'text':
             o['text'] = _rc_text(s.get('text'), 200)
+        if s.get('height_kind') in ('measured', 'estimated'):
+            o['height_kind'] = s['height_kind']
+        if s.get('preset') and isinstance(s.get('preset'), str):
+            o['preset'] = _rc_text(s.get('preset'), 30)
         shapes.append(o)
     out = {'shapes': shapes}
     bg = raw.get('background')
@@ -184669,6 +184677,8 @@ def lift_meta_route():
         'golden_rules': _le.GOLDEN_RULES, 'hand_signals': [{'signal': a, 'how': b} for a, b in _le.HAND_SIGNALS],
         'machine_instructions': _le.MACHINE_INSTRUCTIONS, 'machine_family': _le.MACHINE_FAMILY,
         'type_instructions': _le.TYPE_INSTRUCTIONS, 'standards': _le.STANDARDS, 'common_standards': _le.COMMON_STANDARDS,
+        'obstacle_presets': [{'key': k, 'label': v[0], 'height_m': v[1]} for k, v in _lp.OBSTACLE_PRESETS.items()],
+        'reading_kinds': LIFT_READING_KINDS, 'device_kinds': LIFT_DEVICE_KINDS,
         'people': _lift_people(user), 'equipment': equipment, 'is_staff': _rc_staff(user),
     }}), 200
 
@@ -184931,6 +184941,11 @@ def lift_start_route(pid):
     stops = [c['text'] for c in res['checks'] if c['level'] == 'stop']
     if stops or res['missing']:
         problems += stops + [f'Missing: {m}' for m in res['missing']]
+    live = _lift_live(p, res)
+    w = (live.get('latest') or {}).get('wind')
+    if w and w.get('level') == 'stop' and w.get('recorded_at') and \
+            (datetime.utcnow() - datetime.fromisoformat(w['recorded_at'])).total_seconds() <= LIFT_WIND_FRESH_MIN * 60:
+        problems.append(f"Wind reading {w['recorded_at'][11:16]} UTC: {w['text']}")
     if _lp_needs_permit(p, res) and not _lp_active_now(p, body.get('tz_offset_min')):
         problems.append('This lift needs an ACTIVE lifting permit, valid now (issued by a supervisor and accepted by the person in charge).')
     if problems:
@@ -185392,6 +185407,28 @@ def _lift_draw_slew(doc, title, res, info=None):
         _lift_title_block(page, info)
 
 
+def _lift_add_setup_photos(doc, p, title, limit=4):
+    """Set-up photos (kind 'setup') on an A4 page, two by two."""
+    import fitz as _fz
+    rows = LiftAttachment.query.filter_by(plan_id=p.id, kind='setup').order_by(LiftAttachment.created_at.desc()).limit(limit).all()
+    imgs = []
+    for a in rows:
+        path = os.path.join(_lift_dir(p), a.file_name) if re.fullmatch(r'[A-Za-z0-9_.-]+', a.file_name or '') else None
+        if path and os.path.isfile(path) and (a.mime or '').startswith('image/'):
+            imgs.append((a, path))
+    if not imgs:
+        return
+    page = doc.new_page(width=595, height=842)
+    page.insert_text((36, 44), title[:90], fontsize=13, color=(0.04, 0.24, 0.57))
+    for i, (a, path) in enumerate(imgs):
+        x0, y0 = 36 + (i % 2) * 268, 64 + (i // 2) * 370
+        try:
+            page.insert_image(_fz.Rect(x0, y0, x0 + 256, y0 + 330), filename=path, keep_proportion=True)
+        except Exception:
+            continue
+        page.insert_text((x0, y0 + 346), f"{(a.original_name or 'photo')[:40]} - {a.created_at.strftime('%d %b %Y %H:%M')} UTC", fontsize=7.5)
+
+
 def _lift_title_block(page, info):
     """Engineering title block, bottom right of an A4 landscape page. info: list of (label, value); first row = drawing title."""
     import fitz as _fz
@@ -185479,6 +185516,7 @@ def lift_drawings_pdf_route(pid):
 #   Complex / critical / tandem / people / power-line lifts cannot start without an ACTIVE permit valid now.
 # DB: sql/2026-12-03_lift_permits.sql (auto migration).
 import lift_engineering as _le
+import lift_path as _lp
 
 LIFT_PERMIT_STATUSES = ('draft', 'issued', 'active', 'suspended', 'closed', 'cancelled')
 
@@ -185664,6 +185702,8 @@ def lift_permit_action_route(tid, action):
             return jsonify({'success': False, 'error': 'The person in charge of the work must give their name.'}), 400
         if t.issued_by == user.id and getattr(user, 'company_id', None) and not body.get('on_behalf'):
             return jsonify({'success': False, 'error': 'The person who issued the permit cannot also accept it.'}), 403
+        if t.ptype in ('complex', 'critical', 'tandem', 'personnel') and not LiftAttachment.query.filter_by(plan_id=p.id, kind='setup').first():
+            return jsonify({'success': False, 'error': 'Upload a set-up photo (outriggers, mats and crane as set up) before accepting this permit.'}), 409
         t.status, t.accepted_by, t.accepted_at, t.receiver_name = 'active', user.id, now, name
         _lift_log(p, 'permit', f'{t.number} accepted by {name}: active', user.id)
     elif action == 'suspend':
@@ -185995,6 +186035,7 @@ def lift_permit_pdf_route(pid, tid):
             '<p class="small">Keep this permit at the lift location while it is active. * = must be YES.</p>')
     try:
         doc = _lift_story_pdf(html)
+        _lift_add_setup_photos(doc, p, f'{t.number} - set-up photos')
         pdf = doc.tobytes()
         doc.close()
     except Exception as e:
@@ -186404,6 +186445,376 @@ def lift_crane_parse_route():
 
 
 # =====================================================================================================
+# LIFTING: LIFT-DAY DATA - READINGS, DEVICES, SET-UP PHOTO (2026-12-05)
+# Readings on the day: wind (speed + gust), load cell (actual weight), crane computer / LMI (% of capacity, radius).
+# Entered on a phone, imported from the crane's CSV log, or pushed by a connected device (POST /api/lifting/ingest
+# with its key in X-Device-Key; only a SHA-256 of the key is stored). Each reading is judged against the plan:
+#   wind over the lift's limit -> STOP (and the lift cannot start while the last 15 minutes show it);
+#   weight more than 5 % / 10 % over the planned net weight -> check / STOP; LMI over 90 % / 100 % -> check / STOP.
+# STOP readings write an alarm to the plan history and notify the supervisor and planner.
+# DB: sql/2026-12-05_lift_live.sql (auto migration).
+LIFT_READING_KINDS = {'wind': 'Wind', 'load': 'Load cell', 'lmi': 'Crane computer (LMI)'}
+LIFT_DEVICE_KINDS = {'anemometer': 'Anemometer', 'load_cell': 'Load cell', 'lmi': 'Crane computer / LMI gateway', 'gateway': 'Multi-sensor gateway'}
+LIFT_WIND_FRESH_MIN = 15
+LIFT_LOAD_WARN_PCT, LIFT_LOAD_STOP_PCT = 5.0, 10.0
+
+
+class LiftDevice(db.Model):
+    __tablename__ = 'lift_devices'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), index=True)
+    owner_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    plan_id = db.Column(db.Integer, db.ForeignKey('lift_plans.id', ondelete='SET NULL'))
+    name = db.Column(db.String(80), nullable=False)
+    kind = db.Column(db.String(16), nullable=False, default='anemometer')
+    key_hash = db.Column(db.String(64), nullable=False, unique=True)
+    key_hint = db.Column(db.String(8))
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    last_seen_at = db.Column(db.DateTime)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class LiftReading(db.Model):
+    __tablename__ = 'lift_readings'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'))
+    plan_id = db.Column(db.Integer, db.ForeignKey('lift_plans.id', ondelete='CASCADE'), nullable=False, index=True)
+    kind = db.Column(db.String(10), nullable=False)
+    value = db.Column(db.Float)
+    gust = db.Column(db.Float)
+    radius_m = db.Column(db.Float)
+    pct = db.Column(db.Float)
+    source = db.Column(db.String(10), nullable=False, default='manual')
+    device_id = db.Column(db.Integer, db.ForeignKey('lift_devices.id', ondelete='SET NULL'))
+    note = db.Column(db.String(300))
+    recorded_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    recorded_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _lr_num(v, lo, hi):
+    x = _lc._f(v)
+    return None if x is None or x < lo or x > hi else x
+
+
+def _lr_judge(kind, r, res):
+    """(level, text) for one reading against the plan result."""
+    if kind == 'wind':
+        limit = res.get('wind_limit_ms')
+        v = max(r.get('value') or 0, r.get('gust') or 0)
+        if limit is None:
+            return 'info', f'Wind {v:.1f} m/s (no limit in the plan yet).'
+        if v > limit:
+            return 'stop', f'Wind {v:.1f} m/s is over the {limit:.1f} m/s limit for this lift. Stop lifting and make the load safe.'
+        if v > 0.75 * limit:
+            return 'warn', f'Wind {v:.1f} m/s is close to the {limit:.1f} m/s limit.'
+        return 'ok', f'Wind {v:.1f} m/s (limit {limit:.1f} m/s).'
+    if kind == 'load':
+        planned, cap = res.get('net_t'), res.get('capacity_t')
+        v = r.get('value') or 0
+        out = []
+        lvl = 'ok'
+        if planned:
+            diff = 100.0 * (v - planned) / planned
+            if diff > LIFT_LOAD_STOP_PCT:
+                lvl = 'stop'
+                out.append(f'Measured {v:.2f} t is {diff:.0f} % heavier than planned ({planned:g} t). Land the load and re-check the capacity.')
+            elif diff > LIFT_LOAD_WARN_PCT:
+                lvl = 'warn'
+                out.append(f'Measured {v:.2f} t is {diff:.0f} % over the planned {planned:g} t.')
+            else:
+                out.append(f'Measured {v:.2f} t against {planned:g} t planned ({diff:+.0f} %).')
+        if cap:
+            used = 100.0 * (v + (res.get('hook_t') or 0) + (res.get('rigging_t') or 0)) / cap
+            if used > 100:
+                lvl = 'stop'
+                out.append(f'With the hook block and rigging that is {used:.0f} % of the rated capacity.')
+        return lvl, ' '.join(out) or f'Measured {v:.2f} t.'
+    if kind == 'lmi':
+        pct = r.get('pct')
+        if pct is None:
+            return 'info', 'Crane computer reading.'
+        if pct > 100:
+            return 'stop', f'Crane computer shows {pct:.0f} % of capacity: overload. Stop and land the load.'
+        if pct > 90:
+            return 'warn', f'Crane computer shows {pct:.0f} % of capacity.'
+        return 'ok', f'Crane computer shows {pct:.0f} % of capacity.'
+    return 'info', ''
+
+
+def _lr_dict(r, res=None):
+    d = {'id': r.id, 'kind': r.kind, 'kind_label': LIFT_READING_KINDS.get(r.kind, r.kind), 'value': r.value, 'gust': r.gust,
+         'radius_m': r.radius_m, 'pct': r.pct, 'source': r.source, 'note': r.note, 'recorded_at': _lift_iso(r.recorded_at),
+         'device_id': r.device_id}
+    if res is not None:
+        d['level'], d['text'] = _lr_judge(r.kind, d, res)
+    return d
+
+
+def _lift_live(p, res=None):
+    """Latest readings and the overall state for the lift day."""
+    res = res if res is not None else _tbt_json(p.result, {})
+    rows = LiftReading.query.filter_by(plan_id=p.id).order_by(LiftReading.recorded_at.desc(), LiftReading.id.desc()).limit(300).all()
+    items = [_lr_dict(r, res) for r in rows]
+    now = datetime.utcnow()
+    latest = {}
+    for r, d in zip(rows, items):
+        latest.setdefault(r.kind, (r, d))
+    state, msgs = 'ok', []
+    for kind in ('wind', 'load', 'lmi'):
+        if kind not in latest:
+            continue
+        r, d = latest[kind]
+        if kind == 'wind' and (now - r.recorded_at).total_seconds() > LIFT_WIND_FRESH_MIN * 60:
+            msgs.append({'level': 'info', 'text': f'Last wind reading is over {LIFT_WIND_FRESH_MIN} minutes old: measure again.'})
+            continue
+        if d['level'] in ('warn', 'stop'):
+            msgs.append({'level': d['level'], 'text': d['text']})
+        if d['level'] == 'stop':
+            state = 'stop'
+        elif d['level'] == 'warn' and state == 'ok':
+            state = 'warn'
+    series = {k: [[d['recorded_at'], d['value'], d['gust'], d['pct']] for d in reversed(items) if d['kind'] == k][-120:] for k in LIFT_READING_KINDS}
+    return {'state': state, 'messages': msgs, 'latest': {k: v[1] for k, v in latest.items()}, 'readings': items[:100], 'series': series,
+            'wind_limit_ms': res.get('wind_limit_ms'), 'planned_net_t': res.get('net_t'), 'capacity_t': res.get('capacity_t')}
+
+
+def _lift_add_reading(p, kind, body, source='manual', user_id=None, device=None):
+    """Validate and store one reading; alarm on STOP. Returns (reading, error)."""
+    if kind not in LIFT_READING_KINDS:
+        return None, 'Unknown reading type.'
+    vals = {'value': _lr_num(body.get('value'), 0, 5000) if kind != 'wind' else _lr_num(body.get('value'), 0, 80),
+            'gust': _lr_num(body.get('gust'), 0, 90) if kind == 'wind' else None,
+            'radius_m': _lr_num(body.get('radius_m'), 0, 300), 'pct': _lr_num(body.get('pct'), 0, 400)}
+    if kind in ('wind', 'load') and vals['value'] is None:
+        return None, 'Enter the reading (a number in range).'
+    if kind == 'lmi' and vals['pct'] is None and vals['value'] is None:
+        return None, 'Enter the % of capacity (or the load) shown on the crane computer.'
+    at = None
+    raw_at = body.get('recorded_at')
+    if raw_at:
+        try:
+            at = datetime.fromisoformat(str(raw_at).replace('Z', '+00:00')).replace(tzinfo=None)
+        except ValueError:
+            at = None
+    now = datetime.utcnow()
+    if at is None or at > now + timedelta(minutes=5) or at < now - timedelta(days=30):
+        at = now
+    r = LiftReading(company_id=p.company_id, plan_id=p.id, kind=kind, source=source, device_id=device.id if device else None,
+                    note=_rc_text(body.get('note'), 300) or None, recorded_by=user_id, recorded_at=at, **vals)
+    db.session.add(r)
+    db.session.flush()
+    res = _tbt_json(p.result, {})
+    lvl, text = _lr_judge(kind, _lr_dict(r), res)
+    if lvl == 'stop' and p.status in ('approved', 'in_progress'):
+        _lift_log(p, 'alarm', f'{LIFT_READING_KINDS[kind]}: {text}'[:1000], user_id)
+        targets = _lift_staff_targets(p) + [t for t in (_lift_user_target(p.supervisor_id), _lift_user_target(p.created_by)) if t]
+        _lift_notify(list({t[0]: t for t in targets}.values()), f'STOP - lift {p.ref}', f'{p.title}: {text}', f'/lifting/{p.id}', priority='high')
+    return r, None
+
+
+@app.route('/api/lifting/<int:pid>/readings', methods=['GET', 'POST'])
+@jwt_required
+def lift_readings_route(pid):
+    user = request.user
+    p = _lift_get(user, pid)
+    if not p:
+        return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+    if request.method == 'GET':
+        return jsonify({'success': True, 'data': _lift_live(p)}), 200
+    if p.status not in ('approved', 'in_progress'):
+        return jsonify({'success': False, 'error': 'Readings are taken on the day: the plan must be approved or in progress.'}), 409
+    body = request.get_json(silent=True) or {}
+    r, err = _lift_add_reading(p, body.get('kind'), body, 'manual', user.id)
+    if err:
+        return jsonify({'success': False, 'error': err}), 400
+    db.session.commit()
+    return jsonify({'success': True, 'data': _lift_live(p)}), 201
+
+
+@app.route('/api/lifting/readings/<int:rid>', methods=['DELETE'])
+@jwt_required
+def lift_reading_delete_route(rid):
+    user = request.user
+    r = db.session.get(LiftReading, rid)
+    p = _lift_get(user, r.plan_id) if r else None
+    if not r or not p:
+        return jsonify({'success': False, 'error': 'Reading not found.'}), 404
+    own_recent = r.recorded_by == user.id and r.source == 'manual' and (datetime.utcnow() - r.created_at).total_seconds() < 600
+    if not (own_recent or _rc_staff(user)):
+        return jsonify({'success': False, 'error': 'Only a supervisor can remove a reading (you can remove your own for 10 minutes).'}), 403
+    _lift_log(p, 'reading', f'{LIFT_READING_KINDS.get(r.kind, r.kind)} reading of {_lift_iso(r.recorded_at)} removed', user.id)
+    db.session.delete(r)
+    db.session.commit()
+    return jsonify({'success': True}), 200
+
+
+def _lr_parse_csv(text):
+    """Crane / load-cell log CSV -> [(kind, body)]. Headers are matched by name: time, load/weight (t or kg),
+    radius, percent/utilisation/lmi, wind, gust."""
+    import csv as _csv
+    rows = list(_csv.reader(io.StringIO(text)))
+    if len(rows) < 2:
+        return [], ['The file needs a header row and at least one reading.']
+    head = [h.strip().lower() for h in rows[0]]
+
+    def col(*names):
+        for i, h in enumerate(head):
+            if any(n in h for n in names):
+                return i
+        return None
+    c_t, c_load, c_rad = col('time', 'date', 'timestamp'), col('load', 'weight', 'mass'), col('radius', 'reach')
+    c_pct, c_wind, c_gust = col('%', 'percent', 'util', 'lmi', 'moment'), col('wind'), col('gust')
+    kg = c_load is not None and 'kg' in head[c_load]
+    out, problems = [], []
+    if c_load is None and c_pct is None and c_wind is None:
+        return [], ['No load, % or wind column found (headers like "Load (t)", "Radius (m)", "Utilisation %", "Wind m/s").']
+    for n, row in enumerate(rows[1:5001], start=2):
+        get = lambda i: (row[i].strip() if i is not None and i < len(row) else '')
+        at = get(c_t) or None
+        if c_load is not None or c_pct is not None:
+            load = _lc._f(get(c_load))
+            if load is not None and kg:
+                load = load / 1000.0
+            pct = _lc._f(get(c_pct))
+            if load is not None or pct is not None:
+                out.append(('lmi' if pct is not None else 'load', {'value': load, 'pct': pct, 'radius_m': _lc._f(get(c_rad)), 'recorded_at': at}))
+        if c_wind is not None and _lc._f(get(c_wind)) is not None:
+            out.append(('wind', {'value': _lc._f(get(c_wind)), 'gust': _lc._f(get(c_gust)), 'recorded_at': at}))
+    if not out:
+        problems.append('No readings found in the file.')
+    return out, problems
+
+
+@app.route('/api/lifting/<int:pid>/readings/import', methods=['POST'])
+@jwt_required
+def lift_readings_import_route(pid):
+    user = request.user
+    p = _lift_get(user, pid)
+    if not p:
+        return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+    if p.status not in ('approved', 'in_progress', 'completed', 'stopped'):
+        return jsonify({'success': False, 'error': 'Import the crane log once the plan is approved.'}), 409
+    up = request.files.get('file')
+    if not up:
+        return jsonify({'success': False, 'error': 'Choose the CSV file from the crane or load cell.'}), 400
+    raw = up.read(2_000_001)
+    if len(raw) > 2_000_000:
+        return jsonify({'success': False, 'error': 'The file is over 2 MB.'}), 400
+    try:
+        text = raw.decode('utf-8-sig')
+    except UnicodeDecodeError:
+        text = raw.decode('latin-1')
+    rows, problems = _lr_parse_csv(text)
+    if not rows:
+        return jsonify({'success': False, 'error': problems[0] if problems else 'Nothing to import.'}), 400
+    n = bad = 0
+    for kind, body in rows:
+        r, err = _lift_add_reading(p, kind, body, 'import', user.id)
+        n, bad = (n + 1, bad) if r else (n, bad + 1)
+    _lift_log(p, 'reading', f'Imported {n} readings from {(_rc_text(up.filename, 80) or "a CSV file")}' + (f' ({bad} skipped)' if bad else ''), user.id)
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'imported': n, 'skipped': bad, 'live': _lift_live(p)}}), 201
+
+
+def _ld_dict(d):
+    return {'id': d.id, 'name': d.name, 'kind': d.kind, 'kind_label': LIFT_DEVICE_KINDS.get(d.kind, d.kind), 'plan_id': d.plan_id,
+            'active': d.active, 'key_hint': d.key_hint, 'last_seen_at': _lift_iso(d.last_seen_at)}
+
+
+def _ld_scope(q, user):
+    if getattr(user, 'company_id', None):
+        return q.filter(LiftDevice.company_id == user.company_id)
+    return q.filter(LiftDevice.company_id.is_(None), LiftDevice.owner_id == user.id)
+
+
+@app.route('/api/lifting/devices', methods=['GET', 'POST'])
+@jwt_required
+def lift_devices_route():
+    user = request.user
+    if request.method == 'GET':
+        rows = _ld_scope(LiftDevice.query, user).order_by(LiftDevice.name).all()
+        return jsonify({'success': True, 'data': [_ld_dict(d) for d in rows], 'can_edit': _lcm_can_edit(user)}), 200
+    if not _lcm_can_edit(user):
+        return jsonify({'success': False, 'error': 'Only supervisors and managers can connect devices.'}), 403
+    body = request.get_json(silent=True) or {}
+    name = _rc_text(body.get('name'), 80)
+    if not name:
+        return jsonify({'success': False, 'error': 'Give the device a name (e.g. "Anemometer on crane 3").'}), 400
+    plan = _lift_get(user, body.get('plan_id')) if body.get('plan_id') else None
+    key = 'stl_' + secrets.token_urlsafe(24)
+    d = LiftDevice(company_id=getattr(user, 'company_id', None), owner_id=user.id, plan_id=plan.id if plan else None, name=name,
+                   kind=body.get('kind') if body.get('kind') in LIFT_DEVICE_KINDS else 'anemometer',
+                   key_hash=hashlib.sha256(key.encode()).hexdigest(), key_hint=key[-4:], created_by=user.id)
+    db.session.add(d)
+    db.session.commit()
+    return jsonify({'success': True, 'data': dict(_ld_dict(d), key=key)}), 201       # the key is shown this once only
+
+
+@app.route('/api/lifting/devices/<int:did>', methods=['PUT', 'DELETE'])
+@jwt_required
+def lift_device_route(did):
+    user = request.user
+    d = _ld_scope(LiftDevice.query, user).filter(LiftDevice.id == did).first()
+    if not d:
+        return jsonify({'success': False, 'error': 'Device not found.'}), 404
+    if not _lcm_can_edit(user):
+        return jsonify({'success': False, 'error': 'Only supervisors and managers can change devices.'}), 403
+    if request.method == 'DELETE':
+        d.active = False
+        d.plan_id = None
+        db.session.commit()
+        return jsonify({'success': True}), 200
+    body = request.get_json(silent=True) or {}
+    if 'plan_id' in body:
+        plan = _lift_get(user, body.get('plan_id')) if body.get('plan_id') else None
+        if body.get('plan_id') and not plan:
+            return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+        d.plan_id = plan.id if plan else None
+    if 'name' in body and _rc_text(body.get('name'), 80):
+        d.name = _rc_text(body.get('name'), 80)
+    if 'active' in body:
+        d.active = bool(body.get('active'))
+    db.session.commit()
+    return jsonify({'success': True, 'data': _ld_dict(d)}), 200
+
+
+@app.route('/api/lifting/ingest', methods=['POST'])
+@limiter.limit("120 per minute")
+def lift_ingest_route():
+    """Readings from a connected device. Header X-Device-Key. Body: {"wind_ms", "gust_ms", "load_t", "radius_m", "lmi_pct", "at"}
+    or a list of those (max 200). The device must be connected to a lift plan that is approved or in progress."""
+    key = (request.headers.get('X-Device-Key') or '').strip()
+    if not key or len(key) > 200:
+        return jsonify({'success': False, 'error': 'Device key missing.'}), 401
+    d = LiftDevice.query.filter_by(key_hash=hashlib.sha256(key.encode()).hexdigest(), active=True).first()
+    if not d:
+        return jsonify({'success': False, 'error': 'Unknown or disabled device.'}), 401
+    p = db.session.get(LiftPlan, d.plan_id) if d.plan_id else None
+    if not p or p.company_id != d.company_id or p.status not in ('approved', 'in_progress'):
+        return jsonify({'success': False, 'error': 'The device is not connected to an approved or running lift.'}), 409
+    body = request.get_json(silent=True)
+    items = body if isinstance(body, list) else [body] if isinstance(body, dict) else []
+    n = 0
+    for it in items[:200]:
+        if not isinstance(it, dict):
+            continue
+        at = it.get('at')
+        if it.get('wind_ms') is not None:
+            n += bool(_lift_add_reading(p, 'wind', {'value': it.get('wind_ms'), 'gust': it.get('gust_ms'), 'recorded_at': at}, 'device', None, d)[0])
+        if it.get('lmi_pct') is not None:
+            n += bool(_lift_add_reading(p, 'lmi', {'value': it.get('load_t'), 'pct': it.get('lmi_pct'), 'radius_m': it.get('radius_m'), 'recorded_at': at}, 'device', None, d)[0])
+        elif it.get('load_t') is not None:
+            n += bool(_lift_add_reading(p, 'load', {'value': it.get('load_t'), 'radius_m': it.get('radius_m'), 'recorded_at': at}, 'device', None, d)[0])
+    d.last_seen_at = datetime.utcnow()
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'stored': n}}), 202
+
+
+# =====================================================================================================
 # AUTO MIGRATIONS (2026-11-23)
 # Railway's Data tab appends LIMIT to every query, so CREATE/ALTER statements fail there. Instead the
 # backend applies the idempotent files in sql/AUTO_MIGRATIONS once, at startup:
@@ -186413,7 +186824,7 @@ def lift_crane_parse_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
