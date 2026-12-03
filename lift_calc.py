@@ -15,6 +15,7 @@ import math
 import lift_engineering as E
 import lift_charts as LC
 import lift_path as LP
+import lift_ground as LG
 
 G = 9.81  # m/s2
 
@@ -554,6 +555,41 @@ def evaluate(data, cranes_state=None, accessories_state=None):
         tv = _f(crane.get('travel_height_m'))
         if tv is not None and tv < lift_path['suggested_travel_height_m'] - 1e-6:
             check('travel', 'warn', f"Travel height {tv:g} m is below the {lift_path['suggested_travel_height_m']:g} m needed to clear the obstacles crossed.")
+    # ── ground: estimated outrigger / track loads, mats, underground features ──
+    ground_est = None
+    try:
+        hd = heading if heading is not None else None
+        ground_est = LG.evaluate(data, etype, gross, (lift_path or {}).get('frames') if hd is not None else None, (gov_r or radius or 0) * kdef or None, hd)
+    except Exception:
+        ground_est = None
+    if ground_est:
+        for lvl_, txt_ in ground_est.get('checks') or []:
+            check('ground_est', lvl_, txt_, "Estimate - use the maker's outrigger loads when you have them")
+        # no typed outrigger load: use the estimate for the ground check and meter
+        if gbp is None and ground_est.get('max_t') and ml and mw and ml > 0 and mw > 0:
+            otl = ground_est['max_t']
+            gbp = otl * G / (ml * mw)
+            if 'Outrigger / track load and mat size' in missing:
+                missing.remove('Outrigger / track load and mat size')
+        if gbp is None and ground_est.get('max_kpa'):
+            gbp = ground_est['max_kpa']
+            if 'Outrigger / track load and mat size' in missing:
+                missing.remove('Outrigger / track load and mat size')
+        dr = _d(data.get('drawing'))
+        cxy = tuple(lift_path['origin']) if lift_path and lift_path.get('origin') else None
+        if cxy:
+            if ground_est.get('method') == 'tracks':
+                items_, ugc = LG.underground(dr, cxy, heading, 0, 0, 0, (ground_est['track_length_m'], ground_est['track_gauge_m'], ground_est['track_width_m']))
+            else:
+                B_ = ground_est.get('base_m') or LG.BASE_DEFAULT.get(etype, 6.0)
+                S_ = ground_est.get('spread_m') or _f(crane.get('outrigger_spread_m')) or 7.0
+                items_, ugc = LG.underground(dr, cxy, heading, B_, S_, (max(ml or 0, mw or 0) or _f(crane.get('pad_m')) or 0.6) / 2)
+                ground_est['pads'] = [{'name': n, 'x': _r(x, 2), 'y': _r(y, 2)} for n, x, y in LG.pads_in_plan(cxy, heading, B_, S_)]
+            ground_est['underground'] = items_
+            for lvl_, txt_ in ugc:
+                check('underground', lvl_, txt_, '45° zone of influence')
+                if lvl_ == 'stop':
+                    complex_r.append('Crane set up close to an underground feature')
     if geo['values'].get('power_clearance_m') is not None and clearance is None:
         clearance = geo['values']['power_clearance_m']
     if site.get('power_line') or draw['power_line_clearance_m'] is not None:
@@ -659,7 +695,7 @@ def evaluate(data, cranes_state=None, accessories_state=None):
         'overload': overload, 'drop': drop, 'diagram': geo, 'risk': hz,
         'permits_suggested': E.suggest_permits(data, category),
         'standards': E.STANDARDS.get(etype, []) + E.COMMON_STANDARDS,
-        'deflection_pct': _r(defl, 1), 'model': model_info, 'slew': slew, 'lift_path': lift_path,
+        'deflection_pct': _r(defl, 1), 'model': model_info, 'slew': slew, 'lift_path': lift_path, 'ground_est': ground_est,
         'rose': LC.rose(mcfg, boom_m, (gov_r or 0) * kdef, heading or 0.0) if mcfg and boom_m and gov_r else [],
     }
 

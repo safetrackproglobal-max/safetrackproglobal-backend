@@ -184556,13 +184556,13 @@ def _lift_clean_data(raw):
 def _lift_clean_drawing(raw):
     if not isinstance(raw, dict):
         return {}
-    kinds = {'crane', 'pick', 'setdown', 'obstacle', 'exclusion', 'powerline', 'path', 'text', 'measure'}
+    kinds = {'crane', 'pick', 'setdown', 'obstacle', 'exclusion', 'powerline', 'path', 'text', 'measure', 'underground'}
     shapes = []
     for s in (raw.get('shapes') or [])[:300]:
         if not isinstance(s, dict) or s.get('type') not in kinds:
             continue
         o = {'id': _rc_text(s.get('id'), 40), 'type': s['type'], 'label': _rc_text(s.get('label'), 80)}
-        for k in ('x', 'y', 'w', 'h', 'radius_m', 'footprint_m', 'heading_deg', 'height_m'):
+        for k in ('x', 'y', 'w', 'h', 'radius_m', 'footprint_m', 'heading_deg', 'height_m', 'depth_m'):
             v = _lc._f(s.get(k))
             if v is not None and abs(v) < 100000:
                 o[k] = round(v, 3)
@@ -184576,6 +184576,8 @@ def _lift_clean_drawing(raw):
             o['points'] = pts
         if s['type'] == 'text':
             o['text'] = _rc_text(s.get('text'), 200)
+        if s['type'] == 'underground' and s.get('kind') in _lg.UNDERGROUND_KINDS:
+            o['kind'] = s['kind']
         if s.get('height_kind') in ('measured', 'estimated'):
             o['height_kind'] = s['height_kind']
         if s.get('preset') and isinstance(s.get('preset'), str):
@@ -184678,6 +184680,7 @@ def lift_meta_route():
         'machine_instructions': _le.MACHINE_INSTRUCTIONS, 'machine_family': _le.MACHINE_FAMILY,
         'type_instructions': _le.TYPE_INSTRUCTIONS, 'standards': _le.STANDARDS, 'common_standards': _le.COMMON_STANDARDS,
         'obstacle_presets': [{'key': k, 'label': v[0], 'height_m': v[1]} for k, v in _lp.OBSTACLE_PRESETS.items()],
+        'underground_kinds': [{'key': k, 'label': v} for k, v in _lg.UNDERGROUND_KINDS.items()], 'mat_sizes': list(_lg.MAT_SIZES),
         'reading_kinds': LIFT_READING_KINDS, 'device_kinds': LIFT_DEVICE_KINDS,
         'people': _lift_people(user), 'equipment': equipment, 'is_staff': _rc_staff(user),
     }}), 200
@@ -185517,6 +185520,7 @@ def lift_drawings_pdf_route(pid):
 # DB: sql/2026-12-03_lift_permits.sql (auto migration).
 import lift_engineering as _le
 import lift_path as _lp
+import lift_ground as _lg
 
 LIFT_PERMIT_STATUSES = ('draft', 'issued', 'active', 'suspended', 'closed', 'cancelled')
 
