@@ -952,3 +952,104 @@ def type_rules(data):
     if et == 'self_erecting_tower_crane':
         out.append(('se_remote', 'info', 'Ground or remote control: the operator needs a clear view of the load or a signaller.', 'ASME B30.29'))
     return out, cx, miss
+
+
+# ─────────────────────────────────────────────────────────────── plan templates
+# Starting points only: method steps, likely hazards, site flags and rigging set-up for common lifts. Weights,
+# capacities and radii always come from the job. Hazard keys refer to HAZARD_LIBRARY.
+_STD_PREP = ['Confirm the lift plan, crane and rigging with the crew at the briefing.', 'Check the crane and every lifting accessory (pre-use check, certificates).',
+             'Set up the crane as planned (outriggers or tracks on the planned mats, level).', 'Set up the exclusion zone and the communication method.']
+_STD_LIFT = ['Fit the rigging as planned; check sling angles and that pins are secured.', 'Trial lift 100-300 mm: hold, check balance, brakes and rigging.',
+             'Lift, slew and land slowly under the control of one signaller; tag lines on the load.', 'Land on packers, take the weight off the rigging, then unhook.']
+_STD_END = ['Stow the rigging, make the crane safe, remove the exclusion zone, record any problems.']
+
+PLAN_TEMPLATES = {
+    'steel_erection': ('Steel beam / column erection', 'construction', 'mobile_crane', 'single',
+                       'Erecting structural steel with a mobile crane: lifting points, connection at height, tag lines.',
+                       {'rigging': {'config': 'two_leg', 'angle_deg': 30}, 'site': {'exclusion_m': 3}},
+                       _STD_PREP + ['Check the connection points and that the steel erectors\' access (MEWP / harness anchors) is ready.'] + _STD_LIFT[:3] +
+                       ['Hold the member while the erectors make at least the minimum bolted connection; do not release the hook before then.'] + _STD_END,
+                       ['drop', 'swing', 'crush', 'pinch', 'wind', 'overturn', 'ground', 'twoblock']),
+    'tower_daily': ('Tower crane routine lifts (daily plan)', 'construction', 'tower_crane', 'single',
+                    'Routine lifts of materials with a tower crane: one generic plan for the day with the usual loads and set-down areas.',
+                    {'rigging': {'config': 'four_leg', 'angle_deg': 30}, 'site': {'exclusion_m': 3, 'cranes_overlap': False}},
+                    ['Operator checks the crane at the start of the shift (limits, brakes, anemometer).', 'Confirm the zoning / anti-collision settings and the day\'s lift areas.']
+                    + _STD_LIFT + ['Leave the crane in free slew with the hook raised at the end of the shift.'],
+                    ['drop', 'swing', 'wind', 'weathervane', 'overlap', 'people', 'blind']),
+    'precast_panel': ('Precast concrete panel installation', 'construction', 'mobile_crane', 'single',
+                      'Lifting precast panels from the delivery trailer to the frame: large wind area, cast-in lifting anchors, temporary props.',
+                      {'rigging': {'config': 'two_leg', 'angle_deg': 15, 'spreader': True}, 'site': {'exclusion_m': 5}, 'crane': {'load_orientation': 'tagline', 'load_angle_deg': 90}},
+                      _STD_PREP + ['Check the cast-in anchors are the type and rating on the panel drawing; use the matching lifting clutches.'] + _STD_LIFT[:3] +
+                      ['Fix the temporary props before releasing the hook.'] + _STD_END,
+                      ['drop', 'wind', 'swing', 'crush', 'overturn', 'ground']),
+    'rooftop_hvac': ('Rooftop HVAC / chiller lift (city street)', 'construction', 'mobile_crane', 'single',
+                     'Lifting plant onto a roof from the street: road closure, public nearby, roof load and landing frame.',
+                     {'rigging': {'config': 'four_leg', 'angle_deg': 30, 'spreader': True}, 'site': {'public_area': True, 'blind_lift': True, 'exclusion_m': 5}},
+                     ['Confirm the road / footpath closure permit and the traffic management are in place.'] + _STD_PREP +
+                     ['Confirm the roof or landing frame takes the load (structural engineer).', 'Signaller on the roof with radio contact to the operator (blind lift).'] + _STD_LIFT + _STD_END,
+                     ['drop', 'public', 'blind', 'people', 'swing', 'crush', 'wind', 'overturn', 'ground']),
+    'over_live_plant': ('Lift over live plant (oil and gas / process)', 'oil_gas', 'mobile_crane', 'single',
+                        'Lifting in a running plant: area authority permit, isolation or protection of plant under the path, gas testing.',
+                        {'rigging': {'config': 'four_leg', 'angle_deg': 30}, 'site': {'over_live_plant': True, 'exclusion_m': 5}},
+                        ['Agree the lift with the area authority; work permit and gas test in place.', 'Isolate, protect or shut down the plant under the load path.'] + _STD_PREP + _STD_LIFT + _STD_END,
+                        ['drop', 'plant', 'swing', 'wind', 'overturn', 'ground', 'people']),
+    'offshore_container': ('Offshore container / basket transfer', 'offshore', 'offshore_crane', 'single',
+                           'Supply vessel to platform transfers: sea state, deck crew, tag lines with hooks, landing area.',
+                           {'rigging': {'config': 'four_leg', 'angle_deg': 30}, 'site': {'over_water': True, 'exclusion_m': 3}},
+                           ['Check sea state and vessel motion against the crane chart (dynamic factor).', 'Radio contact: crane, deck and vessel bridge.'] + _STD_LIFT +
+                           ['Deck crew stand clear in a safe haven until the load lands.'] + _STD_END,
+                           ['drop', 'water', 'swing', 'crush', 'wind']),
+    'personnel_basket': ('Personnel basket (man-riding) lift', 'construction', 'mobile_crane', 'personnel',
+                         'Lifting people in a rated basket where no safer way (MEWP, scaffold) is practical.',
+                         {'rigging': {'config': 'four_leg', 'angle_deg': 30}, 'site': {'exclusion_m': 3}},
+                         ['Show why a MEWP or scaffold cannot be used.', 'Inspect the basket; proof / trial lift with a test weight.', 'Free-fall disabled; anti-two-block working.']
+                         + _STD_PREP + ['Occupants in harnesses clipped to the basket anchor.', 'Lift slowly with constant radio contact with the occupants.', 'Rescue plan briefed and the rescue kit ready.'] + _STD_END,
+                         ['basket', 'drop', 'wind', 'twoblock', 'swing']),
+    'tandem_vessel': ('Tandem lift: vessel / column upending', 'oil_gas', 'crawler_crane', 'tandem',
+                      'Two cranes upending a vessel or column: load share, tailing crane, synchronised movements.',
+                      {'rigging': {'config': 'two_leg', 'angle_deg': 0, 'spreader': True}, 'site': {'exclusion_m': 10}},
+                      ['Engineered lift plan with the load share at every stage of the upend.', 'One lift director controls both cranes on one radio channel.'] + _STD_PREP + _STD_LIFT + _STD_END,
+                      ['tandem', 'drop', 'overturn', 'ground', 'wind', 'swing']),
+    'forklift_telehandler': ('Forklift / telehandler material handling', 'warehouse', 'telehandler', 'single',
+                             'Moving and placing materials with a telehandler or forklift: attachment chart, travel route, pedestrians.',
+                             {'site': {'exclusion_m': 3}},
+                             ['Check the attachment and use its own capacity chart.', 'Walk the travel route: firm, level, clear of pedestrians and overhead lines.',
+                              'Travel with the load low and the boom retracted.', 'Place the load, lower the forks, park on level ground.'],
+                             ['forktip', 'people', 'drop', 'crush']),
+    'maintenance_hoist': ('Chain hoist for machine maintenance', 'manufacturing', 'hoist', 'single',
+                          'Lifting machine parts during maintenance with a chain hoist or beam trolley: rated suspension point, isolation.',
+                          {'rigging': {'config': 'single', 'angle_deg': 0}, 'site': {'exclusion_m': 2}},
+                          ['Isolate and lock out the machine.', 'Confirm the beam or anchor point is marked with its rating.', 'Check the hoist, chain and hook latch.']
+                          + _STD_LIFT + ['Never leave a load hanging; land it before breaks.'],
+                          ['hoistanchor', 'drop', 'crush', 'pinch']),
+    'port_heavy_item': ('Port / ship heavy item transfer', 'ports', 'port_crane', 'single',
+                        'Lifting heavy or project cargo between quay and ship: lashing, ship movement, quay loading.',
+                        {'rigging': {'config': 'four_leg', 'angle_deg': 30, 'spreader': True}, 'site': {'over_water': True, 'exclusion_m': 5}},
+                        ['Check the quay surface loading and the ship\'s stability with the master.', 'Remove lashings only when the crane has the weight.'] + _STD_PREP + _STD_LIFT + _STD_END,
+                        ['drop', 'water', 'swing', 'crush', 'wind', 'ground']),
+    'mining_component': ('Mining equipment component change', 'mining', 'crawler_crane', 'single',
+                         'Changing a large component (bucket, motor, track frame) on mobile mining equipment in the workshop or field.',
+                         {'rigging': {'config': 'four_leg', 'angle_deg': 30}, 'site': {'exclusion_m': 5}},
+                         ['Isolate the machine (TARP / lock-out); block and chock it.', 'Confirm the component weight from the maker\'s data and the lifting points.'] + _STD_PREP + _STD_LIFT + _STD_END,
+                         ['drop', 'crush', 'pinch', 'ground', 'overturn']),
+}
+
+
+def template_data(key):
+    """Plan data for a built-in template: method, hazards (full rows) and the set-up defaults."""
+    t = PLAN_TEMPLATES.get(key)
+    if not t:
+        return None
+    label, industry, et, method, desc, defaults, steps, hz_keys = t
+    lib = {h[0]: h for h in HAZARD_LIBRARY}
+    hazards = []
+    for k in hz_keys:
+        h = lib.get(k)
+        if h:
+            key, hz, cons, L, S, controls, _when = h
+            hazards.append({'key': key, 'hazard': hz, 'consequence': cons, 'l': L, 's': S, 'controls': list(controls),
+                            'lr': max(1, L - 2) if S >= 5 else max(1, L - 1), 'sr': S})
+    data = {k: dict(v) if isinstance(v, dict) else v for k, v in defaults.items()}
+    data['method'] = '\n'.join(f'{i + 1}. {s}' for i, s in enumerate(steps))
+    data['hazards'] = hazards
+    return {'key': key, 'label': label, 'industry': industry, 'equipment_type': et, 'lift_method': method, 'description': desc, 'data': data}

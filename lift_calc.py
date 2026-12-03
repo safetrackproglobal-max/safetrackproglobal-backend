@@ -282,7 +282,7 @@ def drawing_measures(drawing):
     return out
 
 
-def evaluate(data, cranes_state=None, accessories_state=None):
+def evaluate(data, cranes_state=None, accessories_state=None, people_state=None):
     """Everything the plan needs: totals, checks (ok / warn / stop), category with reasons, and what is missing.
     cranes_state / accessories_state: [(label, code, text)] from the equipment register (code 'ok' = safe to use)."""
     data = data if isinstance(data, dict) else {}
@@ -637,6 +637,9 @@ def evaluate(data, cranes_state=None, accessories_state=None):
         check('equipment', 'ok' if code == 'ok' else 'stop', f'{label}: {text}')
     for label, code, text in (accessories_state or []):
         check('accessory', 'ok' if code == 'ok' else 'stop', f'{label}: {text}')
+    # competence cards linked to the plan: [(role label, name, code, text)], checked against the lift date
+    for role, name, code, text in (people_state or []):
+        check('competence', 'ok' if code == 'ok' else 'warn' if code == 'expiring' else 'stop', f'{role} {name}: {text}')
 
     # ── people ──
     if not str(people.get('supervisor') or '').strip():

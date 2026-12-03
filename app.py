@@ -184445,7 +184445,7 @@ def _lift_evaluate(user, p, data=None):
     data['lift_method'] = p.lift_method
     data['drawing'] = _tbt_json(p.drawing, {})
     cs, acc = _lift_equipment_state(user, data)
-    return _lc.evaluate(_lift_attach_model(user, data), cs, acc)
+    return _lc.evaluate(_lift_attach_model(user, data), cs, acc, _lift_people_state(user, data, p.equipment_type, p.planned_start))
 
 
 def _lift_iso(d):
@@ -184468,7 +184468,9 @@ def _lift_dict(p, names=None, full=False, user=None):
     if full:
         out.update(data=_tbt_json(p.data, {}), result=res, drawing=_tbt_json(p.drawing, {}), checklist=_tbt_json(p.checklist, {}),
                    briefing=_tbt_json(p.briefing, {}), approval_note=p.approval_note, wind_at_start=p.wind_at_start,
-                   completion_note=p.completion_note, submitted_at=_lift_iso(p.submitted_at), approved_by=p.approved_by)
+                   completion_note=p.completion_note, submitted_at=_lift_iso(p.submitted_at), approved_by=p.approved_by,
+                   revisions=_lift_revisions_list(p))
+        out['current_rev'] = out['revisions'][-1]['rev'] if out['revisions'] else None
     return out
 
 
@@ -184697,7 +184699,13 @@ def lift_calc_route():
     data['lift_method'] = body.get('lift_method') if body.get('lift_method') in ('single', 'tandem', 'personnel') else 'single'
     data['drawing'] = _lift_clean_drawing(body.get('drawing'))
     cs, acc = _lift_equipment_state(user, data)
-    return jsonify({'success': True, 'data': _lc.evaluate(_lift_attach_model(user, data), cs, acc)}), 200
+    when = None
+    try:
+        when = datetime.fromisoformat(str(body.get('planned_start'))[:16]) if body.get('planned_start') else None
+    except ValueError:
+        when = None
+    return jsonify({'success': True, 'data': _lc.evaluate(_lift_attach_model(user, data), cs, acc,
+                                                          _lift_people_state(user, data, data['equipment_type'], when))}), 200
 
 
 @app.route('/api/lifting/weight', methods=['POST'])
@@ -184749,6 +184757,17 @@ def lift_create_route():
     body = request.get_json(silent=True) or {}
     p = LiftPlan(company_id=getattr(user, 'company_id', None), created_by=user.id, status='draft', title='Lift plan',
                  equipment_type='mobile_crane', lift_method='single')
+    tpl = None
+    if body.get('template'):
+        tpl = _lt_get(user, body.get('template'))
+        if not tpl:
+            return jsonify({'success': False, 'error': 'Template not found.'}), 404
+        merged = json.loads(json.dumps(tpl.get('data') or {}))
+        extra = body.get('data') if isinstance(body.get('data'), dict) else {}
+        for k, v in extra.items():
+            merged[k] = dict(merged.get(k) or {}, **v) if isinstance(v, dict) and isinstance(merged.get(k), dict) else v
+        body = dict(body, data=merged, equipment_type=body.get('equipment_type') or tpl.get('equipment_type'),
+                    lift_method=body.get('lift_method') or tpl.get('lift_method'), industry=body.get('industry') or tpl.get('industry'))
     err = _lift_apply(p, body, user)
     if err:
         return jsonify({'success': False, 'error': err}), 400
@@ -184758,7 +184777,7 @@ def lift_create_route():
     db.session.add(p)
     db.session.flush()
     _lift_refresh(user, p)
-    _lift_log(p, 'created', f'{p.ref} created', user.id)
+    _lift_log(p, 'created', f'{p.ref} created' + (f" from the template '{tpl['label']}'" if tpl else ''), user.id)
     db.session.commit()
     return jsonify({'success': True, 'data': _lift_dict(p, _lift_names([p.created_by]), full=True)}), 201
 
@@ -184900,7 +184919,8 @@ def lift_approve_route(pid):
         return jsonify({'success': False, 'error': 'The plan no longer passes its checks (equipment, wind or inputs changed).',
                         'missing': res['missing'], 'stops': [c['text'] for c in res['checks'] if c['level'] == 'stop']}), 409
     p.status, p.approved_by, p.approved_at, p.approval_note = 'approved', user.id, datetime.utcnow(), note or None
-    _lift_log(p, 'approved', f'Approved ({p.category} lift)' + (f': {note}' if note else ''), user.id)
+    rv = _lift_add_revision(p, user.id, note or ('First approval' if not _lift_current_rev(p) else 'Re-approved after changes'))
+    _lift_log(p, 'approved', f'Approved ({p.category} lift) as Rev {rv.rev}' + (f': {note}' if note else ''), user.id)
     db.session.commit()
     targets = [t for t in (_lift_user_target(p.created_by), _lift_user_target(p.supervisor_id)) if t and t[0] != user.id]
     _lift_notify(list({t[0]: t for t in targets}.values()), f'Lift plan {p.ref} approved', f'{p.title} is approved. Brief the crew and run the pre-lift check on the day.',
@@ -184944,6 +184964,7 @@ def lift_start_route(pid):
     stops = [c['text'] for c in res['checks'] if c['level'] == 'stop']
     if stops or res['missing']:
         problems += stops + [f'Missing: {m}' for m in res['missing']]
+    problems += _lift_start_competence(user, p, _tbt_json(p.data, {}))
     live = _lift_live(p, res)
     w = (live.get('latest') or {}).get('wind')
     if w and w.get('level') == 'stop' and w.get('recorded_at') and \
@@ -185310,6 +185331,7 @@ def _lift_pdf(p):
         _lift_draw_page(doc, p, drawing, data)
     if res.get('rose'):
         _lift_draw_slew(doc, f'{p.ref} - {p.title} - capacity around the slew', res)
+    _lift_stamp_qr(doc, p, _lift_current_rev(p))
     out = doc.tobytes()
     doc.close()
     return out
@@ -185461,7 +185483,7 @@ def _lift_drawing_info(p, res, user, sheet, of_n):
         ('Load / capacity', f"{res.get('gross_t') or '-'} t lifted / {res.get('capacity_t') or '-'} t at {res.get('governing_radius_m') or '-'} m"
                             + (f' ({util:g} %)' if isinstance(util, (int, float)) else '')),
         ('Category / status', f"{(res.get('category') or '-').title()} lift / {(p.status or '').replace('_', ' ')}"),
-        ('Drawing no.', f'{p.ref}-D{sheet:02d}   Sheet {sheet} of {of_n}   Rev {chr(64 + min(26, max(1, int(getattr(p, "revision", 0) or 1))))}'),
+        ('Drawing no.', f'{p.ref}-D{sheet:02d}   Sheet {sheet} of {of_n}   Rev {_lift_current_rev(p) or "draft"}'),
         ('Drawn by / date', f"{getattr(user, 'name', None) or getattr(user, 'email', '')} / {datetime.utcnow().strftime('%d %b %Y')}"),
         ('Scale / units', 'Fitted to sheet - dimensions in metres'),
     ]
@@ -185495,6 +185517,7 @@ def lift_drawings_pdf_route(pid):
             info = _lift_drawing_info(p, res, user, n + 1, n + 1)
             info[0] = ('Title', f'{p.ref} - {p.title} - capacity around the slew')
             _lift_draw_slew(doc, f'{p.ref} - {p.title} - capacity around the slew', res, info)
+        _lift_stamp_qr(doc, p, _lift_current_rev(p))
         if paper == 'a3':
             big = _fz.open()
             for i in range(doc.page_count):
@@ -186819,6 +186842,402 @@ def lift_ingest_route():
 
 
 # =====================================================================================================
+# LIFTING: TEMPLATES, COMPETENCE CARDS, REVISIONS AND QR (2026-12-06)
+# Templates: built-in starting plans (lift_engineering.PLAN_TEMPLATES) + the company's own (saved from a plan).
+# Competence cards: operator / rigger / signaller / appointed person / supervisor cards with expiry and the machines
+#   covered. Cards linked to a plan are checked against the LIFT DATE. Once a company keeps cards, a lift cannot start
+#   without an in-date operator card and a rigger or signaller card.
+# Revisions: every approval snapshots the plan as Rev A, B, C...; PDFs carry the revision and a QR code to the live plan.
+# DB: sql/2026-12-06_lift_templates_cards_revisions.sql (auto migration).
+LIFT_CARD_ROLES = {'operator': 'Crane / machine operator', 'rigger': 'Rigger / slinger', 'signaller': 'Signaller / banksman',
+                   'appointed_person': 'Appointed person (lift planner)', 'supervisor': 'Lift supervisor', 'basket': 'Basket occupant'}
+LIFT_CARD_EXPIRING_DAYS = 30
+LIFT_NO_OPERATOR_TYPES = ('hoist', 'jacking', 'vacuum')
+
+
+class LiftTemplate(db.Model):
+    __tablename__ = 'lift_templates'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), index=True)
+    owner_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    name = db.Column(db.String(160), nullable=False)
+    industry = db.Column(db.String(30))
+    equipment_type = db.Column(db.String(30), nullable=False, default='mobile_crane')
+    lift_method = db.Column(db.String(12), nullable=False, default='single')
+    description = db.Column(db.String(500))
+    data = db.Column(db.Text)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class LiftCard(db.Model):
+    __tablename__ = 'lift_cards'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), index=True)
+    owner_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    worker_id = db.Column(db.Integer, db.ForeignKey('contractor_workers.id', ondelete='SET NULL'))
+    person_name = db.Column(db.String(120), nullable=False)
+    role = db.Column(db.String(20), nullable=False)
+    scheme = db.Column(db.String(80))
+    card_no = db.Column(db.String(80))
+    equipment = db.Column(db.Text)
+    expires_on = db.Column(db.Date)
+    notes = db.Column(db.String(300))
+    archived = db.Column(db.Boolean, nullable=False, default=False)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class LiftRevision(db.Model):
+    __tablename__ = 'lift_revisions'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'))
+    plan_id = db.Column(db.Integer, db.ForeignKey('lift_plans.id', ondelete='CASCADE'), nullable=False, index=True)
+    rev = db.Column(db.String(4), nullable=False)
+    reason = db.Column(db.String(300))
+    snapshot = db.Column(db.Text)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _scope_company(model, q, user):
+    if getattr(user, 'company_id', None):
+        return q.filter(model.company_id == user.company_id)
+    return q.filter(model.company_id.is_(None), model.owner_id == user.id)
+
+
+# ------------------------------------------------------------------ templates
+def _lt_strip(data):
+    """Plan data -> template data: keep the set-up, method and hazards; drop people and job-specific links."""
+    d = json.loads(json.dumps(data or {}))
+    d.pop('people', None)
+    d.pop('diagram_notes', None)
+    cr = d.get('crane') if isinstance(d.get('crane'), dict) else {}
+    for k in ('equipment_ids', 'model_id', 'model_config', '_model', 'pick_bearing_deg', 'setdown_bearing_deg', 'heading_deg'):
+        cr.pop(k, None)
+    rg = d.get('rigging') if isinstance(d.get('rigging'), dict) else {}
+    rg.pop('accessory_ids', None)
+    return d
+
+
+def _lt_get(user, key):
+    """Built-in key or 'c<id>' company template -> template dict or None."""
+    key = str(key or '')
+    if key.startswith('c') and key[1:].isdigit():
+        t = _scope_company(LiftTemplate, LiftTemplate.query, user).filter(LiftTemplate.id == int(key[1:])).first()
+        if not t:
+            return None
+        return {'key': key, 'label': t.name, 'industry': t.industry, 'equipment_type': t.equipment_type, 'lift_method': t.lift_method,
+                'description': t.description, 'data': _tbt_json(t.data, {}), 'company': True}
+    return _le.template_data(key)
+
+
+@app.route('/api/lifting/plan-templates', methods=['GET', 'POST'])
+@jwt_required
+def lift_templates_route():
+    user = request.user
+    if request.method == 'GET':
+        built = [{'key': k, 'label': v[0], 'industry': v[1], 'equipment_type': v[2], 'lift_method': v[3], 'description': v[4], 'company': False}
+                 for k, v in _le.PLAN_TEMPLATES.items()]
+        own = [{'key': f'c{t.id}', 'id': t.id, 'label': t.name, 'industry': t.industry, 'equipment_type': t.equipment_type, 'lift_method': t.lift_method,
+                'description': t.description, 'company': True}
+               for t in _scope_company(LiftTemplate, LiftTemplate.query, user).order_by(LiftTemplate.name).all()]
+        return jsonify({'success': True, 'data': own + built, 'can_edit': _lcm_can_edit(user)}), 200
+    if not _lcm_can_edit(user):
+        return jsonify({'success': False, 'error': 'Only supervisors and managers can save company templates.'}), 403
+    body = request.get_json(silent=True) or {}
+    p = _lift_get(user, body.get('plan_id'))
+    if not p:
+        return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+    name = _rc_text(body.get('name'), 160) or p.title
+    if _scope_company(LiftTemplate, LiftTemplate.query, user).count() >= 200:
+        return jsonify({'success': False, 'error': 'You have 200 templates. Delete some first.'}), 400
+    t = LiftTemplate(company_id=getattr(user, 'company_id', None), owner_id=user.id, name=name, industry=p.industry, equipment_type=p.equipment_type,
+                     lift_method=p.lift_method, description=_rc_text(body.get('description'), 500) or None,
+                     data=json.dumps(_lt_strip(_tbt_json(p.data, {}))), created_by=user.id)
+    db.session.add(t)
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'key': f'c{t.id}', 'id': t.id, 'label': t.name}}), 201
+
+
+@app.route('/api/lifting/plan-templates/<int:tid>', methods=['DELETE'])
+@jwt_required
+def lift_template_delete_route(tid):
+    user = request.user
+    t = _scope_company(LiftTemplate, LiftTemplate.query, user).filter(LiftTemplate.id == tid).first()
+    if not t:
+        return jsonify({'success': False, 'error': 'Template not found.'}), 404
+    if not _lcm_can_edit(user):
+        return jsonify({'success': False, 'error': 'Only supervisors and managers can delete templates.'}), 403
+    db.session.delete(t)
+    db.session.commit()
+    return jsonify({'success': True}), 200
+
+
+@app.route('/api/lifting/plan-templates/<key>', methods=['GET'])
+@jwt_required
+def lift_template_get_route(key):
+    t = _lt_get(request.user, key)
+    if not t:
+        return jsonify({'success': False, 'error': 'Template not found.'}), 404
+    return jsonify({'success': True, 'data': t}), 200
+
+
+# ------------------------------------------------------------------ competence cards
+def _lcard_dict(c, today=None):
+    today = today or datetime.utcnow().date()
+    eq = _tbt_json(c.equipment, []) if c.equipment else []
+    state = 'ok'
+    if c.expires_on and c.expires_on < today:
+        state = 'expired'
+    elif c.expires_on and (c.expires_on - today).days <= LIFT_CARD_EXPIRING_DAYS:
+        state = 'expiring'
+    return {'id': c.id, 'person_name': c.person_name, 'role': c.role, 'role_label': LIFT_CARD_ROLES.get(c.role, c.role), 'scheme': c.scheme,
+            'card_no': c.card_no, 'equipment': eq, 'expires_on': c.expires_on.isoformat() if c.expires_on else None, 'notes': c.notes,
+            'user_id': c.user_id, 'worker_id': c.worker_id, 'state': state}
+
+
+def _lcard_apply(c, body, user):
+    name = _rc_text(body.get('person_name'), 120)
+    if body.get('user_id'):
+        u = db.session.get(_TbtUser, int(body['user_id'])) if str(body['user_id']).isdigit() else None
+        if not u or u.company_id != getattr(user, 'company_id', None):
+            return 'That person is not in your company.'
+        c.user_id = u.id
+        name = name or (u.name or u.email)
+    else:
+        c.user_id = None
+    if body.get('worker_id'):
+        w = db.session.get(ContractorWorker, int(body['worker_id'])) if str(body['worker_id']).isdigit() else None
+        if not w or w.company_id != getattr(user, 'company_id', None):
+            return 'That contractor worker is not in your company.'
+        c.worker_id = w.id
+        name = name or w.name
+    else:
+        c.worker_id = None
+    if not name:
+        return 'Name the person.'
+    if body.get('role') not in LIFT_CARD_ROLES:
+        return 'Choose the role the card is for.'
+    c.person_name, c.role = name, body['role']
+    c.scheme, c.card_no = _rc_text(body.get('scheme'), 80) or None, _rc_text(body.get('card_no'), 80) or None
+    eq = [e for e in (body.get('equipment') or []) if e in _lc.EQUIPMENT_TYPES][:30]
+    c.equipment = json.dumps(eq)
+    exp = body.get('expires_on')
+    try:
+        c.expires_on = datetime.strptime(str(exp)[:10], '%Y-%m-%d').date() if exp else None
+    except ValueError:
+        return 'Expiry date must be a date.'
+    c.notes = _rc_text(body.get('notes'), 300) or None
+    return None
+
+
+@app.route('/api/lifting/cards', methods=['GET', 'POST'])
+@jwt_required
+def lift_cards_route():
+    user = request.user
+    if request.method == 'GET':
+        rows = _scope_company(LiftCard, LiftCard.query, user).filter(LiftCard.archived.is_(False)).order_by(LiftCard.person_name).all()
+        workers = []
+        if getattr(user, 'company_id', None):
+            workers = [{'id': w.id, 'name': w.name} for w in
+                       ContractorWorker.query.filter_by(company_id=user.company_id, status='active').order_by(ContractorWorker.name).limit(500)]
+        return jsonify({'success': True, 'data': [_lcard_dict(c) for c in rows], 'roles': LIFT_CARD_ROLES, 'workers': workers,
+                        'can_edit': _lcm_can_edit(user)}), 200
+    if not _lcm_can_edit(user):
+        return jsonify({'success': False, 'error': 'Only supervisors and managers can add competence cards.'}), 403
+    c = LiftCard(company_id=getattr(user, 'company_id', None), owner_id=user.id, created_by=user.id, person_name='', role='operator')
+    err = _lcard_apply(c, request.get_json(silent=True) or {}, user)
+    if err:
+        return jsonify({'success': False, 'error': err}), 400
+    db.session.add(c)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _lcard_dict(c)}), 201
+
+
+@app.route('/api/lifting/cards/<int:cid>', methods=['PUT', 'DELETE'])
+@jwt_required
+def lift_card_route(cid):
+    user = request.user
+    c = _scope_company(LiftCard, LiftCard.query, user).filter(LiftCard.id == cid, LiftCard.archived.is_(False)).first()
+    if not c:
+        return jsonify({'success': False, 'error': 'Card not found.'}), 404
+    if not _lcm_can_edit(user):
+        return jsonify({'success': False, 'error': 'Only supervisors and managers can change competence cards.'}), 403
+    if request.method == 'DELETE':
+        c.archived = True
+        db.session.commit()
+        return jsonify({'success': True}), 200
+    err = _lcard_apply(c, request.get_json(silent=True) or {}, user)
+    if err:
+        return jsonify({'success': False, 'error': err}), 400
+    db.session.commit()
+    return jsonify({'success': True, 'data': _lcard_dict(c)}), 200
+
+
+def _lift_people_state(user, data, et, lift_dt):
+    """Cards linked in data.people.cards -> [(role label, name, code, text)] checked on the lift date."""
+    people = (data or {}).get('people') if isinstance((data or {}).get('people'), dict) else {}
+    links = people.get('cards')
+    if not isinstance(links, dict):
+        return []
+    day = lift_dt.date() if isinstance(lift_dt, datetime) else (lift_dt or datetime.utcnow().date())
+    out = []
+    for role, ids in list(links.items())[:10]:
+        if role not in LIFT_CARD_ROLES:
+            continue
+        for cid in (ids if isinstance(ids, list) else [ids])[:12]:
+            if not cid:
+                continue
+            label = LIFT_CARD_ROLES[role]
+            c = _scope_company(LiftCard, LiftCard.query, user).filter(LiftCard.id == int(cid)).first() if str(cid).isdigit() else None
+            if not c or c.archived:
+                out.append((label, f'#{cid}', 'not_found', 'card not found in the competence register'))
+                continue
+            name = c.person_name
+            eq = _tbt_json(c.equipment, []) if c.equipment else []
+            if c.role != role:
+                out.append((label, name, 'wrong_role', f'the card is for {LIFT_CARD_ROLES.get(c.role, c.role).lower()}, not this role'))
+            elif c.expires_on and c.expires_on < day:
+                out.append((label, name, 'expired', f'card expires {c.expires_on.isoformat()}, before the lift ({day.isoformat()})'))
+            elif eq and et not in eq and role == 'operator':
+                out.append((label, name, 'wrong_equipment', 'the card does not cover this machine'))
+            elif c.expires_on and (c.expires_on - day).days <= LIFT_CARD_EXPIRING_DAYS:
+                out.append((label, name, 'expiring', f'card valid until {c.expires_on.isoformat()} (less than {LIFT_CARD_EXPIRING_DAYS} days after the lift)'))
+            else:
+                out.append((label, name, 'ok', ' '.join(x for x in ('card', c.card_no or '', f'({c.scheme})' if c.scheme else '', 'valid on the lift date') if x)))
+    return out
+
+
+def _lift_start_competence(user, p, data):
+    """Problems for the start gate once the company keeps competence cards."""
+    if not _scope_company(LiftCard, LiftCard.query, user).filter(LiftCard.archived.is_(False)).first():
+        return []
+    people = (data or {}).get('people') if isinstance((data or {}).get('people'), dict) else {}
+    links = people.get('cards') if isinstance(people.get('cards'), dict) else {}
+    state = _lift_people_state(user, data, p.equipment_type, datetime.utcnow())
+    probs = [f'{r} {n}: {t}' for r, n, code, t in state if code not in ('ok', 'expiring')]
+    if p.equipment_type not in LIFT_NO_OPERATOR_TYPES and not links.get('operator'):
+        probs.append("Link the operator's competence card (Plan > Lift details).")
+    if not (links.get('rigger') or links.get('signaller')):
+        probs.append('Link a rigger / slinger or signaller competence card (Plan > Lift details).')
+    return probs
+
+
+# ------------------------------------------------------------------ revisions
+def _rev_letter(n):
+    s = ''
+    n += 1
+    while n:
+        n, r = divmod(n - 1, 26)
+        s = chr(65 + r) + s
+    return s
+
+
+def _lift_current_rev(p):
+    r = LiftRevision.query.filter_by(plan_id=p.id).order_by(LiftRevision.id.desc()).first()
+    return r.rev if r else None
+
+
+def _lift_add_revision(p, user_id, reason):
+    n = LiftRevision.query.filter_by(plan_id=p.id).count()
+    res = _tbt_json(p.result, {})
+    snap = {'title': p.title, 'site': p.site, 'equipment_type': p.equipment_type, 'lift_method': p.lift_method, 'category': p.category,
+            'planned_start': _lift_iso(p.planned_start), 'data': _tbt_json(p.data, {}), 'drawing': _tbt_json(p.drawing, {}),
+            'figures': {k: res.get(k) for k in ('gross_t', 'capacity_t', 'utilization_pct', 'governing_radius_m', 'wind_limit_ms', 'ground_kpa')}}
+    r = LiftRevision(company_id=p.company_id, plan_id=p.id, rev=_rev_letter(n), reason=(reason or '')[:300] or None,
+                     snapshot=json.dumps(snap), created_by=user_id)
+    db.session.add(r)
+    return r
+
+
+def _flat(d, pre=''):
+    out = {}
+    if isinstance(d, dict):
+        for k, v in d.items():
+            if k == '_model':
+                continue
+            out.update(_flat(v, f'{pre}{k}.'))
+    elif isinstance(d, list):
+        out[pre[:-1]] = json.dumps(d, sort_keys=True)[:200]
+    else:
+        out[pre[:-1]] = d
+    return out
+
+
+def _lift_revisions_list(p):
+    rows = LiftRevision.query.filter_by(plan_id=p.id).order_by(LiftRevision.id).all()
+    names = _lift_names([r.created_by for r in rows])
+    out = []
+    for r in rows:
+        snap = _tbt_json(r.snapshot, {})
+        out.append({'rev': r.rev, 'reason': r.reason, 'created_at': _lift_iso(r.created_at), 'by': names.get(r.created_by), 'figures': snap.get('figures') or {}})
+    return out
+
+
+@app.route('/api/lifting/<int:pid>/revisions/<rev>', methods=['GET'])
+@jwt_required
+def lift_revision_route(pid, rev):
+    user = request.user
+    p = _lift_get(user, pid)
+    if not p:
+        return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+    r = LiftRevision.query.filter_by(plan_id=p.id, rev=str(rev)[:4].upper()).first()
+    if not r:
+        return jsonify({'success': False, 'error': 'Revision not found.'}), 404
+    snap = _tbt_json(r.snapshot, {})
+    old = _flat({'data': snap.get('data') or {}, 'title': snap.get('title'), 'site': snap.get('site'), 'equipment_type': snap.get('equipment_type'),
+                 'lift_method': snap.get('lift_method'), 'drawing_shapes': len((snap.get('drawing') or {}).get('shapes') or [])})
+    new = _flat({'data': _tbt_json(p.data, {}), 'title': p.title, 'site': p.site, 'equipment_type': p.equipment_type, 'lift_method': p.lift_method,
+                 'drawing_shapes': len((_tbt_json(p.drawing, {}).get('shapes')) or [])})
+    changes = [{'field': k, 'was': old.get(k), 'now': new.get(k)} for k in sorted(set(old) | set(new)) if old.get(k) != new.get(k)][:80]
+    # competence card ids -> names
+    names = {str(c.id): c.person_name for c in _scope_company(LiftCard, LiftCard.query, user).all()}
+
+    def card_names(v):
+        if v is None:
+            return None
+        ids = json.loads(v) if isinstance(v, str) and v.startswith('[') else [v]
+        return ', '.join(names.get(str(i), f'#{i}') for i in ids if i is not None)
+    for ch in changes:
+        if ch['field'].startswith('data.people.cards.'):
+            ch['was'], ch['now'] = card_names(ch['was']), card_names(ch['now'])
+    res = _tbt_json(p.result, {})
+    return jsonify({'success': True, 'data': {'rev': r.rev, 'reason': r.reason, 'created_at': _lift_iso(r.created_at), 'snapshot': snap,
+                                              'figures_now': {k: res.get(k) for k in (snap.get('figures') or {})}, 'changes': changes,
+                                              'current_rev': _lift_current_rev(p)}}), 200
+
+
+def _lift_qr_png(p, rev):
+    import qrcode
+    base = (app.config.get('FRONTEND_URL') or 'https://safetrackproglobal.com').rstrip('/')
+    img = qrcode.make(f'{base}/lifting/{p.id}' + (f'?rev={rev}' if rev else ''), box_size=4, border=1)
+    b = io.BytesIO()
+    img.save(b, format='PNG')
+    return b.getvalue()
+
+
+def _lift_stamp_qr(doc, p, rev, pages=None):
+    """QR to the live plan + the revision, top right of the given pages (default: all)."""
+    import fitz as _fz
+    try:
+        png = _lift_qr_png(p, rev)
+    except Exception as e:
+        logger.warning(f'lift QR: {e}')
+        return
+    for i in (pages if pages is not None else range(doc.page_count)):
+        page = doc[i]
+        W = page.rect.width
+        page.insert_image(_fz.Rect(W - 66, 8, W - 12, 62), stream=png)
+        page.insert_text((W - 150, 22), f'Rev {rev or "draft"}', fontsize=9, color=(0.1, 0.1, 0.1))
+        page.insert_text((W - 150, 34), 'Scan for the live plan', fontsize=6.5, color=(0.4, 0.4, 0.4))
+
+
+# =====================================================================================================
 # AUTO MIGRATIONS (2026-11-23)
 # Railway's Data tab appends LIMIT to every query, so CREATE/ALTER statements fail there. Instead the
 # backend applies the idempotent files in sql/AUTO_MIGRATIONS once, at startup:
@@ -186828,7 +187247,7 @@ def lift_ingest_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
