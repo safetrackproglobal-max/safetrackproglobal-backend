@@ -184471,6 +184471,7 @@ def _lift_dict(p, names=None, full=False, user=None):
                    completion_note=p.completion_note, submitted_at=_lift_iso(p.submitted_at), approved_by=p.approved_by,
                    revisions=_lift_revisions_list(p))
         out['current_rev'] = out['revisions'][-1]['rev'] if out['revisions'] else None
+        out['stop_state'] = _lift_stop_state(p)
     return out
 
 
@@ -184750,18 +184751,15 @@ def lift_list_route():
                     'is_staff': _rc_staff(user)}), 200
 
 
-@app.route('/api/lifting', methods=['POST'])
-@jwt_required
-def lift_create_route():
-    user = request.user
-    body = request.get_json(silent=True) or {}
+def _lift_create(user, body):
+    """Create a plan from a request body (also used by quick start). Returns (plan, error); the caller commits."""
     p = LiftPlan(company_id=getattr(user, 'company_id', None), created_by=user.id, status='draft', title='Lift plan',
                  equipment_type='mobile_crane', lift_method='single')
     tpl = None
     if body.get('template'):
         tpl = _lt_get(user, body.get('template'))
         if not tpl:
-            return jsonify({'success': False, 'error': 'Template not found.'}), 404
+            return None, 'Template not found.'
         merged = json.loads(json.dumps(tpl.get('data') or {}))
         extra = body.get('data') if isinstance(body.get('data'), dict) else {}
         for k, v in extra.items():
@@ -184770,7 +184768,7 @@ def lift_create_route():
                     lift_method=body.get('lift_method') or tpl.get('lift_method'), industry=body.get('industry') or tpl.get('industry'))
     err = _lift_apply(p, body, user)
     if err:
-        return jsonify({'success': False, 'error': err}), 400
+        return None, err
     p.ref = _lift_next_ref(user)
     if p.data is None:
         p.data = json.dumps({})
@@ -184778,6 +184776,16 @@ def lift_create_route():
     db.session.flush()
     _lift_refresh(user, p)
     _lift_log(p, 'created', f'{p.ref} created' + (f" from the template '{tpl['label']}'" if tpl else ''), user.id)
+    return p, None
+
+
+@app.route('/api/lifting', methods=['POST'])
+@jwt_required
+def lift_create_route():
+    user = request.user
+    p, err = _lift_create(user, request.get_json(silent=True) or {})
+    if err:
+        return jsonify({'success': False, 'error': err}), (404 if err == 'Template not found.' else 400)
     db.session.commit()
     return jsonify({'success': True, 'data': _lift_dict(p, _lift_names([p.created_by]), full=True)}), 201
 
@@ -187235,6 +187243,226 @@ def _lift_stamp_qr(doc, p, rev, pages=None):
         page.insert_image(_fz.Rect(W - 66, 8, W - 12, 62), stream=png)
         page.insert_text((W - 150, 22), f'Rev {rev or "draft"}', fontsize=9, color=(0.1, 0.1, 0.1))
         page.insert_text((W - 150, 34), 'Scan for the live plan', fontsize=6.5, color=(0.4, 0.4, 0.4))
+
+
+# =====================================================================================================
+# LIFTING: LIFT DAY ON A PHONE (STOP / RESUME) AND QUICK START (2026-12-07)
+# Stop / resume: anyone on the lift can stop it; the stop is written to the history with its own time (sent later when
+# the phone was offline) and the supervisor and planner are told. Resuming needs the cause dealt with.
+# Quick start: five answers -> a plan from the closest template, a drawing (crane, pick, set-down), and draft permits.
+# The method can be drafted by AI from the answers (optional); otherwise the template's method is used.
+LIFT_STOP_REASONS = {'wind': 'Wind over the limit', 'swing': 'Load swinging / out of control', 'zone': 'Person in the exclusion zone',
+                     'signal': 'Lost sight or radio contact', 'fault': 'Crane or rigging fault', 'ground': 'Ground or mats moving',
+                     'weather': 'Lightning, rain or poor visibility', 'other': 'Other'}
+
+
+def _lift_event_time(raw):
+    """Time an action happened on the phone (queued offline): accepted up to 48 h back, never in the future."""
+    now = datetime.utcnow()
+    try:
+        at = datetime.fromisoformat(str(raw).replace('Z', '+00:00')).replace(tzinfo=None) if raw else None
+    except ValueError:
+        at = None
+    if at is None or at > now + timedelta(minutes=5) or at < now - timedelta(hours=48):
+        return now
+    return at
+
+
+def _lift_stop_state(p):
+    """Latest stop / resume from the history: {'stopped': bool, 'at', 'by', 'reason'}."""
+    last = LiftLog.query.filter(LiftLog.plan_id == p.id, LiftLog.kind.in_(('stopwork', 'resume'))).order_by(LiftLog.created_at.desc(), LiftLog.id.desc()).first()
+    if not last:
+        return {'stopped': False}
+    names = _lift_names([last.user_id])
+    return {'stopped': last.kind == 'stopwork', 'at': _lift_iso(last.created_at), 'by': names.get(last.user_id), 'text': last.text}
+
+
+@app.route('/api/lifting/<int:pid>/stop-now', methods=['POST'])
+@jwt_required
+def lift_stop_now_route(pid):
+    user = request.user
+    p = _lift_get(user, pid)
+    if not p:
+        return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+    if p.status not in ('approved', 'in_progress'):
+        return jsonify({'success': False, 'error': 'Only a lift that is approved or running can be stopped.'}), 409
+    body = request.get_json(silent=True) or {}
+    reason = body.get('reason') if body.get('reason') in LIFT_STOP_REASONS else 'other'
+    note = _rc_text(body.get('note'), 300)
+    at = _lift_event_time(body.get('at'))
+    text = f'STOP called: {LIFT_STOP_REASONS[reason]}' + (f' - {note}' if note else '')
+    db.session.add(LiftLog(plan_id=p.id, company_id=p.company_id, kind='stopwork', text=text[:1000], user_id=user.id, created_at=at))
+    targets = _lift_staff_targets(p, user.id) + [t for t in (_lift_user_target(p.supervisor_id), _lift_user_target(p.created_by)) if t and t[0] != user.id]
+    _lift_notify(list({t[0]: t for t in targets}.values()), f'STOP - lift {p.ref}', f'{p.title}: {text}', f'/lifting/{p.id}/day', priority='high')
+    db.session.commit()
+    return jsonify({'success': True, 'data': _lift_stop_state(p)}), 201
+
+
+@app.route('/api/lifting/<int:pid>/resume', methods=['POST'])
+@jwt_required
+def lift_resume_route(pid):
+    user = request.user
+    p = _lift_get(user, pid)
+    if not p:
+        return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+    body = request.get_json(silent=True) or {}
+    note = _rc_text(body.get('note'), 300)
+    if not note:
+        return jsonify({'success': False, 'error': 'Say what was done about the cause before resuming.'}), 400
+    if not _lift_stop_state(p).get('stopped'):
+        return jsonify({'success': False, 'error': 'The lift is not stopped.'}), 409
+    if p.status == 'in_progress' and not (_rc_staff(user) or user.id in (p.supervisor_id, p.created_by, p.started_by)):
+        return jsonify({'success': False, 'error': 'Only the lift supervisor or a supervisor can resume the lift.'}), 403
+    db.session.add(LiftLog(plan_id=p.id, company_id=p.company_id, kind='resume', text=f'Resumed: {note}'[:1000], user_id=user.id,
+                           created_at=_lift_event_time(body.get('at'))))
+    db.session.commit()
+    return jsonify({'success': True, 'data': _lift_stop_state(p)}), 200
+
+
+@app.route('/api/lifting/<int:pid>/day', methods=['GET'])
+@jwt_required
+def lift_day_route(pid):
+    """Everything the phone screen needs in one call (cached on the phone for offline use)."""
+    user = request.user
+    p = _lift_get(user, pid)
+    if not p:
+        return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+    res = _tbt_json(p.result, {})
+    permits = LiftPermit.query.filter_by(plan_id=p.id).order_by(LiftPermit.id).all()
+    names = _lift_names([p.created_by, p.approved_by, p.supervisor_id])
+    data = _tbt_json(p.data, {})
+    return jsonify({'success': True, 'data': {
+        'plan': _lift_dict(p, names), 'checklist_items': _lift_checklist(p), 'needs_permit': _lp_needs_permit(p, res),
+        'permits': [{'number': t.number, 'label': _le.PERMIT_TYPES.get(t.ptype, (t.ptype,))[0], 'status': t.status,
+                     'valid_to': _lift_iso(t.valid_to)} for t in permits],
+        'figures': {k: res.get(k) for k in ('gross_t', 'capacity_t', 'utilization_pct', 'governing_radius_m', 'wind_limit_ms', 'category')},
+        'people': {k: v for k, v in (data.get('people') or {}).items() if k != 'cards'}, 'method': data.get('method'),
+        'stops': [c['text'] for c in (res.get('checks') or []) if c.get('level') == 'stop'][:6],
+        'live': _lift_live(p, res), 'stop_state': _lift_stop_state(p), 'stop_reasons': LIFT_STOP_REASONS,
+        'can_run': _rc_staff(user) or user.id in (p.supervisor_id, p.created_by),
+        'fetched_at': _lift_iso(datetime.utcnow()),
+    }}), 200
+
+
+# ------------------------------------------------------------------ quick start
+def _lq_template(et, method, industry, site):
+    if method == 'personnel':
+        return 'personnel_basket'
+    if method == 'tandem':
+        return 'tandem_vessel'
+    if site.get('over_live_plant'):
+        return 'over_live_plant'
+    if et == 'offshore_crane':
+        return 'offshore_container'
+    if et in ('tower_crane', 'luffing_tower_crane', 'self_erecting_tower_crane'):
+        return 'tower_daily'
+    if et in ('telehandler', 'forklift'):
+        return 'forklift_telehandler'
+    if et in ('hoist', 'vacuum', 'jacking', 'overhead_crane'):
+        return 'maintenance_hoist'
+    if et in ('port_crane', 'floating_crane'):
+        return 'port_heavy_item'
+    if industry == 'mining':
+        return 'mining_component'
+    if site.get('public_area'):
+        return 'rooftop_hvac'
+    if industry in ('oil_gas', 'energy'):
+        return 'over_live_plant' if site.get('over_live_plant') else 'steel_erection'
+    return 'steel_erection'
+
+
+def _lq_ai_method(user, a, tpl_method):
+    """Optional: method steps drafted by AI from the answers only. Returns (text or None, error or None)."""
+    facts = (f"Lift: {a.get('what')}. Weight {a.get('weight_t')} t. Machine: {_lc.EQUIPMENT_TYPES.get(a.get('equipment_type'), ('',))[0]}. "
+             f"Pick radius {a.get('pick_radius_m')} m, set-down radius {a.get('setdown_radius_m')} m, set-down height {a.get('setdown_height_m') or 0} m. "
+             f"Site: {a.get('site') or '-'}; hazards: {', '.join(k for k, v in (a.get('hazards') or {}).items() if v) or 'none ticked'}.\n"
+             f"Template method to adapt:\n{tpl_method}")
+    try:
+        out, _mi, _u, _d = call_gemini(facts, system_instruction=(
+            'You write lift method statements for lifting supervisors. Use only the facts given; never invent weights, capacities, '
+            'distances or names. Plain English, short imperative steps. Return JSON: {"steps": [6 to 12 strings]}'),
+            json_mode=True, temperature=0.2, max_tokens=2048, feature='lift_quick', use_cache=True, current_user=user)
+        steps = [_rc_text(s, 300) for s in (out or {}).get('steps') or [] if isinstance(s, str) and _rc_text(s, 300)][:14]
+        if len(steps) < 3:
+            return None, 'The AI draft was too short; the template method is used.'
+        return '\n'.join(f'{i + 1}. {s}' for i, s in enumerate(steps)), None
+    except Exception as e:
+        logger.warning(f'lift quick AI: {e}')
+        return None, 'The AI is not available; the template method is used.'
+
+
+@app.route('/api/lifting/quick', methods=['POST'])
+@jwt_required
+def lift_quick_route():
+    user = request.user
+    a = request.get_json(silent=True) or {}
+    what = _rc_text(a.get('what'), 200)
+    w = _lc._f(a.get('weight_t'))
+    et = a.get('equipment_type') if a.get('equipment_type') in _lc.EQUIPMENT_TYPES else None
+    pr, sr = _lc._f(a.get('pick_radius_m')), _lc._f(a.get('setdown_radius_m'))
+    problems = []
+    if not what:
+        problems.append('What are you lifting?')
+    if not w or w <= 0 or w > 5000:
+        problems.append('How heavy is it (tonnes)?')
+    if not et:
+        problems.append('Which machine?')
+    if et not in ('forklift', 'hoist', 'jacking', 'vacuum') and not (pr and pr > 0):
+        problems.append('How far from the crane is the pick (radius)?')
+    if problems:
+        return jsonify({'success': False, 'error': 'Answer the questions first.', 'problems': problems}), 400
+    sr = sr or pr
+    method = a.get('lift_method') if a.get('lift_method') in ('single', 'tandem', 'personnel') else 'single'
+    hz = a.get('hazards') if isinstance(a.get('hazards'), dict) else {}
+    site = {k: True for k in ('power_line', 'public_area', 'over_people', 'over_live_plant', 'over_water', 'night', 'blind_lift') if hz.get(k)}
+    if a.get('location'):
+        site['location'] = _rc_text(a.get('location'), 200)
+    if hz.get('power_line') and _lc._f(a.get('voltage_kv')):
+        site['voltage_kv'] = _lc._f(a.get('voltage_kv'))
+    industry = a.get('industry') if a.get('industry') in _lc.INDUSTRIES else None
+    tkey = _lq_template(et, method, industry, site)
+    crane = {'radius_m': max(pr or 0, sr or 0) or None, 'pick_radius_m': pr, 'setdown_radius_m': sr,
+             'setdown_height_m': _lc._f(a.get('setdown_height_m')), 'chart_capacity_t': _lc._f(a.get('capacity_t'))}
+    if a.get('model_id'):
+        crane.update(model_id=a.get('model_id'), model_config=a.get('model_config'), boom_m=_lc._f(a.get('boom_m')))
+    crane = {k: v for k, v in crane.items() if v is not None}
+    data = {'load': {'description': what, 'weight_t': w, 'weight_source': a.get('weight_source') if a.get('weight_source') in ('manufacturer', 'drawing', 'weighed', 'calculated', 'estimated') else 'estimated'},
+            'crane': crane, 'site': site, 'people': {k: _rc_text(a.get(k), 120) for k in ('supervisor', 'operator') if _rc_text(a.get(k), 120)}}
+    slew = _lc._f(a.get('slew_deg'))
+    slew = 90.0 if slew is None else max(-180.0, min(180.0, slew))
+    shapes = []
+    if pr:
+        b2 = math.radians(90 + slew)
+        shapes = [{'id': 'q_crane', 'type': 'crane', 'x': 0, 'y': 0, 'label': 'Crane', 'heading_deg': 0, 'footprint_m': 6},
+                  {'id': 'q_pick', 'type': 'pick', 'x': round(pr, 2), 'y': 0, 'label': 'Pick'},
+                  {'id': 'q_set', 'type': 'setdown', 'x': round(sr * math.sin(b2), 2), 'y': round(-sr * math.cos(b2), 2), 'label': 'Set-down'}]
+    body = {'title': _rc_text(a.get('title'), 200) or what, 'site': _rc_text(a.get('site'), 200), 'industry': industry, 'equipment_type': et,
+            'lift_method': method, 'planned_start': a.get('planned_start') or None, 'supervisor_id': a.get('supervisor_id') or None,
+            'template': tkey, 'data': data, 'drawing': {'shapes': shapes}}
+    ai_note = None
+    if a.get('ai_method'):
+        tpl = _le.template_data(tkey) or {}
+        text, ai_note = _lq_ai_method(user, dict(a, what=what, weight_t=w, equipment_type=et, setdown_radius_m=sr, hazards=hz),
+                                      (tpl.get('data') or {}).get('method') or '')
+        if text:
+            body['data'] = dict(data, method=text)
+    p, err = _lift_create(user, body)
+    if err:
+        return jsonify({'success': False, 'error': err}), 400
+    res = _tbt_json(p.result, {})
+    made = []
+    for ptype in (res.get('permits_suggested') or [])[:4]:
+        if ptype in _le.PERMIT_TYPES:
+            t = LiftPermit(company_id=p.company_id, plan_id=p.id, ptype=ptype, status='draft', number=_lp_next_number(p), created_by=user.id,
+                           conditions=json.dumps({}))
+            db.session.add(t)
+            db.session.flush()
+            made.append(t.number)
+    _lift_log(p, 'created', f'Quick start: template "{_le.PLAN_TEMPLATES[tkey][0]}"' + (f', draft permits {", ".join(made)}' if made else '')
+              + (', method drafted by AI (check it)' if a.get('ai_method') and not ai_note else ''), user.id)
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'id': p.id, 'ref': p.ref, 'template': tkey, 'template_label': _le.PLAN_TEMPLATES[tkey][0],
+                                              'permits': made, 'ai_note': ai_note, 'missing': res.get('missing') or []}}), 201
 
 
 # =====================================================================================================
