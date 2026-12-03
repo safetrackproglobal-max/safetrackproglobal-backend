@@ -185869,7 +185869,7 @@ def lift_ai_review_route(pid):
     db.session.commit()
     try:
         out, _mi, _u, _d = call_gemini(_lift_ai_facts(p, res), system_instruction=_LIFT_AI_SYSTEM, json_mode=True, temperature=0.2,
-                                       max_tokens=1400, feature='lift_review', use_cache=True, current_user=user)
+                                       max_tokens=3072, feature='lift_review', use_cache=True, current_user=user)
     except Exception as e:
         logger.warning(f'lift AI review failed: {e}')
         return jsonify({'success': False, 'error': 'The AI review is not available right now. The checks on the page still apply.'}), 503
@@ -185931,7 +185931,7 @@ def lift_weather_route(pid):
             facts = _ws.ai_prompt(analysis)
             if lift_hour:
                 facts += f"\nPlanned lift at {lift_hour['time']}: forecast gust {lift_hour['gust_ms']} m/s against the lift limit {lift_hour['limit_ms']} m/s" + (' with thunder' if lift_hour['thunder'] else '')
-            parsed, _mi, _u, _d = call_gemini(facts, system_instruction=_ws.AI_SYSTEM, json_mode=True, temperature=0.3, max_tokens=900,
+            parsed, _mi, _u, _d = call_gemini(facts, system_instruction=_ws.AI_SYSTEM, json_mode=True, temperature=0.3, max_tokens=2048,
                                               feature='lift_weather', use_cache=True, current_user=user)
             analysis['ai'] = _ws_clean_ai(parsed)
         except Exception as e:
@@ -186025,13 +186025,13 @@ def weather_safety_analysis_route():
     if request.args.get('ai', '1') == '1':
         try:
             parsed, _mi, _usage, _dur = call_gemini(_ws.ai_prompt(analysis), system_instruction=_ws.AI_SYSTEM, json_mode=True,
-                                                    temperature=0.3, max_tokens=900, feature='weather_safety', use_cache=True,
+                                                    temperature=0.3, max_tokens=2048, feature='weather_safety', use_cache=True,
                                                     current_user=user)
             analysis['ai'] = _ws_clean_ai(parsed)
             if analysis['ai'] is None:
                 analysis['ai_error'] = 'The AI briefing came back empty.'
         except Exception as e:
-            logger.warning(f'weather AI briefing failed: {e}')
+            logger.warning(f'weather AI briefing failed: {str(e)[:300]}')
             analysis['ai_error'] = 'The AI briefing is not available right now. The checks below still apply.'
     return jsonify({'success': True, 'data': analysis}), 200
 
