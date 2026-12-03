@@ -184558,7 +184558,7 @@ def _lift_clean_drawing(raw):
         if not isinstance(s, dict) or s.get('type') not in kinds:
             continue
         o = {'id': _rc_text(s.get('id'), 40), 'type': s['type'], 'label': _rc_text(s.get('label'), 80)}
-        for k in ('x', 'y', 'w', 'h', 'radius_m', 'footprint_m', 'heading_deg'):
+        for k in ('x', 'y', 'w', 'h', 'radius_m', 'footprint_m', 'heading_deg', 'height_m'):
             v = _lc._f(s.get(k))
             if v is not None and abs(v) < 100000:
                 o[k] = round(v, 3)

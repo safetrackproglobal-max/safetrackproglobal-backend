@@ -48,6 +48,7 @@ COPY social_auth.py .
 COPY lift_calc.py .
 COPY lift_engineering.py .
 COPY lift_charts.py .
+COPY lift_path.py .
 COPY weather_safety.py .
 COPY sql/ ./sql/
 COPY detector/ ./detector/

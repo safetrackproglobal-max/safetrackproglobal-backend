@@ -14,6 +14,7 @@ import math
 
 import lift_engineering as E
 import lift_charts as LC
+import lift_path as LP
 
 G = 9.81  # m/s2
 
@@ -255,7 +256,9 @@ def drawing_measures(drawing):
                 r = math.hypot(p[0] - c[0], p[1] - c[1])
                 out['radii'].append({'crane': label[:40], 'to': kind, 'radius_m': _r(r, 2)})
     if out['radii']:
-        out['max_radius_m'] = max(x['radius_m'] for x in out['radii'])
+        # the governing radius is for the crane doing the lift (the first one drawn); others are shown for reference
+        mine = [x['radius_m'] for x in out['radii'] if x['crane'] == cranes[0][0][:40]]
+        out['max_radius_m'] = max(mine) if mine else None
     paths = []
     for p in picks:
         for q in downs:
@@ -538,6 +541,19 @@ def evaluate(data, cranes_state=None, accessories_state=None):
     geo = E.rigging_geometry(data, load_t, cap, util, min_power_clearance(site.get('voltage_kv')))
     for lvl, txt in geo['warnings']:
         check('diagram', lvl, txt)
+    # ── lift path: hoist, slew, lower, with clash checks against the plan view ──
+    lift_path = None
+    if method != 'tandem':
+        try:
+            lift_path = LP.build(data, geo, pb, db_, sp_r, sd_r, crane.get('slew_dir') or 'short', min_power_clearance(site.get('voltage_kv')))
+        except Exception:          # never let the animation data break the plan checks
+            lift_path = None
+    if lift_path:
+        for c in lift_path['clashes']:
+            check(f"path_{c['kind']}", c['level'], c['text'], 'Lift path check')
+        tv = _f(crane.get('travel_height_m'))
+        if tv is not None and tv < lift_path['suggested_travel_height_m'] - 1e-6:
+            check('travel', 'warn', f"Travel height {tv:g} m is below the {lift_path['suggested_travel_height_m']:g} m needed to clear the obstacles crossed.")
     if geo['values'].get('power_clearance_m') is not None and clearance is None:
         clearance = geo['values']['power_clearance_m']
     if site.get('power_line') or draw['power_line_clearance_m'] is not None:
@@ -643,7 +659,7 @@ def evaluate(data, cranes_state=None, accessories_state=None):
         'overload': overload, 'drop': drop, 'diagram': geo, 'risk': hz,
         'permits_suggested': E.suggest_permits(data, category),
         'standards': E.STANDARDS.get(etype, []) + E.COMMON_STANDARDS,
-        'deflection_pct': _r(defl, 1), 'model': model_info, 'slew': slew,
+        'deflection_pct': _r(defl, 1), 'model': model_info, 'slew': slew, 'lift_path': lift_path,
         'rose': LC.rose(mcfg, boom_m, (gov_r or 0) * kdef, heading or 0.0) if mcfg and boom_m and gov_r else [],
     }
 
