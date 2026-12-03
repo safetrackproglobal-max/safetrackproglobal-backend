@@ -56,9 +56,14 @@ MACHINE_FAMILY = {
     'mobile_crane': 'boom', 'crawler_crane': 'boom', 'loader_crane': 'boom', 'offshore_crane': 'boom', 'port_crane': 'boom',
     'excavator': 'boom', 'tower_crane': 'tower', 'overhead_crane': 'overhead', 'telehandler': 'telehandler',
     'forklift': 'forklift', 'hoist': 'hoist', 'jacking': 'jacking', 'vacuum': 'hoist',
+    'luffing_tower_crane': 'tower', 'self_erecting_tower_crane': 'tower', 'pick_and_carry_crane': 'boom', 'spider_crane': 'boom',
+    'derrick_crane': 'boom', 'floating_crane': 'boom', 'gantry_crane': 'overhead',
 }
-PIVOT_H = {'mobile_crane': 2.8, 'crawler_crane': 2.6, 'loader_crane': 2.4, 'offshore_crane': 7.0, 'port_crane': 9.0, 'excavator': 2.0}
-TAIL = {'mobile_crane': 5.0, 'crawler_crane': 5.5, 'loader_crane': 3.0, 'offshore_crane': 4.0, 'port_crane': 8.0, 'excavator': 3.0}
+PIVOT_H = {'mobile_crane': 2.8, 'crawler_crane': 2.6, 'loader_crane': 2.4, 'offshore_crane': 7.0, 'port_crane': 9.0, 'excavator': 2.0,
+           'pick_and_carry_crane': 2.0, 'spider_crane': 1.3, 'derrick_crane': 1.2, 'floating_crane': 4.5}
+TAIL = {'mobile_crane': 5.0, 'crawler_crane': 5.5, 'loader_crane': 3.0, 'offshore_crane': 4.0, 'port_crane': 8.0, 'excavator': 3.0,
+        'pick_and_carry_crane': 4.0, 'spider_crane': 1.8, 'derrick_crane': 2.5, 'floating_crane': 6.0}
+NO_CWT = ('offshore_crane', 'port_crane', 'derrick_crane')
 
 
 def _pt_seg(px, py, ax, ay, bx, by):
@@ -136,6 +141,7 @@ def rigging_geometry(data, load_t=None, capacity_t=None, util_pct=None, mad_m=No
     hook_x = R
     max_hook = None
     tip = None
+    boom_base = None
     ground_y = 0.0
     xmin, xmax = -3.0, R + Ll / 2 + 3
     if fam == 'boom':
@@ -150,6 +156,44 @@ def rigging_geometry(data, load_t=None, capacity_t=None, util_pct=None, mad_m=No
             P('rect', 'crane', x=-3.0, y=0.0, w=1.0, h=py - 1, fill='steel')
             P('rect', 'crane', x=2.0, y=0.0, w=1.0, h=py - 1, fill='steel')
             P('rect', 'crane', x=-3.5, y=py - 1, w=7.0, h=2.2, fill='body')
+        elif et == 'floating_crane':
+            P('poly', 'crane', points=[[-9.0, -1.2], [9.0, -1.2], [10.5, py - 1.6], [-10.5, py - 1.6]], closed=True, fill='steel')   # hull
+            P('line', 'ground', x1=-14, y1=0, x2=R + Ll + 8, y2=0, style='sea')
+            text(-13.5, 0.3, 'Water line', size=0.45)
+            P('rect', 'crane', x=-3.0, y=py - 1.6, w=5.0, h=1.6, fill='body')
+            P('rect', 'crane', x=0.6, y=py - 1.4, w=1.2, h=1.5, fill='cab')
+            values['deck_height_m'] = _r(py - 1.6, 2)
+            xmin = min(xmin, -11.5)
+        elif et == 'derrick_crane':
+            M = max(_f(crane.get('mast_m')) or 0.0, 8.0)
+            P('rect', 'ground', x=-1.5, y=-0.6, w=3.0, h=0.6, fill='concrete')
+            P('rect', 'crane', x=-0.3, y=0.0, w=0.6, h=M, fill='mast')
+            for gx in (-M * 0.9, -M * 0.45):
+                P('line', 'crane', x1=0, y1=M, x2=gx, y2=0.0, w=0.05, style='rope')
+                P('rect', 'ground', x=gx - 0.4, y=-0.5, w=0.8, h=0.5, fill='concrete')
+            text(-M * 0.9, 0.5, 'Guy anchor', size=0.42)
+            P('rect', 'crane', x=-2.2, y=0.0, w=1.6, h=1.3, fill='body')                   # hoist house
+            values['mast_m'] = _r(M, 1)
+            xmin = min(xmin, -M - 1.5)
+        elif et == 'spider_crane':
+            P('rect', 'crane', x=-1.3, y=0.0, w=2.6, h=0.5, fill='track', rx=0.25)
+            P('rect', 'crane', x=-1.0, y=0.5, w=2.0, h=0.8, fill='body')
+            spread = _f(crane.get('outrigger_spread_m')) or 4.5
+            for sx in (-spread / 2, spread / 2):
+                P('line', 'crane', x1=sx * 0.3, y1=0.9, x2=sx * 0.8, y2=1.5, w=0.14)
+                P('line', 'crane', x1=sx * 0.8, y1=1.5, x2=sx, y2=0.12, w=0.14)
+                P('rect', 'ground', x=sx - 0.3, y=0.0, w=0.6, h=0.12, fill='mat')
+            text(spread / 2 + 0.4, 0.2, 'Outrigger pads', size=0.4, layer='dim')
+            xmin = min(xmin, -spread / 2 - 1)
+        elif et == 'pick_and_carry_crane':
+            P('rect', 'crane', x=-5.0, y=0.9, w=4.6, h=1.3, fill='body')                   # rear frame (engine)
+            P('rect', 'crane', x=0.2, y=0.9, w=3.6, h=1.0, fill='body')                    # front frame (boom)
+            P('circle', 'crane', cx=-0.1, cy=1.5, r=0.32, fill='pin')                      # articulation joint
+            P('rect', 'crane', x=-1.9, y=2.2, w=1.4, h=1.5, fill='cab')
+            for cx in (-3.9, -2.4, 2.0):
+                P('circle', 'crane', cx=cx, cy=0.6, r=0.6, fill='wheel')
+            text(-0.1, 0.05, 'Articulation', size=0.38, anchor='middle', layer='dim')
+            text(-5.0, 2.6, 'No outriggers: capacity on tyres', size=0.42)
         elif et == 'crawler_crane' or et == 'excavator':
             P('rect', 'crane', x=-3.6, y=0.0, w=7.2, h=1.2, fill='track', rx=0.6)
             for cx in (-2.8, -1.4, 0.0, 1.4, 2.8):
@@ -171,7 +215,7 @@ def rigging_geometry(data, load_t=None, capacity_t=None, util_pct=None, mad_m=No
                 P('rect', 'ground', x=sx - mat / 2, y=0.0, w=mat, h=0.18, fill='mat')
             text(spread / 2 + mat / 2 + 0.2, 0.25, f'Mat {mat:g} m', size=0.42, layer='dim')
             xmin = min(xmin, -spread / 2 - mat)
-        if et not in ('offshore_crane', 'port_crane'):
+        if et not in NO_CWT:
             P('rect', 'crane', x=-TAIL.get(et, 5.0), y=py - 0.6, w=1.6, h=1.5, fill='counterweight')   # counterweight
         L = _f(crane.get('boom_m'))
         if not L:
@@ -191,6 +235,10 @@ def rigging_geometry(data, load_t=None, capacity_t=None, util_pct=None, mad_m=No
               x2=t2 * tip[0] + (-nx if i % 2 else nx), y2=py + t2 * (tip[1] - py) + (-ny if i % 2 else ny), w=0.04)
         P('circle', 'boom', cx=0, cy=py, r=0.3, fill='pin')
         P('circle', 'boom', cx=tip[0], cy=tip[1], r=0.35, fill='pin')
+        boom_base = (0.0, py)
+        if et == 'derrick_crane':
+            M = values.get('mast_m') or 8.0
+            P('line', 'crane', x1=0, y1=M, x2=tip[0], y2=tip[1], w=0.05, style='rope')        # topping lift
         values['boom_angle_deg'] = _r(math.degrees(th), 1)
         values['boom_m'] = _r(L, 1)
         ar = min(4.5, L * 0.3)
@@ -200,6 +248,72 @@ def rigging_geometry(data, load_t=None, capacity_t=None, util_pct=None, mad_m=No
         max_hook = tip[1] - 1.2 - block_h
         values['tip_height_m'] = _r(tip[1], 2)
         xmin = min(xmin, -TAIL.get(et, 5.0) - 1)
+    elif fam == 'tower' and et == 'luffing_tower_crane':
+        J = _f(crane.get('boom_m')) or max(R * 1.15, 30.0)
+        H = _f(crane.get('tower_height_m')) or max(hook_needed + block_h + 4, 20.0)
+        if R > J:
+            warnings.append(('stop', f'Radius {R:.1f} m is beyond the jib ({J:.1f} m).'))
+            R = hook_x = J * 0.97
+        P('rect', 'ground', x=-3.0, y=-1.5, w=6.0, h=1.5, fill='concrete')
+        P('rect', 'crane', x=-1.0, y=0.0, w=2.0, h=H, fill='mast')
+        n = max(4, int(H / 2.5))
+        for i in range(n):
+            P('line', 'crane', x1=-1.0, y1=H * i / n, x2=1.0, y2=H * (i + 1) / n, w=0.05)
+        py = H + 1.5
+        P('rect', 'crane', x=-2.0, y=H, w=4.0, h=1.5, fill='body')                          # slewing platform
+        P('rect', 'crane', x=-7.5, y=H, w=5.5, h=1.0, fill='boom')                         # counter-jib
+        P('rect', 'crane', x=-7.5, y=H - 1.8, w=2.6, h=1.8, fill='counterweight')
+        P('poly', 'crane', points=[[-1.0, py], [0.0, py + 6.0], [1.0, py]], closed=False)  # A-frame
+        P('rect', 'crane', x=1.2, y=H + 0.2, w=1.6, h=1.8, fill='cab')
+        th = math.acos(max(-1.0, min(1.0, R / J)))
+        tip = (R, py + J * math.sin(th))
+        bw = 0.5
+        nx, ny = -math.sin(th) * bw, math.cos(th) * bw
+        P('poly', 'boom', points=[[nx, py + ny], [tip[0] + nx, tip[1] + ny], [tip[0] - nx, tip[1] - ny], [-nx, py - ny]], closed=True, fill='boom')
+        for i in range(1, 12):
+            t1, t2 = (i - 1) / 11, i / 11
+            P('line', 'boom', x1=t1 * tip[0] + (nx if i % 2 else -nx), y1=py + t1 * (tip[1] - py) + (ny if i % 2 else -ny),
+              x2=t2 * tip[0] + (-nx if i % 2 else nx), y2=py + t2 * (tip[1] - py) + (-ny if i % 2 else ny), w=0.04)
+        P('line', 'crane', x1=0.0, y1=py + 6.0, x2=tip[0], y2=tip[1], w=0.05, style='rope')   # luffing ropes
+        P('circle', 'boom', cx=0, cy=py, r=0.3, fill='pin')
+        P('circle', 'boom', cx=tip[0], cy=tip[1], r=0.35, fill='pin')
+        boom_base = (0.0, py)
+        max_hook = tip[1] - 1.2 - block_h
+        values.update(tower_height_m=_r(H, 1), jib_m=_r(J, 1), boom_m=_r(J, 1), jib_angle_deg=_r(math.degrees(th), 1),
+                      boom_angle_deg=_r(math.degrees(th), 1), tip_height_m=_r(tip[1], 2))
+        ar = min(5.0, J * 0.25)
+        P('arc', 'dim', cx=0, cy=py, r=ar, a1=0, a2=math.degrees(th))
+        text(ar + 0.5, py + 1.0, f'Jib angle {math.degrees(th):.1f}°', size=0.5, layer='dim')
+        text(tip[0] * 0.5 + 1.0, py + (tip[1] - py) * 0.5 - 0.6, f'Luffing jib {J:.1f} m', size=0.6, layer='dim', rot=-math.degrees(th))
+        dim(-2.6, 0, -2.6, H, f'Tower {H:.1f} m')
+        xmin, xmax = min(xmin, -9.0), max(xmax, R + 2)
+    elif fam == 'tower' and et == 'self_erecting_tower_crane':
+        J = _f(crane.get('boom_m')) or max(R + 3, 26.0)
+        H = _f(crane.get('tower_height_m')) or max(hook_needed + block_h + 3, 16.0)
+        if R > J:
+            warnings.append(('stop', f'Radius {R:.1f} m is beyond the jib ({J:.1f} m).'))
+            R = hook_x = J * 0.97
+        spread = _f(crane.get('outrigger_spread_m')) or 4.5
+        P('rect', 'crane', x=-spread / 2, y=0.5, w=spread, h=0.6, fill='steel')              # base chassis
+        for sx in (-spread / 2, spread / 2):
+            P('rect', 'ground', x=sx - 0.5, y=0.0, w=1.0, h=0.18, fill='mat')
+            P('line', 'crane', x1=sx, y1=0.5, x2=sx, y2=0.18, w=0.2)
+        P('rect', 'crane', x=-1.6, y=1.1, w=1.4, h=1.4, fill='counterweight')               # base ballast
+        P('rect', 'crane', x=-0.6, y=1.1, w=1.2, h=H - 1.1, fill='mast')
+        for i in range(max(4, int(H / 2.0))):
+            n = max(4, int(H / 2.0))
+            P('line', 'crane', x1=-0.6, y1=1.1 + (H - 1.1) * i / n, x2=0.6, y2=1.1 + (H - 1.1) * (i + 1) / n, w=0.04)
+        P('rect', 'boom', x=0.0, y=H, w=J, h=0.9, fill='boom')
+        P('line', 'crane', x1=0, y1=H + 3.5, x2=0, y2=H + 0.9, w=0.12)
+        P('line', 'crane', x1=0, y1=H + 3.5, x2=0.55 * J, y2=H + 0.9, w=0.05, style='rope')
+        P('line', 'crane', x1=0, y1=H + 3.5, x2=-3.0, y2=H + 0.5, w=0.05, style='rope')
+        P('rect', 'rope', x=R - 0.5, y=H - 0.45, w=1.0, h=0.45, fill='steel')
+        tip = (R, H - 0.45)
+        max_hook = H - 1.6 - block_h
+        values.update(tower_height_m=_r(H, 1), jib_m=_r(J, 1))
+        text(J * 0.5, H + 1.4, f'Jib {J:.1f} m (operated from the ground)', size=0.55, layer='dim', anchor='middle')
+        dim(-spread / 2 - 1.0, 0, -spread / 2 - 1.0, H, f'Height under hook {H:.1f} m')
+        xmin, xmax = min(xmin, -spread / 2 - 2.5), max(xmax, J + 1)
     elif fam == 'tower':
         J = _f(crane.get('boom_m')) or max(R + 6, 30.0)
         H = _f(crane.get('tower_height_m')) or max(hook_needed + block_h + 6, 20.0)
@@ -237,7 +351,14 @@ def rigging_geometry(data, load_t=None, capacity_t=None, util_pct=None, mad_m=No
         P('rect', 'rope', x=R - 0.8, y=Hr - 0.7, w=1.6, h=0.7, fill='steel')
         tip = (R, Hr - 0.7)
         max_hook = Hr - 1.6 - block_h
-        text(span / 2, Hr + 1.3, f'Bridge span {span:.1f} m', size=0.55, layer='dim', anchor='middle')
+        text(span / 2, Hr + 1.3, f"{'Gantry' if et == 'gantry_crane' else 'Bridge'} span {span:.1f} m", size=0.55, layer='dim', anchor='middle')
+        if et == 'gantry_crane':
+            for cx in (0.0, span):
+                P('rect', 'crane', x=cx - 0.9, y=0.0, w=1.8, h=0.6, fill='track')
+                P('circle', 'crane', cx=cx - 0.45, cy=0.3, r=0.28, fill='wheel')
+                P('circle', 'crane', cx=cx + 0.45, cy=0.3, r=0.28, fill='wheel')
+            text(span + 1.0, 0.25, 'Rail clamps / storm pins', size=0.42)
+        values.update(span_m=_r(span, 1), runway_height_m=_r(Hr, 1))
         xmin, xmax = -1.5, max(xmax, span + 1.5)
     elif fam == 'telehandler':
         P('rect', 'crane', x=-3.2, y=0.6, w=5.0, h=1.3, fill='body')
@@ -380,8 +501,8 @@ def rigging_geometry(data, load_t=None, capacity_t=None, util_pct=None, mad_m=No
             P('circle', 'power', cx=pl_x, cy=pl_h, r=mad_m, fill='none', style='dashed')
             text(pl_x, pl_h + mad_m + 0.4, f'Minimum approach {mad_m:.2f} m', size=0.45, anchor='middle', layer='power')
         segs = []
-        if tip is not None and fam == 'boom':
-            segs.append((0, PIVOT_H.get(et, 2.8), tip[0], tip[1]))
+        if tip is not None and boom_base is not None:
+            segs.append((boom_base[0], boom_base[1], tip[0], tip[1]))
         if tip is not None and hook_y is not None:
             segs.append((hook_x, tip[1], hook_x, hook_y))
         segs += [(lx, lift_h, lx + Ll, lift_h), (lx, load_top, lx + Ll, load_top), (lx, lift_h, lx, load_top), (lx + Ll, lift_h, lx + Ll, load_top)]
@@ -394,6 +515,22 @@ def rigging_geometry(data, load_t=None, capacity_t=None, util_pct=None, mad_m=No
         text(pl_x + 0.4, pl_h + 0.3, f"{_f(site.get('voltage_kv')) or '?'} kV line", size=0.5, layer='power')
         xmin, xmax = min(xmin, pl_x - (mad_m or 1) - 1), max(xmax, pl_x + (mad_m or 1) + 1)
     values['max_hook_height_m'] = _r(max_hook + block_h, 2) if max_hook is not None else None
+    # user measurements and notes from the CAD view (layer 'note'; the app draws its own, PDFs draw these)
+    for n in (data.get('diagram_notes') or [])[:60] if isinstance(data.get('diagram_notes'), list) else []:
+        if not isinstance(n, dict):
+            continue
+        if n.get('kind') == 'measure':
+            c = [_f(n.get(k)) for k in ('x1', 'y1', 'x2', 'y2')]
+            if None in c or any(abs(v) > 5000 for v in c):
+                continue
+            P('dim', 'note', x1=_r(c[0], 3), y1=_r(c[1], 3), x2=_r(c[2], 3), y2=_r(c[3], 3), off=0.0, text=f'{math.hypot(c[2] - c[0], c[3] - c[1]):.2f} m')
+            xmin, xmax = min(xmin, c[0], c[2]), max(xmax, c[0], c[2])
+        elif n.get('kind') == 'note':
+            x, y, t = _f(n.get('x')), _f(n.get('y')), str(n.get('text') or '')[:120]
+            if x is None or y is None or not t.strip() or abs(x) > 5000 or abs(y) > 5000:
+                continue
+            text(x, y, t, size=0.5, layer='note')
+            xmin, xmax = min(xmin, x), max(xmax, x + len(t) * 0.3)
     ys = [0.0, -3.0]
     for p in prims:
         for k in ('y', 'y1', 'y2', 'cy'):
@@ -402,7 +539,19 @@ def rigging_geometry(data, load_t=None, capacity_t=None, util_pct=None, mad_m=No
         for q in p.get('points') or []:
             ys.append(q[1])
     bounds = {'minx': _r(xmin - 1.5, 2), 'maxx': _r(xmax + 1.5, 2), 'miny': _r(min(ys) - 1.0, 2), 'maxy': _r(max(ys) + 1.5, 2)}
-    return {'prims': prims, 'bounds': bounds, 'values': values, 'warnings': warnings, 'assumed': assumed, 'family': fam}
+    Lw = _f(dims.get('w')) or min(Ll, 2.0)
+    scene = {
+        'type': et, 'family': fam, 'radius_m': _r(hook_x, 2), 'tip': [_r(tip[0], 2), _r(tip[1], 2)] if tip else None,
+        'boom_base': [_r(boom_base[0], 2), _r(boom_base[1], 2)] if boom_base else None,
+        'hook_y': _r(hook_y, 2) if hook_y is not None else None, 'block_h': block_h,
+        'load': {'l': _r(Ll, 2), 'w': _r(Lw, 2), 'h': _r(Lh, 2), 'bottom': _r(lift_h, 2), 'x': _r(lx + Ll / 2, 2), 't': _r(load_t, 2) if load_t else None},
+        'slings': {'spread': _r(a, 2), 'spreader': spreader, 'legs': 0 if not uses_slings else (1 if a <= 0 else (4 if cfg in ('four_leg', 'three_leg') else 2)),
+                   'angle_deg': _r(angle, 1)},
+        'exclusion_m': _r(margin, 2), 'tail_m': TAIL.get(et), 'outrigger_spread_m': _f(crane.get('outrigger_spread_m')),
+        'power': {'x': pl_x, 'h': pl_h, 'mad': mad_m} if (site.get('power_line') and pl_x is not None and pl_h is not None) else None,
+        'capacity_t': _r(capacity_t, 2) if capacity_t else None, 'util_pct': _r(util_pct, 1) if util_pct is not None else None, 'values': values,
+    }
+    return {'prims': prims, 'bounds': bounds, 'values': values, 'warnings': warnings, 'assumed': assumed, 'family': fam, 'scene': scene}
 
 
 # ─────────────────────────────────────────────────────────────── overload + dropped load
@@ -509,6 +658,20 @@ HAZARD_LIBRARY = [
     ('forktip', 'Forklift or telehandler tips forward or sideways', 'Operator crushed; load drops', 2, 5,
      ['Use the capacity chart for the attachment', 'Travel with the load low; firm, level ground', 'Seat belt worn'], 'mobile_plant'),
     ('hoistanchor', 'Hoist suspension point fails', 'Load and hoist fall', 2, 5, ['Beam or anchor rated and marked', 'Engineer check for temporary anchors'], 'hoist'),
+    ('pc_slope', 'Pick-and-carry crane tips over on a slope, when articulated or when the load swings', 'Crane overturns onto the crew; load drops', 3, 5,
+     ["Derate with the maker's side-slope and articulation charts", 'Carry the load low on the shortest boom, at walking pace',
+      'Keep the load uphill; travel up or down slopes, not across', 'Tag lines to stop the load swinging'], 'pick_and_carry_crane'),
+    ('weathervane', 'Tower crane cannot weathervane when out of service', 'Jib or crane collapses in high wind', 2, 5,
+     ['Slew brake released (free slew) whenever the crane is left', "Luffing jib parked at the maker's out-of-service radius",
+      'Anemometer at jib height checked; stop at the in-service limit'], 'tower'),
+    ('barge', 'Barge list, trim and motion change the radius and side-load the boom', 'Boom failure, load swings, vessel instability', 3, 5,
+     ["Sea state and list/trim within the maker's chart", 'Ballast plan for the lift', 'Tag lines and radio contact with the vessel'], 'floating_crane'),
+    ('guy', 'Derrick guy rope or anchor fails', 'Mast and boom collapse', 2, 5,
+     ['Guy anchors designed by an engineer and proof-loaded', 'Guys inspected and tensioned before the lift'], 'derrick_crane'),
+    ('runaway', 'Gantry crane driven along its rails by wind', 'Crane runs away and hits the rail end or other cranes', 2, 5,
+     ['Rail clamps / storm pins set when out of service', 'Wind alarm working; stop at the limit', 'End stops and buffers in place'], 'gantry_crane'),
+    ('slab', 'Spider crane pads overload a floor, slab or ramp', 'Floor fails; crane tips', 2, 5,
+     ['Engineer check of the floor under each pad', 'Spreader pads sized to the pad load', 'Keep off edges, ducts and voids'], 'spider_crane'),
 ]
 
 RISK_BANDS = ((4, 'low'), (9, 'medium'), (16, 'high'), (25, 'extreme'))
@@ -527,10 +690,11 @@ def suggest_hazards(data):
     fam = MACHINE_FAMILY.get(et, 'boom')
     site = _d(data.get('site'))
     method = data.get('lift_method') or 'single'
-    ground_types = ('mobile_crane', 'crawler_crane', 'loader_crane', 'telehandler', 'excavator')
+    ground_types = ('mobile_crane', 'crawler_crane', 'loader_crane', 'telehandler', 'excavator', 'pick_and_carry_crane', 'spider_crane',
+                    'self_erecting_tower_crane')
     out = []
     for key, hz, cons, L, S, controls, when in HAZARD_LIBRARY:
-        ok = (when == 'all' or when == fam or (when == 'ground' and et in ground_types) or (when == method)
+        ok = (when == 'all' or when == fam or when == et or (when == 'ground' and et in ground_types) or (when == method)
               or (when == 'mobile_plant' and fam in ('telehandler', 'forklift')) or bool(site.get(when)))
         if ok:
             out.append({'key': key, 'hazard': hz, 'consequence': cons, 'l': L, 's': S, 'controls': controls,
@@ -607,7 +771,7 @@ def suggest_permits(data, category):
         out.append('power_line')
     if site.get('over_live_plant'):
         out.append('live_plant')
-    if site.get('over_water') or et == 'offshore_crane':
+    if site.get('over_water') or et in ('offshore_crane', 'floating_crane'):
         out.append('marine')
     return out
 
@@ -684,3 +848,107 @@ MACHINE_INSTRUCTIONS = {
     'hoist': ['Use only a marked, rated suspension point', 'Keep the chain straight; no side loading', 'Never leave a load hanging unattended'],
     'jacking': ['Lift in small steps and pack as you go', 'Keep everyone out from under the load between steps', 'Monitor level and pressure throughout'],
 }
+
+# ─────────────────────────────────────────────────────────────── type-specific rules
+# Sources (checked 2026-12-03):
+#   CPA TCIG TIN 038 - tower cranes normally have a max in-service design wind of 20 m/s (45 mph); UK industry review:
+#     take tower cranes out of service at 16.5 m/s (38 mph) unless the maker says otherwise.
+#   HSE safety bulletin - luffing jib tower cranes: free slew when unattended; park the jib at the maker's out-of-service radius.
+#   WorkSafe Victoria / SafeWork NSW - pick-and-carry cranes: standard charts only for near-level ground and minor articulation;
+#     derate for side slope and articulation; carry the load low, short boom, walking pace, load uphill; tag lines.
+#   ISO 12480-1 / regulator guides - multi-crane lifts at most 75 % of each crane's capacity (already in lift_calc).
+TOWER_DESIGN_WIND_MS = 20.0
+TOWER_UK_OOS_MS = 16.5
+
+STANDARDS = {
+    'mobile_crane': ['ASME B30.5', 'BS 7121-3', 'EN 13000', 'ISO 12480-1'],
+    'crawler_crane': ['ASME B30.5', 'BS 7121-3', 'EN 13000'],
+    'loader_crane': ['BS 7121-4', 'EN 12999', 'ASME B30.22'],
+    'pick_and_carry_crane': ['ASME B30.5', 'AS 1418.5', 'Safe Work Australia mobile crane guide'],
+    'spider_crane': ['EN 13000', 'BS 7121-3', 'ASME B30.5'],
+    'tower_crane': ['ASME B30.3', 'BS 7121-5', 'EN 14439', 'CPA TCIG guidance'],
+    'luffing_tower_crane': ['ASME B30.3', 'BS 7121-5', 'EN 14439', 'HSE luffing jib bulletin'],
+    'self_erecting_tower_crane': ['ASME B30.29', 'BS 7121-5', 'EN 14439'],
+    'derrick_crane': ['ASME B30.6', 'BS 7121-1'],
+    'floating_crane': ['ASME B30.8', 'BS 7121-11', 'DNV-ST-0378'],
+    'offshore_crane': ['API RP 2D', 'EN 13852-1', 'BS 7121-11'],
+    'port_crane': ['EN 13001', 'ILO Code of practice: safety in ports'],
+    'overhead_crane': ['ASME B30.2', 'ASME B30.17', 'BS 7121-1'],
+    'gantry_crane': ['ASME B30.2', 'EN 15011', 'BS 7121-1'],
+    'telehandler': ['ANSI/ITSDF B56.6', 'EN 1459', 'BS 7121-1'],
+    'forklift': ['ANSI/ITSDF B56.1', 'ISO 3691-1'],
+    'excavator': ['EN 474-5', 'BS 7121-1'],
+    'hoist': ['ASME B30.16', 'ASME B30.21', 'EN 13157'],
+    'jacking': ['ASME B30.1'],
+    'vacuum': ['ASME B30.20', 'EN 13155'],
+}
+COMMON_STANDARDS = ['LOLER 1998 (UK)', 'OSHA 29 CFR 1926 Subpart CC', 'ASME B30.9 slings', 'ASME B30.26 rigging hardware', 'EN 13414 / EN 1492 slings']
+
+TYPE_INSTRUCTIONS = {
+    'luffing_tower_crane': ["Park the jib at the maker's out-of-service radius before leaving the crane", 'Release the slew brake (free slew) when unattended',
+                            'Watch the radius: luffing in increases capacity, luffing out reduces it fast'],
+    'self_erecting_tower_crane': ['Base on firm, level ground with the outriggers on pads', 'Remote operator keeps sight of the load or uses a signaller',
+                                  'Fit the base ballast exactly as the maker specifies'],
+    'pick_and_carry_crane': ["Use the side-slope and articulation derating chart, not only the standard chart", 'Carry the load low on the shortest boom, at walking pace',
+                             'Keep the load uphill; drive up or down slopes, never across', 'Tag lines on every carried load'],
+    'spider_crane': ['Pads on spreader plates sized for the floor', 'Engineer check of slabs, ramps and suspended floors', 'Level the crane before every lift'],
+    'derrick_crane': ['Guy anchors and ropes inspected and tensioned', 'Never side-load the boom', 'Engineer-approved set-up for every new position'],
+    'floating_crane': ["Keep list and trim inside the maker's chart; ballast for the lift", 'Radio contact with the vessel master', 'Stop if the sea state rises above the limit'],
+    'gantry_crane': ['Rail clamps / storm pins on when out of service', 'Travel path and rails clear', 'Wind alarm tested at the start of the shift'],
+}
+
+
+def type_rules(data):
+    """Rules for the chosen machine type. Returns (checks, complex_reasons, missing); checks are (key, level, text, ref)."""
+    data = _d(data)
+    et = data.get('equipment_type') or ''
+    fam = MACHINE_FAMILY.get(et, 'boom')
+    crane, wind, site = _d(data.get('crane')), _d(data.get('wind')), _d(data.get('site'))
+    out, cx, miss = [], [], []
+    vmax = _f(wind.get('crane_limit_ms'))
+    if fam == 'tower':
+        if vmax and vmax > TOWER_DESIGN_WIND_MS:
+            out.append(('tower_wind', 'warn', f'In-service wind limit {vmax:g} m/s is above the usual tower crane design value '
+                                              f'({TOWER_DESIGN_WIND_MS:g} m/s). Check it in the crane manual.', 'CPA TCIG TIN 038'))
+        elif vmax and vmax > TOWER_UK_OOS_MS:
+            out.append(('tower_wind', 'info', f'UK industry guidance takes tower cranes out of service at {TOWER_UK_OOS_MS:g} m/s (38 mph) '
+                                              'unless the maker allows more.', 'CPA TCIG TIN 038'))
+        out.append(('anemometer', 'info', 'Use the anemometer at jib height: wind there is stronger than the ground forecast.', None))
+        if site.get('cranes_overlap') and not crane.get('anti_collision'):
+            out.append(('anticollision', 'warn', 'Tower cranes overlap: confirm the zoning / anti-collision system is set for this lift.', 'BS 7121-5'))
+    if et == 'luffing_tower_crane':
+        if not _f(crane.get('oos_radius_m')):
+            miss.append("Out-of-service jib radius (from the maker)")
+        out.append(('weathervane', 'info', "When unattended: slew brake released and the jib parked at the maker's out-of-service radius.",
+                    'HSE luffing jib bulletin'))
+    if et == 'pick_and_carry_crane':
+        side, fore, art = _f(crane.get('side_slope_deg')), _f(crane.get('fore_aft_slope_deg')), _f(crane.get('articulation_deg'))
+        if side is None:
+            miss.append('Side slope where the crane works')
+        derated = bool(crane.get('derate_chart'))
+        if ((side or 0) > 0 or (fore or 0) > 0 or (art or 0) > 0) and not derated:
+            out.append(('pc_derate', 'stop', "The standard chart is for level ground and a straight frame. Derate with the maker's side-slope "
+                                             'and articulation charts and tick that it is done.', 'WorkSafe Victoria / SafeWork NSW'))
+        elif derated:
+            out.append(('pc_derate', 'ok', "Capacity derated with the maker's slope and articulation charts.", None))
+        if (side or 0) > 0:
+            cx.append(f'Pick-and-carry crane on a {side:g}° side slope')
+        if crane.get('travel_with_load'):
+            cx.append('Crane travels with the load suspended')
+            out.append(('pc_travel', 'info', 'Travel with the load: shortest boom, load low, walking pace, load uphill, tag lines.', 'SafeWork NSW'))
+    if et == 'floating_crane':
+        cx.append('Crane on a floating vessel')
+        if not _f(crane.get('list_limit_deg')):
+            miss.append("Allowed list / trim from the maker's chart")
+        out.append(('float', 'info', 'Capacity depends on list, trim and sea state: use the floating-crane chart, not a land chart.', 'BS 7121-11'))
+    if et == 'derrick_crane':
+        cx.append('Derrick set-up (guyed or stiff-leg)')
+        out.append(('guys', 'info', 'Guy anchors and ropes need an engineer-approved design for each position.', 'ASME B30.6'))
+    if et == 'gantry_crane':
+        out.append(('railclamp', 'info', 'Outdoor gantry: rail clamps or storm pins on when out of service; wind alarm working.', 'EN 15011'))
+    if et == 'spider_crane' and site.get('suspended_floor'):
+        cx.append('Spider crane on a suspended floor or slab')
+        out.append(('slab', 'warn', 'Suspended floor: an engineer must confirm the slab takes each pad load.', None))
+    if et == 'self_erecting_tower_crane':
+        out.append(('se_remote', 'info', 'Ground or remote control: the operator needs a clear view of the load or a signaller.', 'ASME B30.29'))
+    return out, cx, miss

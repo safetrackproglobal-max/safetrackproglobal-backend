@@ -20,9 +20,16 @@ EQUIPMENT_TYPES = {
     # key: (label, group, has_outriggers_or_tracks, has_rated_capacity_limiter)
     'mobile_crane': ('Mobile crane (all-terrain, truck, rough-terrain)', 'Cranes', True, True),
     'crawler_crane': ('Crawler crane', 'Cranes', True, True),
-    'tower_crane': ('Tower crane (hammerhead, luffing, flat-top, self-erecting)', 'Cranes', False, True),
+    'tower_crane': ('Tower crane: hammerhead or flat-top (trolley jib)', 'Tower cranes', False, True),
+    'luffing_tower_crane': ('Tower crane: luffing jib', 'Tower cranes', False, True),
+    'self_erecting_tower_crane': ('Self-erecting tower crane', 'Tower cranes', True, True),
     'loader_crane': ('Lorry loader / knuckle-boom crane', 'Cranes', True, True),
-    'overhead_crane': ('Overhead, gantry or bridge crane', 'Cranes', False, False),
+    'pick_and_carry_crane': ('Pick-and-carry crane (articulated, non-slewing)', 'Cranes', True, True),
+    'spider_crane': ('Spider / mini crawler crane', 'Cranes', True, True),
+    'derrick_crane': ('Derrick crane (guy or stiff-leg)', 'Cranes', False, True),
+    'floating_crane': ('Floating crane / crane barge', 'Cranes', False, True),
+    'overhead_crane': ('Overhead / bridge crane (indoor)', 'Cranes', False, False),
+    'gantry_crane': ('Gantry / goliath crane (outdoor, on rails or tyres)', 'Cranes', False, True),
     'offshore_crane': ('Offshore pedestal crane', 'Cranes', False, True),
     'port_crane': ('Ship or port crane (ship-to-shore, mobile harbour, gantry)', 'Cranes', False, True),
     'telehandler': ('Telehandler (forks or hook)', 'Mobile plant', True, True),
@@ -446,6 +453,13 @@ def evaluate(data, cranes_state=None, accessories_state=None):
     elif etype not in ('overhead_crane', 'hoist', 'jacking', 'vacuum', 'forklift'):
         missing.append("Maximum wind speed from the maker's chart")
 
+    # ── machine type ──
+    _tr = E.type_rules(data)
+    for k_, lvl_, txt_, ref_ in _tr[0]:
+        check(k_, lvl_, txt_, ref_)
+    complex_r += _tr[1]
+    missing += _tr[2]
+
     # ── site ──
     clearance = _f(site.get('clearance_m'))
     geo = E.rigging_geometry(data, load_t, cap, util, min_power_clearance(site.get('voltage_kv')))
@@ -555,6 +569,7 @@ def evaluate(data, cranes_state=None, accessories_state=None):
         'governing_radius_m': _r(gov_r, 2), 'capacity_t': _r(cap, 2), 'chart': chart, 'steps': steps, 'meters': meters,
         'overload': overload, 'drop': drop, 'diagram': geo, 'risk': hz,
         'permits_suggested': E.suggest_permits(data, category),
+        'standards': E.STANDARDS.get(etype, []) + E.COMMON_STANDARDS,
     }
 
 

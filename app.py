@@ -184307,6 +184307,21 @@ LIFT_CHECK_TYPE = {
     'jacking': [('jacks', 'Jacks, skids and packing rated; load monitored during every move', True)],
     'vacuum': [('vacuum', 'Vacuum gauge in the green; surface clean and suitable; back-up supply working', True)],
     'excavator': [('quickhitch', 'Quick hitch locked; rated lifting point used; check valves fitted', True)],
+    'luffing_tower_crane': [('anemometer', 'Anemometer at jib height working; in-service wind limit known', True),
+                            ('oos', "Out-of-service jib radius known; slew brake will be released when the crane is left", True),
+                            ('zoning', 'Zoning / anti-collision system active and set for this lift', False)],
+    'self_erecting_tower_crane': [('base', 'Base level on pads; ballast fitted as the maker specifies', True),
+                                  ('remote', 'Remote / ground operator can see the load or has a signaller', True)],
+    'pick_and_carry_crane': [('derate', "Capacity derated for side slope and articulation with the maker's charts", True),
+                             ('route', 'Travel route walked: slope, surface and overhead clearance checked', True),
+                             ('carry', 'Load carried low on the shortest boom, tag lines fitted', True)],
+    'spider_crane': [('pads', 'Outrigger pads on spreader plates; floor capacity confirmed', True),
+                     ('level', 'Crane level indicator in the green', True)],
+    'derrick_crane': [('guys', 'Guy ropes and anchors inspected and tensioned', True)],
+    'floating_crane': [('list', "List, trim and sea state within the floating-crane chart", True),
+                       ('ballast', 'Ballast plan for the lift agreed with the vessel master', True)],
+    'gantry_crane': [('rails', 'Rails and travel path clear; rail clamps released only for travel', True),
+                     ('windalarm', 'Wind alarm tested', False)],
 }
 LIFT_CHECK_EXTRA = {
     'rcl': ('rcl', 'Rated capacity limiter / load moment indicator tested and set for this configuration', True),
@@ -184650,6 +184665,7 @@ def lift_meta_route():
         'doc_templates': [{'key': k, 'label': v[0], 'hint': v[1]} for k, v in _le.DOC_TEMPLATES.items()],
         'golden_rules': _le.GOLDEN_RULES, 'hand_signals': [{'signal': a, 'how': b} for a, b in _le.HAND_SIGNALS],
         'machine_instructions': _le.MACHINE_INSTRUCTIONS, 'machine_family': _le.MACHINE_FAMILY,
+        'type_instructions': _le.TYPE_INSTRUCTIONS, 'standards': _le.STANDARDS, 'common_standards': _le.COMMON_STANDARDS,
         'people': _lift_people(user), 'equipment': equipment, 'is_staff': _rc_staff(user),
     }}), 200
 
@@ -185294,6 +185310,83 @@ def lift_pdf_route(pid):
     return resp
 
 
+def _lift_title_block(page, info):
+    """Engineering title block, bottom right of an A4 landscape page. info: list of (label, value); first row = drawing title."""
+    import fitz as _fz
+    W, H = page.rect.width, page.rect.height
+    rows = info[:9]
+    x0, w, rh = W - 300, 286, 10.5
+    y0 = H - 14 - rh * (len(rows) + 1)
+    page.draw_rect(_fz.Rect(x0, y0, x0 + w, H - 10), color=(0.1, 0.1, 0.1), width=0.9, fill=(1, 1, 1))
+    page.draw_rect(_fz.Rect(x0, y0, x0 + w, y0 + rh + 3), color=(0.1, 0.1, 0.1), width=0.9, fill=(0.04, 0.24, 0.57))
+    page.insert_text((x0 + 5, y0 + rh - 0.5), str(rows[0][1])[:58], fontsize=8, color=(1, 1, 1))
+    for i, (lab, val) in enumerate(rows[1:]):
+        y = y0 + rh + 3 + rh * (i + 1)
+        page.draw_line(_fz.Point(x0, y - rh + 2.5), _fz.Point(x0 + w, y - rh + 2.5), color=(0.75, 0.75, 0.75), width=0.4)
+        page.insert_text((x0 + 5, y), str(lab)[:22], fontsize=6.5, color=(0.35, 0.35, 0.35))
+        page.insert_text((x0 + 88, y), str(val if val not in (None, '') else '-')[:52], fontsize=7, color=(0.05, 0.05, 0.05))
+    page.insert_text((30, H - 14), 'For lift planning. Check every figure against the crane maker\'s chart and the site; '
+                     'this drawing does not replace a competent person.', fontsize=6.5, color=(0.4, 0.4, 0.4))
+
+
+def _lift_drawing_info(p, res, user, sheet, of_n):
+    comp = db.session.get(_TbtCompany, p.company_id) if p.company_id else None
+    util = res.get('utilization_pct')
+    return [
+        ('Title', f'{p.ref} - {p.title}'),
+        ('Company / site', ' / '.join(x for x in (getattr(comp, 'name', '') or '', p.site or '') if x)),
+        ('Equipment', _lc.EQUIPMENT_TYPES.get(p.equipment_type, (p.equipment_type,))[0]),
+        ('Load / capacity', f"{res.get('gross_t') or '-'} t lifted / {res.get('capacity_t') or '-'} t at {res.get('governing_radius_m') or '-'} m"
+                            + (f' ({util:g} %)' if isinstance(util, (int, float)) else '')),
+        ('Category / status', f"{(res.get('category') or '-').title()} lift / {(p.status or '').replace('_', ' ')}"),
+        ('Drawing no.', f'{p.ref}-D{sheet:02d}   Sheet {sheet} of {of_n}   Rev {chr(64 + min(26, max(1, int(getattr(p, "revision", 0) or 1))))}'),
+        ('Drawn by / date', f"{getattr(user, 'name', None) or getattr(user, 'email', '')} / {datetime.utcnow().strftime('%d %b %Y')}"),
+        ('Scale / units', 'Fitted to sheet - dimensions in metres'),
+    ]
+
+
+@app.route('/api/lifting/<int:pid>/drawings.pdf', methods=['GET'])
+@jwt_required
+def lift_drawings_pdf_route(pid):
+    """Drawing set only: side view (rigging diagram) and plan view, with title blocks. ?paper=a4|a3"""
+    import fitz as _fz
+    user = request.user
+    p = _lift_get(user, pid)
+    if not p:
+        return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+    paper = 'a3' if request.args.get('paper') == 'a3' else 'a4'
+    try:
+        data = _tbt_json(p.data, {})
+        res = _lift_evaluate(user, p, data)
+        drawing = _tbt_json(p.drawing, {})
+        geo = res.get('diagram') or {}
+        n = 1 + (1 if drawing.get('shapes') else 0)
+        doc = _fz.open()
+        _lift_draw_elevation(doc, f'{p.ref} - {p.title} - rigging diagram (side view)', geo,
+                             subtitle=f"Standards: {', '.join((res.get('standards') or [])[:5])}", info=_lift_drawing_info(p, res, user, 1, n))
+        if drawing.get('shapes'):
+            _lift_draw_page(doc, p, drawing, data)
+            info = _lift_drawing_info(p, res, user, 2, n)
+            info[0] = ('Title', f'{p.ref} - {p.title} - plan view')
+            _lift_title_block(doc[-1], info)
+        if paper == 'a3':
+            big = _fz.open()
+            for i in range(doc.page_count):
+                pg = big.new_page(width=1191, height=842)
+                pg.show_pdf_page(pg.rect, doc, i)
+            doc.close()
+            doc = big
+        pdf = doc.tobytes(garbage=3, deflate=True)
+        doc.close()
+    except Exception as e:
+        logger.error(f'lift drawings {pid}: {e}', exc_info=True)
+        return jsonify({'success': False, 'error': 'The drawings could not be made.'}), 500
+    safe = re.sub(r'[^A-Za-z0-9_-]+', '_', f'{p.ref}_drawings_{paper.upper()}')[:70]
+    resp = send_file(io.BytesIO(pdf), mimetype='application/pdf', as_attachment=request.args.get('inline') != '1', download_name=f'{safe}.pdf')
+    resp.headers['Cache-Control'] = 'private, no-store'
+    return resp
+
+
 # ------------------------------------------------------------------ LIFTING ENGINEERING, PERMITS, DOCUMENTS, AI (2026-12-03)
 # Rigging diagram geometry, hazards, overload behaviour: lift_engineering.py (called from lift_calc.evaluate).
 # Permits: draft -> issued (supervisor) -> active (performing person accepts) <-> suspended -> closed; cancelled.
@@ -185566,11 +185659,11 @@ _LD_FILL = {'body': (0.98, 0.78, 0.25), 'cab': (0.75, 0.86, 0.95), 'wheel': (0.2
             'counterweight': (0.45, 0.45, 0.48), 'boom': (0.98, 0.72, 0.18), 'steel': (0.55, 0.6, 0.66), 'mast': (0.98, 0.78, 0.25),
             'pin': (0.15, 0.15, 0.15), 'block': (0.95, 0.55, 0.1), 'beam': (0.3, 0.45, 0.75), 'load': (0.55, 0.75, 0.95),
             'mat': (0.55, 0.4, 0.25), 'concrete': (0.75, 0.75, 0.75), 'jack': (0.4, 0.5, 0.6), 'dropzone': (1.0, 0.85, 0.85), 'power': (0.85, 0.1, 0.1)}
-_LD_LAYER = {'dim': (0.1, 0.35, 0.75), 'warn': (0.8, 0.05, 0.05), 'power': (0.8, 0.05, 0.05), 'zone': (0.8, 0.2, 0.2),
+_LD_LAYER = {'note': (0.45, 0.1, 0.65), 'dim': (0.1, 0.35, 0.75), 'warn': (0.8, 0.05, 0.05), 'power': (0.8, 0.05, 0.05), 'zone': (0.8, 0.2, 0.2),
              'cap': (0.05, 0.45, 0.2), 'load': (0.05, 0.15, 0.35), 'label': (0.1, 0.1, 0.1)}
 
 
-def _lift_draw_elevation(doc, title, geo, subtitle=''):
+def _lift_draw_elevation(doc, title, geo, subtitle='', info=None):
     import fitz as _fz
     page = doc.new_page(width=842, height=595)
     b = geo.get('bounds') or {}
@@ -185644,6 +185737,11 @@ def _lift_draw_elevation(doc, title, geo, subtitle=''):
         x = pos.x - (wid / 2 if anchor == 'middle' else wid if anchor == 'end' else 0)
         x = max(4, min(x, page.rect.width - wid - 4))
         page.insert_text((x, pos.y), t, fontsize=size, color=col)
+    if info:
+        _lift_title_block(page, info)
+        if geo.get('assumed'):
+            page.insert_text((30, 525), 'Assumed (not entered): ' + ', '.join(geo['assumed'])[:120], fontsize=7, color=(0.6, 0.3, 0.0))
+        return
     # title block
     tb = _fz.Rect(560, 515, 812, 580)
     page.draw_rect(tb, color=(0.1, 0.1, 0.1), width=0.8)
