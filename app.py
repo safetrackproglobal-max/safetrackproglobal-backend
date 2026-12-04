@@ -39,6 +39,7 @@ from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from flask import Flask, request, jsonify, send_file, abort, render_template, current_app, make_response, g, Blueprint
 from flask import redirect, session, Response  # used by payment callbacks, signup payments and SVG previews
+from flask import has_request_context
 from flask_sqlalchemy import SQLAlchemy
 from flask_cors import CORS, cross_origin
 from flask_mail import Mail, Message
@@ -20428,6 +20429,8 @@ def get_projects():
         sort_order = request.args.get('sort_order', 'desc')
 
         # Build query
+        user = request.user
+        user_id = user.id
         query = Project.query.filter_by(user_id=user_id)
 
         # Apply filters
@@ -20436,7 +20439,7 @@ def get_projects():
         if priority:
             query = query.filter_by(priority=priority)
         if department:
-            query = query.filter_by(department_id=department)
+            query = query.filter_by(department=department)
         if search:
             query = query.filter(
                 or_(
@@ -20465,9 +20468,9 @@ def get_projects():
                 query = query.order_by(priority_order.desc())
         elif sort_by == 'deadline':
             if sort_order == 'asc':
-                query = query.order_by(Project.deadline.asc())
+                query = query.order_by(Project.end_date.asc())
             else:
-                query = query.order_by(Project.deadline.desc())
+                query = query.order_by(Project.end_date.desc())
         else:  # created_at
             if sort_order == 'asc':
                 query = query.order_by(Project.created_at.asc())
@@ -20490,19 +20493,19 @@ def get_projects():
                 'status': project.status,
                 'priority': project.priority,
                 'progress': progress,
-                'deadline': project.deadline.isoformat() if project.deadline else None,
+                'deadline': project.end_date.isoformat() if project.end_date else None,
                 'budget': project.budget,
                 'actual_cost': project.actual_cost or 0,
                 'department': {
-                    'id': project.department.id if project.department else None,
-                    'name': project.department.name if project.department else None
+                    'id': None,
+                    'name': project.department or None
                 },
                 'tags': json.loads(project.tags) if project.tags else [],
                 'created_at': project.created_at.isoformat(),
-                'updated_at': project.updated_at.isoformat(),
+                'updated_at': (project.updated_at or project.created_at).isoformat() if (project.updated_at or project.created_at) else None,
                 'status_info': status_info,
-                'is_overdue': project.deadline and project.deadline < datetime.utcnow() and project.status != 'completed',
-                'days_remaining': (project.deadline.date() - datetime.utcnow().date()).days if project.deadline else None,
+                'is_overdue': bool(project.end_date and project.end_date < datetime.utcnow() and project.status != 'completed'),
+                'days_remaining': (project.end_date.date() - datetime.utcnow().date()).days if project.end_date else None,
                 'budget_variance': calculate_budget_variance(project.budget, project.actual_cost)
             })
 
@@ -20512,7 +20515,7 @@ def get_projects():
         completed_projects = Project.query.filter_by(user_id=user_id, status='completed').count()
         overdue_projects = Project.query.filter(
             Project.user_id == user_id,
-            Project.deadline < datetime.utcnow(),
+            Project.end_date < datetime.utcnow(),
             Project.status != 'completed'
         ).count()
 
@@ -20553,19 +20556,38 @@ def create_project():
                 return jsonify({'error': f'Missing required field: {field}'}), 400
 
         # Create project
+        def _dt(v):
+            return datetime.fromisoformat(str(v).replace('Z', '+00:00')).replace(tzinfo=None) if v else None
+        try:
+            start_at = _dt(data.get('start_date'))
+            end_at = _dt(data.get('end_date') or data.get('deadline'))
+        except ValueError:
+            return jsonify({'error': 'Dates must be ISO format (YYYY-MM-DD)'}), 400
+        try:
+            budget = float(data['budget']) if data.get('budget') not in (None, '') else None
+        except (TypeError, ValueError):
+            return jsonify({'error': 'Budget must be a number'}), 400
+        manager_id = data.get('project_manager_id')
+        if manager_id:   # tenant isolation: the manager must be in the same company
+            mgr = db.session.get(User, int(manager_id)) if str(manager_id).isdigit() else None
+            if not mgr or mgr.company_id != user.company_id:
+                return jsonify({'error': 'Project manager not found in your company'}), 400
         project = Project(
+            project_number=f"PRJ-{datetime.utcnow():%Y%m%d}-{uuid.uuid4().hex[:6].upper()}",
             user_id=user_id,
-            name=data['name'],
+            created_by=user_id,
+            company_id=user.company_id,
+            name=str(data['name'])[:255],
             description=data['description'],
-            status=data.get('status', 'planned'),
+            status=data.get('status', 'planning'),
             priority=data.get('priority', 'medium'),
-            deadline=datetime.fromisoformat(data['deadline'].replace('Z', '+00:00')) if data.get('deadline') else None,
-            budget=data.get('budget'),
-            department_id=data.get('department_id'),
+            start_date=start_at,
+            end_date=end_at,
+            budget=budget,
+            department=(str(data['department'])[:100] if data.get('department') else None),
+            industry=(str(data['industry'])[:64] if data.get('industry') else None),
+            project_manager_id=int(manager_id) if manager_id else None,
             tags=json.dumps(data.get('tags', [])),
-            objectives=json.dumps(data.get('objectives', [])),
-            success_criteria=json.dumps(data.get('success_criteria', [])),
-            risks=json.dumps(data.get('risks', []))
         )
 
         db.session.add(project)
@@ -20579,7 +20601,7 @@ def create_project():
             status='not_started',
             sequence=1,
             start_date=datetime.utcnow(),
-            end_date=project.deadline if project.deadline else datetime.utcnow() + timedelta(days=30)
+            end_date=project.end_date or datetime.utcnow() + timedelta(days=30)
         )
         db.session.add(initial_phase)
         db.session.commit()
@@ -20600,7 +20622,7 @@ def create_project():
                 'id': project.id,
                 'name': project.name,
                 'status': project.status,
-                'reference_number': f"PROJ-{project.id:06d}"
+                'reference_number': project.project_number
             }
         }), 201
 
@@ -20635,7 +20657,7 @@ def get_project_status_info(project):
                 'message': 'Project completed successfully'
             }
         elif project.status == 'active':
-            if project.deadline and project.deadline < datetime.utcnow():
+            if project.end_date and project.end_date < datetime.utcnow():
                 return {
                     'color': 'danger',
                     'icon': 'exclamation-triangle',
@@ -25332,7 +25354,8 @@ def create_dashboard_summary(workbook, export_data):
         
         # Add timestamp
         time_cell = ws.cell(row=footer_row + 1, column=1)
-        time_cell.value = f"Exported: {datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')} | User: {user.email}"
+        _who = getattr(getattr(request, 'user', None), 'email', '') if has_request_context() else ''
+        time_cell.value = f"Exported: {datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')}" + (f" | User: {_who}" if _who else '')
         time_cell.font = Font(size=8, color="CCCCCC")
         time_cell.alignment = Alignment(horizontal="center", vertical="center")
         ws.merge_cells(f'A{footer_row + 1}:G{footer_row + 1}')
@@ -29953,14 +29976,8 @@ def get_pbi_training():
         if training_type:
             query = query.filter_by(category=training_type)
 
-        if show_required:
-            # Filter trainings required for user's role
-            query = query.filter(
-                or_(
-                    Training.required_roles.is_(None),
-                    Training.required_roles.like(f'%"{user.role}"%')
-                )
-            )
+        if show_required:   # required for everyone, or for the user's role (same rule as /api/training/compliance)
+            query = query.filter(or_(Training.is_required == True, Training.required_roles.like(f'%"{user.role}"%')))
 
         trainings = query.order_by(Training.created_at.desc()).paginate(
             page=page, per_page=per_page, error_out=False
@@ -29990,6 +30007,7 @@ def get_pbi_training():
                 TrainingSession.status == 'scheduled'
             ).order_by(TrainingSession.start_date.asc()).limit(3).all()
 
+            _trainer = db.session.get(User, upcoming_sessions[0].instructor_id) if upcoming_sessions and upcoming_sessions[0].instructor_id else None
             training_data.append({
                 'id': training.id,
                 'title': training.title,
@@ -29997,13 +30015,10 @@ def get_pbi_training():
                 'training_type': training.category,
                 'duration_minutes': training.duration_minutes,
                 'frequency_days': (training.validity_months * 30 if training.validity_months else None),
-                'department': {
-                    'id': training.department.id if training.department else None,
-                    'name': training.department.name if training.department else None
-                },
-                'trainer': {
-                    'id': training.trainer.id if training.trainer else None,
-                    'name': training.trainer.name if training.trainer else None
+                'department': {'id': None, 'name': None},   # courses do not record a department
+                'trainer': {   # instructor of the next scheduled session, if any
+                    'id': _trainer.id if _trainer else None,
+                    'name': _trainer.name if _trainer else None
                 },
                 'user_status': {
                     'completed': user_completion is not None,
