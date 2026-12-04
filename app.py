@@ -27043,6 +27043,7 @@ from flask import current_app
 @jwt_required
 def analyze_safety_video():
     """Analyze safety videos for compliance with the SafeTrack detector"""
+    _vid_cam = f'video-{uuid.uuid4().hex[:8]}'                      # own movement history for this video
     try:
         # Check if AI features are enabled
         if not current_app.config.get('ENABLE_AI_ANALYSIS', True) or not current_app.config.get('ENABLE_COMPUTER_VISION', True):
@@ -27151,7 +27152,7 @@ def analyze_safety_video():
                 
                 # Detect hazards in frame
                 frame_start = time.time()
-                hazards = safety_detector.detect_safety_hazards(frame_rgb)
+                hazards = safety_detector.detect_safety_hazards(frame_rgb, camera_id=_vid_cam)
                 frame_processing_time = time.time() - frame_start
                 
                 if hazards:
@@ -63207,6 +63208,7 @@ class SafetyCameraDetector:
                                 'live_camera_fps': 0, 'last_frame_time': 0, 'unique_persons_tracked': 0, 'min_detection_interval': 0.5}
         self.previous_detections, self.last_detection_time, self.last_people = [], 0.0, 0
         self.detection_failures = 0
+        self._engines, self._recent = {}, {}                 # per camera: movement engine, events still shown
         if self.model is None:
             logger.warning('SafeTrack detector model not installed: camera analysis is unavailable')
 
@@ -63245,8 +63247,32 @@ class SafetyCameraDetector:
         self.previous_detections, self.last_people = [], 0
 
     # -- detection
-    def detect_safety_hazards(self, image, iou_threshold=None, enable_nms=True):
-        """BGR image -> problems in the old hazard format (type, class, confidence, bbox, color, risk_level, ...)."""
+    def _movement(self, camera_id, dets, w, h, t):
+        """Near misses, collisions, falling objects, unstable stacks: one engine per camera, events shown for 4 s."""
+        try:
+            from detector import safety_rules as _sr
+        except Exception as e:
+            logger.error(f'camera engine unavailable: {e}')
+            return []
+        key = str(camera_id or 'default')
+        if key.startswith('video-'):
+            return []                                     # uploaded video: frames are not in real time, speeds would be wrong
+        eng = self._engines.get(key)
+        if eng is None or (eng.w, eng.h) != (w, h):
+            eng = self._engines[key] = _sr.CameraEngine(w, h, self.site_type, required=list(VI_SITE_PPE[self.site_type]))
+        keep = ('near_miss_vehicle_person', 'vehicle_collision_risk', 'possible_collision', 'vehicle_near_hazard', 'falling_object',
+                'unstable_stack', 'vehicle_speeding', 'running', 'person_down', 'person_under_load', 'vehicle_in_walkway', 'person_in_vehicle_lane',
+                'restricted_zone', 'blocked_exit')
+        rec = [e for e in self._recent.get(key, []) if t - e['t'] < 4.0]
+        for e in eng.step(dets, t):
+            if e['key'] in keep:
+                rec.append(e)
+        self._recent[key] = rec
+        return rec
+
+    def detect_safety_hazards(self, image, iou_threshold=None, enable_nms=True, camera_id='default'):
+        """BGR image -> problems in the old hazard format (type, class, confidence, bbox, color, risk_level, ...).
+        Frames of one camera in time order also give movement events (near misses, collisions ...)."""
         if self.model is None or image is None or getattr(image, 'ndim', 0) < 2:
             return []
         now = time.time()
@@ -63273,6 +63299,15 @@ class SafetyCameraDetector:
                         'is_worker': False, 'is_person': False, 'bbox_area': area, 'bbox_ratio': area / float(w * h or 1),
                         'normalized_bbox': [x1 / w, y1 / h, x2 / w, y2 / h],
                         'detection_metadata': {'model_name': 'SafeTrack v5', 'model_version': '5', 'detection_time': now}})
+        for e in self._movement(camera_id, fine.get('dets') or [], w, h, now):
+            x1, y1, x2, y2 = [float(v) for v in e['box']]
+            area = max(0.0, x2 - x1) * max(0.0, y2 - y1)
+            out.append({'type': e['key'], 'class': e['title'], 'confidence': 0.9, 'bbox': [int(x1), int(y1), int(x2), int(y2)],
+                        'color': VI_COLORS.get(e['risk_level'], (0, 0, 220)), 'risk_level': e['risk_level'], 'score': e['risk_score'],
+                        'recommendation': e['controls'][0], 'controls': e['controls'], 'reference': e['reference'], 'domain': e['category'],
+                        'level': 'found', 'event': True, 'why': e.get('why'), 'is_ppe_violation': False, 'is_ppe_item': False, 'is_worker': False,
+                        'is_person': False, 'bbox_area': area, 'bbox_ratio': area / float(w * h or 1), 'normalized_bbox': [x1 / w, y1 / h, x2 / w, y2 / h],
+                        'detection_metadata': {'model_name': 'SafeTrack v5 + movement rules', 'model_version': '5', 'detection_time': now}})
         self.last_people = fine.get('people', 0)
         self.previous_detections, self.last_detection_time = out, time.time()     # cool-down counts from the end of a detection
         st = self.detection_stats
@@ -63291,12 +63326,21 @@ class SafetyCameraDetector:
     def draw_detections(self, image, hazards, show_debug_info=True):
         if image is None:
             return image
-        return _vi_draw(image, [{'key': x['type'], 'level': x.get('level', 'found'), 'risk': x['risk_level'], 'box': x['bbox']}
-                                for x in hazards if x.get('type') in VI_KB])
+        out = _vi_draw(image, [{'key': x['type'], 'level': x.get('level', 'found'), 'risk': x['risk_level'], 'box': x['bbox']}
+                               for x in hazards if x.get('type') in VI_KB])
+        for x in hazards:                                                     # movement events: thick frame + title
+            if x.get('event'):
+                x1, y1, x2, y2 = x['bbox']
+                col = VI_COLORS.get(x['risk_level'], (0, 0, 220))
+                cv2.rectangle(out, (x1, y1), (x2, y2), col, max(3, out.shape[1] // 320))
+                (tw, th), _ = cv2.getTextSize(x['class'], cv2.FONT_HERSHEY_SIMPLEX, 0.7, 2)
+                cv2.rectangle(out, (x1, max(0, y1 - th - 12)), (x1 + tw + 12, y1), col, -1)
+                cv2.putText(out, x['class'], (x1 + 6, y1 - 6), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2, cv2.LINE_AA)
+        return out
 
     def analyze_frame_for_api(self, frame, camera_id="default", enable_debug=False):
         try:
-            hazards = self.detect_safety_hazards(frame)
+            hazards = self.detect_safety_hazards(frame, camera_id=camera_id)
             crit = [x for x in hazards if x['risk_level'] == 'critical']
             ppe = [x for x in hazards if x['is_ppe_violation']]
             risk_score = min(95, max(5, 25 + sum({'critical': 30, 'high': 15, 'medium': 10, 'low': 5}.get(x['risk_level'], 0) for x in hazards)))
@@ -63706,7 +63750,7 @@ def camera_stream_thread_with_yolov8(camera_id, socketio, session_id):
                 try:
                     if detector:
                         frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-                        hazards = detector.detect_safety_hazards(frame_rgb)
+                        hazards = detector.detect_safety_hazards(frame_rgb, camera_id=f'cctv-{camera_id}-{session_id}')
                         
                         ppe_violations = [h for h in hazards if h.get('is_ppe_violation', False)]
                         critical_hazards = [h for h in hazards if h['risk_level'] == 'critical']
@@ -65112,6 +65156,7 @@ def comprehensive_video_analysis():
     Handles: Risk Assessment, Incident Investigation, Work at Height,
              PPE Compliance, MSDS, Hazard ID, Emergency Planning
     """
+    _vid_cam = f'video-{uuid.uuid4().hex[:8]}'                      # own movement history for this video
     try:
         print(f"\n{'='*60}")
         print(f"🎥 COMPREHENSIVE VIDEO ANALYSIS STARTED")
@@ -65268,7 +65313,7 @@ def comprehensive_video_analysis():
                 frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
                 
                 # Run detection
-                hazards = detector.detect_safety_hazards(frame_rgb)
+                hazards = detector.detect_safety_hazards(frame_rgb, camera_id=_vid_cam)
                 
                 # Add timestamp to each detection
                 for hazard in hazards:
@@ -67158,7 +67203,7 @@ def analyze_camera_frame():
             # ✅ USE YOLOv8 FOR AI ANALYSIS - uses class confidence threshold
             print(f"🔍 [ANALYZE] Running YOLOv8 detection with confidence {detector.confidence_threshold}...")
             
-            hazards = detector.detect_safety_hazards(frame)
+            hazards = detector.detect_safety_hazards(frame, camera_id=session_id or 'device')
             
             print(f"🔍 [ANALYZE] Detected {len(hazards)} hazards")
             
@@ -67761,7 +67806,7 @@ def analyze_yolov_webrtc_frame():
             detector = get_safety_detector()
             if detector:
                 print(f"🔍 [WebRTC] Running YOLOv8 detection...")
-                hazards = detector.detect_safety_hazards(frame)
+                hazards = detector.detect_safety_hazards(frame, camera_id=session_id or 'webrtc')
                 print(f"✅ [WebRTC] Detected {len(hazards)} hazards")
                 
                 # Sample logging of detections
@@ -68118,7 +68163,7 @@ def handle_camera_frame(data):
             frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
             
             if frame is not None:
-                hazards = detector.detect_safety_hazards(frame)
+                hazards = detector.detect_safety_hazards(frame, camera_id=session_id or 'socket')
                 
                 # Send analysis back
                 emit('frame_analysis', {
@@ -173736,6 +173781,7 @@ def _vi_run(img_bgr, st, site_type, required):
     dets = _vi_detect(img_bgr, 0.2)
     h, w = img_bgr.shape[:2]
     findings, fine = _vi_analyse(dets, w, h, st['thr'], site_type, required)
+    fine['dets'] = [d for d in dets if d['conf'] >= 0.35]
     # second look before saying something is MISSING: zoom into the person and search again with a lower bar
     keep = []
     for f in findings:
