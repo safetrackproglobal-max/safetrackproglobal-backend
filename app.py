@@ -173539,7 +173539,9 @@ def _vi_analyse(dets, img_w, img_h, thr, site_type, required):
     for p in people:
         pb = p['box']
         ph = pb[3] - pb[1]
-        small = ph < max(60, 0.08 * img_h)               # too small to judge PPE reliably
+        small = ph < max(80, 0.12 * img_h)               # too small to judge PPE reliably (distant people: vests are missed)
+        head_cut = pb[1] <= 0.02 * img_h                  # head out of the picture: a hard hat cannot be judged
+        closeup = _vi_box_area(pb) > 0.45 * img_w * img_h  # only part of a body (hands, arms): PPE cannot be judged
         mine = [d for d in dets if d['cls'] != 'Person' and _vi_center_in(d['box'], pb, 0.08)]
         has = {d['cls'] for d in mine if d['conf'] >= max(0.25, (thr.get(d['cls']) or {}).get('threshold', 0.25) * 0.8)}
         for k in required:
@@ -173550,7 +173552,7 @@ def _vi_analyse(dets, img_w, img_h, thr, site_type, required):
             key = {'hardhat': 'no_hardhat', 'vest': 'no_vest', 'goggles': 'no_goggles', 'gloves': 'no_gloves', 'mask': 'no_mask'}[k]
             if any(f['key'] == key and f['level'] in ('found', 'possible') and _vi_inter(f['box'], pb) > 0.3 * (_vi_box_area(f['box']) or 1) for f in findings):
                 continue                                  # already reported directly for this person
-            if small:
+            if small or closeup or (head_cut and k in ('hardhat', 'goggles', 'mask')):
                 continue
             hb = [pb[0], pb[1], pb[2], pb[1] + 0.3 * ph] if k == 'hardhat' else pb
             findings.append({'key': key, 'level': 'inferred', 'box': hb, 'conf': p['conf'], 'from': f'no {label} seen on a person', 'pbox': pb, 'ppe': k})
@@ -173714,6 +173716,22 @@ def _vi_draw(img, findings):
     return out
 
 
+def _vi_hivis(img_bgr, pb, need=0.18):
+    """Share of fluorescent orange / yellow-green on the torso: hi-vis coveralls and jackets the detector does not box as a vest."""
+    import cv2 as _cv
+    import numpy as _np
+    x1, y1, x2, y2 = pb
+    w_, h_ = x2 - x1, y2 - y1
+    t = img_bgr[int(max(0, y1 + 0.25 * h_)):int(y1 + 0.65 * h_), int(max(0, x1 + 0.15 * w_)):int(x2 - 0.15 * w_)]
+    if t.size == 0:
+        return False
+    hsv = _cv.cvtColor(t, _cv.COLOR_BGR2HSV)
+    H, S, V = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    orange = (H >= 4) & (H <= 22) & (S >= 100) & (V >= 70)                  # also in shade / dirty
+    yellow = (H >= 24) & (H <= 45) & (S >= 100) & (V >= 120)
+    return float(_np.mean(orange | yellow)) >= need
+
+
 def _vi_run(img_bgr, st, site_type, required):
     dets = _vi_detect(img_bgr, 0.2)
     h, w = img_bgr.shape[:2]
@@ -173723,6 +173741,9 @@ def _vi_run(img_bgr, st, site_type, required):
     for f in findings:
         if f['level'] != 'inferred' or not f.get('ppe'):
             keep.append(f)
+            continue
+        if f['ppe'] == 'vest' and _vi_hivis(img_bgr, f['pbox']):              # hi-vis coverall / jacket in fluorescent colours
+            fine['ppe_seen']['high-visibility vest'] = fine['ppe_seen'].get('high-visibility vest', 0) + 1
             continue
         x1, y1, x2, y2 = f['pbox']
         pw, ph = x2 - x1, y2 - y1
