@@ -173988,11 +173988,11 @@ def _vi_ai_conf():
         return None
     base, key = os.environ.get('VISION_AI_BASE_URL'), os.environ.get('VISION_AI_API_KEY')
     if base and key:
-        return {'base': base.rstrip('/'), 'key': key, 'model': os.environ.get('VISION_AI_MODEL') or 'gemini-2.5-flash', 'provider': 'custom'}
+        return {'base': base.rstrip('/'), 'key': key, 'model': os.environ.get('VISION_AI_MODEL') or 'gemini-3.5-flash', 'provider': 'custom'}
     keys = globals().get('GEMINI_API_KEYS') or ([os.environ['GEMINI_API_KEY']] if os.environ.get('GEMINI_API_KEY') else [])
     if keys:
         return {'base': 'https://generativelanguage.googleapis.com/v1beta/openai', 'key': keys[0],
-                'model': os.environ.get('VISION_AI_MODEL') or 'gemini-2.5-flash', 'provider': 'Google Gemini'}
+                'model': os.environ.get('VISION_AI_MODEL') or 'gemini-3.5-flash', 'provider': 'Google Gemini'}
     return None
 
 
