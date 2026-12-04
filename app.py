@@ -173522,6 +173522,10 @@ VI_FLAMMABLE = ('Gas-Cylinder', 'Chemical-Placard', 'Chemical-Spill')
 VI_BLOCKERS = ('Pallet', 'Construction-Debris', 'Cluttered-Walkway', 'Pallet-Truck', 'Forklift', 'Heavy-Machinery')
 VI_HEIGHT = ('Aerial-Lift', 'Scaffolding')
 VI_POSSIBLE_MIN = 0.5            # minimum confidence for "possible" findings from classes that are not validated yet
+# Validated classes whose low-confidence hits are reported as "possible" (to check / AI second look, no alarm) rather than "found".
+# Smoke: rain, fog and storm haze score 0.46-0.59 on CCTV; on the held-out test set a 0.6 cut keeps 69 of the 77 smoke pictures
+# found at the 0.41 floor, and the 8 below it still appear as "possible smoke".
+VI_SURE = {'Smoke': 0.6}
 
 
 def _vi_model():
@@ -173568,7 +173572,8 @@ def _vi_analyse(dets, img_w, img_h, thr, site_type, required):
     # 1. hazards the model sees directly
     for d in good:
         if d['cls'] in VI_DIRECT:
-            findings.append({'key': VI_DIRECT[d['cls']], 'level': 'found', 'box': d['box'], 'conf': d['conf'], 'from': d['cls']})
+            lvl = 'possible' if d['conf'] < VI_SURE.get(d['cls'], 0) else 'found'
+            findings.append({'key': VI_DIRECT[d['cls']], 'level': lvl, 'box': d['box'], 'conf': d['conf'], 'from': d['cls']})
     for d in maybe:
         if d['cls'] in VI_DIRECT:
             findings.append({'key': VI_DIRECT[d['cls']], 'level': 'possible', 'box': d['box'], 'conf': d['conf'], 'from': d['cls']})
