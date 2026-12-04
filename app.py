@@ -15498,6 +15498,7 @@ def verify_email_endpoint():
 def get_usage_analytics():
     """Get usage analytics for the current user"""
     try:
+        user = request.user
         user_id = user.id
         now = datetime.utcnow()
         
@@ -20541,6 +20542,7 @@ def get_projects():
 def create_project():
     """Create a new project"""
     try:
+        user = request.user
         user_id = user.id
         data = request.get_json()
 
@@ -22045,6 +22047,7 @@ def get_trend_icon(change):
 def download_analytics_export(export_id):
     """Download generated analytics export"""
     try:
+        user = request.user
         user_id = user.id
         
         export_record = AnalyticsExport.query.filter_by(id=export_id, user_id=user_id).first()
@@ -29919,12 +29922,21 @@ def reject_permit(permit_id):
         db.session.rollback()
         return jsonify({'error': 'Internal server error'}), 500
 
+def _training_role_required(training, user):
+    """True when the user's role is listed in the course's required_roles (JSON text); bad JSON -> False."""
+    try:
+        roles = json.loads(training.required_roles) if training.required_roles else []
+    except (ValueError, TypeError):
+        return False
+    return bool(getattr(user, 'role', None)) and isinstance(roles, list) and user.role in roles
+
+
 @app.route('/api/training', methods=['GET'], endpoint='get_pbi_training')
 @jwt_required
 def get_pbi_training():
     """Get training programs and sessions"""
     try:
-        user_id = user.id
+        user_id = request.user.id
         page = request.args.get('page', 1, type=int)
         per_page = request.args.get('per_page', 10, type=int)
         training_type = request.args.get('type')
@@ -29935,16 +29947,18 @@ def get_pbi_training():
 
         # Build query for training programs
         query = Training.query
+        if not request.is_system_team:   # tenant isolation (company courses + platform-wide ones)
+            query = query.filter(or_(Training.company_id == user.company_id, Training.company_id.is_(None)))
 
         if training_type:
-            query = query.filter_by(training_type=training_type)
+            query = query.filter_by(category=training_type)
 
         if show_required:
             # Filter trainings required for user's role
             query = query.filter(
                 or_(
-                    Training.required_for_roles.is_(None),
-                    Training.required_for_roles.like(f'%"{user.role}"%')
+                    Training.required_roles.is_(None),
+                    Training.required_roles.like(f'%"{user.role}"%')
                 )
             )
 
@@ -29964,25 +29978,25 @@ def get_pbi_training():
             # Check if training is overdue
             is_overdue = False
             days_until_due = None
-            if user_completion and training.frequency_days:
-                next_due = user_completion.completion_date + timedelta(days=training.frequency_days)
+            if user_completion and (training.validity_months * 30 if training.validity_months else None):
+                next_due = user_completion.completion_date + timedelta(days=(training.validity_months * 30 if training.validity_months else None))
                 days_until_due = (next_due.date() - datetime.utcnow().date()).days
                 is_overdue = days_until_due < 0
 
             # Get upcoming sessions
             upcoming_sessions = TrainingSession.query.filter(
                 TrainingSession.training_id == training.id,
-                TrainingSession.session_date >= datetime.utcnow(),
+                TrainingSession.start_date >= datetime.utcnow(),
                 TrainingSession.status == 'scheduled'
-            ).order_by(TrainingSession.session_date.asc()).limit(3).all()
+            ).order_by(TrainingSession.start_date.asc()).limit(3).all()
 
             training_data.append({
                 'id': training.id,
                 'title': training.title,
                 'description': training.description,
-                'training_type': training.training_type,
+                'training_type': training.category,
                 'duration_minutes': training.duration_minutes,
-                'frequency_days': training.frequency_days,
+                'frequency_days': (training.validity_months * 30 if training.validity_months else None),
                 'department': {
                     'id': training.department.id if training.department else None,
                     'name': training.department.name if training.department else None
@@ -30000,13 +30014,13 @@ def get_pbi_training():
                 },
                 'upcoming_sessions': [{
                     'id': session.id,
-                    'session_date': session.session_date.isoformat(),
+                    'session_date': session.start_date.isoformat() if session.start_date else None,
                     'location': session.location,
                     'max_attendees': session.max_attendees,
-                    'attendees_registered': session.attendees_registered,
-                    'spots_available': session.max_attendees - session.attendees_registered if session.max_attendees else None
+                    'attendees_registered': TrainingRecord.query.filter_by(session_id=session.id).count(),
+                    'spots_available': (session.max_attendees - TrainingRecord.query.filter_by(session_id=session.id).count()) if session.max_attendees else None
                 } for session in upcoming_sessions],
-                'is_required': training.required_for_roles and user.role in json.loads(training.required_for_roles) if training.required_for_roles else False
+                'is_required': bool(training.is_required) or _training_role_required(training, user)
             })
 
         return jsonify({
@@ -30028,6 +30042,7 @@ def get_pbi_training():
 def get_training_sessions():
     """Get training sessions with filtering"""
     try:
+        user = request.user
         user_id = user.id
         page = request.args.get('page', 1, type=int)
         per_page = request.args.get('per_page', 10, type=int)
@@ -30037,6 +30052,8 @@ def get_training_sessions():
         end_date = request.args.get('end_date')
 
         query = TrainingSession.query
+        if not request.is_system_team:   # tenant isolation
+            query = query.filter(TrainingSession.company_id == user.company_id)
 
         if training_id:
             query = query.filter_by(training_id=training_id)
@@ -30044,27 +30061,30 @@ def get_training_sessions():
             query = query.filter_by(status=status)
         if start_date:
             start_date_obj = datetime.fromisoformat(start_date.replace('Z', '+00:00'))
-            query = query.filter(TrainingSession.session_date >= start_date_obj)
+            query = query.filter(TrainingSession.start_date >= start_date_obj)
         if end_date:
             end_date_obj = datetime.fromisoformat(end_date.replace('Z', '+00:00'))
-            query = query.filter(TrainingSession.session_date <= end_date_obj)
+            query = query.filter(TrainingSession.start_date <= end_date_obj)
 
         # Only show future sessions or sessions user is registered for
         query = query.filter(
             or_(
-                TrainingSession.session_date >= datetime.utcnow(),
+                TrainingSession.start_date >= datetime.utcnow(),
                 TrainingSession.id.in_(
                     db.session.query(TrainingRecord.session_id).filter_by(user_id=user_id)
                 )
             )
         )
 
-        sessions = query.order_by(TrainingSession.session_date.asc()).paginate(
+        sessions = query.order_by(TrainingSession.start_date.asc()).paginate(
             page=page, per_page=per_page, error_out=False
         )
 
         sessions_data = []
         for session in sessions.items:
+            # model fields: start_date / end_date, training_id; registrations are TrainingRecord rows with session_id
+            _tr = db.session.get(Training, session.training_id)
+            _n = TrainingRecord.query.filter_by(session_id=session.id).count()
             # Check if user is registered
             user_registration = TrainingRecord.query.filter_by(
                 user_id=user_id,
@@ -30074,21 +30094,21 @@ def get_training_sessions():
             sessions_data.append({
                 'id': session.id,
                 'training': {
-                    'id': session.training.id,
-                    'title': session.training.title,
-                    'duration_minutes': session.training.duration_minutes
+                    'id': (_tr.id if _tr else session.training_id),
+                    'title': (_tr.title if _tr else session.title),
+                    'duration_minutes': (_tr.duration_minutes if _tr else None)
                 },
-                'session_date': session.session_date.isoformat(),
+                'session_date': session.start_date.isoformat() if session.start_date else None,
                 'location': session.location,
                 'max_attendees': session.max_attendees,
-                'attendees_registered': session.attendees_registered,
+                'attendees_registered': _n,
                 'status': session.status,
                 'is_registered': user_registration is not None,
                 'registration_status': user_registration.status if user_registration else None,
-                'spots_available': session.max_attendees - session.attendees_registered if session.max_attendees else None,
+                'spots_available': session.max_attendees - _n if session.max_attendees else None,
                 'can_register': session.status == 'scheduled' and (
                     session.max_attendees is None or 
-                    session.attendees_registered < session.max_attendees
+                    _n < session.max_attendees
                 ) and not user_registration
             })
 
@@ -30111,17 +30131,22 @@ def get_training_sessions():
 def register_training_session(session_id):
     """Register for a training session"""
     try:
+        user = request.user
         user_id = user.id
 
         session = TrainingSession.query.get(session_id)
         if not session:
+            return jsonify({'error': 'Training session not found'}), 404
+        # Tenant isolation: only sessions of the user's own company
+        if session.company_id and session.company_id != getattr(user, 'company_id', None) and not request.is_system_team:
             return jsonify({'error': 'Training session not found'}), 404
 
         # Check if session is available for registration
         if session.status != 'scheduled':
             return jsonify({'error': 'Session is not available for registration'}), 400
 
-        if session.max_attendees and session.attendees_registered >= session.max_attendees:
+        _n = TrainingRecord.query.filter_by(session_id=session.id).count()   # registrations so far
+        if session.max_attendees and _n >= session.max_attendees:
             return jsonify({'error': 'Session is full'}), 400
 
         # Check if already registered
@@ -30138,12 +30163,10 @@ def register_training_session(session_id):
             user_id=user_id,
             training_id=session.training_id,
             session_id=session_id,
-            completion_date=session.session_date,  # Will be updated when completed
-            status='registered'
+            completion_date=session.start_date or datetime.utcnow(),  # column is NOT NULL; replaced when completed
+            status='registered',
+            company_id=session.company_id
         )
-
-        # Update session attendance
-        session.attendees_registered += 1
 
         db.session.add(training_record)
         db.session.commit()
@@ -30152,7 +30175,7 @@ def register_training_session(session_id):
         create_notification(
             user_id,
             "Training Registration Confirmed",
-            f"You are registered for '{session.training.title}' on {session.session_date.strftime('%Y-%m-%d')}",
+            f"You are registered for '{session.title}' on {session.start_date.strftime('%Y-%m-%d') if session.start_date else 'the planned date'}",
             "success",
             "medium",
             f"/training/sessions/{session_id}"
@@ -30162,7 +30185,7 @@ def register_training_session(session_id):
             'message': 'Successfully registered for training session',
             'registration': {
                 'id': training_record.id,
-                'session_date': session.session_date.isoformat(),
+                'session_date': session.start_date.isoformat() if session.start_date else None,
                 'location': session.location
             }
         }), 200
@@ -30177,16 +30200,24 @@ def register_training_session(session_id):
 def get_training_compliance():
     """Get training compliance report"""
     try:
-        user_id = user.id
+        user_id = request.user.id
         user = User.query.get(user_id)
 
         # Get required trainings for user's role
-        required_trainings = Training.query.filter(
-            Training.required_for_roles.isnot(None)
+        # Courses of the user's company (and platform-wide ones) that are required for everyone or for the user's role.
+        # Model fields: is_required, required_roles (JSON text), validity_months, category.
+        candidates = Training.query.filter(
+            or_(Training.is_required == True, Training.required_roles.isnot(None)),
+            or_(Training.company_id == user.company_id, Training.company_id.is_(None))   # tenant isolation
         ).all()
 
-        required_trainings = [t for t in required_trainings 
-                            if t.required_for_roles and user.role in json.loads(t.required_for_roles)]
+        def _roles(t):
+            try:
+                v = json.loads(t.required_roles) if t.required_roles else []
+                return v if isinstance(v, list) else []
+            except (ValueError, TypeError):
+                return []
+        required_trainings = [t for t in candidates if t.is_required or (user.role and user.role in _roles(t))]
 
         compliance_data = []
         total_required = len(required_trainings)
@@ -30205,8 +30236,8 @@ def get_training_compliance():
             is_compliant = is_completed
 
             # Check if training is current (not expired)
-            if is_completed and training.frequency_days:
-                next_due_date = latest_completion.completion_date + timedelta(days=training.frequency_days)
+            if is_completed and training.validity_months and latest_completion.completion_date:
+                next_due_date = latest_completion.completion_date + timedelta(days=30 * training.validity_months)
                 is_compliant = datetime.utcnow() <= next_due_date
                 is_overdue = datetime.utcnow() > next_due_date
             else:
@@ -30221,8 +30252,8 @@ def get_training_compliance():
             compliance_data.append({
                 'training_id': training.id,
                 'title': training.title,
-                'training_type': training.training_type,
-                'frequency_days': training.frequency_days,
+                'training_type': training.category,
+                'frequency_days': (training.validity_months * 30) if training.validity_months else None,
                 'is_completed': is_completed,
                 'is_compliant': is_compliant,
                 'is_overdue': is_overdue,
@@ -30260,6 +30291,7 @@ def get_training_compliance():
 def invite_to_team(team_id):
     """Invite user to team"""
     try:
+        user = request.user
         user_id = user.id
         data = request.get_json()
 
@@ -30361,7 +30393,7 @@ def invite_to_team(team_id):
 def get_current_subscription():
     """Get current subscription details"""
     try:
-        user_id = user.id
+        user_id = request.user.id
         user = User.query.get(user_id)
 
         if not user:
@@ -30381,7 +30413,7 @@ def get_current_subscription():
         
         uploads_used = Document.query.filter(
             Document.user_id == user_id,
-            Document.uploaded_at >= current_month_start
+            Document.created_at >= current_month_start
         ).count()
 
         ai_requests_used = AIRequest.query.filter(
@@ -34559,6 +34591,7 @@ def get_pending_approvals():
 def get_user_documents():
     """Get current user's documents"""
     try:
+        user = request.user
         user_id = user.id
         summary = get_user_documents_summary(user_id)
         
@@ -34577,7 +34610,7 @@ def get_user_documents():
 def upload_user_document():
     """Upload a document"""
     try:
-        user_id = user.id
+        user_id = request.user.id
         user = User.query.get(user_id)
         
         if 'document' not in request.files:
@@ -41155,6 +41188,9 @@ def get_admin_user_analytics(user_id):
         target_user = User.query.get(user_id)
         if not target_user:
             return jsonify({'error': 'User not found'}), 404
+        # Tenant isolation: a company admin sees only people in their own company
+        if not request.is_system_team and (not current_user.company_id or target_user.company_id != current_user.company_id):
+            return jsonify({'error': 'User not found'}), 404
         
         # Get date range
         days = int(request.args.get('days', 30))
@@ -42298,18 +42334,22 @@ def admin_get_user_full_details(user_id):
         user = User.query.get(user_id)
         if not user:
             return jsonify({'error': 'User not found'}), 404
+        # Tenant isolation: documents, audit log (with IP addresses), subscriptions and payments are private to the
+        # user's company; only the platform team (DB flags) may look across companies
+        if not request.is_system_team and (not current_user.company_id or user.company_id != current_user.company_id):
+            return jsonify({'error': 'User not found'}), 404
 
         # Get user's documents
         documents = []
         if has_document_model():
-            docs = Document.query.filter_by(user_id=user_id).order_by(Document.uploaded_at.desc()).limit(20).all()
+            docs = Document.query.filter_by(user_id=user_id).order_by(Document.created_at.desc()).limit(20).all()
             documents = [{
                 'id': d.id,
-                'filename': d.filename,
-                'originalname': d.originalname,
-                'uploaded_at': d.uploaded_at.isoformat() if d.uploaded_at else None,
+                'filename': d.file_name,
+                'originalname': d.title,
+                'uploaded_at': d.created_at.isoformat() if d.created_at else None,
                 'file_size': d.file_size,
-                'doc_type': d.doc_type
+                'doc_type': d.document_type
             } for d in docs]
 
         # Get recent activity
@@ -42356,8 +42396,8 @@ def admin_get_user_full_details(user_id):
         
         monthly_uploads = Document.query.filter(
             Document.user_id == user_id,
-            db.extract('month', Document.uploaded_at) == current_month,
-            db.extract('year', Document.uploaded_at) == current_year
+            db.extract('month', Document.created_at) == current_month,
+            db.extract('year', Document.created_at) == current_year
         ).count() if has_document_model() else 0
         
         monthly_api_calls = APIUsage.query.filter(
@@ -43968,6 +44008,7 @@ def notify_super_admins(admin_user, company):
 def get_pending_admin_approvals():
     """Get pending admin approvals"""
     try:
+        user = request.user
         user_id = user.id
         admin_user = User.query.get(user_id)
 
@@ -43977,7 +44018,10 @@ def get_pending_admin_approvals():
         pending_admins = User.query.filter_by(
             user_type='admin', 
             approval_status='pending'
-        ).all()
+        )
+        if not request.is_system_team:   # tenant isolation: a company admin sees only their own company's sign-ups
+            pending_admins = pending_admins.filter(User.company_id == admin_user.company_id)
+        pending_admins = pending_admins.all()
 
         approvals_list = []
         for admin in pending_admins:
@@ -102885,10 +102929,15 @@ def delete_attachment(attachment_id):
                 'code': 'ATTACHMENT_NOT_FOUND'
             }), 404
         
+        # Tenant isolation first: the attachment's incident must belong to the caller's company (any role, any company
+        # could delete other companies' attachments before 2026-12-04)
+        incident, _acc_err, _acc_code = check_incident_access(attachment.incident_id, current_user)
+        if _acc_err or not incident:
+            return jsonify({'success': False, 'error': 'Attachment not found', 'code': 'ATTACHMENT_NOT_FOUND'}), 404
+
         # Check permissions
-        incident = Incident.query.get(attachment.incident_id)
         can_delete = False
-        
+
         if current_user.user_type in ['admin', 'safety_officer', 'manager', 'safety_manager'] or request.is_system_team:
             can_delete = True
         elif attachment.uploaded_by == current_user.id:
@@ -114054,7 +114103,7 @@ def analyze_symptoms():
                 'confidence': 0.7
             }
         
-        analysis_record = MedicalAnalysis(
+        analysis_record = _ra_new(MedicalAnalysis,
             user_id=user.id,
             hospital_id=user.hospital_id,
             analysis_type='symptom_analysis',
@@ -114226,7 +114275,7 @@ def predict_disease():
                 'confidence': 0.5
             }
         
-        analysis_record = MedicalAnalysis(
+        analysis_record = _ra_new(MedicalAnalysis,
             user_id=user.id,
             hospital_id=user.hospital_id,
             analysis_type='disease_prediction',
@@ -114412,7 +114461,7 @@ def analyze_lab_results():
                 'recommendations': ['Unable to analyze lab results']
             }
         
-        analysis_record = MedicalAnalysis(
+        analysis_record = _ra_new(MedicalAnalysis,
             user_id=user.id,
             hospital_id=user.hospital_id,
             analysis_type='lab_analysis',
@@ -114840,7 +114889,7 @@ def analyze_medical_text():
                 'text_stats': {'length': text_length, 'word_count': len(text.split())}
             }
         
-        analysis_record = MedicalAnalysis(
+        analysis_record = _ra_new(MedicalAnalysis,
             user_id=user.id,
             hospital_id=user.hospital_id,
             analysis_type='text_analysis',
@@ -115010,7 +115059,7 @@ def analyze_medical_safety_document():
                 'recommendations': ['Please try again later']
             }
         
-        analysis_record = MedicalAnalysis(
+        analysis_record = _ra_new(MedicalAnalysis,
             user_id=user.id,
             hospital_id=user.hospital_id,
             analysis_type='safety_analysis',
@@ -115711,7 +115760,7 @@ def comprehensive_medical_analysis():
                 'recommendations': ['Please try again later']
             }
         
-        analysis_record = MedicalAnalysis(
+        analysis_record = _ra_new(MedicalAnalysis,
             user_id=user.id,
             hospital_id=user.hospital_id,
             analysis_type='comprehensive_analysis',
@@ -123467,7 +123516,7 @@ def create_analytics_export():
         filename = f"{prefix}analytics_{request.user.id}_{analytics_types_str}_{timestamp}.{data['export_type']}"
         
         # Create export record
-        export = AnalyticsExport(
+        export = _ra_new(AnalyticsExport,
             user_id=request.user.id,
             hospital_id=request.user.hospital_id,
             export_type=data['export_type'],
@@ -126794,9 +126843,11 @@ def get_env_risk_assessment(assessment_id):
         }), 500
 
 def _ra_new(model, **kw):
-    """Build a row from only the columns the table really has (older code passed plan_used / created_by_system, which crashed every save)."""
-    cols = {c.key for c in model.__table__.columns}
-    return model(**{k: v for k, v in kw.items() if k in cols})
+    """Build a row from only the columns / relationships the model really has (older code passed plan_used /
+    created_by_system, which crashed every save: edit, comment, delete, clone, bulk delete, attachments)."""
+    from sqlalchemy import inspect as _sa_inspect
+    keys = set(_sa_inspect(model).attrs.keys())
+    return model(**{k: v for k, v in kw.items() if k in keys})
 
 
 @app.route('/api/risk-assessments/', methods=['POST'])
@@ -126866,7 +126917,7 @@ def create_risk_assessment():
         
         # Create assessment
         plan_to_use = 'enterprise' if request.is_system_team else request.effective_plan
-        assessment = _ra_new(RiskAssessment, 
+        assessment = _ra_new(RiskAssessment,
             assessment_number=assessment_number,
             title=data['title'],
             description=data.get('description'),
@@ -126886,7 +126937,7 @@ def create_risk_assessment():
         db.session.commit()
         
         # Add history entry
-        history = _ra_new(RiskAssessmentHistory, 
+        history = _ra_new(RiskAssessmentHistory,
             assessment_id=assessment.id,
             action='created',
             new_value=json.dumps(assessment.to_dict()),
@@ -126908,7 +126959,7 @@ def create_risk_assessment():
             items_to_add = data['items'][:max_items] if len(data['items']) > max_items else data['items']
             
             for item_data in items_to_add:
-                item = _ra_new(RiskAssessmentItem, 
+                item = _ra_new(RiskAssessmentItem,
                     assessment_id=assessment.id,
                     hazard_description=item_data.get('hazard_description', ''),
                     existing_controls=item_data.get('existing_controls'),
@@ -127047,7 +127098,7 @@ def update_risk_assessment(assessment_id):
             items_to_add = data['items'][:max_items] if len(data['items']) > max_items else data['items']
             
             for item_data in items_to_add:
-                item = RiskAssessmentItem(
+                item = _ra_new(RiskAssessmentItem,
                     assessment_id=assessment_id,
                     hazard_description=item_data.get('hazard_description', ''),
                     existing_controls=item_data.get('existing_controls'),
@@ -127075,7 +127126,7 @@ def update_risk_assessment(assessment_id):
         
         # Add history entry if changes were made
         if changes:
-            history = RiskAssessmentHistory(
+            history = _ra_new(RiskAssessmentHistory,
                 assessment_id=assessment_id,
                 action='updated',
                 old_value=json.dumps(changes),
@@ -127156,7 +127207,7 @@ def delete_risk_assessment(assessment_id):
                 }), 400
         
         # Add history before deletion
-        history = RiskAssessmentHistory(
+        history = _ra_new(RiskAssessmentHistory,
             assessment_id=assessment_id,
             action='deleted',
             old_value=json.dumps(assessment.to_dict()),
@@ -127479,17 +127530,24 @@ def download_all_risk_assessments_excel():
         # Build query with scope restrictions
         query = RiskAssessment.query
         
-        # Apply user scope (super admin sees all)
-        if not request.is_system_team and request.user.hospital_id:
-            query = query.filter(RiskAssessment.hospital_id == request.user.hospital_id)
-        
+        # Apply user scope (super admin sees all). Without a hospital the old code applied NO filter and exported every
+        # company's assessments; non-hospital users now get their own company's (by assessor) or, with no company, their own.
+        if not request.is_system_team:
+            if request.user.hospital_id:
+                query = query.filter(RiskAssessment.hospital_id == request.user.hospital_id)
+            elif getattr(request.user, 'company_id', None):
+                query = query.filter(RiskAssessment.hospital_id.is_(None), RiskAssessment.assessed_by.in_(
+                    db.session.query(User.id).filter(User.company_id == request.user.company_id)))
+            else:
+                query = query.filter(RiskAssessment.assessed_by == request.user.id)
+
         if department_id:
             query = query.filter_by(department_id=department_id)
         if start_date:
             query = query.filter(RiskAssessment.assessment_date >= datetime.fromisoformat(start_date))
         if end_date:
             query = query.filter(RiskAssessment.assessment_date <= datetime.fromisoformat(end_date))
-        
+
         # Apply plan-based limits (super admin has no limit)
         if not request.is_system_team:
             max_assessments = {
@@ -127726,6 +127784,23 @@ def get_risk_assessment_template(template_id):
 # Helper functions for risk assessments
 # ==================== HELPER FUNCTIONS FOR RISK ASSESSMENTS ====================
 
+def _ra_same_tenant(user, assessment):
+    """True only when user and the assessment belong to the same real tenant. risk_assessments has no company_id column,
+    so for non-hospital companies the tenant link is the assessor's company. A bare hospital_id == hospital_id must never
+    grant access when both are None, or every non-hospital company would share one bucket (cross-tenant IDOR)."""
+    if not user or not assessment:
+        return False
+    uh, ah = getattr(user, 'hospital_id', None), getattr(assessment, 'hospital_id', None)
+    if uh is not None and ah is not None and uh == ah:
+        return True
+    uc = getattr(user, 'company_id', None)
+    if uc is not None and getattr(assessment, 'assessed_by', None):
+        assessor = db.session.get(User, assessment.assessed_by)
+        if assessor is not None and getattr(assessor, 'company_id', None) == uc:
+            return True
+    return False
+
+
 def has_access_to_assessment(user, assessment):
     """Check if user has access to assessment"""
     if not user or not assessment:
@@ -127741,7 +127816,7 @@ def has_access_to_assessment(user, assessment):
     
     # Safety professionals in the same hospital have access
     if user.user_type in ['safetypro', 'admin', 'system']:
-        if hasattr(assessment, 'hospital_id') and assessment.hospital_id == user.hospital_id:
+        if _ra_same_tenant(user, assessment):
             return True
     
     # Department members have access to department assessments
@@ -127757,7 +127832,7 @@ def has_access_to_assessment(user, assessment):
     if hasattr(user, 'enterprise_features') and user.enterprise_features:
         if 'cross_department_access' in user.enterprise_features:
             # Enterprise users with cross-department access
-            if hasattr(assessment, 'hospital_id') and assessment.hospital_id == user.hospital_id:
+            if _ra_same_tenant(user, assessment):
                 return True
     
     return False
@@ -127781,7 +127856,7 @@ def can_update_assessment(user, assessment):
     
     # Safety managers and admins can update assessments in their hospital
     if user.user_type in ['safetypro', 'admin']:
-        if hasattr(assessment, 'hospital_id') and assessment.hospital_id == user.hospital_id:
+        if _ra_same_tenant(user, assessment):
             # Additional check for user role permissions
             if hasattr(user, 'platform_permissions') and user.platform_permissions:
                 if 'edit_assessments' in user.platform_permissions:
@@ -127821,7 +127896,7 @@ def can_delete_assessment(user, assessment):
     if user.user_type in ['safetypro', 'admin']:
         if hasattr(user, 'platform_permissions') and user.platform_permissions:
             if 'delete_assessments' in user.platform_permissions:
-                if hasattr(assessment, 'hospital_id') and assessment.hospital_id == user.hospital_id:
+                if _ra_same_tenant(user, assessment):
                     return True
     
     return False
@@ -129075,7 +129150,7 @@ def upload_risk_assessment_attachment(assessment_id):
         
         # Create attachment record
         plan_to_use = 'enterprise' if request.is_system_team else request.effective_plan
-        attachment = RiskAssessmentAttachment(
+        attachment = _ra_new(RiskAssessmentAttachment,
             assessment_id=assessment_id,
             filename=filename,
             file_path=file_path,
@@ -129090,7 +129165,7 @@ def upload_risk_assessment_attachment(assessment_id):
         db.session.add(attachment)
         
         # Add history
-        history = RiskAssessmentHistory(
+        history = _ra_new(RiskAssessmentHistory,
             assessment_id=assessment_id,
             action='attachment_added',
             new_value=filename,
@@ -129336,7 +129411,7 @@ def delete_risk_assessment_attachment(assessment_id, attachment_id):
         
         # Add history
         plan_to_use = 'enterprise' if request.is_system_team else request.effective_plan
-        history = RiskAssessmentHistory(
+        history = _ra_new(RiskAssessmentHistory,
             assessment_id=assessment_id,
             action='attachment_deleted',
             old_value=attachment.filename,
@@ -129440,7 +129515,7 @@ def update_risk_assessment_status(assessment_id):
         assessment.updated_at = datetime.utcnow()
         
         # Add history
-        history = RiskAssessmentHistory(
+        history = _ra_new(RiskAssessmentHistory,
             assessment_id=assessment_id,
             action='status_changed',
             old_value=old_status,
@@ -129668,7 +129743,7 @@ def add_risk_assessment_comment(assessment_id):
             max_length = 'unlimited'
         
         # Create comment
-        comment = RiskAssessmentComment(
+        comment = _ra_new(RiskAssessmentComment,
             assessment_id=assessment_id,
             user_id=request.user.id,
             comment=comment_text,
@@ -129679,7 +129754,7 @@ def add_risk_assessment_comment(assessment_id):
         db.session.add(comment)
         
         # Add history
-        history = RiskAssessmentHistory(
+        history = _ra_new(RiskAssessmentHistory,
             assessment_id=assessment_id,
             action='comment_added',
             changed_by=request.user.id,
@@ -129690,7 +129765,8 @@ def add_risk_assessment_comment(assessment_id):
         db.session.add(history)
         
         # Update comment count
-        assessment.comment_count = (assessment.comment_count or 0) + 1
+        if 'comment_count' in RiskAssessment.__table__.columns:   # the table has no counter column on most installs
+            assessment.comment_count = (assessment.comment_count or 0) + 1
         
         # Track comment usage (not for super admin)
         if not request.is_system_team and hasattr(request.user, 'monthly_comments_added'):
@@ -130118,7 +130194,7 @@ def can_upload_attachments(user, assessment):
     
     # Safety professionals and admins can upload attachments
     if user.user_type in ['safetypro', 'admin']:
-        if hasattr(assessment, 'hospital_id') and assessment.hospital_id == user.hospital_id:
+        if _ra_same_tenant(user, assessment):
             return True
     
     # Department members can upload attachments to their department's assessments
@@ -130157,7 +130233,7 @@ def can_delete_attachment(user, attachment):
         if assessment:
             # Safety professionals and admins can delete attachments
             if user.user_type in ['safetypro', 'admin']:
-                if hasattr(assessment, 'hospital_id') and assessment.hospital_id == user.hospital_id:
+                if _ra_same_tenant(user, assessment):
                     return True
     
     return False
@@ -130184,7 +130260,7 @@ def can_update_status(user, assessment):
     
     # Safety professionals and admins can update status
     if user.user_type in ['safetypro', 'admin']:
-        if hasattr(assessment, 'hospital_id') and assessment.hospital_id == user.hospital_id:
+        if _ra_same_tenant(user, assessment):
             # Check specific permissions
             if hasattr(user, 'platform_permissions') and user.platform_permissions:
                 if 'update_assessment_status' in user.platform_permissions:
@@ -130212,7 +130288,7 @@ def can_add_comment(user, assessment):
     # Check based on subscription plan
     effective_plan = user.get_effective_plan()
     if effective_plan in ['pro', 'business', 'enterprise']:
-        if hasattr(assessment, 'hospital_id') and assessment.hospital_id == user.hospital_id:
+        if _ra_same_tenant(user, assessment):
             return True
     
     return False
@@ -131488,7 +131564,7 @@ def bulk_update_risk_assessments():
                 })
                 
                 # Add history
-                history = RiskAssessmentHistory(
+                history = _ra_new(RiskAssessmentHistory,
                     assessment_id=assessment.id,
                     action='bulk_updated',
                     old_value=json.dumps(old_values),
@@ -131583,7 +131659,13 @@ def bulk_delete_risk_assessments():
         
         # Get assessments before deletion
         assessments = RiskAssessment.query.filter(RiskAssessment.id.in_(assessment_ids)).all()
-        
+        # Tenant isolation: only the caller's own company / hospital (ids of other companies are dropped, never deleted)
+        if not request.is_system_team:
+            assessments = [a for a in assessments if _ra_same_tenant(request.user, a)]
+        assessment_ids = [a.id for a in assessments]
+        if not assessment_ids:
+            return jsonify({'success': False, 'error': 'No matching assessments found', 'code': 'ASSESSMENT_NOT_FOUND'}), 404
+
         # Check for approved assessments that cannot be deleted (bypass for super admin)
         if not request.is_system_team:
             approved_assessments = [a for a in assessments if a.status == 'approved']
@@ -131599,7 +131681,7 @@ def bulk_delete_risk_assessments():
         # Add history entries
         deleted_assessments = []
         for assessment in assessments:
-            history = RiskAssessmentHistory(
+            history = _ra_new(RiskAssessmentHistory,
                 assessment_id=assessment.id,
                 action='bulk_deleted',
                 old_value=json.dumps(assessment.to_dict()),
@@ -131807,7 +131889,7 @@ def import_risk_assessments():
                         assessment_date = datetime.utcnow()
                 
                 # Create assessment
-                assessment = RiskAssessment(
+                assessment = _ra_new(RiskAssessment,
                     assessment_number=assessment_number,
                     title=row.get('title', 'Imported Assessment'),
                     description=row.get('description', ''),
@@ -131827,7 +131909,7 @@ def import_risk_assessments():
                 db.session.flush()
                 
                 # Add history
-                history = RiskAssessmentHistory(
+                history = _ra_new(RiskAssessmentHistory,
                     assessment_id=assessment.id,
                     action='imported',
                     new_value=json.dumps({'filename': file.filename, 'row': index + 2}),
@@ -132486,11 +132568,11 @@ def clone_risk_assessment(assessment_id):
         new_assessment_number = f"RA-CLONE-{datetime.utcnow().strftime('%Y%m%d')}-{uuid.uuid4().hex[:8].upper()}"
         
         # Clone assessment
-        cloned = RiskAssessment(
+        cloned = _ra_new(RiskAssessment,
             assessment_number=new_assessment_number,
             title=data.get('title', f"Copy of {original.title}"),
             description=original.description,
-            department_id=data.get('department_id', original.department_id) or request.user.department_id,
+            department_id=data.get('department_id', original.department_id) or getattr(request.user, 'department_id', None),
             hospital_id=data.get('hospital_id', original.hospital_id) or request.user.hospital_id,
             industry_id=data.get('industry_id', original.industry_id),
             assessed_by=request.user.id,
@@ -132514,7 +132596,7 @@ def clone_risk_assessment(assessment_id):
         
         cloned_items_count = 0
         for item in items_to_clone:
-            cloned_item = RiskAssessmentItem(
+            cloned_item = _ra_new(RiskAssessmentItem,
                 assessment_id=cloned.id,
                 hazard_description=item.hazard_description,
                 existing_controls=item.existing_controls,
@@ -132531,7 +132613,7 @@ def clone_risk_assessment(assessment_id):
             cloned_items_count += 1
         
         # Add history
-        history = RiskAssessmentHistory(
+        history = _ra_new(RiskAssessmentHistory,
             assessment_id=cloned.id,
             action='cloned',
             old_value=str(original.id),
@@ -132685,7 +132767,7 @@ def share_risk_assessment(assessment_id):
         logger.info(f"Sharing assessment {assessment_id} by {request.user.email} (system: {request.is_system_team}) to {len(emails)} recipients")
         
         # Add history
-        history = RiskAssessmentHistory(
+        history = _ra_new(RiskAssessmentHistory,
             assessment_id=assessment_id,
             action='shared',
             new_value=json.dumps({
@@ -133112,7 +133194,7 @@ def transition_risk_assessment_workflow(assessment_id):
         assessment.updated_at = datetime.utcnow()
         
         # Add history
-        history = RiskAssessmentHistory(
+        history = _ra_new(RiskAssessmentHistory,
             assessment_id=assessment_id,
             action='workflow_transition',
             old_value=old_status,
@@ -133175,7 +133257,7 @@ def can_transition_workflow(user, assessment):
         return True
     if assessment.assessed_by == user.id:
         return True
-    if user.user_type in ['admin', 'safety_manager'] and assessment.hospital_id == user.hospital_id:
+    if user.user_type in ['admin', 'safety_manager'] and _ra_same_tenant(user, assessment):
         return True
     return False
 
@@ -139292,6 +139374,13 @@ def get_signature_history(signature_id):
             }), 404
         
         # Get verifications for this signature
+        # Tenant isolation: the signer, or someone in the signed document's company
+        if not is_super_admin and signature.signed_by != current_user.id:
+            from models import Document as _SigDoc
+            _doc = _SigDoc.query.get(signature.document_id)
+            if not _doc or not current_user.company_id or _doc.company_id != current_user.company_id:
+                return jsonify({'success': False, 'error': 'Signature not found', 'code': 'SIGNATURE_NOT_FOUND'}), 404
+        
         verifications = SignatureVerification.query.filter_by(
             signature_id=sig_id_int
         ).order_by(SignatureVerification.created_at.desc()).all()
@@ -167091,6 +167180,18 @@ def _hw_close_legacy_construction():
             return None
         return jsonify({'success': False, 'code': 'MODULE_RETIRED',
                         'error': 'This construction screen was replaced. Open HSE > Construction again.'}), 410
+    return None
+
+
+@app.before_request
+def _sec_close_legacy_permits():
+    """The old /api/permits routes (table 'permits', no company column) let any approver-role user approve another
+    company's permit, and reject always crashed. The app uses /api/work-permits; nothing calls these (2026-12-04)."""
+    if request.path == '/api/permits' or request.path.startswith('/api/permits/'):
+        if request.method == 'OPTIONS':
+            return None
+        return jsonify({'success': False, 'code': 'MODULE_RETIRED',
+                        'error': 'Permits moved to Work permits. Open HSE > Work permits.'}), 410
     return None
 
 
