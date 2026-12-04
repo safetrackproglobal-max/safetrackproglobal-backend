@@ -51,6 +51,7 @@ COPY lift_charts.py .
 COPY lift_path.py .
 COPY lift_ground.py .
 COPY weather_safety.py .
+COPY vision_model.py .
 COPY sql/ ./sql/
 COPY detector/ ./detector/
 

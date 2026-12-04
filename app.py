@@ -115,7 +115,6 @@ from skimage.morphology import closing, opening, disk
 from skimage.filters import threshold_otsu
 from skimage.color import rgb2hsv
 from skimage.exposure import equalize_hist
-from ultralytics import YOLO
 from google.cloud import vision
 import flair
 from flair.nn import Classifier
@@ -1135,12 +1134,8 @@ print(">>> B: os imported", flush=True)
 class AdvancedComputerVisionSystem:
     def __init__(self, yolov5_path: str = None):
         """
-        Initialize Computer Vision System with a SINGLE YOLO model.
-        
-        The model must be manually uploaded to the Railway volume at:
-            /app/data/yolov8n.pt
-        
-        No model downloads, no YOLOv5 cloning, no other models loaded.
+        Computer Vision System on the SafeTrack v5 safety detector (vision_model.py, ONNX) and the site-check rules.
+        The old YOLO models are no longer used (2026-12-07). OpenCV fallback when the model is not installed.
         """
         self.models = {}
         self.active_monitors = {}
@@ -1165,7 +1160,6 @@ class AdvancedComputerVisionSystem:
         }
         self._ensure_directories()
 
-        # ✅ Load ONLY the single YOLO model
         self._load_single_model()
 
     def _ensure_directories(self):
@@ -1174,31 +1168,15 @@ class AdvancedComputerVisionSystem:
             os.makedirs(directory, exist_ok=True)
 
     def _load_single_model(self):
-        """
-        Load the single YOLO model from the Railway volume.
-        Skips silently if the model isn't present (uses OpenCV fallback).
-        """
-        volume_path = os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "/app/data")
-        model_path = os.path.join(volume_path, "yolov8n.pt")
-
-        if not os.path.exists(model_path):
-            logger.warning(f"YOLO model not found at {model_path}, using OpenCV fallback")
-            self.yolov5_available = False
-            return
-
+        """The SafeTrack v5 safety detector (vision_model.py) is used; it loads on first use."""
         try:
-            from ultralytics import YOLO
-            logger.info(f"Loading YOLO model from: {model_path}")
-            model = YOLO(model_path)
-            self.models['general'] = {
-                'model': model,
-                'classes': list(model.names.values()) if hasattr(model, 'names') else ['person'],
-                'confidence': 0.5
-            }
-            self.yolov5_available = True
-            logger.info("✅ YOLO model loaded successfully")
+            import vision_model as _vm
+            self.yolov5_available = _vm.available()
+            self.models['general'] = {'model': 'safetrack_v5' if self.yolov5_available else None, 'classes': [], 'confidence': 0.35}
+            if not self.yolov5_available:
+                logger.warning("SafeTrack detector model not found, using OpenCV fallback")
         except Exception as e:
-            logger.error(f"Failed to load YOLO model: {e}")
+            logger.error(f"SafeTrack detector check failed: {e}")
             self.yolov5_available = False
 
     # ============================================================
@@ -1206,61 +1184,41 @@ class AdvancedComputerVisionSystem:
     # ============================================================
 
     def detect_safety_violations(self, image_path: str, industry: str = 'healthcare', context: Dict = None) -> Dict:
-        """Detect violations using the single YOLO model, or fallback to OpenCV."""
+        """Problems only (missing PPE, hazards without their controls ...) from the SafeTrack detector and the site-check
+        rules; falls back to OpenCV when the model is not installed."""
         if not self.yolov5_available:
             return self._fallback_violation_detection(image_path, industry)
-
         try:
-            config = self.models.get('general')
-            if not config or config['model'] is None:
-                return self._fallback_violation_detection(image_path, industry)
-
-            model = config['model']
-            model.conf = config['confidence']
-
-            results = model(image_path)
-            predictions = results[0].boxes if hasattr(results[0], 'boxes') else None
-
-            violations = []
-            detections = []
-            compliance_score = 100
-
-            if predictions is not None:
-                for box in predictions:
-                    cls_id = int(box.cls[0])
-                    confidence = float(box.conf[0])
-                    xyxy = box.xyxy[0].tolist()
-                    class_name = model.names.get(cls_id, f'class_{cls_id}')
-
-                    if class_name.startswith('no_') and confidence > self.violation_thresholds.get(class_name, 0.5):
-                        violations.append({
-                            'type': class_name,
-                            'confidence': confidence,
-                            'bbox': xyxy,
-                            'industry': industry
-                        })
-                        compliance_score -= 20
-
-                    detections.append({
-                        'class': class_name,
-                        'confidence': confidence,
-                        'bbox': xyxy
-                    })
-
-            compliance_score = max(0, compliance_score)
-
+            img = cv2.imread(image_path)
+            if img is None:
+                return {'error': 'Could not load image'}
+            site = {'healthcare': 'healthcare', 'hospital': 'healthcare', 'construction': 'construction', 'manufacturing': 'industrial',
+                    'industrial': 'industrial', 'oil_gas': 'industrial', 'mining': 'construction', 'warehouse': 'warehouse', 'logistics': 'warehouse',
+                    'lab': 'lab', 'laboratory': 'lab', 'office': 'office'}.get((industry or '').lower(), 'construction')
+            fs, fine = _vi_run(img, _vi_model(), site, list(VI_SITE_PPE[site]))
+            fs = _vi_merge(fs)
+            violations, score = [], 100
+            for f in fs:
+                f['score'], f['risk'] = _vi_risk(f['key'], f['level'])
+                if f['level'] == 'possible':
+                    continue
+                violations.append({'type': f['key'], 'title': VI_KB[f['key']][0], 'confidence': round(f['conf'], 3), 'bbox': [round(v, 1) for v in f['box']],
+                                   'risk': f['risk'], 'controls': VI_KB[f['key']][3], 'reference': VI_KB[f['key']][4], 'industry': industry})
+                score -= {'critical': 25, 'high': 15, 'medium': 8, 'low': 3}.get(f['risk'], 5)
             return {
                 'violations': violations,
-                'detections': detections,
+                'detections': violations,
+                'possible': [{'type': f['key'], 'title': VI_KB[f['key']][0], 'confidence': round(f['conf'], 3), 'bbox': [round(v, 1) for v in f['box']]}
+                             for f in fs if f['level'] == 'possible'],
                 'violation_count': len(violations),
-                'compliance_score': compliance_score,
+                'people': fine.get('people', 0),
+                'compliance_score': max(0, score),
                 'risk_level': self._calculate_risk_level(violations, industry, context),
-                'model_used': 'yolov8n',
+                'model_used': 'safetrack_v5',
                 'timestamp': datetime.utcnow().isoformat()
             }
-
         except Exception as e:
-            logger.error(f"YOLO detection failed: {e}")
+            logger.error(f"SafeTrack detection failed: {e}")
             return self._fallback_violation_detection(image_path, industry)
 
     def _fallback_violation_detection(self, image_path: str, industry: str) -> Dict:
@@ -3204,34 +3162,9 @@ def create_app():
         except Exception as e:
             logger.error(f"❌ Failed to create tables: {e}")
     
-    # YOLOv5 Activation
+    # Computer vision system: SafeTrack v5 detector + site-check rules (the model loads on first use)
     with app.app_context():
-        try:
-            cv_system = AdvancedComputerVisionSystem()
-            cv_system.yolov5_available = True
-            
-            model_files = {
-                'healthcare': 'models/healthcare_ppe.pt',
-                'construction': 'models/construction_safety.pt',
-                'manufacturing': 'models/manufacturing_safety.pt',
-                'general': 'models/yolov5s.pt'
-            }
-            
-            for industry, model_file in model_files.items():
-                full_path = os.path.join(cv_system.yolov5_path, model_file)
-                if os.path.exists(full_path):
-                    size = os.path.getsize(full_path) / (1024 * 1024)
-                    app.logger.info(f"✅ {industry}: {model_file} ({size:.1f} MB)")
-                else:
-                    app.logger.warning(f"⚠ {industry}: {model_file} - MISSING")
-            
-            app.cv_system = cv_system
-            app.logger.info("🎉 YOLOv5 ACTIVATED SUCCESSFULLY!")
-            
-        except Exception as e:
-            app.logger.error(f"❌ YOLOv5 activation failed: {e}")
-            app.cv_system = AdvancedComputerVisionSystem()
-            app.cv_system.yolov5_available = False
+        app.cv_system = AdvancedComputerVisionSystem()
     
     ALLOWED_ORIGINS = [
          'https://www.safetrackproglobal.com',
@@ -27109,7 +27042,7 @@ from flask import current_app
 @app.route('/ai/analyze-safety-video', methods=['POST'], endpoint='analyze_safety_video') 
 @jwt_required
 def analyze_safety_video():
-    """Analyze safety videos for compliance using YOLOv8 model"""
+    """Analyze safety videos for compliance with the SafeTrack detector"""
     try:
         # Check if AI features are enabled
         if not current_app.config.get('ENABLE_AI_ANALYSIS', True) or not current_app.config.get('ENABLE_COMPUTER_VISION', True):
@@ -27329,7 +27262,7 @@ def analyze_safety_video():
         analysis_duration = time.time() - start_time
         
         # Get model info from configuration
-        model_name = current_app.config.get('YOLO_MODEL_PATH', 'YOLOv8 Safety Model')
+        model_name = 'SafeTrack v5 safety detector'
         
         # Prepare response
         response = {
@@ -63252,1477 +63185,169 @@ class KalmanBoxTracker(object):
         except:
             self.time_since_update += 1
 
-class YOLOv8SafetyDetector:
-    def __init__(self, model_path=None, debug_mode=False):
-        # ✅ Volume-aware model path (no more C:\Users\...)
-        if model_path is None:
-            model_path = os.environ.get("YOLO_MODEL_PATH")
-        if model_path is None:
-            volume_path = os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "/app/data")
-            model_path = os.path.join(
-                volume_path, "yolov8", "checkpoint_20251205_164718_last.pt"
-            )
-        
-        # SINGLE CONFIDENCE THRESHOLD
-        self.confidence_threshold = 0.15
-        
-        # ========== TRACKING INITIALIZATION ==========
-        self.tracker = SortTracker(max_age=20, min_hits=3, iou_threshold=0.3)
-        self.tracked_objects = {}
-        self.unique_persons = set()
-        self.person_counter = {}
-        
-        self.debug_mode = debug_mode
-        self.input_format = 'RGB'
-        self.debug_frame_count = 0
-        self.detection_failures = 0
-        self.camera_test_results = {}
-        
-        self.ppe_classes = [
-            'Hard Hat', 'helmet', 'Reflective Vest', 'vest',
-            'Safety Glasses', 'safety_goggles', 'Gloves', 'Boots',
-            'harness', 'Ear Muffs'
-        ]
+class SafetyCameraDetector:
+    """Live camera / frame analysis with the SafeTrack v5 detector and the site-check rules (SAFETY VISION block).
+    Only problems are returned and drawn: a person without a hard hat, a spill with no cone, hot work with no extinguisher ...
+    never boxes on people or equipment that are fine. Replaces the old YOLOv8 19-class detector (2026-12-07).
+    The model loads on first use (vision_model.py)."""
 
-        try:
-            logger.info(f"🔄 Loading trained safety model from: {model_path}")
-            
-            # ✅ Volume-aware fallback paths (no more C:\Users\...)
-            if not os.path.exists(model_path):
-                logger.warning(f"⚠️ Model file not found: {model_path}")
-                volume_path = os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "/app/data")
-                alt_paths = [
-                    os.path.join(volume_path, "yolov8", "last.pt"),
-                    os.path.join(volume_path, "yolov8", "best.pt"),
-                    os.path.join(volume_path, "yolov8", "checkpoint_20251205_164718_last.pt"),
-                    "yolov8/last.pt",
-                    "yolov8/best.pt",
-                ]
-                for alt_path in alt_paths:
-                    if os.path.exists(alt_path):
-                        model_path = alt_path
-                        logger.info(f"✅ Found model at: {alt_path}")
-                        break
-            
-            # Load your trained 19-class model
-            self.model = YOLO(model_path)
-            
-            # Get model information
-            self.model_info = {
-                'path': model_path,
-                'task': getattr(self.model, 'task', 'detect'),
-                'device': str(self.model.device),
-                'classes': self.model.names if hasattr(self.model, 'names') else {},
-                'num_classes': len(self.model.names) if hasattr(self.model, 'names') else 0,
-                'model_name': '19-Class Safety Detection Model',
-                'version': '1.0',
-                'trained_classes': 19,
-                'debug_mode': debug_mode,
-                'confidence_threshold': self.confidence_threshold,
-                'file_size_mb': os.path.getsize(model_path) / (1024 * 1024) if os.path.exists(model_path) else 0
-            }
-            
-            # Initialize color system
-            self.class_colors = self._generate_colors()
-            
-            logger.info(f"✅ Safety model loaded successfully!")
-            logger.info(f"📊 Model task: {self.model_info['task']}")
-            logger.info(f"📊 Model device: {self.model_info['device']}")
-            logger.info(f"📊 Model has {self.model_info['num_classes']} classes")
-            logger.info(f"🎨 Color system initialized for {len(self.class_colors)} classes")
-            logger.info(f"🎯 Confidence threshold: {self.confidence_threshold}")
-            logger.info(f"👤 Tracking system initialized with SORT tracker")
-            
-            if self.model_info['classes']:
-                logger.info(f"📋 Classes: {list(self.model_info['classes'].values())}")
-            
-            # ⬇⬇⬇ EVERYTHING FROM HERE DOWN — UNCHANGED ⬇⬇⬇
-            self.hazard_mapping = {
-                'ladder': 'equipment_hazard',
-                'worker': 'worker',
-                'chemical': 'chemical_hazard',
-                'Diggingrotation': 'heavy_equipment',
-                'Swingingrotation': 'heavy_equipment',
-                'Boots': 'safety_equipment',
-                'Ear Muffs': 'safety_equipment',
-                'Gloves': 'safety_equipment',
-                'Hard Hat': 'safety_equipment',
-                'Reflective Vest': 'safety_equipment',
-                'Safety Glasses': 'safety_equipment',
-                'safety_goggles': 'safety_equipment',
-                'harness': 'safety_equipment',
-                'person': 'worker',
-                'helmet': 'safety_equipment',
-                'no-helmet': 'ppe_violation',
-                'no-vest': 'ppe_violation',
-                'vest': 'safety_equipment',
-                'fire': 'fire_hazard',
-            }
-            
-            self.class_min_conf = {
-                'ladder': 0.05,
-                'chemical': 0.12,
-                'fire': 0.12,
-                'person': 0.12,
-                'worker': 0.12,
-                'helmet': 0.15,
-                'Hard Hat': 0.12,
-                'vest': 0.15,
-                'Reflective Vest': 0.12,
-                'no-helmet': 0.12,
-                'no-vest': 0.12,
-                'Diggingrotation': 0.01,
-                'Swingingrotation': 0.01,
-                'safety_goggles': 0.12,
-                'harness': 0.10,
-                'Boots': 0.05,
-                'Ear Muffs': 0.12,
-                'Gloves': 0.12,
-                'Safety Glasses': 0.15,
-            }
-            
-            self.detection_stats = {
-                'total_frames': 0,
-                'total_detections': 0,
-                'ppe_violations_detected': 0,
-                'persons_detected': 0,
-                'workers_detected': 0,
-                'false_positives_filtered': 0,
-                'nms_filtered': 0,
-                'last_detection_time': None,
-                'live_camera_fps': 0,
-                'live_camera_detection_rate': 0,
-                'confidence_threshold': self.confidence_threshold,
-                'last_frame_time': None,
-                'min_detection_interval': 0.1,
-                'unique_persons_tracked': 0
-            }
-            
-            self.previous_detections = []
-            self.last_detection_time = time.time()
-            
-            self._test_model_functionality()
-            
-        except Exception as e:
-            logger.error(f"❌ Failed to load safety model: {e}")
-            logger.error("💡 Check if model file exists and is valid")
-            self.model = None
-            self.model_info = {}
-    
-    # ========== TRACKING METHODS ==========
-    
-    def get_unique_person_count(self):
-        """Get count of unique persons detected"""
-        return len(self.unique_persons)
-    
-    def get_person_stats(self):
-        """Get statistics about tracked persons"""
-        stats = {
-            'total_unique_persons': len(self.unique_persons),
-            'persons': []
-        }
-        
-        for track_id, data in self.person_counter.items():
-            stats['persons'].append({
-                'track_id': track_id,
-                'class': data['class'],
-                'first_seen': data['first_seen'],
-                'last_seen': data['last_seen'],
-                'frame_count': data['frame_count']
-            })
-        
-        return stats
-    
-    def reset_tracking(self):
-        """Reset tracking state"""
-        self.tracker = SortTracker(max_age=20, min_hits=3, iou_threshold=0.3)
-        self.unique_persons.clear()
-        self.person_counter.clear()
-        self.tracked_objects.clear()
-        logger.info("🔄 Tracking state reset")
-    
-    # ========== EXISTING METHODS (with tracking integration) ==========
-    
-    def _generate_colors(self):
-        """Generate distinct colors for all 19 classes"""
-        colors = {}
-        
-        if not hasattr(self.model, 'names') or not self.model.names:
-            logger.warning("⚠️ Model classes not available, using default colors")
-            return colors
-        
-        color_palette = [
-            (0, 255, 255),    # 0: ladder - Yellow
-            (0, 255, 0),      # 1: worker - Green
-            (255, 0, 0),      # 2: chemical - Blue
-            (255, 128, 0),    # 3: Diggingrotation - Orange
-            (255, 0, 128),    # 4: Swingingrotation - Pink
-            (128, 128, 128),  # 5: Boots - Gray
-            (128, 0, 0),      # 6: Ear Muffs - Dark Red
-            (0, 128, 0),      # 7: Gloves - Dark Green
-            (255, 255, 0),    # 8: Hard Hat - Cyan
-            (255, 0, 255),    # 9: Reflective Vest - Magenta
-            (0, 128, 128),    # 10: Safety Glasses - Teal
-            (128, 0, 128),    # 11: safety_goggles - Purple
-            (128, 128, 0),    # 12: harness - Olive
-            (0, 0, 255),      # 13: person - Red
-            (255, 200, 0),    # 14: helmet - Gold
-            (255, 100, 0),    # 15: no-helmet - Orange Red
-            (200, 0, 200),    # 16: no-vest - Violet
-            (0, 200, 200),    # 17: vest - Turquoise
-            (255, 255, 0),    # 18: fire - Bright Yellow
-        ]
-        
-        for class_id, class_name in self.model.names.items():
-            class_id_int = int(class_id)
-            if class_id_int < len(color_palette):
-                colors[class_name] = color_palette[class_id_int]
-            else:
-                colors[class_name] = (
-                    (class_id_int * 50) % 256,
-                    (class_id_int * 100) % 256,
-                    (class_id_int * 150) % 256
-                )
-            
-            if self.debug_mode:
-                color_bgr = colors[class_name]
-                logger.debug(f"🎨 Color for '{class_name}': BGR{color_bgr}")
-        
-        return colors
-    
-    def get_class_color(self, class_name):
-        """Get color for a specific class"""
-        if class_name not in self.class_colors:
-            import hashlib
-            color_hash = hashlib.md5(class_name.encode()).hexdigest()
-            r = int(color_hash[0:2], 16) % 256
-            g = int(color_hash[2:4], 16) % 256
-            b = int(color_hash[4:6], 16) % 256
-            self.class_colors[class_name] = (b, g, r)
-            
-            if self.debug_mode:
-                logger.debug(f"🎨 Generated color for '{class_name}': BGR{self.class_colors[class_name]}")
-        
-        return self.class_colors.get(class_name, (255, 255, 255))
-    
-    def _test_model_functionality(self):
-        """Test the model with webcam-like conditions"""
-        try:
-            logger.info("🧪 Testing model with webcam simulation...")
-            
-            test_img = np.random.randint(0, 255, (480, 640, 3), dtype=np.uint8)
-            cv2.rectangle(test_img, (200, 150), (440, 380), (150, 150, 150), -1)
-            cv2.circle(test_img, (320, 120), 50, (150, 150, 150), -1)
-            
-            noise = np.random.randint(-20, 20, test_img.shape, dtype=np.int16)
-            test_img = np.clip(test_img.astype(np.int16) + noise, 0, 255).astype(np.uint8)
-            
-            test_img_bgr = test_img.copy()
-            test_img_rgb = cv2.cvtColor(test_img_bgr, cv2.COLOR_BGR2RGB)
-            
-            logger.info("📸 Testing with BGR (webcam format)...")
-            results_bgr = self.model(test_img_bgr, conf=0.01, verbose=False)
-            
-            logger.info("📸 Testing with RGB (model format)...")
-            results_rgb = self.model(test_img_rgb, conf=0.01, verbose=False)
-            
-            detections_bgr = 0
-            detections_rgb = 0
-            
-            for result in results_bgr:
-                if result.boxes is not None:
-                    detections_bgr += len(result.boxes)
-            
-            for result in results_rgb:
-                if result.boxes is not None:
-                    detections_rgb += len(result.boxes)
-            
-            logger.info(f"✅ Model test complete:")
-            logger.info(f"   BGR input: {detections_bgr} detections")
-            logger.info(f"   RGB input: {detections_rgb} detections")
-            
-            if detections_rgb > detections_bgr:
-                logger.info("🎯 Model prefers RGB input (convert BGR→RGB for webcam)")
-                self.input_format = 'RGB'
-            else:
-                logger.info("🎯 Model works with BGR input (use webcam frames directly)")
-                self.input_format = 'BGR'
-                
-        except Exception as e:
-            logger.error(f"❌ Model test failed: {e}")
-    
-    def _apply_nms(self, detections, iou_threshold=0.5):
-        """Apply Non-Maximum Suppression to reduce duplicate detections"""
-        if not detections:
-            return []
-        
-        detections = sorted(detections, key=lambda x: x['confidence'], reverse=True)
-        
-        selected_detections = []
-        
-        while detections:
-            current = detections.pop(0)
-            selected_detections.append(current)
-            
-            detections = [
-                d for d in detections 
-                if self._calculate_iou(current['bbox'], d['bbox']) < iou_threshold
-            ]
-        
-        return selected_detections
-    
-    def _calculate_iou(self, bbox1, bbox2):
-        """Calculate Intersection over Union"""
-        x1 = max(bbox1[0], bbox2[0])
-        y1 = max(bbox1[1], bbox2[1])
-        x2 = min(bbox1[2], bbox2[2])
-        y2 = min(bbox1[3], bbox2[3])
-        
-        if x2 < x1 or y2 < y1:
-            return 0.0
-        
-        intersection = (x2 - x1) * (y2 - y1)
-        area1 = (bbox1[2] - bbox1[0]) * (bbox1[3] - bbox1[1])
-        area2 = (bbox2[2] - bbox2[0]) * (bbox2[3] - bbox2[1])
-        union = area1 + area2 - intersection
-        
-        return intersection / union if union > 0 else 0
-    
-    def _filter_duplicate_detections(self, hazards, iou_threshold=0.7):
-        """Filter duplicate detections based on IOU and class"""
-        if not hazards:
-            return []
-        
-        filtered_hazards = []
-        for hazard in hazards:
-            is_duplicate = False
-            
-            for existing in filtered_hazards:
-                if (hazard['class'] == existing['class'] and 
-                    self._calculate_iou(hazard['bbox'], existing['bbox']) > iou_threshold):
-                    
-                    if hazard['confidence'] > existing['confidence']:
-                        existing['confidence'] = hazard['confidence']
-                        existing['bbox'] = hazard['bbox']
-                    is_duplicate = True
-                    self.detection_stats['nms_filtered'] += 1
-                    break
-            
-            if not is_duplicate:
-                filtered_hazards.append(hazard)
-        
-        return filtered_hazards
-    
-    def _assess_risk_level(self, class_name, confidence):
-        """Assess risk level based on your trained classes"""
-        if class_name in ['fire', 'chemical'] and confidence > 0.2:
-            return 'critical'
-        
-        if class_name == 'no-helmet' and confidence > 0.15:
-            return 'high'
-        if class_name == 'no-vest' and confidence > 0.15:
-            return 'medium'
-        
-        if class_name in ['Diggingrotation', 'Swingingrotation'] and confidence > 0.25:
-            return 'high'
-        
-        if class_name in ['worker', 'person'] and confidence > 0.2:
-            return 'high' if confidence > 0.4 else 'medium'
-        
-        if class_name in self.ppe_classes:
-            return 'low'
-        
-        if class_name in ['ladder', 'harness']:
-            return 'medium'
-        
-        return 'low'
-    
-    def _get_recommendation(self, class_name):
-        """Get safety recommendation based on your trained classes"""
-        recommendations = {
-            'worker': 'Ensure worker follows safety protocols',
-            'person': 'Ensure personnel follows safety protocols',
-            'no-helmet': 'IMMEDIATE: Provide and enforce helmet usage',
-            'no-vest': 'Provide and enforce safety vest usage',
-            'Hard Hat': 'Safety helmet properly worn',
-            'helmet': 'Safety helmet properly worn',
-            'Reflective Vest': 'Safety vest properly worn',
-            'vest': 'Safety vest properly worn',
-            'Safety Glasses': 'Eye protection in use',
-            'safety_goggles': 'Eye protection in use',
-            'Gloves': 'Hand protection in use',
-            'Boots': 'Foot protection in use',
-            'harness': 'Safety harness properly worn',
-            'Ear Muffs': 'Hearing protection in use',
-            'fire': 'CRITICAL: Immediate fire safety response required',
-            'chemical': 'CRITICAL: Chemical hazard - secure area immediately',
-            'ladder': 'Ensure ladder is properly secured and positioned',
-            'Diggingrotation': 'Maintain safe distance from operating equipment',
-            'Swingingrotation': 'Maintain safe distance from swinging equipment',
-        }
-        
-        return recommendations.get(class_name, 'Implement appropriate safety measures')
-    
-    def _get_domain(self, hazard_type):
-        """Get safety domain for the hazard"""
-        domains = {
-            'worker': 'worker_safety',
-            'ppe_violation': 'ppe_safety',
-            'safety_equipment': 'ppe_safety',
-            'fire_hazard': 'fire_safety',
-            'chemical_hazard': 'chemical_safety',
-            'heavy_equipment': 'equipment_safety',
-            'equipment_hazard': 'equipment_safety',
-            'general_hazard': 'general_safety'
-        }
-        return domains.get(hazard_type, 'general_safety')
-    
-    def _find_nearby_ppe_items(self, person_bbox, detections, distance_threshold=0.3):
-        """Find PPE items near a person"""
-        nearby_items = {
-            'has_helmet': False,
-            'has_vest': False,
-            'items': []
-        }
-        
-        if not detections:
-            return nearby_items
-        
-        person_cx = (person_bbox[0] + person_bbox[2]) / 2
-        person_cy = (person_bbox[1] + person_bbox[3]) / 2
-        person_width = person_bbox[2] - person_bbox[0]
-        person_height = person_bbox[3] - person_bbox[1]
-        
-        person_size = max(person_width, person_height, 10)
-        
-        for detection in detections:
-            if not detection.get('is_ppe_item', False):
-                continue
-            
-            det_bbox = detection['bbox']
-            det_cx = (det_bbox[0] + det_bbox[2]) / 2
-            det_cy = (det_bbox[1] + det_bbox[3]) / 2
-            
-            dx = abs(det_cx - person_cx) / person_size
-            dy = abs(det_cy - person_cy) / person_size
-            distance = (dx**2 + dy**2) ** 0.5
-            
-            iou = self._calculate_iou(person_bbox, det_bbox)
-            
-            if distance < distance_threshold or iou > 0.05:
-                item_info = {
-                    'class': detection['class'],
-                    'distance': distance,
-                    'iou': iou,
-                    'confidence': detection['confidence']
-                }
-                
-                nearby_items['items'].append(item_info)
-                
-                if detection['class'] in ['helmet', 'Hard Hat']:
-                    nearby_items['has_helmet'] = True
-                elif detection['class'] in ['vest', 'Reflective Vest']:
-                    nearby_items['has_vest'] = True
-        
-        return nearby_items
-    
-    # ========== UPDATED DETECT_SAFETY_HAZARDS WITH TRACKING ==========
-    
-    def detect_safety_hazards(self, image, iou_threshold=0.3, enable_nms=True):
-        """
-        Detect safety hazards in an image with duplicate prevention and tracking
-        """
+    def __init__(self, model_path=None, debug_mode=False, site_type='construction'):
+        import vision_model as _vm
+        self.debug_mode = debug_mode
+        self.site_type = site_type if site_type in VI_SITE_PPE else 'construction'
+        self.confidence_threshold = 0.35
+        self.class_colors = {}
+        self.ppe_classes = ['Hardhat', 'Safety Vest', 'Goggles', 'Gloves', 'Mask', 'Safety-Harness', 'Face-Shield', 'Ear-Protection']
+        self.model = 'safetrack_v5' if _vm.available() else None
+        self.model_info = {'model_name': 'SafeTrack v5', 'name': 'SafeTrack v5', 'version': '5', 'model': self.model, 'task': 'detect',
+                           'device': 'cpu (onnxruntime)', 'num_classes': 56, 'classes': {}, 'confidence_threshold': self.confidence_threshold,
+                           'debug_mode': debug_mode}
+        self.detection_stats = {'total_frames': 0, 'total_detections': 0, 'ppe_violations_detected': 0, 'persons_detected': 0,
+                                'workers_detected': 0, 'false_positives_filtered': 0, 'nms_filtered': 0, 'last_detection_time': None,
+                                'live_camera_fps': 0, 'last_frame_time': 0, 'unique_persons_tracked': 0, 'min_detection_interval': 0.5}
+        self.previous_detections, self.last_detection_time, self.last_people = [], 0.0, 0
+        self.detection_failures = 0
         if self.model is None:
-            logger.warning("🚨 Model not available for detection")
-            return []
-        
+            logger.warning('SafeTrack detector model not installed: camera analysis is unavailable')
+
+    # -- helpers kept for callers of the old detector
+    def get_class_color(self, class_name):
+        if class_name not in self.class_colors:
+            import hashlib as _hl
+            h = _hl.md5(str(class_name).encode()).hexdigest()
+            self.class_colors[class_name] = (int(h[4:6], 16), int(h[2:4], 16), int(h[0:2], 16))
+        return self.class_colors[class_name]
+
+    def set_debug_mode(self, enabled=True):
+        self.debug_mode = bool(enabled)
+        self.model_info['debug_mode'] = self.debug_mode
+
+    def set_confidence_threshold(self, threshold):
         try:
-            start_time = time.time()
-            
-            if image is None:
-                logger.error("❌ Image is None - cannot proceed with detection")
-                return []
-            
-            if len(image.shape) < 2:
-                logger.error(f"❌ Invalid image shape: {image.shape}")
-                return []
-            
-            current_time = time.time()
-            time_since_last_detection = current_time - self.last_detection_time
-            
-            if time_since_last_detection < self.detection_stats['min_detection_interval']:
-                if self.previous_detections and self.debug_mode:
-                    logger.debug(f"⏱️ Skipping detection - too soon: {time_since_last_detection:.3f}s")
-                return self.previous_detections if time_since_last_detection < 0.05 else []
-            
-            if self.debug_mode:
-                logger.info(f"🔍 ===== FRAME DEBUG INFO =====")
-                logger.info(f"   Shape: {image.shape}")
-                logger.info(f"   Dtype: {image.dtype}")
-                logger.info(f"   Input format: {self.input_format}")
-                logger.info(f"   Confidence threshold: {self.confidence_threshold}")
-                logger.info(f"   Time since last detection: {time_since_last_detection:.3f}s")
-                logger.info(f"🔍 ===========================")
-            
-            if len(image.shape) == 2:
-                image = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
-            elif image.shape[2] == 4:
-                image = cv2.cvtColor(image, cv2.COLOR_BGRA2BGR)
-            
-            if self.input_format == 'RGB':
-                if self.debug_mode:
-                    logger.debug("🔄 Converting BGR to RGB for model")
-                image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-            
-            orig_h, orig_w = image.shape[:2]
-            
-            try:
-                results = self.model(image, conf=self.confidence_threshold, iou=iou_threshold, verbose=False)
-            except Exception as inference_error:
-                logger.error(f"❌ Model inference failed: {inference_error}")
-                self.detection_failures += 1
-                return []
-            
-            hazards = []
-            detected_classes = set()
-            filtered_out_count = 0
-            confidence_filtered_count = 0
-            
-            person_detections = []
-            tracking_detections = []
-            
-            for result in results:
-                if result.boxes is None:
-                    if self.debug_mode:
-                        logger.debug("⚠️ Result has no boxes detected")
-                    continue
-                
-                for box_index, box in enumerate(result.boxes):
-                    try:
-                        confidence = float(box.conf.item()) if hasattr(box.conf, 'item') else float(box.conf)
-                        class_id = int(box.cls.item()) if hasattr(box.cls, 'item') else int(box.cls)
-                        
-                        if hasattr(self.model, 'names') and class_id in self.model.names:
-                            class_name = self.model.names[class_id]
-                        else:
-                            class_name = f"Class_{class_id}"
-                        
-                        bbox = box.xyxy[0].tolist() if hasattr(box.xyxy, 'tolist') else list(box.xyxy[0])
-                        
-                        min_conf = self.class_min_conf.get(class_name, self.confidence_threshold)
-                        
-                        if confidence < min_conf:
-                            confidence_filtered_count += 1
-                            continue
-                        
-                        x1, y1, x2, y2 = bbox
-                        width = x2 - x1
-                        height = y2 - y1
-                        area = width * height
-                        img_area = orig_w * orig_h
-                        bbox_ratio = area / img_area if img_area > 0 else 0
-                        
-                        filtered = False
-                        filter_reason = ""
-                        
-                        if class_name == 'ladder':
-                            if bbox_ratio < 0.005:
-                                filtered = True
-                                filter_reason = "bbox_ratio < 0.005"
-                            elif height < width * 0.8:
-                                filtered = True
-                                filter_reason = "height < width * 0.8"
-                        
-                        elif class_name == 'chemical':
-                            if bbox_ratio < 0.001:
-                                filtered = True
-                                filter_reason = "bbox_ratio < 0.001"
-                            else:
-                                aspect_ratio = width / height if height > 0 else 0
-                                if aspect_ratio < 0.3 or aspect_ratio > 3.0:
-                                    filtered = True
-                                    filter_reason = f"aspect_ratio out of range: {aspect_ratio:.2f}"
-                        
-                        elif class_name == 'fire':
-                            if bbox_ratio < 0.001:
-                                filtered = True
-                                filter_reason = "fire_bbox_ratio < 0.001"
-                        
-                        elif class_name in ['person', 'worker']:
-                            aspect_ratio = width / height if height > 0 else 0
-                            
-                            person_detections.append({
-                                'class': class_name,
-                                'confidence': confidence,
-                                'bbox': bbox,
-                                'aspect_ratio': aspect_ratio,
-                                'bbox_ratio': bbox_ratio
-                            })
-                            
-                            # Add to tracking detections
-                            tracking_detections.append([
-                                bbox[0], bbox[1], bbox[2], bbox[3],
-                                confidence,
-                                class_name
-                            ])
-                            
-                            if aspect_ratio < 0.2 or aspect_ratio > 1.2:
-                                filtered = True
-                                filter_reason = f"person_aspect_ratio: {aspect_ratio:.2f}"
-                            elif bbox_ratio < 0.002 or bbox_ratio > 0.8:
-                                filtered = True
-                                filter_reason = f"person_size: {bbox_ratio:.4f}"
-                            
-                            if filtered and 0.7 < aspect_ratio < 1.3 and bbox_ratio < 0.05:
-                                filtered = False
-                                filter_reason = ""
-                        
-                        elif class_name in self.ppe_classes:
-                            if bbox_ratio > 0.15:
-                                filtered = True
-                                filter_reason = "ppe_bbox_ratio > 0.15"
-                        
-                        elif class_name in ['Diggingrotation', 'Swingingrotation']:
-                            if bbox_ratio < 0.01:
-                                filtered = True
-                                filter_reason = "equipment_bbox_ratio < 0.01"
-                        
-                        if filtered:
-                            filtered_out_count += 1
-                            continue
-                        
-                        detected_classes.add(class_name)
-                        
-                        hazard_type = self.hazard_mapping.get(class_name, 'general_hazard')
-                        class_color = self.get_class_color(class_name)
-                        risk_level = self._assess_risk_level(class_name, confidence)
-                        recommendation = self._get_recommendation(class_name)
-                        domain = self._get_domain(hazard_type)
-                        
-                        hazard = {
-                            'type': hazard_type,
-                            'class': class_name,
-                            'confidence': confidence,
-                            'bbox': bbox,
-                            'color': class_color,
-                            'risk_level': risk_level,
-                            'recommendation': recommendation,
-                            'domain': domain,
-                            'is_ppe_violation': class_name in ['no-helmet', 'no-vest'],
-                            'is_ppe_item': class_name in self.ppe_classes,
-                            'is_worker': class_name in ['worker', 'person'],
-                            'is_person': class_name == 'person',
-                            'bbox_area': area,
-                            'bbox_ratio': bbox_ratio,
-                            'aspect_ratio': width / height if height > 0 else 0,
-                            'normalized_bbox': [
-                                x1 / orig_w if orig_w > 0 else 0,
-                                y1 / orig_h if orig_h > 0 else 0,
-                                x2 / orig_w if orig_w > 0 else 0,
-                                y2 / orig_h if orig_h > 0 else 0
-                            ],
-                            'detection_metadata': {
-                                'model_name': self.model_info.get('model_name', 'Unknown'),
-                                'model_version': self.model_info.get('version', '1.0'),
-                                'detection_time': start_time,
-                                'conf_threshold_used': self.confidence_threshold,
-                                'iou_threshold_used': iou_threshold
-                            }
-                        }
-                        
-                        hazards.append(hazard)
-                        
-                    except Exception as box_processing_error:
-                        logger.error(f"❌ Error processing box {box_index}: {box_processing_error}")
-                        continue
-            
-            # ========== APPLY NMS ==========
-            if enable_nms:
-                hazards = self._filter_duplicate_detections(hazards, iou_threshold=0.6)
-            
-            # ========== APPLY TRACKING ==========
-            if tracking_detections:
-                tracked_objects = self.tracker.update(tracking_detections)
-                
-                for tracked in tracked_objects:
-                    track_id = tracked['track_id']
-                    bbox = tracked['bbox'].flatten().tolist()
-                    class_name = tracked['class_name']
-                    
-                    for h in hazards:
-                        if (h.get('is_person', False) or h.get('is_worker', False)):
-                            h_bbox = h['bbox']
-                            iou = self._calculate_iou(bbox, h_bbox)
-                            if iou > 0.5:
-                                h['track_id'] = track_id
-                                break
-                    
-                    if class_name in ['person', 'worker']:
-                        self.unique_persons.add(track_id)
-                        
-                        if track_id not in self.person_counter:
-                            self.person_counter[track_id] = {
-                                'class': class_name,
-                                'first_seen': datetime.now().isoformat(),
-                                'last_seen': datetime.now().isoformat(),
-                                'frame_count': 1,
-                                'detections': []
-                            }
-                        else:
-                            self.person_counter[track_id]['frame_count'] += 1
-                            self.person_counter[track_id]['last_seen'] = datetime.now().isoformat()
-                
-                if self.debug_mode:
-                    logger.info(f"👤 Tracked {len(tracked_objects)} objects, Unique persons: {len(self.unique_persons)}")
-            
-            # ========== ENHANCED PPE VIOLATION DETECTION ==========
-            ppe_violations = self._check_ppe_violations_enhanced(hazards)
-            
-            # ========== REMOVE DUPLICATE PPE VIOLATIONS ==========
-            unique_violations = {}
-            for v in ppe_violations:
-                track_id = v.get('track_id')
-                violation_type = v['class']
-                if track_id:
-                    key = f"{track_id}_{violation_type}"
-                    if key not in unique_violations:
-                        unique_violations[key] = v
-            
-            ppe_violations = list(unique_violations.values())
-            
-            # Remove duplicates from hazards and add unique violations
-            hazards = [h for h in hazards if not (h.get('is_ppe_violation', False) and h.get('track_id'))]
-            hazards.extend(ppe_violations)
-            
-            self.previous_detections = hazards.copy()
-            self.last_detection_time = current_time
-            
-            inference_time = time.time() - start_time
-            detection_fps = 1.0 / inference_time if inference_time > 0 else 0
-            
-            self.detection_stats['total_frames'] += 1
-            self.detection_stats['total_detections'] += len(hazards)
-            self.detection_stats['ppe_violations_detected'] += len(ppe_violations)
-            self.detection_stats['persons_detected'] += len([h for h in hazards if h.get('is_person', False)])
-            self.detection_stats['workers_detected'] += len([h for h in hazards if h.get('is_worker', False)])
-            self.detection_stats['false_positives_filtered'] += (confidence_filtered_count + filtered_out_count)
-            self.detection_stats['last_detection_time'] = datetime.now().isoformat()
-            self.detection_stats['live_camera_fps'] = detection_fps
-            self.detection_stats['last_frame_time'] = current_time
-            self.detection_stats['unique_persons_tracked'] = len(self.unique_persons)
-            
-            if self.debug_mode:
-                logger.info(f"🎯 ===== DETECTION SUMMARY =====")
-                logger.info(f"   Total detections: {len(hazards)}")
-                logger.info(f"   Unique classes: {list(detected_classes)}")
-                logger.info(f"   PPE violations: {len(ppe_violations)}")
-                logger.info(f"   Unique persons tracked: {len(self.unique_persons)}")
-                logger.info(f"   NMS filtered: {self.detection_stats['nms_filtered']}")
-                logger.info(f"   Inference time: {inference_time:.3f}s")
-                logger.info(f"   Detection FPS: {detection_fps:.1f}")
-                logger.info(f"🎯 =============================")
-            
-            return hazards
-            
+            self.confidence_threshold = max(0.05, min(0.95, float(threshold)))
+        except (TypeError, ValueError):
+            pass
+        self.model_info['confidence_threshold'] = self.confidence_threshold
+
+    def set_detection_rate(self, fps=10):
+        self.detection_stats['min_detection_interval'] = 1.0 / max(0.1, float(fps or 1))
+
+    def get_detection_statistics(self):
+        return dict(self.detection_stats)
+
+    def get_unique_person_count(self):
+        return self.last_people
+
+    def get_person_stats(self):
+        return {'people_in_last_frame': self.last_people}
+
+    def reset_tracking(self):
+        self.previous_detections, self.last_people = [], 0
+
+    # -- detection
+    def detect_safety_hazards(self, image, iou_threshold=None, enable_nms=True):
+        """BGR image -> problems in the old hazard format (type, class, confidence, bbox, color, risk_level, ...)."""
+        if self.model is None or image is None or getattr(image, 'ndim', 0) < 2:
+            return []
+        now = time.time()
+        if now - self.last_detection_time < self.detection_stats['min_detection_interval'] and self.previous_detections:
+            return self.previous_detections
+        try:
+            fs, fine = _vi_run(image, _vi_model(), self.site_type, list(VI_SITE_PPE[self.site_type]))
         except Exception as e:
-            logger.error(f"❌ CRITICAL ERROR in detection: {e}")
-            import traceback
-            logger.error(f"🔴 Full traceback:")
-            for line in traceback.format_exc().split('\n'):
-                if line.strip():
-                    logger.error(f"   {line}")
             self.detection_failures += 1
+            logger.error(f'camera detection failed: {e}')
             return []
-    
-    # ========== UPDATED PPE VIOLATION CHECK WITH TRACKING ==========
-    
-    def _check_ppe_violations_enhanced(self, detections):
-        """
-        Enhanced PPE violation detection with tracking
-        Detects missing PPE by checking if PPE items are near workers
-        """
-        violations = []
-        
-        # Separate workers/persons from PPE items
-        workers = [d for d in detections if d.get('is_worker', False) or d.get('is_person', False)]
-    
-        # PPE items that should be detected by the model
-        ppe_items = {
-            'helmet': ['helmet', 'Hard Hat', 'hard_hat', 'safety_helmet'],
-            'vest': ['vest', 'Reflective Vest', 'safety_vest', 'high_visibility_vest'],
-            'glasses': ['Safety Glasses', 'safety_goggles', 'goggles'],
-            'gloves': ['Gloves', 'safety_gloves'],
-            'boots': ['Boots', 'safety_boots'],
-            'harness': ['harness', 'safety_harness'],
-            'ear_muffs': ['Ear Muffs', 'ear_protection']
-        }
-        
-        # Find all PPE items in the frame
-        found_ppe = {
-            'helmet': [],
-            'vest': [],
-            'glasses': [],
-            'gloves': [],
-            'boots': [],
-            'harness': [],
-            'ear_muffs': []
-        }
-        
-        for d in detections:
-            class_name = d['class']
-            for ppe_type, ppe_classes in ppe_items.items():
-                if class_name in ppe_classes:
-                    found_ppe[ppe_type].append(d)
-                    break
-        
-        if self.debug_mode:
-            logger.debug(f"🔍 Checking PPE for {len(workers)} workers")
-            for ppe_type, items in found_ppe.items():
-                logger.debug(f"   {ppe_type}: {len(items)} items found")
-        
-        # If no workers, return
-        if not workers:
-            return violations
-        
-        # Group workers by track_id (if tracking is enabled)
-        workers_by_track = {}
-        for worker in workers:
-            track_id = worker.get('track_id')
-            if track_id:
-                if track_id not in workers_by_track:
-                    workers_by_track[track_id] = []
-                workers_by_track[track_id].append(worker)
-            else:
-                # If no track_id, treat each worker individually
-                workers_by_track[f"no_track_{id(worker)}"] = [worker]
-        
-        # Check PPE for each worker/group
-        for track_id, worker_group in workers_by_track.items():
-            # Use the best detection in the group
-            best_worker = max(worker_group, key=lambda x: x['confidence'])
-            
-            worker_bbox = best_worker['bbox']
-            worker_class = best_worker['class']
-            worker_confidence = best_worker['confidence']
-            
-            # Skip low confidence detections
-            if worker_confidence < 0.18:
+        h, w = image.shape[:2]
+        out = []
+        for f in _vi_merge(fs):
+            if f['level'] == 'possible' or f['conf'] < min(self.confidence_threshold, 0.35):
                 continue
-            
-            # Calculate worker size for distance threshold
-            worker_width = worker_bbox[2] - worker_bbox[0]
-            worker_height = worker_bbox[3] - worker_bbox[1]
-            worker_size = max(worker_width, worker_height)
-            
-            # Check each PPE type
-            ppe_status = {}
-            
-            for ppe_type, ppe_items_list in ppe_items.items():
-                has_ppe = False
-                closest_distance = float('inf')
-                
-                for ppe_detection in found_ppe.get(ppe_type, []):
-                    ppe_bbox = ppe_detection['bbox']
-                    ppe_confidence = ppe_detection['confidence']
-                    
-                    # Calculate center of PPE
-                    ppe_cx = (ppe_bbox[0] + ppe_bbox[2]) / 2
-                    ppe_cy = (ppe_bbox[1] + ppe_bbox[3]) / 2
-                    
-                    # Calculate center of worker
-                    worker_cx = (worker_bbox[0] + worker_bbox[2]) / 2
-                    worker_cy = (worker_bbox[1] + worker_bbox[3]) / 2
-                    
-                    # Calculate distance
-                    dx = abs(ppe_cx - worker_cx)
-                    dy = abs(ppe_cy - worker_cy)
-                    distance = (dx**2 + dy**2) ** 0.5
-                    
-                    # Calculate IOU
-                    iou = self._calculate_iou(worker_bbox, ppe_bbox)
-                    
-                    # Check if PPE is near worker (within 1.5x worker size or IOU > 0.05)
-                    if distance < worker_size * 1.5 or iou > 0.05:
-                        has_ppe = True
-                        closest_distance = min(closest_distance, distance)
-                        if self.debug_mode:
-                            logger.debug(f"   ✅ {worker_class} has {ppe_type} (distance: {distance:.1f}, IOU: {iou:.2f})")
-                        break
-                
-                ppe_status[ppe_type] = {
-                    'has_ppe': has_ppe,
-                    'closest_distance': closest_distance if closest_distance != float('inf') else None
-                }
-            
-            # Create violations for missing PPE
-            # 1. Helmet (HIGH priority)
-            if not ppe_status['helmet']['has_ppe']:
-                violation = {
-                    'type': 'ppe_violation',
-                    'class': 'no-helmet',
-                    'confidence': worker_confidence * 0.9,
-                    'bbox': worker_bbox,
-                    'risk_level': 'high',
-                    'recommendation': f'🚨 IMMEDIATE: Worker missing safety helmet. Stop work and provide helmet.',
-                    'is_ppe_violation': True,
-                    'domain': 'ppe_safety',
-                    'original_worker_class': worker_class,
-                    'violation_type': 'missing_helmet',
-                    'worker_confidence': worker_confidence,
-                    'detection_method': 'person_based',
-                    'track_id': track_id if not str(track_id).startswith('no_track') else None,
-                    'severity': 'critical',
-                    'action_required': 'Immediate: Provide helmet and enforce usage'
-                }
-                violations.append(violation)
-                
-                if self.debug_mode:
-                    logger.info(f"🚨 PPE violation: {worker_class} missing helmet (conf: {worker_confidence:.2f})")
-            
-            # 2. Vest (HIGH priority)
-            if not ppe_status['vest']['has_ppe']:
-                violation = {
-                    'type': 'ppe_violation',
-                    'class': 'no-vest',
-                    'confidence': worker_confidence * 0.85,
-                    'bbox': worker_bbox,
-                    'risk_level': 'high',
-                    'recommendation': f'⚠️ URGENT: Worker missing safety vest. Provide and enforce vest usage.',
-                    'is_ppe_violation': True,
-                    'domain': 'ppe_safety',
-                    'original_worker_class': worker_class,
-                    'violation_type': 'missing_vest',
-                    'worker_confidence': worker_confidence,
-                    'detection_method': 'person_based',
-                    'track_id': track_id if not str(track_id).startswith('no_track') else None,
-                    'severity': 'high',
-                    'action_required': 'Provide vest immediately'
-                }
-                violations.append(violation)
-                
-                if self.debug_mode:
-                    logger.info(f"🚨 PPE violation: {worker_class} missing vest (conf: {worker_confidence:.2f})")
-            
-            # 3. Safety Glasses (MEDIUM priority)
-            if not ppe_status['glasses']['has_ppe']:
-                violation = {
-                    'type': 'ppe_violation',
-                    'class': 'no-glasses',
-                    'confidence': worker_confidence * 0.75,
-                    'bbox': worker_bbox,
-                    'risk_level': 'medium',
-                    'recommendation': f'Worker missing safety glasses. Provide eye protection.',
-                    'is_ppe_violation': True,
-                    'domain': 'ppe_safety',
-                    'violation_type': 'missing_glasses',
-                    'track_id': track_id if not str(track_id).startswith('no_track') else None,
-                    'severity': 'medium'
-                }
-                violations.append(violation)
-                
-                if self.debug_mode:
-                    logger.info(f"👓 PPE violation: {worker_class} missing safety glasses")
-            
-            # 4. Gloves (MEDIUM priority)
-            if not ppe_status['gloves']['has_ppe']:
-                violation = {
-                    'type': 'ppe_violation',
-                    'class': 'no-gloves',
-                    'confidence': worker_confidence * 0.7,
-                    'bbox': worker_bbox,
-                    'risk_level': 'medium',
-                    'recommendation': f'Worker missing safety gloves. Provide hand protection.',
-                    'is_ppe_violation': True,
-                    'domain': 'ppe_safety',
-                    'violation_type': 'missing_gloves',
-                    'track_id': track_id if not str(track_id).startswith('no_track') else None,
-                    'severity': 'medium'
-                }
-                violations.append(violation)
-        
-        # Remove duplicate violations per person (keep only highest confidence)
-        unique_violations = {}
-        for v in violations:
-            track_id = v.get('track_id')
-            violation_type = v['class']
-            if track_id:
-                key = f"{track_id}_{violation_type}"
-                if key not in unique_violations or v['confidence'] > unique_violations[key]['confidence']:
-                    unique_violations[key] = v
-        
-        return list(unique_violations.values())
-    
-    # ========== UPDATED DRAW DETECTIONS WITH TRACKING ==========
-    
+            score, risk = _vi_risk(f['key'], f['level'])
+            title, cat, _sev, ctrl, ref = VI_KB[f['key']]
+            x1, y1, x2, y2 = [float(v) for v in f['box']]
+            area = max(0.0, x2 - x1) * max(0.0, y2 - y1)
+            out.append({'type': f['key'], 'class': title, 'confidence': round(float(f['conf']), 3), 'bbox': [int(x1), int(y1), int(x2), int(y2)],
+                        'color': VI_COLORS.get(risk, (0, 165, 255)), 'risk_level': risk, 'score': score, 'recommendation': ctrl[0], 'controls': ctrl,
+                        'reference': ref, 'domain': cat, 'level': f['level'], 'is_ppe_violation': cat == 'PPE', 'is_ppe_item': False,
+                        'is_worker': False, 'is_person': False, 'bbox_area': area, 'bbox_ratio': area / float(w * h or 1),
+                        'normalized_bbox': [x1 / w, y1 / h, x2 / w, y2 / h],
+                        'detection_metadata': {'model_name': 'SafeTrack v5', 'model_version': '5', 'detection_time': now}})
+        self.last_people = fine.get('people', 0)
+        self.previous_detections, self.last_detection_time = out, time.time()     # cool-down counts from the end of a detection
+        st = self.detection_stats
+        st['total_frames'] += 1
+        st['total_detections'] += len(out)
+        st['ppe_violations_detected'] += sum(1 for x in out if x['is_ppe_violation'])
+        st['persons_detected'] += self.last_people
+        st['last_detection_time'] = datetime.now().isoformat()
+        st['live_camera_fps'] = 1.0 / max(1e-3, time.time() - now)
+        st['last_frame_time'] = now
+        return out
+
+    detect = detect_safety_hazards
+    detect_hazards = detect_safety_hazards
+
     def draw_detections(self, image, hazards, show_debug_info=True):
-        """Draw detections on image with color-coded boxes and tracking IDs"""
-        if image is None or len(image.shape) < 2:
+        if image is None:
             return image
-        
-        result_image = image.copy()
-        
-        if len(result_image.shape) == 2:
-            result_image = cv2.cvtColor(result_image, cv2.COLOR_GRAY2BGR)
-        
-        hazards_sorted = sorted(hazards, 
-                              key=lambda x: {'critical': 0, 'high': 1, 'medium': 2, 'low': 3}.get(x['risk_level'], 4))
-        
-        for hazard in hazards_sorted:
-            bbox = hazard['bbox']
-            x1, y1, x2, y2 = map(int, bbox)
-            
-            class_name = hazard['class']
-            class_color = hazard.get('color', self.get_class_color(class_name))
-            
-            if not isinstance(class_color, tuple):
-                class_color = (255, 255, 255)
-            
-            track_id = hazard.get('track_id')
-            track_label = f" ID:{track_id}" if track_id else ""
-            
-            if hazard.get('is_ppe_violation', False):
-                if hazard['class'] == 'no-helmet':
-                    thickness = 4
-                    label = f"🚨 NO HELMET{track_label}"
-                else:
-                    thickness = 4
-                    label = f"⚠️ NO VEST{track_label}"
-            elif hazard['risk_level'] == 'critical':
-                thickness = 4
-                label = f"🔥 {hazard['class']}{track_label}"
-            elif hazard['risk_level'] == 'high':
-                thickness = 3
-                label = f"⚠️ {hazard['class']}{track_label}"
-            elif hazard['risk_level'] == 'medium':
-                thickness = 2
-                label = f"ℹ️ {hazard['class']}{track_label}"
-            elif hazard['class'] in self.ppe_classes:
-                thickness = 2
-                label = f"✓ {hazard['class']}{track_label}"
-            elif hazard['class'] in ['person', 'worker']:
-                thickness = 2
-                label = f"👤 {hazard['class']}{track_label}"
-            else:
-                thickness = 2
-                label = f"📦 {hazard['class']}{track_label}"
-            
-            cv2.rectangle(result_image, (x1, y1), (x2, y2), class_color, thickness)
-            
-            label_text = f"{label} ({hazard['confidence']:.2f})"
-            (text_width, text_height), baseline = cv2.getTextSize(
-                label_text, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 2
-            )
-            
-            cv2.rectangle(result_image, 
-                         (x1, y1 - text_height - 10),
-                         (x1 + text_width, y1),
-                         class_color, -1)
-            
-            cv2.putText(result_image, label_text,
-                       (x1, y1 - 5),
-                       cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 2)
-            
-            # Add track ID badge
-            if track_id:
-                badge_color = (0, 255, 0)
-                badge_x = x2 - 30
-                badge_y = y1 - 25
-                cv2.rectangle(result_image, 
-                             (badge_x, badge_y),
-                             (x2, y1),
-                             badge_color, -1)
-                cv2.putText(result_image, f"#{track_id}",
-                           (badge_x + 2, y1 - 5),
-                           cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 0, 0), 1)
-            
-            if hazard['class'] in ['person', 'worker'] and show_debug_info:
-                size_text = f"size: {hazard.get('bbox_ratio', 0):.2%}"
-                cv2.putText(result_image, size_text,
-                           (x1, y2 + 15),
-                           cv2.FONT_HERSHEY_SIMPLEX, 0.4, class_color, 1)
-        
-        return result_image
-    
-    # ========== UPDATED ANALYZE FRAME FOR API WITH TRACKING ==========
-    
+        return _vi_draw(image, [{'key': x['type'], 'level': x.get('level', 'found'), 'risk': x['risk_level'], 'box': x['bbox']}
+                                for x in hazards if x.get('type') in VI_KB])
+
     def analyze_frame_for_api(self, frame, camera_id="default", enable_debug=False):
-        """
-        API-friendly frame analysis with rate limiting and tracking
-        """
         try:
-            original_debug_mode = self.debug_mode
-            if enable_debug:
-                self.debug_mode = True
-            
-            current_time = time.time()
-            time_since_last = current_time - self.last_detection_time
-            
-            if time_since_last < self.detection_stats['min_detection_interval']:
-                if self.previous_detections and enable_debug:
-                    logger.debug(f"⏱️ Skipping detection - too soon: {time_since_last:.3f}s")
-                hazards = self.previous_detections
-            else:
-                hazards = self.detect_safety_hazards(frame)
-                self.last_detection_time = current_time
-                self.previous_detections = hazards
-            
-            # Calculate metrics with tracking
-            ppe_violations = [h for h in hazards if h.get('is_ppe_violation', False)]
-            critical_hazards = [h for h in hazards if h['risk_level'] == 'critical']
-            
-            # Count unique persons with violations
-            violation_track_ids = set([h.get('track_id') for h in ppe_violations if h.get('track_id')])
-            unique_violators = len(violation_track_ids)
-            
-            # Get unique person count
-            unique_persons = self.get_unique_person_count()
-            person_stats = self.get_person_stats()
-            
-            risk_score = 25
-            for hazard in hazards:
-                if hazard['risk_level'] == 'critical':
-                    risk_score += 30
-                elif hazard['risk_level'] == 'high':
-                    risk_score += 15
-                elif hazard['risk_level'] == 'medium':
-                    risk_score += 10
-                elif hazard['risk_level'] == 'low':
-                    risk_score += 5
-            
-            risk_score = min(95, max(5, risk_score))
-            
-            if len(critical_hazards) > 0:
-                risk_level = 'CRITICAL'
-            elif unique_violators > 0:
-                risk_level = 'HIGH'
-            elif risk_score >= 60:
-                risk_level = 'MEDIUM'
-            elif risk_score >= 40:
-                risk_level = 'LOW'
-            else:
-                risk_level = 'SAFE'
-            
-            detected_classes = []
-            class_colors = {}
-            for class_name in set([h['class'] for h in hazards]):
-                color = self.get_class_color(class_name)
-                detected_classes.append({
-                    'class': class_name,
-                    'color': color,
-                    'count': len([h for h in hazards if h['class'] == class_name])
-                })
-                class_colors[class_name] = color
-            
+            hazards = self.detect_safety_hazards(frame)
+            crit = [x for x in hazards if x['risk_level'] == 'critical']
+            ppe = [x for x in hazards if x['is_ppe_violation']]
+            risk_score = min(95, max(5, 25 + sum({'critical': 30, 'high': 15, 'medium': 10, 'low': 5}.get(x['risk_level'], 0) for x in hazards)))
+            level = 'CRITICAL' if crit else 'HIGH' if ppe or any(x['risk_level'] == 'high' for x in hazards) else \
+                'MEDIUM' if risk_score >= 60 else 'LOW' if risk_score >= 40 else 'SAFE'
+            classes = {}
+            for x in hazards:
+                classes.setdefault(x['class'], {'class': x['class'], 'color': x['color'], 'count': 0})['count'] += 1
             analysis = {
-                'risk_level': risk_level,
-                'risk_score': risk_score,
-                'objects_detected': len(hazards),
-                'ppe_violations': len(ppe_violations),
-                'unique_violators': unique_violators,
-                'critical_hazards': len(critical_hazards),
-                'persons_detected': unique_persons,
-                'workers_detected': unique_persons,
-                'ai_detections': len(hazards),
-                'confidence': min(0.95, 0.5 + (len(hazards) * 0.05)),
-                'analysis_method': 'yolov8_19class_safety_with_tracking',
-                'model_version': '2.0',
-                'timestamp': datetime.now().isoformat(),
-                'camera_id': camera_id,
-                'color_system_enabled': True,
-                'detected_classes': detected_classes,
-                'class_colors': class_colors,
-                'tracking_stats': person_stats,
-                'detection_stats': self.detection_stats.copy(),
-                'detection_settings': {
-                    'conf_threshold_used': self.confidence_threshold,
-                    'tracking_enabled': True,
-                    'max_track_age': 20,
-                    'min_track_hits': 3
-                },
-                'hazards': [
-                    {
-                        'type': h['type'],
-                        'class': h['class'],
-                        'confidence': h['confidence'],
-                        'risk_level': h['risk_level'],
-                        'is_ppe_violation': h.get('is_ppe_violation', False),
-                        'is_worker': h.get('is_worker', False),
-                        'is_person': h.get('is_person', False),
-                        'color': h.get('color', self.get_class_color(h['class'])),
-                        'bbox': h['bbox'],
-                        'bbox_ratio': h.get('bbox_ratio', 0),
-                        'track_id': h.get('track_id')
-                    }
-                    for h in hazards[:10]
-                ]
+                'risk_level': level, 'risk_score': risk_score, 'objects_detected': len(hazards), 'ppe_violations': len(ppe),
+                'critical_hazards': len(crit), 'persons_detected': self.last_people, 'workers_detected': self.last_people,
+                'ai_detections': len(hazards), 'confidence': max([x['confidence'] for x in hazards] or [0.0]),
+                'analysis_method': 'safetrack_v5_rules', 'model_version': '5', 'timestamp': datetime.now().isoformat(),
+                'camera_id': camera_id, 'color_system_enabled': True, 'detected_classes': list(classes.values()),
+                'class_colors': {k: v['color'] for k, v in classes.items()}, 'detection_stats': self.get_detection_statistics(),
+                'detection_settings': {'conf_threshold_used': self.confidence_threshold,
+                                       'detection_rate': f"{1 / self.detection_stats['min_detection_interval']:.1f} FPS", 'nms_enabled': True},
+                'hazards': [{k: x[k] for k in ('type', 'class', 'confidence', 'risk_level', 'is_ppe_violation', 'is_worker', 'is_person', 'color',
+                                                'bbox', 'bbox_ratio', 'recommendation', 'reference')} for x in hazards[:10]],
             }
-            
-            processed_frame = self.draw_detections(frame, hazards, show_debug_info=enable_debug)
-            
-            self.debug_mode = original_debug_mode
-            
-            return analysis, processed_frame
-            
+            return analysis, self.draw_detections(frame, hazards, show_debug_info=enable_debug)
         except Exception as e:
-            logger.error(f"❌ API frame analysis error: {e}")
-            
-            fallback_analysis = {
-                'risk_level': 'LOW',
-                'risk_score': 25,
-                'objects_detected': 0,
-                'ppe_violations': 0,
-                'unique_violators': 0,
-                'critical_hazards': 0,
-                'persons_detected': 0,
-                'workers_detected': 0,
-                'ai_detections': 0,
-                'confidence': 0.5,
-                'analysis_method': 'fallback',
-                'timestamp': datetime.now().isoformat(),
-                'camera_id': camera_id,
-                'color_system_enabled': False,
-                'tracking_stats': {'total_unique_persons': 0},
-                'error': str(e)
-            }
-            
-            return fallback_analysis, frame
-    
-    
-    def detect_live_camera_fixed(self, camera_id=0, show_video=True, duration_seconds=None):
-        """
-        REAL-TIME LIVE DETECTION with rate limiting
-        """
-        try:
-            logger.info(f"🎬 Starting FIXED live detection on camera {camera_id}")
-            logger.info(f"🎯 Using confidence threshold: {self.confidence_threshold}")
-            if duration_seconds:
-                logger.info(f"⏱️  Duration: {duration_seconds} seconds")
-            
-            # Open camera with optimized settings
-            cap = cv2.VideoCapture(camera_id)
-            if not cap.isOpened():
-                logger.error(f"❌ Could not open camera {camera_id}")
-                cap = cv2.VideoCapture(0)
-                if not cap.isOpened():
-                    logger.error("❌ Could not open any camera")
-                    return {'success': False, 'error': 'Camera not available'}
-            
-            cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-            cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
-            cap.set(cv2.CAP_PROP_FPS, 15)
-            cap.set(cv2.CAP_PROP_AUTOFOCUS, 0)
-            cap.set(cv2.CAP_PROP_AUTO_EXPOSURE, 0)
-            
-            actual_width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-            actual_height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-            actual_fps = cap.get(cv2.CAP_PROP_FPS)
-            
-            logger.info(f"📷 Camera properties: {actual_width}x{actual_height} @ {actual_fps:.1f} FPS")
-            
-            frame_count = 0
-            start_time = time.time()
-            detection_times = []
-            last_detection_time = time.time()
-            
-            print("\n" + "="*60)
-            print("🎯 19-CLASS SAFETY DETECTION - LIVE MODE")
-            print(f"🎯 Confidence threshold: {self.confidence_threshold}")
-            print("🎨 Each class has unique color highlighting")
-            print("="*60)
-            print("📹 Look at the camera WITHOUT safety equipment")
-            print("🎯 Detection will show: Persons, PPE violations, Hazards")
-            if duration_seconds:
-                print(f"⏱️  Duration: {duration_seconds} seconds")
-            print("⏹️  Press 'Q' to quit")
-            print("="*60 + "\n")
-            
-            while True:
-                # Check duration if specified
-                if duration_seconds:
-                    elapsed_time = time.time() - start_time
-                    if elapsed_time >= duration_seconds:
-                        logger.info(f"⏱️  Duration reached: {duration_seconds} seconds")
-                        break
-                
-                # Read frame
-                ret, frame = cap.read()
-                if not ret:
-                    logger.warning("⚠️ Could not read frame")
-                    break
-                
-                frame_count += 1
-                
-                # Rate limiting: Skip detection if too soon
-                current_time = time.time()
-                if current_time - last_detection_time < 0.1:  # 10 FPS max detection rate
-                    # Just display previous frame
-                    if frame_count % 5 == 0:
-                        cv2.imshow(f'Safety Detection - 19 Classes', frame)
-                else:
-                    # ========== PROCESS FRAME ==========
-                    frame = cv2.flip(frame, 1)
-                    frame = cv2.resize(frame, (640, 480))
-                    frame = cv2.convertScaleAbs(frame, alpha=1.3, beta=20)
-                    
-                    # Convert to RGB for model
-                    frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-                    
-                    # Run detection with rate limiting
-                    detection_start = time.time()
-                    hazards = self.detect_safety_hazards(frame_rgb)
-                    detection_time = time.time() - detection_start
-                    detection_times.append(detection_time)
-                    last_detection_time = current_time
-                    
-                    # Convert back to BGR for display
-                    frame_display = cv2.cvtColor(frame_rgb, cv2.COLOR_RGB2BGR)
-                    
-                    # Draw detections
-                    processed_frame = self.draw_detections(frame_display, hazards, show_debug_info=True)
-                    
-                    # Calculate metrics
-                    persons = [h for h in hazards if h.get('is_person', False) or h.get('is_worker', False)]
-                    violations = [h for h in hazards if h.get('is_ppe_violation', False)]
-                    
-                    # Calculate FPS
-                    if len(detection_times) > 5:
-                        avg_detection_time = np.mean(detection_times[-5:])
-                        current_fps = 1.0 / avg_detection_time if avg_detection_time > 0 else 0
-                    else:
-                        current_fps = frame_count / (time.time() - start_time)
-                    
-                    # Add overlay information
-                    cv2.putText(processed_frame, f"FPS: {current_fps:.1f}", 
-                               (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
-                    
-                    cv2.putText(processed_frame, f"Persons: {len(persons)}", 
-                               (10, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 0), 2)
-                    
-                    cv2.putText(processed_frame, f"Violations: {len(violations)}", 
-                               (10, 90), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 255), 2)
-                    
-                    cv2.putText(processed_frame, f"Confidence: {self.confidence_threshold}", 
-                               (10, 120), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (200, 200, 255), 1)
-                    
-                    # Add duration timer if duration is set
-                    if duration_seconds:
-                        elapsed = time.time() - start_time
-                        remaining = max(0, duration_seconds - elapsed)
-                        cv2.putText(processed_frame, f"Time: {remaining:.1f}s", 
-                                   (10, 430), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 200, 255), 2)
-                    
-                    # Show detected classes with their colors
-                    y_offset = 150
-                    unique_classes = list(set([h['class'] for h in hazards]))
-                    for i, class_name in enumerate(unique_classes[:5]):
-                        color = self.get_class_color(class_name)
-                        cv2.putText(processed_frame, f"{class_name}", 
-                                   (10, y_offset + i*20), cv2.FONT_HERSHEY_SIMPLEX, 0.4, color, 1)
-                        cv2.rectangle(processed_frame, (80, y_offset + i*20 - 10), 
-                                     (90, y_offset + i*20), color, -1)
-                    
-                    cv2.putText(processed_frame, f"Model: 19-Class Safety", 
-                               (10, 450), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (200, 200, 255), 1)
-                    
-                    # Show frame
-                    if show_video:
-                        cv2.imshow(f'Safety Detection - 19 Classes', processed_frame)
-                
-                # Check for quit
-                if show_video:
-                    key = cv2.waitKey(1) & 0xFF
-                    if key == ord('q') or key == ord('Q'):
-                        logger.info("⏹️ User stopped detection")
-                        break
-                
-                # Log progress
-                if frame_count % 30 == 0:
-                    elapsed = time.time() - start_time
-                    logger.info(f"📊 Frame {frame_count}: {len(persons)} persons, "
-                               f"{len(violations)} violations, {current_fps:.1f} FPS")
-            
-            # Cleanup
-            cap.release()
-            if show_video:
-                cv2.destroyAllWindows()
-            
-            # Summary
-            total_time = time.time() - start_time
-            avg_fps = frame_count / total_time if total_time > 0 else 0
-            
-            logger.info(f"\n✅ Live detection completed:")
-            logger.info(f"   Frames processed: {frame_count}")
-            logger.info(f"   Average FPS: {avg_fps:.1f}")
-            logger.info(f"   Total time: {total_time:.1f} seconds")
-            logger.info(f"   Confidence threshold used: {self.confidence_threshold}")
-            
-            return {
-                'success': True,
-                'frames_processed': frame_count,
-                'avg_fps': avg_fps,
-                'total_time': total_time,
-                'confidence_threshold': self.confidence_threshold,
-                'stopped_by': 'user' if duration_seconds is None else 'duration'
-            }
-            
-        except Exception as e:
-            logger.error(f"❌ Live detection error: {e}")
-            import traceback
-            logger.error(traceback.format_exc())
-            return {
-                'success': False,
-                'error': str(e)
-            }
+            logger.error(f'camera frame analysis error: {e}')
+            return {'risk_level': 'LOW', 'risk_score': 25, 'objects_detected': 0, 'ppe_violations': 0, 'critical_hazards': 0,
+                    'persons_detected': 0, 'workers_detected': 0, 'ai_detections': 0, 'confidence': 0.0, 'analysis_method': 'fallback',
+                    'timestamp': datetime.now().isoformat(), 'camera_id': camera_id, 'color_system_enabled': False, 'error': str(e)}, frame
+
+    def analyze_frame(self, frame, camera_id=None, enable_debug=False):
+        return self.analyze_frame_for_api(frame, camera_id or 'default', enable_debug)
+
+    analyze = analyze_frame
+
+    def debug_detection(self, image):
+        return self.detect_safety_hazards(image)
 
     def test_live_detection(self, camera_id=0, duration_seconds=5):
-        """
-        Test live detection on camera with comprehensive reporting
-        """
+        cap = cv2.VideoCapture(camera_id)
+        if not cap.isOpened():
+            return {'success': False, 'camera_id': camera_id, 'error': 'Camera not accessible'}
+        frames, problems, t0 = 0, 0, time.time()
         try:
-            logger.info(f"🧪 Testing live detection on camera {camera_id} for {duration_seconds} seconds")
-            logger.info(f"🎯 Confidence threshold: {self.confidence_threshold}")
-            
-            print(f"\n{'='*60}")
-            print("🎬 LIVE DETECTION TEST STARTING")
-            print(f"🎯 Confidence threshold: {self.confidence_threshold}")
-            print("="*60)
-            print("📷 Look at the camera WITHOUT a helmet")
-            print(f"⏱️  Test will run for {duration_seconds} seconds")
-            print("⏹️  Press 'q' to stop early")
-            print("="*60)
-            
-            # Run live detection
-            result = self.detect_live_camera_fixed(
-                camera_id=camera_id, 
-                show_video=True,
-                duration_seconds=duration_seconds
-            )
-            
-            # Test summary
-            logger.info(f"\n{'='*60}")
-            logger.info("✅ LIVE DETECTION TEST COMPLETE!")
-            logger.info(f"{'='*60}")
-            logger.info(f"📊 TEST RESULTS:")
-            logger.info(f"   Success: {result.get('success', False)}")
-            logger.info(f"   Frames processed: {result.get('frames_processed', 0)}")
-            logger.info(f"   Average FPS: {result.get('avg_fps', 0):.1f}")
-            logger.info(f"   Confidence threshold: {self.confidence_threshold}")
-            
-            if result.get('success', False):
-                logger.info(f"\n🎉 SUCCESS! Live detection is working!")
-                logger.info(f"   Your 19-class model is detecting in real-time!")
-            else:
-                logger.warning(f"\n❌ Live detection test failed")
-                logger.info(f"   Error: {result.get('error', 'Unknown error')}")
-            
-            return result
-            
-        except Exception as e:
-            logger.error(f"❌ Live detection test failed: {e}")
-            import traceback
-            logger.error(traceback.format_exc())
-            return {'success': False, 'error': str(e)}
-    
+            while time.time() - t0 < min(30, max(1, duration_seconds)):
+                ok, fr = cap.read()
+                if not ok:
+                    break
+                frames += 1
+                problems += len(self.detect_safety_hazards(fr))
+        finally:
+            cap.release()
+        return {'success': frames > 0, 'camera_id': camera_id, 'frames': frames, 'problems_found': problems, 'model': 'SafeTrack v5'}
+
     def test_camera_connection(self, camera_id=0):
         """
         Test camera connection and capabilities
@@ -64788,56 +63413,7 @@ class YOLOv8SafetyDetector:
                 'accessible': False,
                 'error': str(e)
             }
-    
-    def debug_detection(self, image):
-        """
-        Debug detection with detailed information
-        """
-        if self.model is None:
-            return {"error": "Model not loaded"}
-        
-        try:
-            logger.info("🔍 DEBUG: Starting detailed detection analysis")
-            logger.info(f"🎯 Confidence threshold: {self.confidence_threshold}")
-            
-            # Run detection with class confidence threshold
-            hazards = self.detect_safety_hazards(image)
-            
-            # Analyze results
-            classes_detected = list(set([h['class'] for h in hazards]))
-            persons = [h for h in hazards if h.get('is_person', False) or h.get('is_worker', False)]
-            ppe_violations = [h for h in hazards if h.get('is_ppe_violation', False)]
-            
-            results = {
-                'confidence_threshold': self.confidence_threshold,
-                'total_detections': len(hazards),
-                'classes_detected': classes_detected,
-                'persons_detected': len(persons),
-                'ppe_violations': len(ppe_violations),
-                'hazards': hazards[:10]
-            }
-            
-            logger.info(f"🔍 DEBUG RESULTS with conf={self.confidence_threshold}:")
-            logger.info(f"   Total detections: {len(hazards)}")
-            logger.info(f"   Persons: {len(persons)}")
-            logger.info(f"   Violations: {len(ppe_violations)}")
-            logger.info(f"   Classes: {classes_detected}")
-            
-            return {
-                'success': True,
-                'results': results,
-                'model_info': self.model_info
-            }
-            
-        except Exception as e:
-            logger.error(f"❌ Debug detection error: {e}")
-            import traceback
-            logger.error(traceback.format_exc())
-            return {
-                'success': False,
-                'error': str(e)
-            }
-    
+
     @staticmethod
     def detect_available_cameras(max_to_check=10):
         """Detect available camera devices - FIXED VERSION"""
@@ -64867,14 +63443,14 @@ class YOLOv8SafetyDetector:
                                     height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
                                     
                                     # Get backend name
-                                    backend_name = YOLOv8SafetyDetector._get_backend_name(backend)
+                                    backend_name = SafetyCameraDetector._get_backend_name(backend)
                                     
                                     camera_info = {
                                         'id': f'camera_{i}',
                                         'index': i,
                                         'name': f'Camera {i}',
                                         'type': 'webcam',
-                                        'platform': YOLOv8SafetyDetector._detect_platform(),
+                                        'platform': SafetyCameraDetector._detect_platform(),
                                         'resolution': f'{width}x{height}',
                                         'fps': cap.get(cv2.CAP_PROP_FPS),
                                         'location': f'Device index {i}',
@@ -64974,7 +63550,7 @@ class YOLOv8SafetyDetector:
                     'index': 0,
                     'name': 'Default Webcam',
                     'type': 'webcam',
-                    'platform': YOLOv8SafetyDetector._detect_platform(),
+                    'platform': SafetyCameraDetector._detect_platform(),
                     'status': 'available',
                     'supports_webrtc': True,
                     'resolution': '640x480',
@@ -65003,7 +63579,7 @@ class YOLOv8SafetyDetector:
                     'last_active': datetime.now().isoformat()
                 }
             ]
-    
+
     @staticmethod
     def _detect_platform():
         """Detect the current platform"""
@@ -65017,7 +63593,7 @@ class YOLOv8SafetyDetector:
             return 'Linux'
         else:
             return 'Unknown'
-    
+
     @staticmethod
     def _get_backend_name(backend):
         """Get backend name from OpenCV constant"""
@@ -65029,238 +63605,7 @@ class YOLOv8SafetyDetector:
             cv2.CAP_ANY: 'AUTO'
         }
         return backend_names.get(backend, 'UNKNOWN')
-    
-    def analyze_frame_for_api(self, frame, camera_id="default", enable_debug=False):
-        """
-        API-friendly frame analysis with rate limiting
-        """
-        try:
-            # Temporarily enable debug mode
-            original_debug_mode = self.debug_mode
-            if enable_debug:
-                self.debug_mode = True
-            
-            # Rate limiting: Check if we should skip detection
-            current_time = time.time()
-            time_since_last = current_time - self.last_detection_time
-            
-            if time_since_last < self.detection_stats['min_detection_interval']:
-                # Return previous detections to prevent too frequent detection
-                if self.previous_detections and enable_debug:
-                    logger.debug(f"⏱️ Skipping detection - too soon: {time_since_last:.3f}s")
-                
-                hazards = self.previous_detections
-            else:
-                # Run detection
-                hazards = self.detect_safety_hazards(frame)
-                self.last_detection_time = current_time
-                self.previous_detections = hazards
-            
-            # Calculate metrics
-            ppe_violations = [h for h in hazards if h.get('is_ppe_violation', False)]
-            critical_hazards = [h for h in hazards if h['risk_level'] == 'critical']
-            persons = [h for h in hazards if h.get('is_person', False)]
-            workers = [h for h in hazards if h.get('is_worker', False)]
-            
-            # Enhanced risk score calculation
-            risk_score = 25  # Base score
-            for hazard in hazards:
-                if hazard['risk_level'] == 'critical':
-                    risk_score += 30
-                elif hazard['risk_level'] == 'high':
-                    risk_score += 15
-                elif hazard['risk_level'] == 'medium':
-                    risk_score += 10
-                elif hazard['risk_level'] == 'low':
-                    risk_score += 5
-            
-            risk_score = min(95, max(5, risk_score))
-            
-            # Determine risk level
-            if len(critical_hazards) > 0:
-                risk_level = 'CRITICAL'
-            elif len(ppe_violations) > 0:
-                risk_level = 'HIGH'
-            elif risk_score >= 60:
-                risk_level = 'MEDIUM'
-            elif risk_score >= 40:
-                risk_level = 'LOW'
-            else:
-                risk_level = 'SAFE'
-            
-            # Get detected classes with colors
-            detected_classes = []
-            class_colors = {}
-            for class_name in set([h['class'] for h in hazards]):
-                color = self.get_class_color(class_name)
-                detected_classes.append({
-                    'class': class_name,
-                    'color': color,
-                    'count': len([h for h in hazards if h['class'] == class_name])
-                })
-                class_colors[class_name] = color
-            
-            # Create comprehensive analysis
-            analysis = {
-                'risk_level': risk_level,
-                'risk_score': risk_score,
-                'objects_detected': len(hazards),
-                'ppe_violations': len(ppe_violations),
-                'critical_hazards': len(critical_hazards),
-                'persons_detected': len(persons),
-                'workers_detected': len(workers),
-                'ai_detections': len(hazards),
-                'confidence': min(0.95, 0.5 + (len(hazards) * 0.05)),
-                'analysis_method': 'yolov8_19class_safety',
-                'model_version': '1.0',
-                'timestamp': datetime.now().isoformat(),
-                'camera_id': camera_id,
-                'color_system_enabled': True,
-                'detected_classes': detected_classes,
-                'class_colors': class_colors,
-                'detection_stats': self.detection_stats.copy(),
-                'detection_settings': {
-                    'conf_threshold_used': self.confidence_threshold,
-                    'detection_rate': f"{1/self.detection_stats['min_detection_interval']:.1f} FPS",
-                    'nms_enabled': True
-                },
-                'hazards': [
-                    {
-                        'type': h['type'],
-                        'class': h['class'],
-                        'confidence': h['confidence'],
-                        'risk_level': h['risk_level'],
-                        'is_ppe_violation': h.get('is_ppe_violation', False),
-                        'is_worker': h.get('is_worker', False),
-                        'is_person': h.get('is_person', False),
-                        'color': h.get('color', self.get_class_color(h['class'])),
-                        'bbox': h['bbox'],
-                        'bbox_ratio': h.get('bbox_ratio', 0)
-                    }
-                    for h in hazards[:10]
-                ]
-            }
-            
-            # Draw detections with class colors
-            processed_frame = self.draw_detections(frame, hazards, show_debug_info=enable_debug)
-            
-            # Restore debug mode
-            self.debug_mode = original_debug_mode
-            
-            return analysis, processed_frame
-            
-        except Exception as e:
-            logger.error(f"❌ API frame analysis error: {e}")
-            
-            # Fallback analysis
-            fallback_analysis = {
-                'risk_level': 'LOW',
-                'risk_score': 25,
-                'objects_detected': 0,
-                'ppe_violations': 0,
-                'critical_hazards': 0,
-                'persons_detected': 0,
-                'workers_detected': 0,
-                'ai_detections': 0,
-                'confidence': 0.5,
-                'analysis_method': 'fallback',
-                'timestamp': datetime.now().isoformat(),
-                'camera_id': camera_id,
-                'color_system_enabled': False,
-                'error': str(e)
-            }
-            
-            return fallback_analysis, frame
-    
-    def get_detection_statistics(self):
-        """Get detailed detection statistics including tracking info"""
-        stats = {
-            'detection_stats': self.detection_stats.copy(),
-            'model_info': self.model_info.copy(),
-            'ppe_classes': self.ppe_classes.copy(),
-            'debug_mode': self.debug_mode,
-            'input_format': self.input_format,
-            'detection_failures': self.detection_failures,
-            'confidence_threshold': self.confidence_threshold,
-            'rate_limiting': {
-                'min_detection_interval': self.detection_stats['min_detection_interval'],
-                'max_detection_fps': 1 / self.detection_stats['min_detection_interval'],
-                'nms_enabled': True
-            },
-            'tracking_info': {
-                'unique_persons_tracked': len(self.unique_persons),
-                'tracker_type': 'SORT',
-                'max_age': 20,
-                'min_hits': 3,
-                'iou_threshold': 0.3
-            }
-        }
-        return stats
-    
-    def set_debug_mode(self, enabled=True):
-        self.debug_mode = enabled
-        if self.model_info:
-            self.model_info['debug_mode'] = enabled
-        logger.info(f"🔧 Debug mode {'enabled' if enabled else 'disabled'}")
-    
-    def set_confidence_threshold(self, threshold):
-        self.confidence_threshold = threshold
-        if self.model_info:
-            self.model_info['confidence_threshold'] = threshold
-        self.detection_stats['confidence_threshold'] = threshold
-        logger.info(f"🎯 Confidence threshold set to: {threshold}")
-    
-    def set_detection_rate(self, fps=10):
-        if fps > 0:
-            self.detection_stats['min_detection_interval'] = 1.0 / fps
-            logger.info(f"📊 Detection rate set to: {fps} FPS")
-    
-    def analyze_frame(self, frame, camera_id=None, enable_debug=False):
-        return self.analyze_frame_for_api(frame, camera_id, enable_debug)
 
-
-# ============================================
-# BACKWARD COMPATIBILITY CLASS
-# ============================================
-
-class YOLOv8HazardDetector(YOLOv8SafetyDetector):
-    """Hazard Detector for backward compatibility"""
-    
-    def __init__(self, model_path=None, debug_mode=True):
-        # ✅ Volume-aware default path (no more C:\Users\...)
-        if model_path is None:
-            volume_path = os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "/app/data")
-            model_path = os.path.join(
-                volume_path, "yolov8", "checkpoint_20251205_164718_last.pt"
-            )
-        
-        super().__init__(model_path=model_path, debug_mode=debug_mode)
-        self.detect_hazards = self.detect_safety_hazards
-        logger.info(f"✅ YOLOv8 Hazard Detector initialized (debug_mode: {debug_mode})")
-        logger.info(f"🎯 Model path: {model_path}")
-        logger.info(f"🎯 Confidence threshold: {self.confidence_threshold}")
-        logger.info(f"👤 Tracking enabled: SORT tracker active")
-    
-    def detect(self, image):
-        return self.detect_safety_hazards(image)
-    
-    def analyze_frame(self, frame, camera_id="default", enable_debug=False):
-        try:
-            return self.analyze_frame_for_api(frame, camera_id, enable_debug)
-        except Exception as e:
-            logger.error(f"❌ YOLOv8HazardDetector.analyze_frame error: {e}")
-            fallback_analysis = {
-                'risk_level': 'LOW',
-                'risk_score': 25,
-                'objects_detected': 0,
-                'ppe_violations': 0,
-                'ai_detections': 0,
-                'confidence': 0.5,
-                'analysis_method': 'fallback',
-                'timestamp': datetime.now().isoformat(),
-                'camera_id': camera_id
-            }
-            return fallback_analysis, frame
 
 # ============================================
 # GLOBAL FUNCTIONS
@@ -65268,50 +63613,18 @@ class YOLOv8HazardDetector(YOLOv8SafetyDetector):
 
 safety_detector = None
 
-def initialize_safety_detector(model_path=r'C:\Users\DELL\Downloads\checkpoint_20251205_164718_last.pt', debug_mode=True):
+def initialize_safety_detector(model_path=None, debug_mode=False):
+    """The live camera detector: SafeTrack v5 + site-check rules (problems only)."""
     global safety_detector
     try:
-        logger.info("🔄 Initializing Safety Detector with 19-class model...")
-        
-        possible_paths = [
-            model_path,
-            r'C:\Users\DELL\Downloads\checkpoint_20251205_164718_last.pt',
-            'yolov8/last.pt',
-            'yolov8/best.pt'
-        ]
-        
-        actual_path = model_path
-        for path in possible_paths:
-            if os.path.exists(path):
-                actual_path = path
-                logger.info(f"✅ Found model at: {path}")
-                break
-        
-        safety_detector = YOLOv8SafetyDetector(
-            model_path=actual_path, 
-            debug_mode=debug_mode
-        )
-        
-        if safety_detector and safety_detector.model:
-            logger.info("🎉 19-Class Safety Detector initialized successfully!")
-            logger.info(f"📊 Using model: {os.path.basename(actual_path)}")
-            logger.info(f"📊 Model has {safety_detector.model_info['num_classes']} classes")
-            logger.info(f"🎯 Confidence threshold: {safety_detector.confidence_threshold}")
-            logger.info(f"🔧 Debug mode: {safety_detector.debug_mode}")
-            logger.info(f"👤 Tracking: SORT tracker active")
-            
-            safety_detector.test_camera_connection(0)
-            
-            return safety_detector
-        else:
-            logger.error("❌ Safety detector creation failed")
-            safety_detector = YOLOv8SafetyDetector(debug_mode=debug_mode)
-            return safety_detector
+        safety_detector = SafetyCameraDetector(debug_mode=debug_mode)
+        if safety_detector.model:
+            logger.info('SafeTrack v5 camera detector ready (model loads on first frame)')
+        return safety_detector
     except Exception as e:
-        logger.error(f"💥 Failed to initialize Safety Detector: {e}")
-        import traceback
-        logger.error(traceback.format_exc())
+        logger.error(f'Failed to initialize the camera detector: {e}')
         return None
+
 
 def get_safety_detector():
     global safety_detector
@@ -65320,7 +63633,7 @@ def get_safety_detector():
     return safety_detector
 
 def detect_available_cameras(max_to_check=10):
-    return YOLOv8SafetyDetector.detect_available_cameras(max_to_check)
+    return SafetyCameraDetector.detect_available_cameras(max_to_check)
 
 def analyze_safety_frame(frame, camera_id="default", enable_debug=False):
     try:
@@ -65363,7 +63676,7 @@ def _get_fallback_analysis(camera_id):
 # ============================================
 
 def camera_stream_thread_with_yolov8(camera_id, socketio, session_id):
-    """Camera streaming thread with YOLOv8 detection for CCTV feeds"""
+    """Camera streaming thread with the SafeTrack detector for CCTV feeds"""
     try:
         logger.info(f"🎥 Starting CCTV stream thread for camera {camera_id}")
         
@@ -66098,7 +64411,7 @@ class PDFReportGenerator:
         footer_text = f"""
         Report generated by AI Safety Analysis System<br/>
         Analysis ID: {self.analysis.get('id', 'Unknown')}<br/>
-        This report is based on automated AI analysis using YOLOv8 19-class safety detection model.
+        This report is based on automated analysis with the SafeTrack v5 safety detector. It supports, and does not replace, an inspection by a competent person.
         """
         story.append(Paragraph(footer_text, self.styles['Footer']))
         
@@ -66288,7 +64601,7 @@ def start_yolv_device_camera():
             'started_at': datetime.utcnow().isoformat(),
             'violations_detected': 0,
             'analysis_enabled': True,
-            'ai_model': 'yolov8_19class_safety',
+            'ai_model': 'safetrack_v5_rules',
             'user_id': request.user_id,
             'user_email': request.user_email
         }
@@ -66372,7 +64685,7 @@ def start_yolov_cctv_feed():
             'started_at': datetime.utcnow().isoformat(),
             'violations_detected': 0,
             'analysis_enabled': True,
-            'ai_model': 'yolov8_19class_safety',
+            'ai_model': 'safetrack_v5_rules',
             'user_id': request.user_id,
             'user_email': request.user_email
         }
@@ -68678,7 +66991,7 @@ def get_active_yolov_sessions():
                         'started_at': session.get('started_at'),
                         'violations_detected': session.get('violations_detected', 0),
                         'duration_minutes': int((datetime.utcnow() - datetime.fromisoformat(session.get('started_at', datetime.utcnow().isoformat()))).total_seconds() / 60),
-                        'ai_model': session.get('ai_model', 'yolov8_19class_safety'),
+                        'ai_model': session.get('ai_model', 'safetrack_v5_rules'),
                         'user_email': session.get('user_email', 'Unknown'),
                         'is_owned_by_me': session.get('user_id') == request.user_id
                     })
@@ -68911,7 +67224,7 @@ def analyze_camera_frame():
                 'workers_detected': len(workers),
                 'ai_detections': len(hazards),
                 'confidence': min(0.95, 0.5 + (len(hazards) * 0.05)),
-                'analysis_method': 'yolov8_19class_safety',
+                'analysis_method': 'safetrack_v5_rules',
                 'model_version': '1.0',
                 'confidence_threshold': detector.confidence_threshold,
                 'color_system_enabled': True,
@@ -69321,7 +67634,7 @@ def handle_yolov_webrtc_offer():
             'created_at': datetime.utcnow().isoformat(),
             'status': 'active',
             'last_activity': datetime.utcnow().isoformat(),
-            'ai_model': 'yolov8_19class_safety',
+            'ai_model': 'safetrack_v5_rules',
             'user_id': request.user_id,
             'user_email': request.user_email,
             'effective_plan': request.effective_plan
@@ -69411,7 +67724,7 @@ def analyze_yolov_webrtc_frame():
                 'created_at': datetime.utcnow().isoformat(),
                 'status': 'active',
                 'last_activity': datetime.utcnow().isoformat(),
-                'ai_model': 'yolov8_19class_safety',
+                'ai_model': 'safetrack_v5_rules',
                 'user_id': request.user_id,
                 'user_email': request.user_email,
                 'frames_analyzed': 1
@@ -69629,7 +67942,7 @@ def get_active_webrtc_sessions():
                         'last_activity': session.get('last_activity'),
                         'duration_minutes': duration_minutes,
                         'frames_analyzed': session.get('frames_analyzed', 0),
-                        'ai_model': session.get('ai_model', 'yolov8_19class_safety'),
+                        'ai_model': session.get('ai_model', 'safetrack_v5_rules'),
                         'user_email': session.get('user_email', 'Unknown'),
                         'user_plan': session.get('effective_plan', 'unknown'),
                         'is_owned_by_me': session.get('user_id') == request.user_id
@@ -72547,31 +70860,6 @@ class HazardDetectionCNN(nn.Module):
         x = self.fc3(x)
         return x
 
-class YOLOv8HazardDetector(YOLOv8SafetyDetector):
-    """
-    Hazard Detector that extends Safety Detector for backward compatibility
-    """
-    def __init__(self, model_path=None):
-        # ✅ Default to the volume path if not provided
-        if model_path is None:
-            volume_path = os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "/app/data")
-            model_path = os.path.join(
-                volume_path, "yolov8", "checkpoint_20251204_224700_best.pt"
-            )
-
-        # Initialize the parent safety detector
-        super().__init__(model_path)
-
-        # Alias methods for compatibility with existing code
-        self.detect_hazards = self.detect_safety_hazards
-        self.analyze = self.analyze_frame
-
-        logger.info("✅ YOLOv8 Hazard Detector initialized (backward compatibility)")
-
-    def detect(self, image, conf_threshold=0.25):
-        """Alias method for detect_safety_hazards"""
-        return self.detect_safety_hazards(image, conf_threshold)
-
 class AdvancedConstructionAIService:
     def __init__(self, model_dir=None):
         # ✅ Use Railway volume path if available
@@ -72674,9 +70962,9 @@ class AdvancedConstructionAIService:
             return None
     
     def _initialize_hazard_detector(self):
-        """Initialize hazard detection with YOLOv8"""
+        """Hazard detection with the SafeTrack v5 detector (problems only)"""
         try:
-            detector = YOLOv8HazardDetector()
+            detector = SafetyCameraDetector()
             logger.info("✅ Hazard detector initialized")
             return detector
         except Exception as e:
@@ -175089,14 +173377,14 @@ IN_LIBRARY.update({
 
 
 # ============================================================================
-# SAFETY VISION: 43-CLASS DETECTOR + HAZARD REPORT (2026-11-27)
+# SAFETY VISION: SAFETRACK DETECTOR + HAZARD REPORT (2026-11-27, model v5 2026-12-07)
 # ============================================================================
-# Photo / video check with the SafeTrack 43-class model. The report is about what is WRONG or MISSING: boxes are drawn
+# Photo / video check with the SafeTrack v5 detector (56 classes, vision_model.py, ONNX on the CPU). The report is about what is WRONG or MISSING: boxes are drawn
 # only on hazards (a person without a hard hat, a spill, a person at height with no harness seen, a person next to
 # moving plant ...), never on things that are fine. Every finding has a risk rating, controls in the order of the
 # hierarchy of controls and the standard it relates to. Classes the model was not validated on (thresholds.json
 # "enabled": false) are never reported as facts: strong ones are listed as "possible, please confirm".
-# Model: $SAFETRACK38_MODEL, or <volume>/yolov8/safetrack38.pt (drop a newer model there), or detector/safetrack38.pt.
+# Model: see vision_model.py ($SAFETRACK_VISION_MODEL, <volume>/vision/safetrack_v5.onnx or the bundled detector/ copy).
 # DB: vision_reports -> sql/2026-11-27_vision_reports.sql (auto migration)
 
 
@@ -175156,40 +173444,51 @@ VI_KB = {
     'suspended_load': ('Person near a suspended load', 'Lifting and loads', 5, ['Nobody under or in the swing path of a suspended load', 'Use tag lines and a banksman', 'Mark the lift exclusion zone'], 'OSHA 1926.1425 keeping clear of the load'),
     'debris': ('Construction debris', 'Walkways and housekeeping', 2, ['Clear debris into skips', 'Keep walkways and stairs clear'], 'OSHA 1926.25 housekeeping'),
     'gas_cylinder': ('Gas cylinder', 'Gas cylinders', 2, ['Check it is upright, chained and capped when not in use', 'Keep oxygen away from fuel gases'], 'OSHA 1910.101 / 1926.350 compressed gas'),
+    # hazard seen, control missing (2026-12-07)
+    'excavation_no_barrier': ('Excavation or open hole with no barrier or cones seen', 'Excavation', 5, ['Put a rigid barrier or guardrail all round the edge now', 'Add warning signs, and lights if it stays open at night', 'Cover or fence holes; keep people and plant back from the edge'], 'OSHA 1926.501(b)(7) excavations; 1926.651(k); 1926.200-203 signs and barricades'),
+    'spoil_near_edge': ('Spoil pile at the edge of the excavation', 'Excavation', 4, ['Move spoil at least 0.6 m (2 ft) back from the edge', 'Keep the edge clear so it does not collapse onto workers'], 'OSHA 1926.651(j)(2)'),
+    'person_in_excavation': ('Person in an excavation: check the protection', 'Excavation', 5, ['Shoring, sloping or a trench box if 1.5 m (5 ft) or deeper', 'Ladder within 7.6 m (25 ft); daily check by a competent person', 'Nobody in the trench under or near a working excavator'], 'OSHA 1926.651-652 excavations'),
+    'wet_floor_no_sign': ('Wet floor with no warning sign or cone', 'Walkways and housekeeping', 3, ['Put out a wet-floor sign or cones now', 'Dry it and fix the leak'], 'OSHA 1910.22 walking-working surfaces'),
+    'spill_no_sign': ('Spill with no warning cone, not contained', 'Chemicals', 4, ['Cone it off and keep people away', 'Contain with the spill kit; identify it from the label / SDS', 'Clean up and dispose as hazardous waste'], 'OSHA 1910.1200; 1910.22; 1910.120'),
+    'hot_work_no_extinguisher': ('Hot work with no fire extinguisher in view', 'Fire and emergency', 4, ['Put a suitable extinguisher within reach before work restarts', 'Hot work permit and a fire watch during and after the work', 'Remove or cover combustibles within 11 m (35 ft)'], 'OSHA 1910.252(a)(2); NFPA 51B'),
+    'hot_work_near_flammables': ('Hot work next to gas cylinders or chemicals', 'Fire and emergency', 5, ['Stop the hot work and move the cylinders / chemicals away', 'Shield the work with fire blankets or screens', 'Hot work permit with a fire watch'], 'OSHA 1910.252(a)(2)(vi) and 1926.350; NFPA 51B'),
+    'welding_no_eye': ('Welding with no face shield or eye protection seen', 'PPE', 4, ['Welding helmet or face shield with the right filter shade', 'Screens to protect people nearby from the arc'], 'OSHA 1910.252(b)(2); 1926.102'),
+    'smoking': ('Smoking or vaping in the work area', 'Fire and emergency', 3, ['Smoke only in the marked smoking area', 'Remind in the induction and toolbox talk'], 'Site fire plan; OSHA 1910.106(e)(9)'),
+    'smoking_near_flammables': ('Smoking near gas cylinders or chemicals', 'Fire and emergency', 5, ['Put it out now', 'No ignition sources near gas or flammable chemicals; signs at the store'], 'OSHA 1910.106 / 1926.151 / 1910.253(b)(2)'),
+    'extinguisher_blocked': ('Fire extinguisher blocked', 'Fire and emergency', 4, ['Clear the space in front of the extinguisher now', 'Mark a keep-clear box on the floor', 'Check it in the monthly extinguisher inspection'], 'OSHA 1910.157(c)(1)'),
+    'exit_blocked': ('Exit route or fire exit blocked', 'Fire and emergency', 5, ['Clear the exit and the route to it now', 'Mark the route; nothing stored in it'], 'OSHA 1910.37(a)(3) exit routes kept free'),
+    'cylinder_not_upright': ('Gas cylinder lying down or not secured', 'Gas cylinders', 4, ['Stand it upright and chain it to a wall or a cylinder trolley', 'Fit the valve cap when it is not in use'], 'OSHA 1910.101(b); 1926.350(a)(9)'),
+    'sharps': ('Sharps left exposed', 'Health', 4, ['Put sharps in a sharps container straight after use', 'Keep a container within reach where sharps are used'], 'OSHA 1910.1030(d)(4)(iii)'),
+    'phone_while_driving': ('Phone use while driving or next to a vehicle', 'Plant and vehicles', 4, ['Stop and park before using a phone', 'Phone-free rule for drivers in the traffic plan'], 'OSHA 1910.178; site traffic rules'),
 }
+# fire / life-safety findings that alert the supervisors at once (in-app + e-mail), not just the fix list
+VI_ALERT = {'fire', 'smoke', 'fall_detected', 'smoking_near_flammables', 'hot_work_near_flammables', 'exit_blocked', 'suspended_load', 'person_in_excavation'}
 VI_DIRECT = {   # model class -> finding key (reported as found when the class is validated)
     'NO-Hardhat': 'no_hardhat', 'NO-Safety Vest': 'no_vest', 'NO-Goggles': 'no_goggles', 'NO-Gloves': 'no_gloves', 'NO-Mask': 'no_mask',
     'Missing-Harness': 'height_no_harness', 'Fall-Detected': 'fall_detected', 'Chemical-Spill': 'chemical_spill', 'Fire': 'fire', 'Smoke': 'smoke',
-    'Confined-Space-Entry': 'confined_space', 'Spoil-Pile': 'spoil_pile', 'Wet-Floor': 'wet_floor', 'Cluttered-Walkway': 'cluttered_walkway',
+    'Confined-Space-Entry': 'confined_space', 'Wet-Floor': 'wet_floor', 'Cluttered-Walkway': 'cluttered_walkway',
     'Trailing-Cable': 'trailing_cable', 'Unsafe-Barricade': 'unsafe_barricade', 'Scaffolding-Unsafe': 'scaffold_unsafe', 'Unsecured-Load': 'unsecured_load',
-    'Open-Trench': 'open_trench', 'Excavation-Edge': 'excavation_edge', 'Electrical-Hazard': 'electrical', 'Dust-Cloud': 'dust_cloud',
-    'Construction-Debris': 'debris', 'Gas-Cylinder': 'gas_cylinder',
+    'Electrical-Hazard': 'electrical', 'Dust-Cloud': 'dust_cloud',
+    'Construction-Debris': 'debris', 'Smoking': 'smoking', 'Sharps': 'sharps',
 }
 VI_PLANT = ('Heavy-Machinery', 'Site-Vehicle')
+VI_PLANT_MORE = ('Forklift', 'Pallet-Truck')          # no held-out test pictures yet: used at >= 0.5 and reported as "possible"
+VI_FLAMMABLE = ('Gas-Cylinder', 'Chemical-Placard', 'Chemical-Spill')
+VI_BLOCKERS = ('Pallet', 'Construction-Debris', 'Cluttered-Walkway', 'Pallet-Truck', 'Forklift', 'Heavy-Machinery')
 VI_HEIGHT = ('Aerial-Lift', 'Scaffolding')
 VI_POSSIBLE_MIN = 0.5            # minimum confidence for "possible" findings from classes that are not validated yet
-_vi_lock = threading.Lock()
-_vi_state = {'model': None, 'path': None, 'thr': {}, 'loaded_at': None}
 
 
 def _vi_model():
-    with _vi_lock:
-        if _vi_state['model'] is not None:
-            return _vi_state
-        vol = os.environ.get('RAILWAY_VOLUME_MOUNT_PATH', '/app/data')
-        here = os.path.dirname(os.path.abspath(__file__))
-        for p in (os.environ.get('SAFETRACK38_MODEL'), os.path.join(vol, 'yolov8', 'safetrack38.pt'), os.path.join(here, 'detector', 'safetrack38.pt')):
-            if p and os.path.exists(p):
-                from ultralytics import YOLO as _Y
-                m = _Y(p)
-                thr = {}
-                tj = os.path.join(os.path.dirname(p), 'thresholds.json')
-                if os.path.exists(tj):
-                    thr = json.load(open(tj, encoding='utf-8'))
-                _vi_state.update(model=m, path=p, thr=thr, loaded_at=datetime.utcnow())
-                logger.info(f'safety vision model loaded: {p} ({len(m.names)} classes, {sum(1 for v in thr.values() if v.get("enabled"))} validated)')
-                return _vi_state
-        raise RuntimeError('The safety detection model is not installed on the server.')
+    """The detector state: path, per-class thresholds ({cls: {enabled, threshold}}) and class names. RuntimeError if missing."""
+    import vision_model as _vm
+    st = _vm.load()
+    return {'path': st['path'], 'thr': st['thr'], 'names': st['names']}
+
+
+def _vi_detect(img_bgr, conf=0.2):
+    import vision_model as _vm
+    return _vm.detect(img_bgr, conf=conf)
 
 
 def _vi_box_area(b):
@@ -175266,8 +173565,119 @@ def _vi_analyse(dets, img_w, img_h, thr, site_type, required):
             if gap < 0.5 * ph and _vi_inter(pb, mb) < 0.6 * _vi_box_area(pb):   # inside the machine box = probably the operator
                 findings.append({'key': 'near_plant', 'level': 'inferred', 'box': pb, 'conf': min(p['conf'], m['conf']), 'from': f'person within half a body height of {m["cls"].lower()}'})
                 break
+        else:
+            for m in (d for d in dets if d['cls'] in VI_PLANT_MORE and d['conf'] >= VI_POSSIBLE_MIN):
+                mb = m['box']
+                gap = max(mb[0] - pb[2], pb[0] - mb[2], mb[1] - pb[3], pb[1] - mb[3], 0)
+                if gap < 0.5 * ph and _vi_inter(pb, mb) < 0.6 * _vi_box_area(pb):
+                    findings.append({'key': 'near_plant', 'level': 'possible', 'box': pb, 'conf': min(p['conf'], m['conf']), 'from': f'person within half a body height of a {m["cls"].lower()}'})
+                    break
+    findings = _vi_rules(dets, good, maybe, people, findings, fine, img_w, img_h, ok_cls)
     fine['checked'] = sorted({VI_KB[f['key']][1] for f in findings} | {'PPE' if people else None} - {None})
     return findings, fine
+
+
+def _vi_gap(a, b):
+    return max(a[0] - b[2], b[0] - a[2], a[1] - b[3], b[1] - a[3], 0)
+
+
+def _vi_size(b):
+    return max(b[2] - b[0], b[3] - b[1], 1)
+
+
+def _vi_rules(dets, good, maybe, people, findings, fine, img_w, img_h, ok_cls):
+    """Hazard seen + control missing. A hazard with its control in view is 'controlled' (no box, listed as fine); without it,
+    one finding on the hazard. Controls the detector cannot reliably see (barriers, signs) or classes without held-out test
+    pictures make the finding 'possible' (a person or the AI review confirms it)."""
+    fine.setdefault('controlled', [])
+    strong = lambda d: ok_cls(d['cls'], d['conf'])                                  # validated class above its floor
+    seen = lambda cls, minc=0.3: [d for d in dets if d['cls'] in cls and d['conf'] >= minc]
+    hz = lambda cls: [d for d in dets if d['cls'] in cls and (strong(d) or d['conf'] >= VI_POSSIBLE_MIN)]
+    cones = seen(('Safety Cone', 'Unsafe-Barricade'))
+    lvl = lambda d, base='inferred': base if strong(d) else 'possible'
+    out = list(findings)
+    # 1. excavations and open holes: barrier / cones around them
+    for t in hz(('Open-Trench', 'Excavation-Edge')):
+        tb, sz = t['box'], _vi_size(t['box'])
+        if any(_vi_gap(c['box'], tb) < 0.6 * sz for c in cones):
+            fine['controlled'].append('excavation: cones / barrier seen')
+        else:
+            out.append({'key': 'excavation_no_barrier', 'level': 'possible', 'box': tb, 'conf': t['conf'],
+                        'from': f'{t["cls"].lower().replace("-", " ")} with no cones or barrier seen around it (barriers that look like walls or fences may be missed)'})
+        for sp in hz(('Spoil-Pile',)):
+            if _vi_gap(sp['box'], tb) < 0.05 * sz:
+                out.append({'key': 'spoil_near_edge', 'level': 'possible', 'box': sp['box'], 'conf': min(sp['conf'], t['conf']), 'from': 'spoil pile touching the excavation'})
+        for p in people:
+            pb = p['box']
+            if _vi_inter(pb, tb) > 0.6 * _vi_box_area(pb) and pb[3] <= tb[3] + 0.1 * (tb[3] - tb[1]) and (pb[3] - pb[1]) > 40:
+                out.append({'key': 'person_in_excavation', 'level': 'possible', 'box': pb, 'conf': min(p['conf'], t['conf']), 'from': 'person inside the excavation area'})
+    # 2. spills and wet floors: warning cone / sign near them
+    keep = []
+    for f in out:
+        if f['key'] in ('wet_floor', 'chemical_spill'):
+            sz = _vi_size(f['box'])
+            if any(_vi_gap(c['box'], f['box']) < 0.8 * sz for c in cones):
+                fine['controlled'].append(('wet floor' if f['key'] == 'wet_floor' else 'spill') + ': warning cone seen')
+                if f['key'] == 'wet_floor':
+                    continue                                                       # signed wet floor = controlled, no box
+                keep.append(f)
+                continue
+            f = {**f, 'key': 'wet_floor_no_sign' if f['key'] == 'wet_floor' else 'spill_no_sign', 'from': f['from'] + ', no warning cone or sign seen'}
+        keep.append(f)
+    out = keep
+    # 3. hot work: extinguisher in view, flammables close, eye protection on the welder
+    welds = hz(('Welding',))
+    flam = hz(VI_FLAMMABLE)
+    ext = seen(('Fire-Extinguisher',))
+    for w in welds:
+        wb, sz = w['box'], max(_vi_size(w['box']), 0.15 * max(img_w, img_h))
+        if ext:
+            fine['controlled'].append('hot work: extinguisher in view')
+        else:
+            out.append({'key': 'hot_work_no_extinguisher', 'level': 'possible', 'box': wb, 'conf': w['conf'], 'from': 'welding / sparks with no extinguisher in the picture'})
+        near = [c for c in flam if _vi_gap(c['box'], wb) < 1.5 * sz]
+        if near:
+            out.append({'key': 'hot_work_near_flammables', 'level': 'possible', 'box': near[0]['box'], 'conf': min(w['conf'], near[0]['conf']),
+                        'from': f'welding / sparks next to {near[0]["cls"].lower().replace("-", " ")}'})
+        welder = min(people, key=lambda p: _vi_gap(p['box'], wb), default=None)
+        if welder and _vi_gap(welder['box'], wb) < 0.5 * (welder['box'][3] - welder['box'][1]):
+            pb = welder['box']
+            if not any(d['cls'] in ('Face-Shield', 'Goggles', 'Mask') and d['conf'] >= 0.25 and _vi_center_in(d['box'], pb, 0.1) for d in dets):
+                out.append({'key': 'welding_no_eye', 'level': 'possible', 'box': [pb[0], pb[1], pb[2], pb[1] + 0.35 * (pb[3] - pb[1])], 'conf': welder['conf'],
+                            'from': 'welder with no face shield or eye protection seen'})
+    # 4. smoking near flammables (upgrade of the plain smoking finding)
+    for f in out:
+        if f['key'] == 'smoking':
+            sz = max(_vi_size(f['box']), 0.15 * max(img_w, img_h))
+            near = [c for c in flam if _vi_gap(c['box'], f['box']) < 2 * sz]
+            if near:
+                f.update(key='smoking_near_flammables', **{'from': f['from'] + f' next to {near[0]["cls"].lower().replace("-", " ")}'})
+    # 5. blocked extinguishers and exits
+    blockers = [d for d in dets if d['cls'] in VI_BLOCKERS and d['conf'] >= 0.4]
+    for e in seen(('Fire-Extinguisher',), 0.4):
+        eb, h = e['box'], e['box'][3] - e['box'][1]
+        zone = [eb[0] - 0.5 * h, eb[1], eb[2] + 0.5 * h, eb[3] + 1.5 * h]               # in front of / below it
+        bl = [b for b in blockers if _vi_inter(b['box'], zone) > 0.3 * _vi_box_area(zone)]
+        if bl:
+            out.append({'key': 'extinguisher_blocked', 'level': 'possible', 'box': eb, 'conf': min(e['conf'], bl[0]['conf']), 'from': f'{bl[0]["cls"].lower().replace("-", " ")} in front of the extinguisher'})
+    for x in seen(('Exit-Sign',), 0.4):
+        xb, h = x['box'], x['box'][3] - x['box'][1]
+        zone = [xb[0] - 2 * h, xb[3], xb[2] + 2 * h, xb[3] + 10 * h]                    # the door / route under the sign
+        bl = [b for b in blockers if _vi_inter(b['box'], zone) > 0.25 * _vi_box_area(b['box'])]
+        if bl:
+            out.append({'key': 'exit_blocked', 'level': 'possible', 'box': bl[0]['box'], 'conf': min(x['conf'], bl[0]['conf']), 'from': f'{bl[0]["cls"].lower().replace("-", " ")} under an exit sign'})
+    # 6. gas cylinders lying down (a cylinder on its own is not a problem)
+    for c in hz(('Gas-Cylinder',)):
+        b = c['box']
+        if (b[2] - b[0]) > 1.6 * (b[3] - b[1]):
+            out.append({'key': 'cylinder_not_upright', 'level': lvl(c, 'possible'), 'box': b, 'conf': c['conf'], 'from': 'gas cylinder lying on its side'})
+    # 7. phone use at a vehicle
+    vehicles = [d for d in dets if d['cls'] in VI_PLANT + VI_PLANT_MORE and d['conf'] >= 0.4]
+    for ph_ in (d for d in dets if d['cls'] == 'Phone-Use' and d['conf'] >= VI_POSSIBLE_MIN):
+        if any(_vi_gap(ph_['box'], v['box']) < 0.5 * _vi_size(ph_['box']) for v in vehicles):
+            out.append({'key': 'phone_while_driving', 'level': 'possible', 'box': ph_['box'], 'conf': ph_['conf'], 'from': 'phone in use at a vehicle'})
+    fine['controlled'] = sorted(set(fine['controlled']))
+    return out
 
 
 def _vi_risk(key, level):
@@ -175305,10 +173715,7 @@ def _vi_draw(img, findings):
 
 
 def _vi_run(img_bgr, st, site_type, required):
-    r = st['model'].predict(img_bgr, conf=0.2, iou=0.5, verbose=False, imgsz=640)[0]
-    names = st['model'].names
-    dets = [{'cls': names[int(c)], 'conf': float(s), 'box': [float(v) for v in b]}
-            for b, s, c in zip(r.boxes.xyxy.tolist(), r.boxes.conf.tolist(), r.boxes.cls.tolist())]
+    dets = _vi_detect(img_bgr, 0.2)
     h, w = img_bgr.shape[:2]
     findings, fine = _vi_analyse(dets, w, h, st['thr'], site_type, required)
     # second look before saying something is MISSING: zoom into the person and search again with a lower bar
@@ -175323,8 +173730,7 @@ def _vi_run(img_bgr, st, site_type, required):
         if crop.size == 0:
             keep.append(f)
             continue
-        rr = st['model'].predict(crop, conf=0.2, iou=0.5, verbose=False, imgsz=640)[0]
-        seen = {names[int(c)] for c in rr.boxes.cls.tolist()}
+        seen = {d['cls'] for d in _vi_detect(crop, 0.2)}
         if VI_PPE[f['ppe']][0] in seen:
             fine['ppe_seen'][VI_PPE[f['ppe']][2]] = fine['ppe_seen'].get(VI_PPE[f['ppe']][2], 0) + 1
             continue
@@ -175412,7 +173818,7 @@ def vi_analyze():
             return jsonify({'success': False, 'error': 'No frames could be read from the video.'}), 400
     else:
         return jsonify({'success': False, 'error': 'Use a JPG or PNG photo, or an MP4 / MOV / WEBM / AVI video.'}), 400
-    allf, fine_total = [], {'people_max': 0, 'ppe_seen': {}}
+    allf, fine_total = [], {'people_max': 0, 'ppe_seen': {}, 'controlled': set()}
     for idx, (sec, img) in enumerate(frames):
         if max(img.shape[:2]) > 1920:
             s = 1920 / max(img.shape[:2])
@@ -175425,7 +173831,29 @@ def vi_analyze():
         fine_total['people_max'] = max(fine_total['people_max'], fine['people'])
         for k, v in fine['ppe_seen'].items():
             fine_total['ppe_seen'][k] = max(fine_total['ppe_seen'].get(k, 0), v)
+        fine_total['controlled'] |= set(fine.get('controlled') or [])
     allf = _vi_merge(allf)
+    ai_conf = _vi_ai_conf() if request.form.get('ai_review', '1') not in ('0', 'false', 'off') else None
+    ai_sum = {'used': False, 'reason': 'switched off for this check' if _vi_ai_conf() else 'not set up on this server'}
+    if ai_conf:
+        targets = [0] if kind == 'image' else sorted({f['frame'] for f in allf if f['level'] == 'possible'})[:3]
+        ai_sum = {'used': True, 'confirmed': 0, 'rejected': [], 'added': 0, 'model': ai_conf['model'], 'provider': ai_conf['provider'], 'errors': 0}
+        for fr in targets:
+            ff = [f for f in allf if f['frame'] == fr]
+            try:
+                r_ = _vi_ai_review(frames[fr][1], ff, site_type, ai_conf)
+            except Exception as e:
+                logger.warning(f'safety vision AI review: {e}')
+                ai_sum['errors'] += 1
+                continue
+            for f in ff:
+                f['frame'], f['time'] = fr, frames[fr][0]
+            allf = [f for f in allf if f['frame'] != fr] + ff
+            ai_sum['confirmed'] += r_['confirmed']
+            ai_sum['added'] += r_['added']
+            ai_sum['rejected'] += r_['rejected']
+        if ai_sum['errors'] and ai_sum['errors'] == len(targets):
+            ai_sum = {'used': False, 'reason': 'the AI service did not answer; the detector result is shown'}
     for f in allf:
         f['score'], f['risk'] = _vi_risk(f['key'], f['level'])
     # one picture per frame that has findings, boxes only on hazards
@@ -175451,7 +173879,7 @@ def vi_analyze():
     for n, f in enumerate(sorted(allf, key=lambda x: (order[x['frame']], -x['score'])), 1):
         t, cat, sev, ctrl, ref = VI_KB[f['key']]
         out.append({'id': n, 'key': f['key'], 'title': t, 'category': cat, 'level': f['level'], 'risk': f['risk'], 'score': f['score'],
-                    'confidence': round(f['conf'], 2), 'evidence': f['from'], 'image': order[f['frame']], 'time': f['time'],
+                    'confidence': round(f['conf'], 2), 'evidence': f['from'], 'image': order[f['frame']], 'time': f['time'], 'ai': bool(f.get('ai')),
                     'box': [round(v, 1) for v in f['box']], 'controls': ctrl, 'reference': ref, 'feedback': None})
     real = [f for f in out if f['level'] != 'possible']
     worst = max([f['score'] for f in real] or [0])
@@ -175459,15 +173887,140 @@ def vi_analyze():
                'hazards': len(real), 'possible': len(out) - len(real),
                'by_category': {c: sum(1 for f in real if f['category'] == c) for c in sorted({f['category'] for f in real})},
                'people': fine_total['people_max'], 'ppe_seen': fine_total['ppe_seen'], 'required_ppe': [VI_PPE[k][2] for k in required],
-               'frames_checked': len(frames),
+               'frames_checked': len(frames), 'controlled': sorted(fine_total['controlled']), 'ai_review': ai_sum,
+               'alert': sorted({f['title'] for f in out if f['key'] in VI_ALERT and (f['level'] != 'possible' or f['confidence'] >= 0.6)}),
                'not_validated': sorted(k for k, v in st['thr'].items() if not v.get('enabled')) if st['thr'] else []}
     title = _rc_text(request.form.get('title'), 200) or f'{"Video" if kind == "video" else "Photo"} check {datetime.utcnow().strftime("%d %b %Y %H:%M")}'
     v = VisionReport(company_id=getattr(user, 'company_id', None), user_id=user.id, title=title, location=_rc_text(request.form.get('location'), 200) or None,
                      site_type=site_type, kind=kind, source_name=_rc_text(up.filename, 200), findings=json.dumps(out), summary=json.dumps(summary),
                      files=json.dumps(files), model_version=os.path.basename(st['path'] or ''))
     db.session.add(v)
+    db.session.flush()
+    _vx_create_issues(v, out)
     db.session.commit()
+    _vi_alert(v, out, user)
     return jsonify({'success': True, 'data': _vi_report_dict(v)}), 201
+
+
+# ---------------------------------------------------------------- AI second look
+# The detector draws exact boxes for what it was trained on. A vision language model then looks at the photo like an
+# inspector: it confirms or rejects the "possible" findings and may add hazards the detector does not know, but only
+# from VI_KB (our own list, with our controls and references) and only ever as "possible" (a person confirms).
+# Provider: VISION_AI_BASE_URL + VISION_AI_API_KEY (+ VISION_AI_MODEL), any OpenAI-compatible chat API that takes images;
+# otherwise Google Gemini through its OpenAI-compatible endpoint when GEMINI_API_KEY is set. VISION_AI_REVIEW=off disables it.
+VI_AI_MAX_EXTRA = 5
+
+
+def _vi_ai_conf():
+    if (os.environ.get('VISION_AI_REVIEW') or '').lower() in ('off', '0', 'false', 'no'):
+        return None
+    base, key = os.environ.get('VISION_AI_BASE_URL'), os.environ.get('VISION_AI_API_KEY')
+    if base and key:
+        return {'base': base.rstrip('/'), 'key': key, 'model': os.environ.get('VISION_AI_MODEL') or 'gemini-2.5-flash', 'provider': 'custom'}
+    keys = globals().get('GEMINI_API_KEYS') or ([os.environ['GEMINI_API_KEY']] if os.environ.get('GEMINI_API_KEY') else [])
+    if keys:
+        return {'base': 'https://generativelanguage.googleapis.com/v1beta/openai', 'key': keys[0],
+                'model': os.environ.get('VISION_AI_MODEL') or 'gemini-2.5-flash', 'provider': 'Google Gemini'}
+    return None
+
+
+def _vi_ai_call(conf, img_bgr, prompt, timeout=45):
+    """One chat call with the picture; returns the parsed JSON object."""
+    import base64 as _b64
+    import cv2 as _cv
+    import requests as _rq
+    h, w = img_bgr.shape[:2]
+    if max(h, w) > 1280:
+        s_ = 1280 / max(h, w)
+        img_bgr = _cv.resize(img_bgr, (int(w * s_), int(h * s_)))
+    ok, buf = _cv.imencode('.jpg', img_bgr, [_cv.IMWRITE_JPEG_QUALITY, 85])
+    body = {'model': conf['model'], 'temperature': 0.1, 'max_tokens': 2048, 'messages': [
+        {'role': 'system', 'content': 'You are an experienced construction and industrial safety inspector. You only report what you can clearly see in '
+                                      'the photo. You answer with one JSON object and nothing else.'},
+        {'role': 'user', 'content': [{'type': 'text', 'text': prompt},
+                                     {'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + _b64.b64encode(buf.tobytes()).decode()}}]}]}
+    r = _rq.post(conf['base'] + '/chat/completions', headers={'Authorization': f'Bearer {conf["key"]}', 'Content-Type': 'application/json'},
+                 json=body, timeout=timeout)
+    if r.status_code != 200:
+        raise RuntimeError(f'AI review HTTP {r.status_code}: {r.text[:200]}')
+    text = r.json()['choices'][0]['message']['content'] or ''
+    m = re.search(r'\{.*\}', text, re.S)
+    if not m:
+        raise RuntimeError('AI review returned no JSON')
+    return json.loads(m.group(0))
+
+
+def _vi_ai_prompt(cands, site_type, w, h):
+    allowed = '\n'.join(f'- {k}: {v[0]}' for k, v in VI_KB.items())
+    cl_ = '\n'.join(f'{c["n"]}. {VI_KB[c["key"]][0]} (why it was flagged: {c["from"]}; box x1,y1,x2,y2 in 0-1000: '
+                     f'{[round(1000 * c["box"][0] / w), round(1000 * c["box"][1] / h), round(1000 * c["box"][2] / w), round(1000 * c["box"][3] / h)]})'
+                     for c in cands) or '(none)'
+    return (f'Site type: {site_type}. A detector flagged these possible problems in the photo:\n{cl_}\n\n'
+            'Task A: for each numbered item say if the problem is really there: "yes", "no" or "unsure", with a short reason (max 20 words).\n'
+            'Task B: list other safety problems you can CLEARLY see (a violation, a missing control, a hazard left uncontrolled), at most '
+            f'{VI_AI_MAX_EXTRA}. Use ONLY these keys:\n{allowed}\n'
+            'Do not report things that are fine. Do not guess about what is out of view. For each give the key, what you see (max 20 words) '
+            'and its box [x1, y1, x2, y2] in 0-1000 of the image width / height, or null.\n'
+            'Answer: {"candidates": [{"n": 1, "verdict": "yes|no|unsure", "why": "..."}], "extra": [{"key": "...", "what": "...", "box": [x1, y1, x2, y2]}]}')
+
+
+def _vi_ai_review(img_bgr, findings, site_type, conf):
+    """Updates findings for one picture in place: possible ones confirmed (-> inferred) or dropped, AI-only ones added as possible.
+    Returns a summary dict. Detector 'found' / 'inferred' findings are never removed by the AI."""
+    h, w = img_bgr.shape[:2]
+    cands = [dict(f, n=i + 1) for i, f in enumerate(x for x in findings if x['level'] == 'possible')]
+    res = _vi_ai_call(conf, img_bgr, _vi_ai_prompt(cands, site_type, w, h))
+    verdicts = {int(c.get('n')): c for c in (res.get('candidates') or []) if str(c.get('n', '')).isdigit()}
+    out = {'confirmed': 0, 'rejected': [], 'added': 0, 'model': conf['model'], 'provider': conf['provider']}
+    keep = []
+    poss = [x for x in findings if x['level'] == 'possible']
+    for f in findings:
+        if f['level'] != 'possible':
+            keep.append(f)
+            continue
+        v = verdicts.get(poss.index(f) + 1) or {}
+        why = _rc_text(v.get('why'), 160)
+        if v.get('verdict') == 'yes':
+            keep.append({**f, 'level': 'inferred', 'from': f['from'] + ' · AI review agrees' + (f': {why}' if why else '')})
+            out['confirmed'] += 1
+        elif v.get('verdict') == 'no':
+            out['rejected'].append({'title': VI_KB[f['key']][0], 'why': why})
+        else:
+            keep.append(f)
+    for x in (res.get('extra') or [])[:VI_AI_MAX_EXTRA]:
+        k = x.get('key')
+        if k not in VI_KB:
+            continue
+        b = x.get('box')
+        try:
+            box = [max(0.0, min(w, float(b[0]) * w / 1000)), max(0.0, min(h, float(b[1]) * h / 1000)),
+                   max(0.0, min(w, float(b[2]) * w / 1000)), max(0.0, min(h, float(b[3]) * h / 1000))]
+            if box[2] - box[0] < 4 or box[3] - box[1] < 4:
+                raise ValueError
+        except (TypeError, ValueError, IndexError):
+            box = [0.02 * w, 0.02 * h, 0.98 * w, 0.98 * h]
+        if any(f['key'] == k and (_vi_inter(f['box'], box) > 0.2 * min(_vi_box_area(f['box']), _vi_box_area(box)) or not b) for f in keep):
+            continue                                                               # already reported by the detector
+        keep.append({'key': k, 'level': 'possible', 'box': box, 'conf': 0.5, 'from': 'AI review: ' + (_rc_text(x.get('what'), 160) or VI_KB[k][0]), 'ai': True})
+        out['added'] += 1
+    findings[:] = keep
+    return out
+
+
+def _vi_alert(v, findings, user):
+    """Fire, smoke, a person down, ignition next to flammables, a blocked exit ...: tell the supervisors now (in-app + e-mail)."""
+    hot = [f for f in findings if f['key'] in VI_ALERT and (f['level'] != 'possible' or f['confidence'] >= 0.6)]
+    if not hot or not v.company_id:
+        return 0
+    staff = [(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(v.company_id)]
+    if not any(t[0] == user.id for t in staff):
+        staff.append((user.id, getattr(user, 'email', None)))
+    where = f' at {v.location}' if v.location else ''
+    what = ', '.join(sorted({f['title'] for f in hot}))
+    _in_notify(staff, f'URGENT{where}: {what}'[:200],
+               f'A site check{where} by {getattr(user, "name", "") or "a colleague"} found: {what}. Act now: ' + ' '.join(hot[0]['controls'][:2]),
+               f'/site-check?tab=issues&report={v.id}', 'critical', email=True)
+    return len(staff)
 
 
 def _vi_get(user, rid):
@@ -175497,7 +174050,11 @@ def vi_report_one(rid):
     if request.method == 'DELETE':
         if v.user_id != user.id and not _rc_staff(user):
             return jsonify({'success': False, 'error': 'Only the person who made it or a supervisor can delete it.'}), 403
-        for n in sum(_tbt_json(v.files, {}).values(), []):
+        names = sum(_tbt_json(v.files, {}).values(), [])
+        for i in VisionIssue.query.filter_by(report_id=v.id).all():
+            names += [a.get('name') for a in _tbt_json(i.after_files, []) if a.get('name')]
+            db.session.delete(i)
+        for n in names:
             try:
                 os.remove(os.path.join(_vi_dir(v.company_id), n))
             except OSError:
@@ -175540,6 +174097,14 @@ def vi_feedback(rid):
         return jsonify({'success': False, 'error': 'Finding not found.'}), 404
     f['feedback'] = {'verdict': verdict, 'by': user.id, 'at': datetime.utcnow().isoformat()} if verdict else None
     v.findings = json.dumps(fs)
+    iss = next((x for x in VisionIssue.query.filter_by(report_id=v.id).all() if f['id'] in _vx_ids(x)), None)
+    if iss and not iss.capa_id and iss.status in ('to_confirm', 'open', 'dismissed'):
+        if verdict == 'wrong':
+            iss.status, iss.dismissed_reason = 'dismissed', iss.dismissed_reason or 'Marked wrong on the report'
+        elif verdict == 'correct' and iss.status in ('to_confirm', 'dismissed'):
+            iss.status, iss.dismissed_reason = 'open', None
+        elif verdict is None:
+            iss.status, iss.dismissed_reason = ('to_confirm' if iss.level == 'possible' else 'open'), None
     db.session.commit()
     return jsonify({'success': True, 'data': _vi_report_dict(v)}), 200
 
@@ -175577,6 +174142,12 @@ def _vi_pdf(v, user):
     parts.append('<h2>Hazards found</h2>' + (''.join(block(f) for f in real) if real else '<p>No hazards found in the checked pictures.</p>'))
     if poss:
         parts.append('<h2>Possible hazards to confirm on site</h2><p>The model is still being trained for these. Check them with your own eyes.</p>' + ''.join(block(f) for f in poss))
+    ai = s.get('ai_review') or {}
+    if ai.get('used'):
+        parts.append(f'<p style="font-size:9pt;color:#555">AI second look ({esc(ai.get("provider"))}, {esc(ai.get("model"))}): {ai.get("confirmed", 0)} possible finding(s) '
+                     f'confirmed, {len(ai.get("rejected") or [])} rejected, {ai.get("added", 0)} added for you to confirm. Findings marked "AI review" were not seen by the detector.</p>')
+    if s.get('controlled'):
+        parts.append(f'<p style="font-size:9pt;color:#389e0d">Controls seen in place: {esc("; ".join(s["controlled"]))}.</p>')
     seen = ', '.join(f'{n} with {k}' for k, n in (s.get('ppe_seen') or {}).items())
     parts.append(f'<h2>Checked</h2><p>People seen (most in one picture): {s.get("people", 0)}. Required PPE checked: '
                  f'{esc(", ".join(s.get("required_ppe") or []) or "none")}.{" Seen: " + esc(seen) + "." if seen else ""}</p>')
@@ -175621,9 +174192,613 @@ def vi_model_info():
     except Exception:
         return jsonify({'success': True, 'data': {'installed': False}}), 200
     thr = st['thr']
-    return jsonify({'success': True, 'data': {'installed': True, 'file': os.path.basename(st['path']), 'classes': len(st['model'].names),
+    return jsonify({'success': True, 'data': {'installed': True, 'file': os.path.basename(st['path']), 'classes': len(st['names']),
                     'validated': sorted(k for k, v in thr.items() if v.get('enabled')), 'not_validated': sorted(k for k, v in thr.items() if not v.get('enabled')),
-                    'site_types': {k: [VI_PPE[x][2] for x in v] for k, v in VI_SITE_PPE.items()}}}), 200
+                    'site_types': {k: [VI_PPE[x][2] for x in v] for k, v in VI_SITE_PPE.items()},
+                    'ai_review': ({'available': True, 'provider': _vi_ai_conf()['provider']} if _vi_ai_conf() else {'available': False})}}), 200
+
+
+# ============================================================================
+# SITE CHECK: ISSUES, FIX ACTIONS, AFTER-PHOTO PROOF, INSPECTION READINESS (2026-12-07)
+# ============================================================================
+# Every hazard a photo / video check finds becomes a site issue that someone has to fix before an inspector finds it.
+# A supervisor turns issues into fix actions (corrective_actions, action_type "immediate": a correction, no root-cause
+# paperwork) with an owner and a due date from the risk. The fix is proven with an "after" photo: the detector looks
+# again and the issue closes only if the problem is no longer seen (a supervisor can override with a written reason).
+# The same problem 3 times at the same place in 90 days shows in CAPA > Repeat problems, where a full root-cause CAPA
+# is raised. The readiness score and the pre-inspection PDF list only what is still open, worst and most-cited first.
+# DB: vision_issues -> sql/2026-12-07_vision_issues.sql (auto migration)
+
+
+class VisionIssue(db.Model):
+    __tablename__ = 'vision_issues'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=True, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True, index=True)
+    report_id = db.Column(db.Integer, db.ForeignKey('vision_reports.id', ondelete='CASCADE'), nullable=False, index=True)
+    finding_id = db.Column(db.Integer, nullable=False)                     # the worst one of the group
+    finding_ids = db.Column(db.Text)                                         # JSON: all findings of this kind in this picture
+    count = db.Column(db.Integer, nullable=False, default=1)
+    key = db.Column(db.String(40), nullable=False)
+    title = db.Column(db.String(200), nullable=False)
+    category = db.Column(db.String(60))
+    risk = db.Column(db.String(10))
+    score = db.Column(db.Integer)
+    level = db.Column(db.String(10))                                         # found | inferred | possible
+    location = db.Column(db.String(200))
+    status = db.Column(db.String(16), nullable=False, default='open')       # to_confirm | open | action | fixed | dismissed
+    capa_id = db.Column(db.Integer, db.ForeignKey('corrective_actions.id', ondelete='SET NULL'), nullable=True, index=True)
+    after_files = db.Column(db.Text)                                         # JSON [{name, verdict, at, by, seen}]
+    fix_note = db.Column(db.Text)
+    override_reason = db.Column(db.Text)
+    fixed_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    fixed_at = db.Column(db.DateTime)
+    dismissed_reason = db.Column(db.String(300))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+VX_DUE_DAYS = {'critical': 0, 'high': 2, 'medium': 7, 'low': 14}       # fix by: critical the same day
+VX_PENALTY = {'critical': 25, 'high': 12, 'medium': 5, 'low': 2}
+VX_OPEN = ('to_confirm', 'open', 'action')
+VX_REPEAT_DAYS, VX_REPEAT_N = 90, 3
+# findings that fall under standards on OSHA's yearly "most frequently cited" list: inspectors look for these first
+VX_OFTEN_CITED = {
+    'height_no_harness': 'Fall protection', 'unsafe_barricade': 'Fall protection', 'excavation_edge': 'Fall protection',
+    'excavation_no_barrier': 'Fall protection', 'open_hole': 'Fall protection', 'ladder_use': 'Ladders', 'scaffold_unsafe': 'Scaffolding',
+    'no_mask': 'Respiratory protection', 'no_goggles': 'Eye and face protection', 'no_face_shield': 'Eye and face protection',
+    'welding_no_eye': 'Eye and face protection', 'near_plant': 'Powered industrial trucks / vehicles', 'vehicle_near_person': 'Powered industrial trucks / vehicles',
+    'chemical_unlabelled': 'Hazard communication',
+}
+
+
+def _vx_norm(s):
+    return re.sub(r'[^a-z0-9]+', ' ', (s or '').lower()).strip()[:60]
+
+
+def _vx_create_issues(v, findings):
+    """Called when a report is saved: one issue per kind of problem per picture (3 people without hard hats in one photo =
+    one issue with count 3). 'possible' findings form their own issue and wait for a person to confirm."""
+    groups = {}
+    for f in findings:
+        groups.setdefault((f['key'], f.get('image'), f.get('level') == 'possible'), []).append(f)
+    for (_k, _img, poss), fs in groups.items():
+        f = max(fs, key=lambda x: (x.get('score') or 0, x.get('confidence') or 0))
+        db.session.add(VisionIssue(company_id=v.company_id, user_id=v.user_id, report_id=v.id, finding_id=f['id'],
+                                   finding_ids=json.dumps([x['id'] for x in fs]), count=len(fs), key=f['key'],
+                                   title=f['title'][:200], category=f.get('category'), risk=f.get('risk'), score=f.get('score'),
+                                   level=f.get('level'), location=v.location,
+                                   status='to_confirm' if poss else 'open', after_files='[]'))
+
+
+def _vx_ids(i):
+    return _tbt_json(i.finding_ids, None) or [i.finding_id]
+
+
+def _vx_scope(user):
+    q = VisionIssue.query
+    if getattr(user, 'company_id', None):
+        return q.filter(VisionIssue.company_id == user.company_id)
+    return q.filter(VisionIssue.company_id.is_(None), VisionIssue.user_id == user.id)
+
+
+def _vx_get(user, iid):
+    i = db.session.get(VisionIssue, iid)
+    if not i:
+        return None
+    if i.company_id:
+        return i if i.company_id == getattr(user, 'company_id', None) else None
+    return i if i.user_id == user.id else None
+
+
+def _vx_finding(i, rep=None):
+    rep = rep or db.session.get(VisionReport, i.report_id)
+    fs = _tbt_json(rep.findings, []) if rep else []
+    return rep, next((f for f in fs if f.get('id') == i.finding_id), None)
+
+
+def _vx_due(ca):
+    if not ca or not ca.due_date:
+        return None
+    return ca.due_date.date() if isinstance(ca.due_date, datetime) else ca.due_date
+
+
+def _vx_dict(i, rep, f, ca, names, today):
+    due = _vx_due(ca)
+    after = _tbt_json(i.after_files, [])
+    return {'id': i.id, 'report_id': i.report_id, 'finding_id': i.finding_id, 'count': i.count or 1, 'key': i.key, 'title': i.title, 'category': i.category,
+            'risk': i.risk, 'score': i.score, 'level': i.level, 'location': i.location, 'status': i.status,
+            'often_cited': VX_OFTEN_CITED.get(i.key), 'found_at': _in_iso(i.created_at), 'found_by': names.get(i.user_id), 'found_by_id': i.user_id,
+            'report_title': rep.title if rep else None, 'image': f.get('image') if f else None, 'box': f.get('box') if f else None,
+            'evidence': f.get('evidence') if f else None, 'controls': f.get('controls') if f else [], 'reference': f.get('reference') if f else None,
+            'action': ({'id': ca.id, 'number': ca.action_number, 'status': ca.status, 'owner_id': ca.assigned_to, 'owner': names.get(ca.assigned_to),
+                        'due': due.isoformat() if due else None, 'overdue': bool(due and due < today and ca.status not in ('completed', 'verified', 'cancelled'))}
+                       if ca else None),
+            'after': [{'n': n, 'verdict': a.get('verdict'), 'at': a.get('at'), 'by': names.get(a.get('by')), 'seen': a.get('seen', [])} for n, a in enumerate(after)],
+            'fixed_at': _in_iso(i.fixed_at), 'fixed_by': names.get(i.fixed_by), 'fix_note': i.fix_note, 'override_reason': i.override_reason,
+            'dismissed_reason': i.dismissed_reason, 'age_days': (today - i.created_at.date()).days if i.created_at else 0}
+
+
+def _vx_rows(user, issues):
+    today = datetime.utcnow().date()
+    reps = {r.id: r for r in VisionReport.query.filter(VisionReport.id.in_({i.report_id for i in issues} or {0})).all()}
+    cas = {c.id: c for c in _CapaCA.query.filter(_CapaCA.id.in_({i.capa_id for i in issues if i.capa_id} or {0})).all()}
+    ids = {i.user_id for i in issues} | {i.fixed_by for i in issues} | {c.assigned_to for c in cas.values()}
+    for i in issues:
+        ids |= {a.get('by') for a in _tbt_json(i.after_files, [])}
+    names = _in_names(list(ids))
+    out = []
+    for i in issues:
+        rep = reps.get(i.report_id)
+        _, f = _vx_finding(i, rep) if rep else (None, None)
+        out.append(_vx_dict(i, rep, f, cas.get(i.capa_id), names, today))
+    return out
+
+
+def _vx_sort_key(d):
+    rank = {'critical': 0, 'high': 1, 'medium': 2, 'low': 3}
+    return (d['status'] == 'to_confirm', rank.get(d['risk'], 4), not d.get('often_cited'), -(d.get('score') or 0), -(d.get('age_days') or 0))
+
+
+@app.route('/api/safety-vision/issues', methods=['GET'])
+@jwt_required
+def vx_issues():
+    """?status=open (to_confirm + open + action, default) | fixed | dismissed | all; ?location=; ?report_id="""
+    user = request.user
+    q = _vx_scope(user)
+    st = request.args.get('status') or 'open'
+    if st == 'open':
+        q = q.filter(VisionIssue.status.in_(VX_OPEN))
+    elif st in ('fixed', 'dismissed'):
+        q = q.filter(VisionIssue.status == st)
+    if request.args.get('location'):
+        q = q.filter(db.func.lower(VisionIssue.location) == request.args['location'].strip().lower())
+    if str(request.args.get('report_id') or '').isdigit():
+        q = q.filter(VisionIssue.report_id == int(request.args['report_id']))
+    rows = sorted(_vx_rows(user, q.order_by(VisionIssue.created_at.desc()).limit(1000).all()), key=_vx_sort_key)
+    return jsonify({'success': True, 'can_manage': bool(getattr(user, 'company_id', None)) and _rc_staff(user), 'me': user.id, 'data': rows}), 200
+
+
+@app.route('/api/safety-vision/issues/<int:iid>', methods=['GET', 'PUT'])
+@jwt_required
+def vx_issue_one(iid):
+    """PUT {status: 'open' (confirm a possible hazard) | 'dismissed' (not a real problem), reason}"""
+    user = request.user
+    i = _vx_get(user, iid)
+    if not i:
+        return jsonify({'success': False, 'error': 'Issue not found.'}), 404
+    if request.method == 'PUT':
+        data = _in_body()
+        new = data.get('status')
+        if i.status in ('fixed',) or (i.capa_id and new == 'dismissed'):
+            return jsonify({'success': False, 'error': 'This issue already has a fix action or is fixed.'}), 409
+        if new == 'open':
+            if i.status not in ('to_confirm', 'dismissed'):
+                return jsonify({'success': False, 'error': 'Only a possible or dismissed issue can be confirmed.'}), 409
+            i.status, i.dismissed_reason = 'open', None
+            verdict = 'correct'
+        elif new == 'dismissed':
+            reason = _rc_text(data.get('reason'), 300)
+            if len(reason) < 5:
+                return jsonify({'success': False, 'error': 'Say why this is not a problem (it helps train the detector).'}), 400
+            i.status, i.dismissed_reason = 'dismissed', reason
+            verdict = 'wrong'
+        else:
+            return jsonify({'success': False, 'error': 'Status must be open or dismissed.'}), 400
+        rep, f = _vx_finding(i)
+        if rep and f:                                                        # keep the report's training feedback in step
+            fs = _tbt_json(rep.findings, [])
+            ids_ = set(_vx_ids(i))
+            for x in fs:
+                if x.get('id') in ids_:
+                    x['feedback'] = {'verdict': verdict, 'by': user.id, 'at': datetime.utcnow().isoformat()}
+            rep.findings = json.dumps(fs)
+        db.session.commit()
+    return jsonify({'success': True, 'data': _vx_rows(user, [i])[0]}), 200
+
+
+@app.route('/api/safety-vision/issues/actions', methods=['POST'])
+@jwt_required
+def vx_issue_actions():
+    """{issue_ids: [..], owner_id, due_date?: 'YYYY-MM-DD' (default from the risk), note?} -> one fix action per issue."""
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Only supervisors and admins assign fix actions.'}), 403
+    data = _in_body()
+    try:
+        owner = _in_user_in_company(user.company_id, data.get('owner_id'))
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    if not owner:
+        return jsonify({'success': False, 'error': 'Choose who will fix it.'}), 400
+    fixed_due = None
+    if data.get('due_date'):
+        try:
+            fixed_due = datetime.strptime(str(data['due_date'])[:10], '%Y-%m-%d').date()
+        except ValueError:
+            return jsonify({'success': False, 'error': 'Give the due date as a date.'}), 400
+    ids = [int(x) for x in (data.get('issue_ids') or []) if str(x).isdigit()][:200]
+    issues = [x for x in (_vx_get(user, k) for k in ids) if x]
+    if not issues:
+        return jsonify({'success': False, 'error': 'Choose at least one issue.'}), 400
+    today = datetime.utcnow().date()
+    made, skipped = [], []
+    for i in issues:
+        if i.status not in ('open', 'to_confirm') or i.capa_id:
+            skipped.append(i.id)
+            continue
+        rep, f = _vx_finding(i)
+        due = fixed_due or today + timedelta(days=VX_DUE_DAYS.get(i.risk, 7))
+        where = f' at {i.location}' if i.location else ''
+        problem = (f'Found by a site photo check{where} on {i.created_at:%d %b %Y} ({(f or {}).get("evidence") or i.level}). '
+                   f'Report: {rep.title if rep else ""}.\nWhat to do:\n' + '\n'.join(f'- {c}' for c in ((f or {}).get('controls') or []))
+                   + (f'\nReference: {f.get("reference")}' if f and f.get('reference') else '')
+                   + (f'\nNote: {_rc_text(data.get("note"), 500)}' if data.get('note') else ''))
+        many = f' ({i.count} in the picture)' if (i.count or 1) > 1 else ''
+        ca, d = _capa_new(user, f'Fix: {i.title}{many}{where}'[:255], owner, due, i.risk if i.risk in CAPA_PRIORITIES else 'medium',
+                          'vision', i.id, problem, f'vision_issue:{i.id}', action_type='immediate')
+        d.check_after_days = 7
+        if i.status == 'to_confirm':
+            i.status = 'open'
+        i.capa_id, i.status = ca.id, 'action'
+        made.append(i)
+    db.session.commit()
+    if made:
+        u = db.session.get(_TbtUser, owner)
+        worst = min((x.risk for x in made), key=lambda r: ['critical', 'high', 'medium', 'low'].index(r) if r in VX_DUE_DAYS else 9)
+        _in_notify([(owner, getattr(u, 'email', None))], f'{len(made)} site issue(s) to fix'[:200],
+                   '; '.join(f'{x.title}{" at " + x.location if x.location else ""}' for x in made[:6])
+                   + '. Fix them and take an "after" photo in Site check to close them.', '/site-check?tab=issues',
+                   'high' if worst in ('critical', 'high') else 'medium', email=worst in ('critical', 'high'))
+    return jsonify({'success': True, 'made': len(made), 'skipped': skipped, 'data': _vx_rows(user, made)}), 201
+
+
+def _vx_same_photo(a_bgr, b_bgr):
+    """True when the 'after' photo is the same picture as the 'before' one (re-uploaded)."""
+    import cv2 as _cv
+    import numpy as _np
+    sa = _cv.resize(_cv.cvtColor(a_bgr, _cv.COLOR_BGR2GRAY), (64, 64)).astype(_np.float32)
+    sb = _cv.resize(_cv.cvtColor(b_bgr, _cv.COLOR_BGR2GRAY), (64, 64)).astype(_np.float32)
+    return float(_np.mean(_np.abs(sa - sb))) < 3.0
+
+
+def _vx_check_after(img, rep, key):
+    """Run the same check on the after photo; returns (still_there: bool, findings with that key, all findings)."""
+    required = [k for k in (VI_SITE_PPE.get(rep.site_type or 'construction') or []) if k in VI_PPE]
+    fs, _fine = _vi_run(img, _vi_model(), rep.site_type or 'construction', required)
+    fs = _vi_merge(fs)
+    for f in fs:
+        f['score'], f['risk'] = _vi_risk(f['key'], f['level'])
+    same = [f for f in fs if f['key'] == key and f['level'] in ('found', 'inferred', 'possible')]
+    return bool(same), same, fs
+
+
+@app.route('/api/safety-vision/issues/<int:iid>/fix', methods=['POST'])
+@jwt_required
+@limiter.limit("20 per minute")
+def vx_issue_fix(iid):
+    """multipart: file (after photo), note; override_reason (supervisor, when the detector still sees the problem)."""
+    import cv2 as _cv
+    import numpy as _np
+    user = request.user
+    i = _vx_get(user, iid)
+    if not i:
+        return jsonify({'success': False, 'error': 'Issue not found.'}), 404
+    if i.status in ('fixed', 'dismissed'):
+        return jsonify({'success': False, 'error': 'This issue is already closed.'}), 409
+    ca = db.session.get(_CapaCA, i.capa_id) if i.capa_id else None
+    staff = bool(i.company_id) and _rc_staff(user)
+    if not (staff or (ca and ca.assigned_to == user.id) or (not ca and i.user_id == user.id)):
+        return jsonify({'success': False, 'error': 'Only the person fixing it or a supervisor can close this issue.'}), 403
+    note = _capa_long(request.form.get('note'), 1000)
+    override = _capa_long(request.form.get('override_reason'), 1000)
+    after = _tbt_json(i.after_files, [])
+    rep, f = _vx_finding(i)
+    if override:
+        if not staff:
+            return jsonify({'success': False, 'error': 'Only a supervisor can close an issue the detector still sees.'}), 403
+        if not after:
+            return jsonify({'success': False, 'error': 'Take an after photo first.'}), 409
+        if len(override) < 15:
+            return jsonify({'success': False, 'error': 'Explain what was checked on site and why the detector is wrong here.'}), 400
+        verdict = 'override'
+    else:
+        up = request.files.get('file')
+        if not up or not up.filename:
+            return jsonify({'success': False, 'error': 'Take a photo of the place after the fix.'}), 400
+        raw = up.read(25 * 1024 * 1024 + 1)
+        if len(raw) > 25 * 1024 * 1024:
+            return jsonify({'success': False, 'error': 'The photo is larger than 25 MB.'}), 400
+        if not (raw[:3] == b'\xff\xd8\xff' or raw[:8] == b'\x89PNG\r\n\x1a\n'):
+            return jsonify({'success': False, 'error': 'Use a JPG or PNG photo.'}), 400
+        img = _cv.imdecode(_np.frombuffer(raw, _np.uint8), _cv.IMREAD_COLOR)
+        if img is None:
+            return jsonify({'success': False, 'error': 'The photo could not be read.'}), 400
+        if max(img.shape[:2]) > 1920:
+            s = 1920 / max(img.shape[:2])
+            img = _cv.resize(img, (int(img.shape[1] * s), int(img.shape[0] * s)))
+        folder = _vi_dir(i.company_id)
+        frames = _tbt_json(rep.files, {}).get('frames', []) if rep else []
+        if f and f.get('image') is not None and f['image'] < len(frames):
+            before = _cv.imread(os.path.join(folder, frames[f['image']]))
+            if before is not None and _vx_same_photo(before, img):
+                return jsonify({'success': False, 'code': 'SAME_PHOTO', 'error': 'This is the same photo as before the fix. Take a new photo of the place now.'}), 400
+        try:
+            still, same, allf = _vx_check_after(img, rep, i.key)
+        except RuntimeError:
+            return jsonify({'success': False, 'error': 'The detection model is not available on the server right now.'}), 503
+        name = f'{uuid.uuid4().hex}.jpg'
+        _cv.imwrite(os.path.join(folder, name), _vi_draw(img, same) if same else img, [_cv.IMWRITE_JPEG_QUALITY, 85])
+        verdict = 'still_there' if still else 'cleared'
+        after.append({'name': name, 'verdict': verdict, 'at': datetime.utcnow().isoformat(timespec='seconds'), 'by': user.id,
+                      'seen': sorted({VI_KB[x['key']][0] for x in allf if x['level'] != 'possible'})[:12]})
+        i.after_files = json.dumps(after[-10:])
+    if verdict == 'still_there':
+        db.session.commit()
+        return jsonify({'success': True, 'verdict': 'still_there', 'can_override': staff,
+                        'message': 'The problem is still seen in the after photo. Fix it and take another photo'
+                                   + (', or, as a supervisor, close it with your reason.' if staff else '.'),
+                        'data': _vx_rows(user, [i])[0]}), 200
+    i.status, i.fixed_at, i.fixed_by = 'fixed', datetime.utcnow(), user.id
+    i.fix_note = note or None
+    if verdict == 'override':
+        i.override_reason = override
+    if ca and ca.status not in ('completed', 'verified', 'cancelled'):
+        d = _capa_detail(ca)
+        how = ('after photo checked by the detector: the problem is no longer seen' if verdict == 'cleared'
+               else f'closed by a supervisor although the detector still saw it: {override}')
+        d.done_note = f'Fixed on site; {how}.' + (f' {note}' if note else '')
+        d.done_by, d.done_at = user.id, datetime.utcnow()
+        d.check_due = datetime.utcnow().date() + timedelta(days=d.check_after_days if d.check_after_days is not None else 7)
+        ca.status, ca.completion_date, ca.progress_percentage = 'completed', datetime.utcnow(), 100
+        _capa_log(d, user.id, f'Fixed ({verdict}); check due {d.check_due.isoformat()}')
+    db.session.commit()
+    return jsonify({'success': True, 'verdict': verdict, 'message': 'Fixed. The issue is closed.' + (' A supervisor confirms the fix lasts in the CAPA list.' if ca else ''),
+                    'data': _vx_rows(user, [i])[0]}), 200
+
+
+@app.route('/api/safety-vision/issues/<int:iid>/after/<int:n>', methods=['GET'])
+@jwt_required
+def vx_issue_after_image(iid, n):
+    user = request.user
+    i = _vx_get(user, iid)
+    after = _tbt_json(i.after_files, []) if i else []
+    if not i or not (0 <= n < len(after)) or not re.fullmatch(r'[0-9a-f]{32}\.jpg', after[n].get('name', '')):
+        return jsonify({'success': False, 'error': 'Image not found.'}), 404
+    resp = send_file(os.path.join(_vi_dir(i.company_id), after[n]['name']), mimetype='image/jpeg')
+    resp.headers['Cache-Control'] = 'private, no-store'
+    resp.headers['X-Content-Type-Options'] = 'nosniff'
+    return resp
+
+
+def _vx_crop_bytes(i, rep, f, width=480):
+    """The 'before' picture cut around the finding(s) (from the annotated image, so the numbered boxes show)."""
+    import cv2 as _cv
+    names = _tbt_json(rep.files, {}).get('annotated', []) if rep else []
+    if not f or f.get('image') is None or f['image'] >= len(names):
+        return None
+    img = _cv.imread(os.path.join(_vi_dir(i.company_id), names[f['image']]))
+    if img is None:
+        return None
+    h, w = img.shape[:2]
+    ids_ = set(_vx_ids(i))
+    boxes = [x['box'] for x in _tbt_json(rep.findings, []) if x.get('id') in ids_ and x.get('image') == f['image'] and x.get('box')] or [f.get('box') or [0, 0, w, h]]
+    x1, y1 = min(b[0] for b in boxes), min(b[1] for b in boxes)
+    x2, y2 = max(b[2] for b in boxes), max(b[3] for b in boxes)
+    bw, bh = x2 - x1, y2 - y1
+    pad_x, pad_y = max(0.6 * bw, 0.22 * w), max(0.6 * bh, 0.12 * h)
+    c = img[max(0, int(y1 - pad_y)):min(h, int(y2 + pad_y)), max(0, int(x1 - pad_x)):min(w, int(x2 + pad_x))]
+    if c.size == 0:
+        return None
+    if c.shape[1] > width:
+        c = _cv.resize(c, (width, int(c.shape[0] * width / c.shape[1])))
+    ok, buf = _cv.imencode('.jpg', c, [_cv.IMWRITE_JPEG_QUALITY, 85])
+    return buf.tobytes() if ok else None
+
+
+@app.route('/api/safety-vision/issues/<int:iid>/before', methods=['GET'])
+@jwt_required
+def vx_issue_before_image(iid):
+    user = request.user
+    i = _vx_get(user, iid)
+    if not i:
+        return jsonify({'success': False, 'error': 'Image not found.'}), 404
+    rep, f = _vx_finding(i)
+    b = _vx_crop_bytes(i, rep, f)
+    if not b:
+        return jsonify({'success': False, 'error': 'Image not found.'}), 404
+    resp = send_file(io.BytesIO(b), mimetype='image/jpeg')
+    resp.headers['Cache-Control'] = 'private, no-store'
+    return resp
+
+
+def _vx_repeats(user, location=None):
+    """The same problem at the same place VX_REPEAT_N times in VX_REPEAT_DAYS days (dismissed findings do not count)."""
+    since = datetime.utcnow() - timedelta(days=VX_REPEAT_DAYS)
+    q = _vx_scope(user).filter(VisionIssue.created_at >= since, VisionIssue.status != 'dismissed', VisionIssue.status != 'to_confirm')
+    if location:
+        q = q.filter(db.func.lower(VisionIssue.location) == location.strip().lower())
+    groups = {}
+    for i in q.limit(10000).all():
+        loc = _vx_norm(i.location)
+        if not loc:
+            continue
+        g = groups.setdefault(f'vision_repeat:{i.key}:{loc}'[:160], {'key': f'vision_repeat:{i.key}:{loc}'[:160], 'issue_key': i.key, 'title': i.title,
+                                                                     'location': i.location, 'count': 0, 'dates': [], 'open': 0})
+        g['count'] += 1
+        g['dates'].append(i.created_at)
+        g['open'] += i.status in VX_OPEN
+    out = []
+    for g in groups.values():
+        if g['count'] >= VX_REPEAT_N:
+            out.append({**{k: v for k, v in g.items() if k != 'dates'}, 'last': _in_iso(max(g['dates'])), 'first': _in_iso(min(g['dates']))})
+    return sorted(out, key=lambda g: -g['count'])
+
+
+def _vx_readiness(user, location=None):
+    today = datetime.utcnow().date()
+    q = _vx_scope(user)
+    if location:
+        q = q.filter(db.func.lower(VisionIssue.location) == location.strip().lower())
+    open_rows = sorted(_vx_rows(user, q.filter(VisionIssue.status.in_(VX_OPEN)).limit(2000).all()), key=_vx_sort_key)
+    since = datetime.utcnow() - timedelta(days=30)
+    fixed_rows = _vx_rows(user, q.filter(VisionIssue.status == 'fixed', VisionIssue.fixed_at >= since).order_by(VisionIssue.fixed_at.desc()).limit(200).all())
+    real = [r for r in open_rows if r['status'] != 'to_confirm']
+    by_risk = {k: sum(1 for r in real if r['risk'] == k) for k in ('critical', 'high', 'medium', 'low')}
+    overdue = [r for r in real if r['action'] and r['action']['overdue']]
+    no_owner = [r for r in real if not r['action']]
+    penalty = sum(VX_PENALTY.get(r['risk'], 2) for r in real) + 5 * len(overdue) + sum(2 for r in no_owner if r['age_days'] >= 2)
+    score = max(0, 100 - penalty)
+    if by_risk['critical']:
+        state = 'not_ready'
+    elif score >= 85 and not by_risk['high']:
+        state = 'ready'
+    elif score >= 60:
+        state = 'nearly'
+    else:
+        state = 'not_ready'
+    locs = {}
+    for r in real:
+        k = r['location'] or 'No location given'
+        x = locs.setdefault(_vx_norm(k), {'location': k, 'open': 0, 'critical': 0, 'high': 0, 'overdue': 0})
+        x['open'] += 1
+        x['critical'] += r['risk'] == 'critical'
+        x['high'] += r['risk'] == 'high'
+        x['overdue'] += bool(r['action'] and r['action']['overdue'])
+    cats = {}
+    for r in real:
+        cats[r['category'] or 'Other'] = cats.get(r['category'] or 'Other', 0) + 1
+    seen_locs = {}
+    for x in _vx_scope(user).with_entities(VisionIssue.location).distinct().limit(300).all():
+        if x.location:
+            seen_locs.setdefault(_vx_norm(x.location), x.location.strip())
+    all_locs = sorted(seen_locs.values(), key=str.lower)
+    return {'score': score, 'state': state, 'location': location, 'locations': all_locs,
+            'counts': {'open': len(real), 'to_confirm': len(open_rows) - len(real), 'overdue': len(overdue), 'no_owner': len(no_owner),
+                       'often_cited': sum(1 for r in real if r['often_cited']), 'fixed_30d': len(fixed_rows), **by_risk},
+            'fix_first': real[:10], 'open': open_rows, 'fixed': fixed_rows, 'by_location': sorted(locs.values(), key=lambda x: (-x['critical'], -x['high'], -x['open'])),
+            'by_category': dict(sorted(cats.items(), key=lambda kv: -kv[1])), 'repeats': _vx_repeats(user, location),
+            'rules': {'penalty': VX_PENALTY, 'overdue': 5, 'no_owner_after_2_days': 2, 'ready': 'score 85+ and no critical or high issue open',
+                      'nearly': 'score 60+ and no critical issue open'}}
+
+
+@app.route('/api/safety-vision/readiness', methods=['GET'])
+@jwt_required
+def vx_readiness_route():
+    user = request.user
+    return jsonify({'success': True, 'data': _vx_readiness(user, request.args.get('location') or None)}), 200
+
+
+def _vx_readiness_pdf(user, location=None):
+    import fitz as _fz
+    import html as _h
+    import tempfile as _tf
+    r = _vx_readiness(user, location)
+    esc = lambda x: _h.escape(str(x or ''))
+    RC = {'critical': '#a8071a', 'high': '#d4380d', 'medium': '#ad6800', 'low': '#389e0d'}
+    SC = {'ready': ('#389e0d', 'READY'), 'nearly': ('#ad6800', 'NEARLY READY'), 'not_ready': ('#a8071a', 'NOT READY')}
+    tmp = _tf.mkdtemp()
+    issues = {i.id: i for i in _vx_scope(user).filter(VisionIssue.id.in_([x['id'] for x in r['open'] + r['fixed']] or [0])).all()}
+    reps = {}
+
+    def pic(iid, kind='before', n=None):
+        i = issues.get(iid)
+        if not i:
+            return ''
+        try:
+            if kind == 'before':
+                rep = reps.setdefault(i.report_id, db.session.get(VisionReport, i.report_id))
+                _, f = _vx_finding(i, rep)
+                b = _vx_crop_bytes(i, rep, f, 360)
+            else:
+                after = _tbt_json(i.after_files, [])
+                p = os.path.join(_vi_dir(i.company_id), after[n]['name']) if n is not None and n < len(after) else None
+                b = open(p, 'rb').read() if p and os.path.exists(p) else None
+            if not b:
+                return ''
+            name = f'{kind}_{iid}_{n or 0}.jpg'
+            open(os.path.join(tmp, name), 'wb').write(b)
+            return f'<img src="{name}" width="200"/>'
+        except Exception:
+            return ''
+
+    col, word = SC[r['state']]
+    c = r['counts']
+    who = esc(getattr(user, 'name', '') or '')
+    parts = [f'<h1>Pre-inspection report</h1><p>{esc(location) if location else "All locations"} | prepared {datetime.utcnow():%d %b %Y %H:%M} UTC by {who}</p>',
+             f'<p style="font-size:16pt;color:{col}"><b>{word} - readiness {r["score"]}/100</b></p>',
+             f'<p>{c["open"]} open issue(s): {c["critical"]} critical, {c["high"]} high, {c["medium"]} medium, {c["low"]} low. '
+             f'{c["overdue"]} fix action(s) overdue, {c["no_owner"]} without an owner. {c["often_cited"]} fall under standards on OSHA\'s most-cited list. '
+             f'{c["fixed_30d"]} fixed in the last 30 days. {c["to_confirm"]} possible issue(s) still to confirm on site.</p>']
+    if r['by_location']:
+        parts.append('<table><tr><th>Location</th><th>Open</th><th>Critical</th><th>High</th><th>Overdue</th></tr>' + ''.join(
+            f'<tr><td>{esc(x["location"])}</td><td>{x["open"]}</td><td>{x["critical"]}</td><td>{x["high"]}</td><td>{x["overdue"]}</td></tr>' for x in r['by_location']) + '</table>')
+    real = [x for x in r['open'] if x['status'] != 'to_confirm']
+    if real:
+        parts.append('<h2>Fix before the inspection (worst first)</h2>')
+        for n, x in enumerate(real, 1):
+            a = x['action']
+            act = (f'Fix action {esc(a["number"])}: {esc(a["owner"])}, due {esc(a["due"])}' + (' <b style="color:#a8071a">OVERDUE</b>' if a['overdue'] else '')
+                   if a else '<b style="color:#d4380d">No one assigned yet</b>')
+            parts.append(                                                  # one table row per issue: the row is not split across pages
+                f'<table class="iss"><tr><td class="pic">{pic(x["id"]) or "&nbsp;"}</td><td>'
+                f'<h3 style="color:{RC.get(x["risk"], "#000")}">{n}. {esc(x["title"])}{" (" + str(x["count"]) + " in the picture)" if x.get("count", 1) > 1 else ""} - {esc((x["risk"] or "").upper())}</h3>'
+                f'<p>{esc(x["location"] or "No location")} | found {esc((x["found_at"] or "")[:10])} ({x["age_days"]} day(s) open) | {esc(x["category"])}'
+                + (f' | <b>often cited: {esc(x["often_cited"])}</b>' if x['often_cited'] else '') + f'</p><p>{act}</p>'
+                + '<p><b>What to do</b></p><ol>' + ''.join(f'<li>{esc(t)}</li>' for t in x['controls'] or []) + '</ol>'
+                + f'<p style="font-size:8pt;color:#666">Reference: {esc(x["reference"])}</p></td></tr></table>')
+    else:
+        parts.append('<h2>Fix before the inspection</h2><p>No open issues from site checks.</p>')
+    poss = [x for x in r['open'] if x['status'] == 'to_confirm']
+    if poss:
+        parts.append('<h2>Possible issues to confirm on site</h2><ul>' + ''.join(
+            f'<li>{esc(x["title"])} - {esc(x["location"] or "")} ({esc((x["found_at"] or "")[:10])})</li>' for x in poss) + '</ul>')
+    if r['repeats']:
+        parts.append('<h2>Repeat problems (the cause is not removed)</h2><p>Raise a root-cause CAPA for each from CAPA &gt; Repeat problems.</p><ul>' + ''.join(
+            f'<li>{esc(g["title"])} at {esc(g["location"])}: {g["count"]} times in {VX_REPEAT_DAYS} days</li>' for g in r['repeats']) + '</ul>')
+    if r['fixed']:
+        parts.append('<h2>Fixed in the last 30 days</h2>')
+        for x in r['fixed'][:30]:
+            last = len(x['after']) - 1 if x['after'] else None
+            how = ('after photo checked: problem no longer seen' if x['after'] and x['after'][-1]['verdict'] == 'cleared'
+                   else f'closed by a supervisor: {esc(x["override_reason"])}' if x['override_reason'] else 'closed')
+            parts.append(f'<p><b>{esc(x["title"])}</b> - {esc(x["location"] or "")}. Fixed {esc((x["fixed_at"] or "")[:10])} by {esc(x["fixed_by"])} ({how}).</p>'
+                         f'<table><tr><td>Before<br/>{pic(x["id"])}</td><td>After<br/>{pic(x["id"], "after", last)}</td></tr></table>')
+    parts.append('<h2>What this report cannot tell you</h2><p>It lists what site photo and video checks found and what has been done about it. '
+                 'A camera only sees what is in the picture: it cannot check permits, training, gas levels, hidden faults or places nobody photographed. '
+                 'Walk the site with a competent person before the inspection. Readiness score: 100 minus 25 per critical, 12 per high, 5 per medium and 2 per low '
+                 'open issue, 5 per overdue fix and 2 per issue left without an owner for 2 days.</p>')
+    html_ = '<html><body style="font-family:sans-serif;font-size:10pt">' + ''.join(parts) + '</body></html>'
+    css = ('h1{font-size:18pt;margin:0} h2{font-size:13pt;margin-top:14px;border-bottom:1px solid #ccc} h3{font-size:11pt;margin:10px 0 2px} '
+           'table{border-collapse:collapse} td,th{border:1px solid #ccc;padding:3px 8px;text-align:left;vertical-align:top} p{margin:3px 0} '
+           'table.iss{width:100%;margin-top:6px} table.iss td{border:none;border-top:1px solid #ddd} td.pic{width:205px}')
+    story = _fz.Story(html=html_, user_css=css, archive=_fz.Archive(tmp))
+    buf = io.BytesIO()
+    w = _fz.DocumentWriter(buf)
+    more = True
+    while more:
+        dev = w.begin_page(_fz.paper_rect('a4'))
+        more, _ = story.place(_fz.paper_rect('a4') + (40, 40, -40, -40))
+        story.draw(dev)
+        w.end_page()
+    w.close()
+    import shutil as _sh
+    _sh.rmtree(tmp, ignore_errors=True)
+    return buf.getvalue()
+
+
+@app.route('/api/safety-vision/readiness/pdf', methods=['GET'])
+@jwt_required
+def vx_readiness_pdf():
+    user = request.user
+    loc = request.args.get('location') or None
+    resp = send_file(io.BytesIO(_vx_readiness_pdf(user, loc)), mimetype='application/pdf', as_attachment=True,
+                     download_name='pre_inspection_' + (re.sub(r'[^A-Za-z0-9_-]+', '_', loc)[:40] if loc else 'all') + f'_{datetime.utcnow():%Y%m%d}.pdf')
+    resp.headers['Cache-Control'] = 'private, no-store'
+    return resp
 
 
 # ============================================================================
@@ -179304,14 +178479,15 @@ def _capa_get(user, cid_):
 def _capa_link(ca):
     st, sid = ca.source_type or '', ca.source_id
     return {'incident': f'/investigation-workspace/{sid}', 'workplace_voice': f'/workplace-voice?report={sid}',
-            'inspection_action': '/inspections?tab=actions'}.get(st, f'/capa?open={ca.id}')
+            'inspection_action': '/inspections?tab=actions', 'vision': f'/site-check?tab=issues&issue={sid}'}.get(st, f'/capa?open={ca.id}')
 
 
 CAPA_SOURCE_NAMES = {'incident': 'Incident', 'workplace_voice': 'Worker report', 'inspection_action': 'Inspection',
                      'inspection_repeat': 'Repeat inspection failure', 'incident_repeat': 'Repeat incidents', 'drops': 'Dropped objects',
                      'spill': 'Chemical spill', 'bypass': 'Bypassed device', 'verification': 'Critical control check',
                      'rack': 'Racking damage', 'audit': 'Audit finding', 'management_review': 'Management review',
-                     'observation': 'Observation', 'complaint': 'Complaint', 'other': 'Other'}
+                     'observation': 'Observation', 'complaint': 'Complaint', 'other': 'Other',
+                     'vision': 'Site photo check', 'vision_repeat': 'Repeat site check finding'}
 
 
 def _capa_state(ca, d, today):
@@ -179469,7 +178645,7 @@ def _capa_parse_new(user, data):
 
 
 CAPA_RAISE_SOURCES = ('inspection_action', 'drops', 'spill', 'bypass', 'verification', 'rack', 'incident', 'inspection_repeat',
-                      'incident_repeat', 'drops_repeat', 'spill_repeat', 'verification_repeat')
+                      'incident_repeat', 'drops_repeat', 'spill_repeat', 'verification_repeat', 'vision_repeat')
 
 
 def _capa_source_text(user, kind, sid, key):
@@ -179746,7 +178922,13 @@ def _capa_recurring(user):
         add(f'verification_repeat:{v.risk_id}:{_capa_norm(v.area)[:50]}', 'verification_repeat',
             f'Critical control keeps failing: {risks.get(v.risk_id, "fatal risk")} at {v.area}', v.created_at, f'{v.created_at:%d %b}',
             '/hse-management/industry/mining?tab=controls')
-    need = {'inspection_repeat': 3, 'incident_repeat': 3, 'drops_repeat': 3, 'spill_repeat': 2, 'verification_repeat': 2}
+    for vi in VisionIssue.query.filter(VisionIssue.company_id == cid, VisionIssue.created_at >= since,
+                                       VisionIssue.status.notin_(('dismissed', 'to_confirm'))).limit(5000).all():
+        vloc = _vx_norm(vi.location)
+        if vloc:
+            add(f'vision_repeat:{vi.key}:{vloc}'[:160], 'vision_repeat', f'Site checks keep finding: {vi.title} at {vi.location}', vi.created_at,
+                f'{vi.created_at:%d %b} {vi.title[:60]}', '/site-check?tab=issues')
+    need = {'inspection_repeat': 3, 'incident_repeat': 3, 'drops_repeat': 3, 'spill_repeat': 2, 'verification_repeat': 2, 'vision_repeat': VX_REPEAT_N}
     dets = CapaDetail.query.filter(CapaDetail.company_id == cid, CapaDetail.source_key.isnot(None)).all()
     cas = {c.id: c for c in _CapaCA.query.filter(_CapaCA.id.in_([d.capa_id for d in dets] or [0])).all()}
     by_key = {}
@@ -187475,7 +186657,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 

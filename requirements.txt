@@ -315,8 +315,6 @@ typing-extensions==4.15.0
 typing-inspect==0.9.0
 typing-inspection==0.4.1
 tzdata==2025.2
-ultralytics==8.3.217
-ultralytics-thop==2.0.17
 unstructured==0.18.24
 unstructured-client==0.42.6
 urllib3==2.5.0

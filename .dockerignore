@@ -21,6 +21,7 @@
 !lift_path.py
 !lift_ground.py
 !weather_safety.py
+!vision_model.py
 !sql/
 !requirements.txt
 !debug_models.py
@@ -79,7 +80,8 @@ download.py
 quick_fix_detections.py
 test_dataset.py
 
-# safety detection model shipped with the app (2026-11-27)
+# safety detection model shipped with the app: SafeTrack v5 (ONNX, split in parts under 100 MB), classes, per-class floors
 !detector/
-!detector/safetrack38.pt
-!detector/thresholds.json
+!detector/safetrack_v5.onnx.part*
+!detector/classes_v5.json
+!detector/thresholds_v5.json

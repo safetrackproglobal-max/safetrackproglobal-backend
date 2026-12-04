@@ -1,0 +1,403 @@
+{
+ "Fall-Detected": {
+  "enabled": true,
+  "threshold": 0.75,
+  "pictures": 123,
+  "ap50": 0.851,
+  "precision": 0.899,
+  "recall": 0.724
+ },
+ "Gloves": {
+  "enabled": true,
+  "threshold": 0.4,
+  "pictures": 179,
+  "ap50": 0.906,
+  "precision": 0.896,
+  "recall": 0.865
+ },
+ "Goggles": {
+  "enabled": true,
+  "threshold": 0.54,
+  "pictures": 74,
+  "ap50": 0.894,
+  "precision": 0.832,
+  "recall": 0.859
+ },
+ "Hardhat": {
+  "enabled": true,
+  "threshold": 0.4,
+  "pictures": 509,
+  "ap50": 0.747,
+  "precision": 0.681,
+  "recall": 0.773
+ },
+ "Ladder": {
+  "enabled": true,
+  "threshold": 0.33,
+  "pictures": 100,
+  "ap50": 0.981,
+  "precision": 0.946,
+  "recall": 0.972
+ },
+ "Mask": {
+  "enabled": true,
+  "threshold": 0.23,
+  "pictures": 52,
+  "ap50": 0.735,
+  "precision": 0.759,
+  "recall": 0.825
+ },
+ "NO-Gloves": {
+  "enabled": true,
+  "threshold": 0.51,
+  "pictures": 147,
+  "ap50": 0.89,
+  "precision": 0.883,
+  "recall": 0.81
+ },
+ "NO-Goggles": {
+  "enabled": true,
+  "threshold": 0.35,
+  "pictures": 84,
+  "ap50": 0.929,
+  "precision": 0.849,
+  "recall": 0.878
+ },
+ "NO-Hardhat": {
+  "enabled": true,
+  "threshold": 0.59,
+  "pictures": 141,
+  "ap50": 0.875,
+  "precision": 0.854,
+  "recall": 0.794
+ },
+ "NO-Mask": {
+  "enabled": true,
+  "threshold": 0.31,
+  "pictures": 74,
+  "ap50": 0.736,
+  "precision": 0.727,
+  "recall": 0.792
+ },
+ "NO-Safety Vest": {
+  "enabled": false,
+  "threshold": 0.59,
+  "pictures": 45,
+  "ap50": 0.383,
+  "precision": 0.667,
+  "recall": 0.347
+ },
+ "Person": {
+  "enabled": true,
+  "threshold": 0.54,
+  "pictures": 643,
+  "ap50": 0.911,
+  "precision": 0.898,
+  "recall": 0.852
+ },
+ "Safety Cone": {
+  "enabled": true,
+  "threshold": 0.41,
+  "pictures": 135,
+  "ap50": 0.821,
+  "precision": 0.829,
+  "recall": 0.749
+ },
+ "Safety Vest": {
+  "enabled": true,
+  "threshold": 0.4,
+  "pictures": 156,
+  "ap50": 0.856,
+  "precision": 0.864,
+  "recall": 0.775
+ },
+ "Working-at-Height": {
+  "enabled": false,
+  "threshold": 0.23,
+  "pictures": 1,
+  "ap50": 1.0,
+  "precision": 1.0,
+  "recall": 1.0
+ },
+ "Missing-Harness": {
+  "enabled": false,
+  "threshold": 0.51,
+  "pictures": 7,
+  "ap50": 0.19,
+  "precision": 0.667,
+  "recall": 0.143
+ },
+ "Unsafe-Barricade": {
+  "enabled": false,
+  "threshold": 0.5,
+  "pictures": 0
+ },
+ "Scaffolding": {
+  "enabled": true,
+  "threshold": 0.46,
+  "pictures": 305,
+  "ap50": 0.901,
+  "precision": 0.898,
+  "recall": 0.824
+ },
+ "Scaffolding-Unsafe": {
+  "enabled": false,
+  "threshold": 0.21,
+  "pictures": 4,
+  "ap50": 0.51,
+  "precision": 0.6,
+  "recall": 0.6
+ },
+ "Unsecured-Load": {
+  "enabled": false,
+  "threshold": 0.5,
+  "pictures": 0
+ },
+ "Chemical-Placard": {
+  "enabled": false,
+  "threshold": 0.15,
+  "pictures": 2,
+  "ap50": 1.0,
+  "precision": 1.0,
+  "recall": 1.0
+ },
+ "Chemical-Spill": {
+  "enabled": true,
+  "threshold": 0.71,
+  "pictures": 92,
+  "ap50": 0.891,
+  "precision": 0.966,
+  "recall": 0.833
+ },
+ "Gas-Cylinder": {
+  "enabled": false,
+  "threshold": 0.5,
+  "pictures": 0
+ },
+ "Fire": {
+  "enabled": true,
+  "threshold": 0.43,
+  "pictures": 220,
+  "ap50": 0.809,
+  "precision": 0.815,
+  "recall": 0.716
+ },
+ "Smoke": {
+  "enabled": true,
+  "threshold": 0.41,
+  "pictures": 98,
+  "ap50": 0.734,
+  "precision": 0.828,
+  "recall": 0.667
+ },
+ "Dust-Cloud": {
+  "enabled": false,
+  "threshold": 0.5,
+  "pictures": 0
+ },
+ "Electrical-Hazard": {
+  "enabled": false,
+  "threshold": 0.5,
+  "pictures": 0
+ },
+ "Wet-Floor": {
+  "enabled": false,
+  "threshold": 0.56,
+  "pictures": 13,
+  "ap50": 0.429,
+  "precision": 1.0,
+  "recall": 0.368
+ },
+ "Open-Trench": {
+  "enabled": false,
+  "threshold": 0.5,
+  "pictures": 0
+ },
+ "Excavation-Edge": {
+  "enabled": false,
+  "threshold": 0.5,
+  "pictures": 0
+ },
+ "Spoil-Pile": {
+  "enabled": true,
+  "threshold": 0.88,
+  "pictures": 30,
+  "ap50": 0.85,
+  "precision": 0.969,
+  "recall": 0.756
+ },
+ "Confined-Space-Entry": {
+  "enabled": true,
+  "threshold": 0.62,
+  "pictures": 17,
+  "ap50": 0.754,
+  "precision": 0.923,
+  "recall": 0.706
+ },
+ "Heavy-Machinery": {
+  "enabled": true,
+  "threshold": 0.48,
+  "pictures": 177,
+  "ap50": 0.862,
+  "precision": 0.937,
+  "recall": 0.77
+ },
+ "Aerial-Lift": {
+  "enabled": true,
+  "threshold": 0.47,
+  "pictures": 172,
+  "ap50": 0.946,
+  "precision": 0.959,
+  "recall": 0.899
+ },
+ "Suspended-Load": {
+  "enabled": false,
+  "threshold": 0.34,
+  "pictures": 38,
+  "ap50": 0.448,
+  "precision": 0.905,
+  "recall": 0.432
+ },
+ "Site-Vehicle": {
+  "enabled": true,
+  "threshold": 0.63,
+  "pictures": 37,
+  "ap50": 0.861,
+  "precision": 0.76,
+  "recall": 0.844
+ },
+ "Cluttered-Walkway": {
+  "enabled": false,
+  "threshold": 0.31,
+  "pictures": 5,
+  "ap50": 0.167,
+  "precision": 0.4,
+  "recall": 0.4
+ },
+ "Trailing-Cable": {
+  "enabled": false,
+  "threshold": 0.48,
+  "pictures": 8,
+  "ap50": 0.267,
+  "precision": 0.75,
+  "recall": 0.3
+ },
+ "Safety-Harness": {
+  "enabled": true,
+  "threshold": 0.39,
+  "pictures": 443,
+  "ap50": 0.904,
+  "precision": 0.907,
+  "recall": 0.852
+ },
+ "Lanyard-Hook": {
+  "enabled": false,
+  "threshold": 0.51,
+  "pictures": 7,
+  "ap50": 1.0,
+  "precision": 1.0,
+  "recall": 1.0
+ },
+ "Crane-Hook": {
+  "enabled": true,
+  "threshold": 0.36,
+  "pictures": 28,
+  "ap50": 0.592,
+  "precision": 0.864,
+  "recall": 0.543
+ },
+ "Safety-Shoes": {
+  "enabled": false,
+  "threshold": 0.42,
+  "pictures": 1,
+  "ap50": 0.5,
+  "precision": 0.5,
+  "recall": 1.0
+ },
+ "Construction-Debris": {
+  "enabled": false,
+  "threshold": 0.34,
+  "pictures": 4,
+  "ap50": 0.571,
+  "precision": 1.0,
+  "recall": 0.571
+ },
+ "Forklift": {
+  "enabled": false,
+  "threshold": 0.5,
+  "pictures": 0,
+  "note": "no held-out test pictures yet"
+ },
+ "Pallet-Truck": {
+  "enabled": false,
+  "threshold": 0.5,
+  "pictures": 0,
+  "note": "no held-out test pictures yet"
+ },
+ "Mobile-Robot": {
+  "enabled": false,
+  "threshold": 0.5,
+  "pictures": 0,
+  "note": "no held-out test pictures yet"
+ },
+ "Pallet": {
+  "enabled": false,
+  "threshold": 0.5,
+  "pictures": 0,
+  "note": "no held-out test pictures yet"
+ },
+ "Phone-Use": {
+  "enabled": false,
+  "threshold": 0.5,
+  "pictures": 0,
+  "note": "no held-out test pictures yet"
+ },
+ "Smoking": {
+  "enabled": false,
+  "threshold": 0.5,
+  "pictures": 0,
+  "note": "no held-out test pictures yet"
+ },
+ "Fire-Extinguisher": {
+  "enabled": false,
+  "threshold": 0.5,
+  "pictures": 0,
+  "note": "no held-out test pictures yet"
+ },
+ "Exit-Sign": {
+  "enabled": false,
+  "threshold": 0.5,
+  "pictures": 0,
+  "note": "no held-out test pictures yet"
+ },
+ "Welding": {
+  "enabled": false,
+  "threshold": 0.5,
+  "pictures": 0,
+  "note": "no held-out test pictures yet"
+ },
+ "Face-Shield": {
+  "enabled": false,
+  "threshold": 0.5,
+  "pictures": 0,
+  "note": "no held-out test pictures yet"
+ },
+ "Protective-Clothing": {
+  "enabled": false,
+  "threshold": 0.5,
+  "pictures": 0,
+  "note": "no held-out test pictures yet"
+ },
+ "Ear-Protection": {
+  "enabled": false,
+  "threshold": 0.5,
+  "pictures": 0,
+  "note": "no held-out test pictures yet"
+ },
+ "Sharps": {
+  "enabled": false,
+  "threshold": 0.5,
+  "pictures": 0,
+  "note": "no held-out test pictures yet"
+ }
+}
