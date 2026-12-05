@@ -180629,6 +180629,81 @@ def _capa_source_text(user, kind, sid, key):
     return _capa_source_text_before_pse(user, kind, sid, key)
 
 
+# =====================================================================================================
+# INDUSTRY HAZARD REGISTERS (2026-12-05)
+# "Hazards and controls" used one 8-item generic list for every industry. Each industry now has its own register
+# (industry_hazards.py): hazards, controls by hierarchy, critical control checks, the matching Ready Check and tool,
+# and the standard. The company's own records are matched to each hazard: incidents in the last 12 months (by words in
+# title / description / type) and Ready Check stops for the matching task in the last 90 days.
+# =====================================================================================================
+IH_SEVERITY_ORDER = {'fatal': 0, 'serious': 1, 'health': 2}
+
+
+def _ih_company_signals(user, register):
+    cid = getattr(user, 'company_id', None)
+    out = {h['key']: {'incidents': 0, 'examples': [], 'stops': 0, 'missing': []} for h in register}
+    if not cid:
+        return out, False
+    try:
+        I = _CapaIncident
+        rows = (I.query.filter(I.company_id == cid, I.date_occurred >= datetime.utcnow() - timedelta(days=365))
+                .with_entities(I.id, I.title, I.description, I.incident_type, I.date_occurred).limit(5000).all())
+        staff = _rc_staff(user)
+        for iid, title, desc, itype, when in rows:
+            text = f' {title or ""} {desc or ""} {itype or ""} '.lower()
+            for h in register:
+                if any(w in text for w in h['words']):
+                    s = out[h['key']]
+                    s['incidents'] += 1
+                    if staff and len(s['examples']) < 3:
+                        s['examples'].append({'id': iid, 'title': _rc_text(title, 140), 'date': when.date().isoformat() if when else None})
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f'industry hazards incidents: {e}')
+    try:
+        tasks = {h['task'] for h in register if h['task']}
+        stops = {}
+        for key, missing in (ReadyCheck.query.filter(ReadyCheck.company_id == cid, ReadyCheck.kind == 'check', ReadyCheck.result == 'stop',
+                                                     ReadyCheck.task_key.in_(tasks or {'-'}),
+                                                     ReadyCheck.done_at >= datetime.utcnow() - timedelta(days=90))
+                             .with_entities(ReadyCheck.task_key, ReadyCheck.missing).limit(20000).all()):
+            s = stops.setdefault(key, {'n': 0, 'm': {}})
+            s['n'] += 1
+            for c in _tbt_json(missing, []):
+                s['m'][c] = s['m'].get(c, 0) + 1
+        for h in register:
+            s = stops.get(h['task'])
+            if s:
+                label = {c[0]: c[1] for c in RC_TASKS[h['task']][2]}
+                out[h['key']]['stops'] = s['n']
+                out[h['key']]['missing'] = [{'control': label.get(k, k), 'times': n} for k, n in sorted(s['m'].items(), key=lambda kv: -kv[1])[:3]]
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f'industry hazards ready check: {e}')
+    return out, True
+
+
+@app.route('/api/hse/hazards/<industry>', methods=['GET'])
+@jwt_required
+def ih_hazards_route(industry):
+    import industry_hazards as _IH
+    register = _IH.REGISTERS.get(industry)
+    if register is None:
+        return jsonify({'success': False, 'error': 'Unknown industry.'}), 404
+    signals, has_company = _ih_company_signals(request.user, register)
+    rows = []
+    for h in register:
+        s = signals[h['key']]
+        rows.append({**{k: v for k, v in h.items() if k != 'words'}, **{
+            'severity_name': _IH.SEVERITY[h['severity']], 'task_name': RC_TASKS[h['task']][0] if h['task'] in RC_TASKS else None,
+            'your_incidents': s['incidents'], 'your_examples': s['examples'], 'your_stops': s['stops'], 'your_missing': s['missing']}})
+    rows.sort(key=lambda r: (-(r['your_incidents'] + r['your_stops']), IH_SEVERITY_ORDER[r['severity']]))
+    return jsonify({'success': True, 'data': {
+        'industry': industry, 'hazards': rows, 'levels': _IH.LEVELS, 'has_company': has_company,
+        'method': 'Your incidents from the last 12 months are matched to each hazard by words in their title, description and type; '
+                  'Ready Check stops are from the last 90 days for the matching check. Check the matches: one incident can match more than one hazard.'}}), 200
+
+
 # ============================================================================
 # SOCIAL SIGN-IN — Google, Microsoft, LinkedIn (2026-12-02)
 # ============================================================================

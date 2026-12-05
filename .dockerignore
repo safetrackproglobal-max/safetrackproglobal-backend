@@ -22,6 +22,7 @@
 !lift_ground.py
 !weather_safety.py
 !vision_model.py
+!industry_hazards.py
 !sql/
 !requirements.txt
 !debug_models.py
