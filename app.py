@@ -40,6 +40,26 @@ from html.parser import HTMLParser
 from flask import Flask, request, jsonify, send_file, abort, render_template, current_app, make_response, g, Blueprint
 from flask import redirect, session, Response  # used by payment callbacks, signup payments and SVG previews
 from flask import has_request_context
+# names used further down that were never imported (2026-12-04 undefined-name cleanup)
+import string
+import mimetypes
+from sqlalchemy import extract
+try:
+    import pypdf as PyPDF2   # PyPDF2 is not installed; pypdf (in requirements) is its successor with the same PdfReader
+except ImportError:
+    PyPDF2 = None
+try:
+    import docx                      # python-docx
+    from docx.shared import RGBColor
+except ImportError:
+    docx = None
+    RGBColor = None
+from models import RedactionLog
+from usermodels import LegalHoldDocument
+from classes import DocumentType, InternationalStandard
+# Local NLP pipelines that were planned but are never loaded on the server: every use checks for None and falls back
+medical_ner = summarizer = sentiment_analyzer = symptom_analyzer = risk_assessor = None
+sentiment_pipeline = medical_ner_pipeline = None
 from flask_sqlalchemy import SQLAlchemy
 from flask_cors import CORS, cross_origin
 from flask_mail import Mail, Message
@@ -71,6 +91,11 @@ from reportlab.lib.pagesizes import letter
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib import colors
+from reportlab.lib.units import inch
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib.enums import TA_CENTER
+from reportlab.platypus import PageBreak, HRFlowable, ListFlowable, ListItem
 import openpyxl
 import numpy as np
 import pandas as pd
@@ -2722,39 +2747,6 @@ _install_create_all_patch()
 # ============================================================================
 # setup_application() — existing
 # ============================================================================
-def setup_application():
-    """Setup application with AI model configuration"""
-    try:
-        if os.path.exists('.env'):
-            load_dotenv()
-            logger.info("Loaded environment variables from .env file")
-        
-        validate_environment()
-        
-        if not validate_ai_configuration():
-            logger.warning("AI configuration validation failed - some features may be limited")
-        
-        create_directories()
-        
-        with app.app_context():
-            db.create_all()          # ← this call is now intercepted by the patch ✅
-            logger.info("Database tables created successfully")
-        
-        if app.config['AI_MODELS_ENABLED']:
-            global ai_manager
-            ai_manager = AIModelManager()
-            logger.info("AI models initialized")
-        else:
-            logger.info("AI models disabled - skipping initialization")
-        
-        setup_extensions()
-        start_background_services()
-        
-        logger.info(f"Application setup completed in {app.config['ENVIRONMENT']} environment")
-        
-    except Exception as e:
-        logger.error(f"Application setup failed: {e}")
-        raise
 
 
 
@@ -4354,22 +4346,6 @@ def call_gemini(prompt,
     )
     raise RuntimeError(last_err or 'DeepSeek call failed')
 
-    # Failure log (best-effort)
-    _log_gemini_call(
-        feature=feature,
-        model_name=pref,
-        key_index=None,
-        usage={'prompt_tokens': 0, 'completion_tokens': 0, 'total_tokens': 0},
-        duration_ms=int((time.time() - start) * 1000),
-        success=False,
-        error_message=last_err,
-        user_id=user_id,                   # ✅ real user
-        company_id=company_id,             # ✅ real company or None
-        incident_id=incident_id,
-        sub_feature=sub_feature,
-    )
-
-    raise RuntimeError(last_err or 'Gemini call failed')
 
 
 # ---------- LOG HELPERS ----------
@@ -8445,8 +8421,8 @@ def get_monthly_usage(user_id, feature, year, month):
         if feature == 'uploads':
             usage_count = Document.query.filter(
                 Document.user_id == user_id,
-                Document.uploaded_at >= month_start,
-                Document.uploaded_at < month_end
+                Document.created_at >= month_start,
+                Document.created_at < month_end
             ).count()
             
         elif feature == 'ai_requests':
@@ -8743,176 +8719,6 @@ def _flag_payment_mismatch(payment, gateway_data, reason='amount_mismatch'):
     logging.warning(f"Payment {payment.transaction_id} NOT activated: {reason} "
                     f"(paid {gateway_data.get('currency')} {gateway_data.get('amount')} minor units)")
 
-def process_ai_request(user_input, request_type, company_name=None):
-    """Enhanced AI request processing with comprehensive analysis"""
-    try:
-        if request_type == "safety_analysis":
-            # Analyze safety-related text
-            entities_text = "None identified"
-            if medical_ner:
-                try:
-                    entities = medical_ner(user_input[:512])
-                    entity_list = [f"{ent['word']} ({ent['entity_group']})" for ent in entities[:5] if ent['score'] > 0.7]
-                    entities_text = ", ".join(entity_list) if entity_list else "None identified"
-                except:
-                    entities_text = "Analysis unavailable"
-            
-            response = f"""
-**Safety Analysis Report**
-
-**Input Analysis:**
-- Text Length: {len(user_input)} characters
-- Key Entities Identified: {entities_text}
-
-**Risk Assessment:**
-- Overall Risk Level: {'High' if any(word in user_input.lower() for word in ['emergency', 'critical', 'danger', 'hazard']) else 'Medium' if any(word in user_input.lower() for word in ['caution', 'warning', 'risk']) else 'Low'}
-- Risk Factors: {sum(1 for word in ['accident', 'incident', 'injury', 'hazard', 'danger'] if word in user_input.lower())} identified
-
-**Compliance Check:**
-- Standards Applicable: ISO 45001, OSHA guidelines, industry-specific regulations
-- Compliance Status: Requires detailed assessment and documentation
-
-**Immediate Actions:**
-1. Document all identified risks and hazards
-2. Implement appropriate control measures
-3. Schedule safety training if needed
-4. Establish monitoring procedures
-
-**Long-term Recommendations:**
-1. Conduct comprehensive risk assessment
-2. Develop safety procedures and protocols
-3. Implement regular safety audits
-4. Establish incident reporting system
-5. Provide ongoing safety training
-
-**Monitoring:**
-- Regular safety inspections recommended
-- Continuous monitoring of high-risk areas
-- Periodic review of safety procedures
-"""
-        
-        elif request_type == "compliance_check":
-            response = f"""
-**Compliance Assessment Report**
-
-**Request Analysis:**
-- Focus Area: {user_input[:100]}...
-- Standards Review: ISO 45001, ISO 14001, ISO 9001, relevant industry standards
-
-**Compliance Status:**
-- Documentation: Comprehensive review required
-- Procedures: Need verification and validation
-- Training Records: Assessment and update needed
-- Monitoring Systems: Implementation review required
-
-**Key Requirements:**
-1. Documented safety procedures and policies
-2. Risk assessment documentation
-3. Training records and competency assessments
-4. Incident investigation and reporting procedures
-5. Emergency preparedness plans
-6. Management review documentation
-
-**Gap Analysis:**
-- Conduct internal audit against applicable standards
-- Identify missing documentation and procedures
-- Assess training program completeness
-- Review monitoring and measurement systems
-
-**Action Plan:**
-1. Schedule compliance audit
-2. Update safety documentation
-3. Enhance training programs
-4. Implement monitoring systems
-5. Establish management review process
-"""
-        
-        elif request_type == "incident_analysis":
-            response = f"""
-**Incident Analysis Report**
-
-**Incident Details:**
-- Description: {user_input[:200]}...
-- Severity Assessment: Comprehensive investigation required
-
-**Immediate Response Actions:**
-1. Secure the area and ensure safety
-2. Provide first aid and medical attention if needed
-3. Preserve evidence and document scene
-4. Notify appropriate personnel and authorities
-
-**Investigation Protocol:**
-1. Gather witness statements and accounts
-2. Document scene conditions and evidence
-3. Review procedures and protocols
-4. Identify root causes and contributing factors
-5. Analyze equipment and environmental factors
-
-**Corrective Actions:**
-1. Implement immediate safety measures
-2. Update risk assessments and procedures
-3. Enhance training and competency requirements
-4. Improve monitoring and supervision
-5. Establish preventive measures
-
-**Follow-up:**
-- Schedule management review
-- Monitor effectiveness of corrective actions
-- Update emergency response plans
-- Conduct safety awareness training
-"""
-        
-        else:  # general request
-            response = f"""
-**AI Safety Analysis Response**
-
-**Request Summary:**
-{user_input}
-
-**Professional Assessment:**
-Based on your query, here are comprehensive safety considerations:
-
-**Risk Management:**
-1. Implement systematic risk assessment procedures
-2. Establish hazard identification processes
-3. Develop risk control measures hierarchy
-4. Monitor and review risk controls regularly
-
-**Compliance Framework:**
-1. Maintain up-to-date regulatory knowledge
-2. Document compliance activities thoroughly
-3. Establish audit and inspection schedules
-4. Implement corrective action tracking
-
-**Safety Culture:**
-1. Foster proactive safety mindset
-2. Encourage employee participation
-3. Establish clear safety responsibilities
-4. Implement recognition and reward systems
-
-**Technical Safety:**
-1. Ensure equipment safety and maintenance
-2. Implement engineering controls where possible
-3. Establish personal protective equipment programs
-4. Develop emergency response capabilities
-
-**Continuous Improvement:**
-1. Establish safety performance metrics
-2. Implement management review processes
-3. Conduct regular safety audits
-4. Foster innovation in safety practices
-
-For specific compliance requirements, please consult the relevant regulatory standards and consider professional safety consultation.
-"""
-
-        if company_name:
-            response = f"**{company_name} - Professional Safety Analysis**\n\n" + response
-
-        return response
-
-    except Exception as e:
-        logger.error(f"AI request processing error: {e}")
-        return f"AI analysis completed with limitations. Some advanced features may be unavailable. Technical details: {str(e)}"
 
 # -- ENHANCED ROUTES --
 
@@ -10538,7 +10344,7 @@ def get_profile():
             recent_activity = {
                 'documents': Document.query.filter(
                     Document.user_id == user.id,
-                    Document.uploaded_at >= week_ago
+                    Document.created_at >= week_ago
                 ).count(),
                 'incidents': Incident.query.filter(
                     Incident.reported_by == user.id,
@@ -10792,9 +10598,8 @@ def upgrade_user_plan():
         app.logger.info(f"✅ User {target_user_id} upgraded: {old_plan} → {new_plan}")
         
         # Clear cache
-        try:
-            for key in redis_client.scan_iter(f"*{target_user_id}*"):
-                redis_client.delete(key)
+        try:   # drop only this user's cached session (the old *id* scan also hit other users' keys)
+            UserCache.clear(target_user_id)
         except Exception as cache_error:
             app.logger.warning(f"⚠️ Cache clear error: {cache_error}")
         
@@ -10866,9 +10671,8 @@ def downgrade_user_plan(user_id):
         
         app.logger.info(f"✅ User {user_id} downgraded: {old_plan} → free")
         
-        try:
-            for key in redis_client.scan_iter(f"*{user_id}*"):
-                redis_client.delete(key)
+        try:   # drop only this user's cached session
+            UserCache.clear(user_id)
         except Exception as cache_error:
             app.logger.warning(f"⚠️ Cache clear error: {cache_error}")
         
@@ -11749,7 +11553,7 @@ def get_feature_usage_metrics(start_date, end_date):
     # Document uploads
     try:
         metrics['document_uploads'] = Document.query.filter(
-            Document.uploaded_at.between(start_date, end_date)
+            Document.created_at.between(start_date, end_date)
         ).count()
     except:
         metrics['document_uploads'] = 0
@@ -12731,7 +12535,7 @@ def dashboard_stats():
         document_count = Document.query.filter_by(user_id=user.id).count()
         recent_documents = Document.query.filter(
             Document.user_id == user.id,
-            Document.uploaded_at >= week_ago
+            Document.created_at >= week_ago
         ).count()
         
         # Notification statistics
@@ -12767,16 +12571,16 @@ def dashboard_stats():
         completed_tasks = Task.query.filter(
             Task.assigned_to_id == user.id,
             Task.status == 'completed',
-            Task.completed_at >= month_ago
+            Task.completion_date >= month_ago
         ).count()
         
         # AI Document statistics
-        ai_document_count = AIDocument.query.filter_by(user_id=user.id).count()
+        ai_document_count = AIRequest.query.filter(AIRequest.user_id == user.id, AIRequest.request_type.like('document_generation_%')).count()   # generated documents are logged as AIRequest rows
         
         # Monitoring statistics (if feature available)
         monitoring_alerts_count = 0
         camera_count = 0
-        if request.plan_features.get('monitoring', False) or request.is_system_team:
+        if ('monitoring' in (request.plan_features or [])) or request.is_system_team:
             monitoring_alerts_count = MonitoringAlert.query.filter_by(
                 user_id=user.id,
                 status='active'
@@ -12792,7 +12596,7 @@ def dashboard_stats():
         module_stats = {}
         
         # HSE Module stats
-        if request.plan_features.get('hse_module', False) or request.is_system_team:
+        if ('hse_module' in (request.plan_features or [])) or request.is_system_team:
             near_misses_count = NearMiss.query.filter_by(reported_by=user.id).count()
             risk_assessments_count = RiskAssessment.query.filter_by(assessed_by=user.id).count()
             
@@ -12802,7 +12606,7 @@ def dashboard_stats():
             }
         
         # Hospital Module stats
-        if request.plan_features.get('hospital_module', False) or request.is_system_team:
+        if ('hospital_module' in (request.plan_features or [])) or request.is_system_team:
             patient_incidents_count = PatientSafetyIncident.query.filter_by(reported_by=user.id).count()
             training_completed_count = TrainingRecord.query.filter_by(user_id=user.id, status='completed').count()
             
@@ -12862,10 +12666,10 @@ def dashboard_stats():
                 'is_trial': request.is_trial_active,
                 'is_system_team': request.is_system_team,
                 'features': {
-                    'monitoring': request.plan_features.get('monitoring', False),
-                    'hse_module': request.plan_features.get('hse_module', False),
-                    'hospital_module': request.plan_features.get('hospital_module', False),
-                    'supply_chain': request.plan_features.get('supply_chain_module', False)
+                    'monitoring': ('monitoring' in (request.plan_features or [])),
+                    'hse_module': ('hse_module' in (request.plan_features or [])),
+                    'hospital_module': ('hospital_module' in (request.plan_features or [])),
+                    'supply_chain': ('supply_chain_module' in (request.plan_features or []))
                 }
             },
             'usage_stats': request.usage_stats,
@@ -12891,7 +12695,7 @@ def analyze_document():
         user = request.user
         
         # Check if document analysis feature is available
-        if not request.plan_features.get('document_analysis', False) and not request.is_system_team:
+        if not ('document_analysis' in (request.plan_features or [])) and not request.is_system_team:
             return jsonify({
                 'success': False,
                 'error': 'Document analysis not available in your plan',
@@ -12958,9 +12762,9 @@ def analyze_document():
         file.save(file_path)
         
         # Create upload file record
-        upload_file = UploadFile(
+        upload_file = UploadedFile(
             user_id=user.id,
-            filename=unique_filename,
+            stored_filename=unique_filename,
             original_filename=original_filename,
             file_path=file_path,
             file_size=file_size,
@@ -12969,13 +12773,13 @@ def analyze_document():
             uploaded_at=datetime.utcnow(),
             category=request.form.get('category', 'general'),
             is_public=request.form.get('is_public', 'false').lower() == 'true',
-            tags=request.form.get('tags', ''),
-            metadata=json.dumps({
+            file_metadata={
+                'tags': request.form.get('tags', ''),
                 'upload_source': 'document_analysis',
                 'original_filename': original_filename,
                 'content_type': file.content_type,
                 'uploaded_at': datetime.utcnow().isoformat()
-            })
+            }
         )
         db.session.add(upload_file)
         db.session.flush()  # Get the ID
@@ -13051,7 +12855,7 @@ def analyze_document():
             db.session.add(notification)
             
             # If high risk, create an incident automatically
-            if risk_level == 'high' and request.plan_features.get('auto_incident_creation', False):
+            if risk_level == 'high' and ('auto_incident_creation' in (request.plan_features or [])):
                 incident_number = f"DOC-{datetime.utcnow().strftime('%Y%m%d')}-{random.randint(1000, 9999)}"
                 
                 incident = Incident(
@@ -13120,7 +12924,7 @@ def analyze_document():
                 },
                 'notifications': {
                     'created': True,
-                    'incident_created': risk_level == 'high' and request.plan_features.get('auto_incident_creation', False)
+                    'incident_created': risk_level == 'high' and ('auto_incident_creation' in (request.plan_features or []))
                 },
                 'usage_stats': request.usage_stats,
                 'plan_info': {
@@ -13185,7 +12989,7 @@ def analyze_documents_multi():
         user = request.user
         
         # Check if document analysis feature is available
-        if not request.plan_features.get('document_analysis', False) and not request.is_system_team:
+        if not ('document_analysis' in (request.plan_features or [])) and not request.is_system_team:
             return jsonify({
                 'success': False,
                 'error': 'Document analysis not available in your plan',
@@ -13279,9 +13083,9 @@ def analyze_documents_multi():
                 file.save(file_path)
                 
                 # Create upload file record
-                upload_file = UploadFile(
+                upload_file = UploadedFile(
                     user_id=user.id,
-                    filename=unique_filename,
+                    stored_filename=unique_filename,
                     original_filename=original_filename,
                     file_path=file_path,
                     file_size=file_size,
@@ -13289,17 +13093,17 @@ def analyze_documents_multi():
                     upload_type='document',
                     uploaded_at=datetime.utcnow(),
                     category=request.form.get('category', 'general'),
-                    batch_id=batch_id,
+                    upload_session_id=str(batch_id) if batch_id else None,
                     is_public=request.form.get('is_public', 'false').lower() == 'true',
-                    tags=request.form.get('tags', ''),
-                    metadata=json.dumps({
+                    file_metadata={
+                'tags': request.form.get('tags', ''),
                         'upload_source': 'batch_document_analysis',
                         'original_filename': original_filename,
                         'content_type': file.content_type,
                         'batch_id': batch_id,
                         'file_index': file_index,
                         'uploaded_at': datetime.utcnow().isoformat()
-                    })
+                    }
                 )
                 db.session.add(upload_file)
                 db.session.flush()
@@ -14092,7 +13896,7 @@ def ai_documents_generate():
         user = request.user
         
         # Check AI feature access
-        if not request.plan_features.get('ai_document_generation', False) and not request.is_system_team:
+        if not ('ai_document_generation' in (request.plan_features or [])) and not request.is_system_team:
             return jsonify({
                 'error': 'AI document generation not available in your plan',
                 'code': 'FEATURE_NOT_AVAILABLE',
@@ -14100,12 +13904,12 @@ def ai_documents_generate():
             }), 403
         
         # Check AI request limits
-        if (request.usage_stats['ai_requests']['remaining'] is not None and 
-            request.usage_stats['ai_requests']['remaining'] <= 0):
+        if ((request.usage_stats or {}).get('ai_requests', {})['remaining'] is not None and 
+            (request.usage_stats or {}).get('ai_requests', {})['remaining'] <= 0):
             return jsonify({
                 'error': 'Monthly AI request limit reached',
                 'code': 'AI_LIMIT_REACHED',
-                'usage': request.usage_stats['ai_requests']
+                'usage': (request.usage_stats or {}).get('ai_requests', {})
             }), 429
         
         data = request.get_json()
@@ -14125,16 +13929,7 @@ def ai_documents_generate():
             user.industry
         )
         
-        # Save AI document
-        ai_doc = AIDocument(
-            user_id=user.id,
-            title=data.get('title'),
-            content_type=data.get('content_type'),
-            generated_content=generated_content,
-            parameters=json.dumps(data.get('parameters', {}))
-        )
-        db.session.add(ai_doc)
-        
+        # The generated document is stored as the AIRequest row below (there is no separate AI document table)
         # Log AI request
         ai_request = AIRequest(
             user_id=user.id,
@@ -14157,11 +13952,11 @@ def ai_documents_generate():
         
         return jsonify({
             'doc': {
-                'id': ai_doc.id,
-                'title': ai_doc.title,
-                'content': ai_doc.generated_content,
-                'content_type': ai_doc.content_type,
-                'created_at': ai_doc.created_at.isoformat()
+                'id': ai_request.id,
+                'title': data.get('title'),
+                'content': generated_content,
+                'content_type': data.get('content_type'),
+                'created_at': (ai_request.created_at or datetime.utcnow()).isoformat()
             },
             'usage_stats': request.usage_stats
         }), 200
@@ -14183,12 +13978,13 @@ def ai_documents_history():
         per_page = request.args.get('per_page', 10, type=int)
         content_type = request.args.get('content_type')
         
-        query = AIDocument.query.filter_by(user_id=user.id)
+        # generated documents are the user's AIRequest rows of type document_generation_<content_type>
+        query = AIRequest.query.filter(AIRequest.user_id == user.id, AIRequest.request_type.like('document_generation_%'))
         
         if content_type:
-            query = query.filter_by(content_type=content_type)
+            query = query.filter(AIRequest.request_type == f'document_generation_{content_type}')
         
-        history = query.order_by(desc(AIDocument.created_at))\
+        history = query.order_by(desc(AIRequest.created_at))\
             .paginate(page=page, per_page=per_page, error_out=False)
         
         # Update API usage
@@ -14198,10 +13994,10 @@ def ai_documents_history():
         return jsonify({
             'history': [{
                 'id': doc.id,
-                'title': doc.title,
-                'content_type': doc.content_type,
-                'content_preview': doc.generated_content[:100] + '...' if len(doc.generated_content) > 100 else doc.generated_content,
-                'created_at': doc.created_at.isoformat()
+                'title': (_tbt_json(doc.user_input, {}) or {}).get('title') if doc.user_input else None,
+                'content_type': (doc.request_type or '').replace('document_generation_', '', 1),
+                'content_preview': ((doc.ai_response or '')[:100] + '...') if len(doc.ai_response or '') > 100 else (doc.ai_response or ''),
+                'created_at': doc.created_at.isoformat() if doc.created_at else None
             } for doc in history.items],
             'total': history.total,
             'pages': history.pages,
@@ -14223,7 +14019,7 @@ def ai_insights(module):
         user = request.user
         
         # Check AI feature access
-        if not request.plan_features.get('ai_insights', False) and not request.is_system_team:
+        if not ('ai_insights' in (request.plan_features or [])) and not request.is_system_team:
             return jsonify({
                 'error': 'AI insights not available in your plan',
                 'code': 'FEATURE_NOT_AVAILABLE',
@@ -14231,12 +14027,12 @@ def ai_insights(module):
             }), 403
         
         # Check AI request limits
-        if (request.usage_stats['ai_requests']['remaining'] is not None and 
-            request.usage_stats['ai_requests']['remaining'] <= 0):
+        if ((request.usage_stats or {}).get('ai_requests', {})['remaining'] is not None and 
+            (request.usage_stats or {}).get('ai_requests', {})['remaining'] <= 0):
             return jsonify({
                 'error': 'Monthly AI request limit reached',
                 'code': 'AI_LIMIT_REACHED',
-                'usage': request.usage_stats['ai_requests']
+                'usage': (request.usage_stats or {}).get('ai_requests', {})
             }), 429
         
         # Get module-specific data
@@ -14246,7 +14042,7 @@ def ai_insights(module):
         
         recent_documents = Document.query.filter_by(
             user_id=user.id
-        ).order_by(desc(Document.uploaded_at)).limit(10).all()
+        ).order_by(desc(Document.created_at)).limit(10).all()
         
         # Generate AI insights
         insights = generate_module_insights(module, recent_incidents, recent_documents, user.id)
@@ -14355,12 +14151,12 @@ def list_files():
         per_page = request.args.get('per_page', 20, type=int)
         file_type = request.args.get('type')
         
-        query = UploadFile.query.filter_by(user_id=user.id)
+        query = UploadedFile.query.filter_by(user_id=user.id)
         
         if file_type:
             query = query.filter_by(upload_type=file_type)
         
-        files = query.order_by(desc(UploadFile.uploaded_at))\
+        files = query.order_by(desc(UploadedFile.uploaded_at))\
             .paginate(page=page, per_page=per_page, error_out=False)
         
         # Update API usage
@@ -14370,13 +14166,13 @@ def list_files():
         return jsonify({
             'files': [{
                 'id': file.id,
-                'filename': file.filename,
+                'filename': file.stored_filename,
                 'original_filename': file.original_filename,
                 'file_type': file.upload_type,
                 'file_size': file.file_size,
                 'mime_type': file.mime_type,
                 'category': file.category,
-                'uploaded_at': file.uploaded_at.isoformat(),
+                'uploaded_at': file.uploaded_at.isoformat() if file.uploaded_at else None,
                 'is_public': file.is_public
             } for file in files.items],
             'total': files.total,
@@ -14720,176 +14516,10 @@ def module_analytics(module):
             'message': 'Please try again or contact support'
         }), 500
 
-def generate_comprehensive_module_analytics(user_id, module, timeframe, compare_previous, include_forecast, requested_metrics):
-    """Generate comprehensive analytics for a module with ISO standards"""
-    start_time = datetime.utcnow()
-    
-    with db.session() as session:
-        # Get time range based on timeframe
-        date_range = calculate_date_range(timeframe)
-        previous_range = calculate_date_range(timeframe, previous_period=True) if compare_previous else None
-        
-        # Base data collection with ISO-compliant validation
-        base_data = collect_module_base_data(session, user_id, module, date_range)
-        previous_data = collect_module_base_data(session, user_id, module, previous_range) if compare_previous else None
-        
-        # Initialize analytics structure with ISO metadata
-        analytics = {
-            'summary_metrics': calculate_iso_compliant_metrics(base_data, module),
-            'trend_analysis': analyze_trends_with_iso_standards(base_data, timeframe),
-            'performance_indicators': calculate_iso_performance_indicators(base_data, module),
-            'risk_assessment': assess_module_risks_iso_31000(base_data, module),
-            '_metadata': {
-                'data_sources': ['incidents', 'documents', 'users', 'activities'],
-                'record_count': len(base_data.get('incidents', [])),
-                'processing_time_ms': 0,
-                'data_freshness': 'real_time',
-                'quality_standards': ['ISO 9001', 'ISO 14001', 'ISO 45001', 'ISO 31000'],
-                'data_integrity_level': 'verified',
-                'audit_trail_available': True
-            }
-        }
-        
-        # Add comparative analysis if requested
-        if compare_previous and previous_data:
-            analytics['comparative_analysis'] = perform_iso_comparative_analysis(
-                base_data, previous_data, timeframe
-            )
-        
-        # Add forecasting if requested
-        if include_forecast:
-            analytics['forecast_data'] = generate_iso_forecasts(base_data, timeframe, module)
-        
-        # Filter metrics if specific ones requested
-        if requested_metrics:
-            analytics = filter_requested_metrics(analytics, requested_metrics)
-        
-        # Calculate processing time
-        processing_time = (datetime.utcnow() - start_time).total_seconds() * 1000
-        analytics['_metadata']['processing_time_ms'] = round(processing_time, 2)
-        
-        return analytics
 
-def calculate_iso_compliant_metrics(data, module):
-    """Calculate comprehensive summary metrics following ISO standards"""
-    incidents = data.get('incidents', [])
-    documents = data.get('documents', [])
-    
-    metrics = {
-        'incidents': {
-            'total': len(incidents),
-            'by_severity': count_by_severity(incidents),
-            'by_status': count_by_status(incidents),
-            'avg_resolution_time': calculate_avg_resolution_time(incidents),
-            'trend': calculate_incident_trend(incidents),
-            'iso_45001_compliance': assess_iso_45001_compliance(incidents),
-            'ohs_performance': calculate_ohs_performance(incidents)
-        },
-        'documents': {
-            'total': len(documents),
-            'by_type': count_documents_by_type(documents),
-            'total_size': sum(doc.file_size for doc in documents if doc.file_size),
-            'avg_risk_score': calculate_avg_risk_score(documents),
-            'iso_9001_compliance': assess_document_control_compliance(documents)
-        },
-        'compliance': {
-            'score': calculate_iso_compliance_score(data.get('compliance_checks', [])),
-            'checks_performed': len(data.get('compliance_checks', [])),
-            'pass_rate': calculate_compliance_pass_rate(data.get('compliance_checks', [])),
-            'non_conformities': identify_non_conformities(data.get('compliance_checks', [])),
-            'corrective_actions': track_corrective_actions(data.get('compliance_checks', []))
-        },
-        'user_engagement': {
-            'active_days': calculate_active_days(data.get('user_activities', [])),
-            'total_actions': len(data.get('user_activities', [])),
-            'most_used_features': get_most_used_features(data.get('user_activities', [])),
-            'training_effectiveness': assess_training_effectiveness(data.get('user_activities', []))
-        },
-        'environmental_metrics': calculate_iso_14001_metrics(data, module) if module == 'hse' else {},
-        'quality_metrics': calculate_iso_9001_metrics(data, module)
-    }
-    
-    # Add module-specific ISO metrics
-    module_specific_metrics = calculate_module_specific_iso_metrics(data, module)
-    metrics.update(module_specific_metrics)
-    
-    return metrics
 
-def analyze_trends_with_iso_standards(data, timeframe):
-    """Analyze trends following ISO standards"""
-    incidents = data.get('incidents', [])
-    
-    if timeframe == 'daily':
-        interval = 'hour'
-    elif timeframe == 'weekly':
-        interval = 'day'
-    else:  # monthly, quarterly, yearly
-        interval = 'week'
-    
-    trend_data = {
-        'incident_frequency': calculate_frequency_trend(incidents, interval),
-        'severity_trends': calculate_severity_trends(incidents, interval),
-        'response_time_trends': calculate_response_time_trends(incidents, interval),
-        'compliance_trends': calculate_compliance_trends(data.get('compliance_checks', []), interval),
-        'quality_trends': calculate_quality_trends(data.get('documents', []), interval),
-        'environmental_trends': calculate_environmental_trends(data.get('environmental_data', []), interval)
-    }
-    
-    return trend_data
 
-def calculate_iso_performance_indicators(data, module):
-    """Calculate key performance indicators following ISO standards"""
-    incidents = data.get('incidents', [])
-    compliance_checks = data.get('compliance_checks', [])
-    
-    kpis = {
-        'safety_performance': {
-            'incident_rate': calculate_incident_rate(incidents),
-            'severity_index': calculate_severity_index(incidents),
-            'response_efficiency': calculate_response_efficiency(incidents),
-            'lost_time_injury_rate': calculate_ltir(incidents),
-            'total_recordable_injury_rate': calculate_trir(incidents)
-        },
-        'quality_performance': {
-            'non_conformity_rate': calculate_non_conformity_rate(compliance_checks),
-            'customer_satisfaction_index': calculate_customer_satisfaction(data),
-            'process_capability_index': calculate_process_capability(data),
-            'defect_rate': calculate_defect_rate(data)
-        },
-        'environmental_performance': {
-            'carbon_footprint': calculate_carbon_footprint(data),
-            'energy_consumption': calculate_energy_consumption(data),
-            'waste_generation': calculate_waste_generation(data),
-            'resource_efficiency': calculate_resource_efficiency(data)
-        },
-        'compliance_performance': {
-            'overall_score': calculate_iso_compliance_score(compliance_checks),
-            'regulatory_gaps': identify_regulatory_gaps(compliance_checks),
-            'audit_readiness': assess_iso_audit_readiness(compliance_checks),
-            'certification_status': get_certification_status(module)
-        },
-        'operational_efficiency': {
-            'document_processing_time': calculate_doc_processing_time(data.get('documents', [])),
-            'risk_mitigation_rate': calculate_risk_mitigation_rate(data.get('risk_assessments', [])),
-            'user_productivity': calculate_user_productivity(data.get('user_activities', [])),
-            'overall_equipment_effectiveness': calculate_oee(data) if module == 'manufacturing' else None
-        }
-    }
-    
-    return kpis
 
-def assess_module_risks_iso_31000(data, module):
-    """Risk assessment following ISO 31000 standards"""
-    risks = {
-        'identified_risks': identify_risks_iso_31000(data, module),
-        'risk_matrix': create_risk_matrix(data.get('risk_assessments', [])),
-        'risk_treatment_plans': generate_risk_treatment_plans(data, module),
-        'residual_risks': calculate_residual_risks(data),
-        'risk_owners': assign_risk_owners(data, module),
-        'monitoring_controls': define_risk_controls(data, module)
-    }
-    
-    return risks
 
 def generate_industrial_module_insights(analytics_data, module, user_id):
     """Industrial-standard insights without AI dependency.
@@ -14932,90 +14562,8 @@ def generate_industrial_module_insights(analytics_data, module, user_id):
         'generated_at': datetime.utcnow().isoformat() + 'Z',
     }
 
-def prepare_industrial_context(analytics_data, module, user_id):
-    """Prepare comprehensive industrial context"""
-    with db.session() as session:
-        user = session.query(User).get(user_id)
-        company = session.query(Company).filter_by(id=user.company_id).first() if user.company_id else None
-        
-        context = {
-            'analytics_summary': {
-                'time_period': analytics_data.get('_metadata', {}).get('time_period'),
-                'key_metrics': analytics_data.get('summary_metrics', {}),
-                'trends': analytics_data.get('trend_analysis', {}),
-                'performance': analytics_data.get('performance_indicators', {})
-            },
-            'industrial_context': {
-                'module': module,
-                'industry': company.industry if company else 'general',
-                'company_size': company.size if company else 'medium',
-                'user_role': user.role,
-                'applicable_standards': get_applicable_iso_standards(module),
-                'regulatory_requirements': get_regulatory_requirements(module, company.industry if company else None)
-            },
-            'historical_data': get_historical_industrial_data(module, user_id),
-            'industry_benchmarks': get_industrial_benchmarks(module, company.industry if company else None),
-            'best_practices': get_industry_best_practices(module)
-        }
-        
-        return context
 
-def generate_statistical_insights(context):
-    """Generate insights using statistical analysis"""
-    insights = {
-        'performance_analysis': analyze_statistical_performance(context),
-        'trend_analysis': identify_statistical_trends(context),
-        'correlation_analysis': perform_correlation_analysis(context),
-        'anomaly_detection': detect_statistical_anomalies(context),
-        'predictive_indicators': calculate_predictive_indicators(context)
-    }
-    
-    return insights
 
-def generate_iso_compliant_recommendations(analytics_data, module):
-    """Generate ISO-compliant actionable recommendations"""
-    recommendations = []
-    
-    # Safety recommendations (ISO 45001)
-    if analytics_data.get('summary_metrics', {}).get('incidents', {}).get('total', 0) > 5:
-        recommendations.append({
-            'category': 'safety',
-            'priority': 'high',
-            'action': 'Implement enhanced safety training program',
-            'standard': 'ISO 45001',
-            'expected_impact': 'Reduce incident rate by 25%',
-            'timeline': '30 days',
-            'responsible_party': 'Safety Manager'
-        })
-    
-    # Quality recommendations (ISO 9001)
-    compliance_score = analytics_data.get('summary_metrics', {}).get('compliance', {}).get('score', 0)
-    if compliance_score < 90:
-        recommendations.append({
-            'category': 'quality',
-            'priority': 'medium',
-            'action': 'Conduct internal quality audit',
-            'standard': 'ISO 9001',
-            'expected_impact': 'Improve compliance score to 95%',
-            'timeline': '14 days',
-            'responsible_party': 'Quality Manager'
-        })
-    
-    # Environmental recommendations (ISO 14001)
-    if module == 'hse':
-        environmental_metrics = analytics_data.get('summary_metrics', {}).get('environmental_metrics', {})
-        if environmental_metrics.get('carbon_footprint', 0) > industry_average(module):
-            recommendations.append({
-                'category': 'environmental',
-                'priority': 'medium',
-                'action': 'Implement energy efficiency measures',
-                'standard': 'ISO 14001',
-                'expected_impact': 'Reduce carbon footprint by 15%',
-                'timeline': '90 days',
-                'responsible_party': 'Environmental Officer'
-            })
-    
-    return recommendations
 
 def get_applicable_iso_standards(module):
     """Get applicable ISO standards based on module"""
@@ -15030,52 +14578,6 @@ def get_applicable_iso_standards(module):
     return standards.get(module, standards['common'])
 
 # Industrial Document Generation Functions
-def generate_industrial_document(title, content_type, parameters, company_name, industry):
-    """Advanced industrial document generation following ISO standards"""
-    try:
-        # Validate input parameters
-        if not all([title, content_type, company_name, industry]):
-            raise ValueError("Missing required parameters for document generation")
-        
-        # Select template based on content type and industry
-        template = select_industrial_template(content_type, industry, parameters)
-        
-        # Prepare industrial context
-        context = build_industrial_context(company_name, industry, parameters)
-        
-        # Generate content using industrial templates
-        content = generate_with_industrial_templates(template, title, context, parameters)
-        
-        # Apply ISO formatting and standards
-        formatted_content = apply_iso_formatting(content, content_type, parameters)
-        
-        # Generate metadata and compliance information
-        metadata = {
-            'generation_time': datetime.utcnow().isoformat() + 'Z',
-            'content_quality_score': assess_industrial_content_quality(formatted_content),
-            'compliance_status': check_iso_compliance(formatted_content, industry),
-            'applicable_standards': get_document_iso_standards(content_type, industry),
-            'review_required': requires_technical_review(content_type),
-            'version_control': initialize_version_control()
-        }
-        
-        return {
-            'content': formatted_content,
-            'metadata': metadata,
-            'success': True
-        }
-        
-    except Exception as e:
-        logger.error(f"Industrial document generation failed: {str(e)}")
-        return {
-            'content': generate_industrial_fallback_content(title, content_type, company_name, industry),
-            'metadata': {
-                'provider': 'industrial_fallback',
-                'error': str(e),
-                'generation_time': datetime.utcnow().isoformat() + 'Z'
-            },
-            'success': False
-        }
 
 def select_industrial_template(content_type, industry, parameters):
     """Select appropriate industrial template"""
@@ -15096,140 +14598,12 @@ def select_industrial_template(content_type, industry, parameters):
     content_templates = templates.get(content_type, templates.get('default', {}))
     return content_templates.get(industry, content_templates.get('default'))
 
-def build_industrial_context(company_name, industry, parameters):
-    """Build comprehensive industrial context"""
-    context = {
-        'company': {
-            'name': company_name,
-            'industry': industry,
-            'size': parameters.get('company_size', 'medium'),
-            'location': parameters.get('location', 'global')
-        },
-        'regulatory_environment': get_industrial_regulations(industry, parameters.get('location')),
-        'safety_standards': get_industrial_safety_standards(industry),
-        'quality_standards': get_industrial_quality_standards(industry),
-        'environmental_standards': get_industrial_environmental_standards(industry),
-        'risk_factors': identify_industrial_risk_factors(industry)
-    }
-    
-    return context
 
-def apply_iso_formatting(content, content_type, parameters):
-    """Apply ISO-standard formatting to content"""
-    formatted_content = {
-        'header': generate_iso_header(content_type, parameters),
-        'document_control': generate_document_control_section(),
-        'content_body': content,
-        'footer': generate_iso_footer(),
-        'references': generate_iso_references(content_type),
-        'approval_section': generate_approval_section()
-    }
-    
-    return formatted_content
 
 # Advanced Document Analysis with Industrial Standards
-def analyze_document_content_industrial(file_path, mime_type):
-    """Advanced document analysis with industrial standards"""
-    try:
-        analysis_results = {
-            'basic_analysis': perform_industrial_basic_analysis(file_path, mime_type),
-            'content_analysis': perform_industrial_content_analysis(file_path, mime_type),
-            'compliance_analysis': perform_industrial_compliance_analysis(file_path, mime_type),
-            'risk_assessment': perform_industrial_risk_assessment(file_path, mime_type),
-            'metadata_analysis': extract_industrial_metadata(file_path)
-        }
-        
-        # Calculate comprehensive risk score following ISO 31000
-        risk_score = calculate_industrial_risk_score(analysis_results)
-        compliance_score = calculate_iso_compliance_score(analysis_results)
-        
-        # Generate industrial analysis report
-        analysis_details = {
-            "file_characteristics": analysis_results['basic_analysis'],
-            "content_insights": analysis_results['content_analysis'],
-            "compliance_status": analysis_results['compliance_analysis'],
-            "risk_factors": analysis_results['risk_assessment']['identified_risks'],
-            "recommendations": generate_industrial_recommendations(analysis_results),
-            "analysis_timestamp": datetime.utcnow().isoformat() + 'Z',
-            "analysis_confidence": calculate_industrial_analysis_confidence(analysis_results),
-            "processing_time_ms": analysis_results['basic_analysis'].get('processing_time_ms', 0),
-            "applicable_standards": get_document_iso_standards_by_content(analysis_results)
-        }
-        
-        return risk_score, compliance_score, analysis_details
-        
-    except Exception as e:
-        logger.error(f"Industrial document analysis failed for {file_path}: {str(e)}")
-        return perform_industrial_fallback_analysis(file_path, mime_type)
 
-def perform_industrial_content_analysis(file_path, mime_type):
-    """Perform advanced industrial content analysis"""
-    analysis = {}
-    
-    if mime_type == 'application/pdf':
-        analysis = analyze_pdf_content_industrial(file_path)
-    elif mime_type in ['application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document']:
-        analysis = analyze_word_content_industrial(file_path)
-    elif mime_type in ['application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']:
-        analysis = analyze_excel_content_industrial(file_path)
-    else:
-        analysis = analyze_generic_content_industrial(file_path)
-    
-    return analysis
 
-def analyze_pdf_content_industrial(file_path):
-    """Advanced PDF content analysis for industrial documents"""
-    try:
-        import PyPDF2
-        from pdfminer.high_level import extract_text
-        
-        analysis = {
-            'page_count': 0,
-            'text_length': 0,
-            'keywords': [],
-            'entities': [],
-            'sentiment': 'neutral',
-            'topics': [],
-            'compliance_keywords': [],
-            'safety_terms': [],
-            'quality_indicators': [],
-            'risk_phrases': []
-        }
-        
-        # Extract basic metadata
-        with open(file_path, 'rb') as file:
-            pdf_reader = PyPDF2.PdfReader(file)
-            analysis['page_count'] = len(pdf_reader.pages)
-        
-        # Extract and analyze text
-        text = extract_text(file_path)
-        analysis['text_length'] = len(text)
-        
-        # Perform industrial NLP analysis
-        analysis.update(perform_industrial_nlp_analysis(text))
-        
-        # Check for industrial compliance content
-        analysis['compliance_keywords'] = scan_for_industrial_compliance_keywords(text)
-        analysis['safety_terms'] = extract_safety_terminology(text)
-        analysis['quality_indicators'] = identify_quality_indicators(text)
-        analysis['risk_phrases'] = detect_risk_phrases(text)
-        
-        return analysis
-        
-    except Exception as e:
-        logger.error(f"Industrial PDF analysis error: {str(e)}")
-        return {'error': str(e)}
 
-def perform_industrial_nlp_analysis(text):
-    """Perform Industrial Natural Language Processing analysis"""
-    return {
-        'keywords': extract_industrial_keywords(text),
-        'entities': extract_industrial_entities(text),
-        'sentiment': analyze_industrial_sentiment(text),
-        'topics': extract_industrial_topics(text),
-        'readability_score': calculate_industrial_readability(text),
-        'technical_complexity': assess_technical_complexity(text)
-    }
 
 # Keep the same endpoints but enhanced functionality
 @app.route('/api/admin/analytics', methods=['GET', 'OPTIONS'])
@@ -15643,101 +15017,6 @@ def get_employee_tasks():
 
 # Add these missing endpoints that your frontend is calling:
 
-@app.route('/api/files', methods=['GET'])
-@jwt_required
-def get_files():
-    """Advanced file management with search and filtering"""
-    try:
-        user = request.user
-        user_id = user.id
-        
-        
-        page = request.args.get('page', 1, type=int)
-        per_page = request.args.get('per_page', 20, type=int)
-        folder = request.args.get('folder')
-        file_type = request.args.get('type')
-        search = request.args.get('search')
-        
-        with db.session() as session:
-            query = session.query(File).filter_by(user_id=user_id)
-            
-            # Apply filters
-            if folder:
-                query = query.filter_by(folder=folder)
-            if file_type:
-                query = query.filter(File.mime_type.like(f'%{file_type}%'))
-            if search:
-                query = query.filter(
-                    db.or_(
-                        File.original_name.ilike(f'%{search}%'),
-                        File.description.ilike(f'%{search}%')
-                    )
-                )
-            
-            total_files = query.count()
-            total_size = session.query(db.func.sum(File.file_size)).filter_by(
-                user_id=user_id
-            ).scalar() or 0
-            
-            files = query.order_by(File.uploaded_at.desc()).offset(
-                (page - 1) * per_page
-            ).limit(per_page).all()
-            
-            files_data = []
-            for file in files:
-                files_data.append({
-                    'id': file.id,
-                    'filename': file.filename,
-                    'original_name': file.original_name,
-                    'file_size': file.file_size,
-                    'formatted_size': format_file_size(file.file_size),
-                    'mime_type': file.mime_type,
-                    'folder': file.folder,
-                    'description': file.description,
-                    'uploaded_at': file.uploaded_at.isoformat(),
-                    'download_url': f'/api/files/download/{file.id}',
-                    'preview_url': f'/api/files/preview/{file.id}' if is_previewable(file.mime_type) else None
-                })
-            
-            # Folder statistics
-            folder_stats = session.query(
-                File.folder,
-                db.func.count(File.id).label('file_count'),
-                db.func.sum(File.file_size).label('total_size')
-            ).filter_by(user_id=user_id).group_by(File.folder).all()
-            
-            folders_data = []
-            for folder_stat in folder_stats:
-                folders_data.append({
-                    'name': folder_stat.folder,
-                    'file_count': folder_stat.file_count,
-                    'total_size': folder_stat.total_size,
-                    'formatted_size': format_file_size(folder_stat.total_size)
-                })
-            
-            return jsonify({
-                'success': True,
-                'files': files_data,
-                'statistics': {
-                    'total_files': total_files,
-                    'total_size': total_size,
-                    'formatted_total_size': format_file_size(total_size),
-                    'folders': folders_data
-                },
-                'pagination': {
-                    'page': page,
-                    'per_page': per_page,
-                    'total': total_files,
-                    'pages': (total_files + per_page - 1) // per_page
-                }
-            }), 200
-            
-    except Exception as e:
-        logger.error(f"Files list error: {str(e)}")
-        return jsonify({
-            'success': False,
-            'error': 'Failed to fetch files'
-        }), 500
 
 def format_file_size(size_bytes):
     """Format file size in human-readable format"""
@@ -18574,14 +17853,9 @@ def get_max_export_days(user):
 
 def log_environmental_access(user, feature, metadata=None):
     """Log environmental feature access for usage tracking"""
-    access_log = EnvironmentalAccessLog(
-        user_id=user.id,
-        feature=feature,
-        metadata=metadata or {},
-        accessed_at=datetime.utcnow(),
-        ip_address=request.remote_addr
-    )
-    db.session.add(access_log)
+    db.session.add(ActivityLog(user_id=user.id, activity_type='environmental_access', description=str(feature)[:255],
+                               timestamp=datetime.utcnow(), ip_address=request.remote_addr,
+                               activity_data=json.dumps(metadata or {}, default=str)))
     db.session.commit()
 
 def get_water_quality_tier(user):
@@ -20698,537 +19972,18 @@ def calculate_budget_variance(budget, actual_cost):
 @app.route('/api/analytics', methods=['GET'], endpoint='get_analytics_dashboard')
 @jwt_required
 def get_analytics_dashboard():
-    """Get comprehensive analytics dashboard data"""
-    try:
-        print(f"\n📊 DEBUG ANALYTICS DASHBOARD:")
-        
-        # Get user from request context (set by your jwt_required decorator)
-        user = getattr(request, 'user', None)
-        
-        if not user:
-            print(f"  ❌ ERROR: No user object in request context")
-            return jsonify({
-                'success': False,
-                'error': 'User authentication failed',
-                'code': 'AUTHENTICATION_ERROR'
-            }), 401
-        
-        user_id = user.id
-        
-        print(f"  User ID: {user_id}")
-        print(f"  User email: {user.email}")
-        print(f"  User type: {user.user_type}")
-        print(f"  Is system team: {getattr(request, 'is_system_team', False)}")
-        print(f"  Effective plan: {getattr(request, 'effective_plan', 'free')}")
-        
-        # Check analytics access based on plan (bypass for super admin)
-        if not getattr(request, 'is_system_team', False):
-            print(f"  Checking plan features...")
-            
-            # Check if analytics feature is available in plan
-            if hasattr(request, 'has_feature') and not request.has_feature('analytics_dashboard'):
-                print(f"  ❌ Plan check failed: analytics_dashboard not available")
-                return jsonify({
-                    'success': False,
-                    'error': 'Analytics dashboard not available in your plan',
-                    'code': 'FEATURE_NOT_AVAILABLE',
-                    'required_plan': 'business',  # Adjust based on your plan hierarchy
-                    'current_plan': getattr(request, 'effective_plan', 'free'),
-                    'suggestion': 'Upgrade to Business or higher plan for analytics dashboard'
-                }), 403
-            
-            # Check specific analytics features if needed
-            analytics_features = getattr(request, 'plan_features', [])
-            print(f"  Available analytics features: {analytics_features}")
-            
-        else:
-            print(f"  ✅ Super admin/system team - bypassing all plan checks")
-        
-        # Safety Metrics
-        print(f"\n  📈 Fetching safety metrics...")
-        safety_metrics = get_safety_metrics(user_id)
-        print(f"    ✅ Safety metrics fetched")
-        
-        # Compliance Analytics
-        print(f"  📊 Fetching compliance analytics...")
-        compliance_analytics = get_compliance_analytics(user_id)
-        print(f"    ✅ Compliance analytics fetched")
-        
-        # Operational Metrics
-        print(f"  ⚙️  Fetching operational metrics...")
-        operational_metrics = get_operational_metrics(user_id)
-        print(f"    ✅ Operational metrics fetched")
-        
-        # Risk Assessment (check if available in plan)
-        risk_assessment = None
-        if getattr(request, 'is_system_team', False) or 'risk_assessment' in getattr(request, 'plan_features', []):
-            print(f"  ⚠️  Fetching risk assessment...")
-            risk_assessment = get_risk_assessment(user_id)
-            print(f"    ✅ Risk assessment fetched")
-        else:
-            print(f"  ⚠️  Skipping risk assessment (not in plan)")
-        
-        # Recent Activity
-        print(f"  📅 Fetching recent activity...")
-        recent_activity = get_recent_activity(user_id)
-        print(f"    ✅ Recent activity fetched")
-        
-        # Trends and Forecasts (check if available in plan)
-        trends_forecasts = None
-        if getattr(request, 'is_system_team', False) or 'trends_forecasts' in getattr(request, 'plan_features', []):
-            print(f"  📈 Fetching trends and forecasts...")
-            trends_forecasts = get_trends_forecasts(user_id)
-            print(f"    ✅ Trends and forecasts fetched")
-        else:
-            print(f"  ⚠️  Skipping trends and forecasts (not in plan)")
-        
-        # Add plan-specific limitations to response
-        plan_limits = getattr(request, 'plan_limits', {})
-        plan_info = {
-            'current_plan': getattr(request, 'effective_plan', 'free'),
-            'is_system_team': getattr(request, 'is_system_team', False),
-            'is_trial_active': getattr(request, 'is_trial_active', False),
-            'plan_limits': plan_limits,
-            'available_features': getattr(request, 'plan_features', []),
-            'restricted_data': []  # List what's restricted due to plan
-        }
-        
-        if risk_assessment is None and not getattr(request, 'is_system_team', False):
-            plan_info['restricted_data'].append('risk_assessment')
-        if trends_forecasts is None and not getattr(request, 'is_system_team', False):
-            plan_info['restricted_data'].append('trends_forecasts')
-        
-        # For super admin/system team, add extra capabilities
-        if getattr(request, 'is_system_team', False):
-            # Super admins can see all data from all users
-            plan_info['access_level'] = 'system_wide'
-            plan_info['can_view_all_users'] = True
-            plan_info['can_export_all_data'] = True
-            plan_info['can_access_advanced_analytics'] = True
-        else:
-            plan_info['access_level'] = 'user_only'
-            plan_info['can_view_all_users'] = False
-            plan_info['can_export_all_data'] = 'advanced_export' in getattr(request, 'plan_features', [])
-            plan_info['can_access_advanced_analytics'] = 'advanced_analytics' in getattr(request, 'plan_features', [])
-        
-        print(f"\n  ✅ Analytics dashboard data fetched successfully")
-        print(f"  Plan info: {plan_info['current_plan']} (system team: {plan_info['is_system_team']})")
-        
-        return jsonify({
-            'success': True,
-            'data': {
-                'safety_metrics': safety_metrics,
-                'compliance_analytics': compliance_analytics,
-                'operational_metrics': operational_metrics,
-                'risk_assessment': risk_assessment,
-                'recent_activity': recent_activity,
-                'trends_forecasts': trends_forecasts,
-                'last_updated': datetime.utcnow().isoformat()
-            },
-            'plan_info': plan_info,
-            'limits': {
-                'data_points': plan_limits.get('analytics_data_points', 1000),
-                'refresh_rate': plan_limits.get('analytics_refresh_rate', '1h'),
-                'retention_days': plan_limits.get('analytics_retention_days', 30)
-            },
-            'access_info': {
-                'user_id': user_id,
-                'user_type': user.user_type,
-                'is_system_team': getattr(request, 'is_system_team', False),
-                'plan_check_bypassed': getattr(request, 'is_system_team', False)
-            }
-        }), 200
+    """Retired 2026-12-05: this legacy analytics view returned fixed trend verdicts and called helpers that were never
+    written. The Analytics section uses /api/powerbi/* (real data)."""
+    return jsonify({'success': False, 'code': 'MODULE_RETIRED', 'error': 'This analytics view was replaced. Open Analytics again.',
+                    'replacement': '/api/powerbi/summary'}), 410
 
-    except Exception as e:
-        print(f"❌ ERROR in get_analytics_dashboard: {e}")
-        import traceback
-        traceback.print_exc()
-        logger.error(f"Get analytics dashboard error: {e}")
-        return jsonify({
-            'success': False,
-            'error': 'Internal server error',
-            'code': 'ANALYTICS_FETCH_ERROR',
-            'debug_info': str(e) if app.debug else None
-        }), 500
 
-def get_safety_metrics(user_id):
-    """Get comprehensive safety performance metrics with real data"""
-    try:
-        # Get user and their organization context
-        user = User.query.get(user_id)
-        if not user:
-            return {}
-        
-        # Time periods for analysis
-        now = datetime.utcnow()
-        today = now.date()
-        week_ago = now - timedelta(days=7)
-        month_ago = now - timedelta(days=30)
-        three_months_ago = now - timedelta(days=90)
-        year_ago = now - timedelta(days=365)
-        
-        # 1. INCIDENT METRICS
-        incident_metrics = get_incident_metrics(user_id, now, month_ago, year_ago)
-        
-        # 2. VIOLATION METRICS
-        violation_metrics = get_violation_metrics(user_id, now, week_ago, month_ago)
-        
-        # 3. PREVENTION METRICS
-        prevention_metrics = get_prevention_metrics(user_id, now, month_ago, three_months_ago)
-        
-        # 4. COMPLIANCE METRICS
-        compliance_metrics = get_compliance_metrics(user_id, now, month_ago)
-        
-        # 5. TREND ANALYSIS
-        trend_analysis = get_safety_trends(user_id, now, three_months_ago)
-        
-        # 6. RISK ASSESSMENT
-        risk_assessment = get_risk_assessment_metrics(user_id, now, month_ago)
-        
-        return {
-            'incident_metrics': incident_metrics,
-            'violation_metrics': violation_metrics,
-            'prevention_metrics': prevention_metrics,
-            'compliance_metrics': compliance_metrics,
-            'trend_analysis': trend_analysis,
-            'risk_assessment': risk_assessment,
-            'overall_safety_score': calculate_overall_safety_score(
-                incident_metrics, violation_metrics, prevention_metrics, compliance_metrics
-            ),
-            'last_updated': now.isoformat(),
-            'period_covered': {
-                'current_month': now.strftime('%Y-%m'),
-                'last_30_days': True,
-                'comparison_period': 'previous_month'
-            }
-        }
-        
-    except Exception as e:
-        logger.error(f"Get safety metrics error for user {user_id}: {e}")
-        return get_fallback_safety_metrics()
 
-def get_incident_metrics(user_id, now, month_ago, year_ago):
-    """Get comprehensive incident metrics"""
-    try:
-        # Total incidents
-        total_incidents = Incident.query.filter_by(reported_by=user_id).count()
-        
-        # Current period incidents
-        monthly_incidents = Incident.query.filter(
-            Incident.reported_by == user_id,
-            Incident.date_reported >= month_ago
-        ).count()
-        
-        # Previous period for comparison
-        previous_month_start = month_ago - timedelta(days=30)
-        previous_month_incidents = Incident.query.filter(
-            Incident.reported_by == user_id,
-            Incident.date_reported >= previous_month_start,
-            Incident.date_reported < month_ago
-        ).count()
-        
-        # Open incidents
-        open_incidents = Incident.query.filter(
-            Incident.reported_by == user_id,
-            Incident.status.in_(['reported', 'investigating'])
-        ).count()
-        
-        # Critical incidents
-        critical_incidents = Incident.query.filter(
-            Incident.reported_by == user_id,
-            Incident.severity == 'critical'
-        ).count()
-        
-        # Incident rate calculations
-        incident_trend = calculate_incident_trend(user_id)
-        monthly_incident_rate = monthly_incidents
-        incident_rate_change = calculate_percentage_change(monthly_incidents, previous_month_incidents)
-        
-        # Average time to resolution
-        avg_resolution_time = calculate_avg_incident_resolution_time(user_id)
-        
-        # Incident by severity
-        severity_breakdown = get_incident_severity_breakdown(user_id, month_ago, now)
-        
-        return {
-            'total_incidents': total_incidents,
-            'monthly_incidents': monthly_incidents,
-            'open_incidents': open_incidents,
-            'critical_incidents': critical_incidents,
-            'monthly_incident_rate': monthly_incident_rate,
-            'incident_trend': incident_trend,
-            'incident_rate_change': incident_rate_change,
-            'avg_resolution_days': avg_resolution_time,
-            'severity_breakdown': severity_breakdown,
-            'previous_period_comparison': {
-                'current_period': monthly_incidents,
-                'previous_period': previous_month_incidents,
-                'change_percentage': incident_rate_change
-            }
-        }
-        
-    except Exception as e:
-        logger.error(f"Incident metrics error: {e}")
-        return {}
 
-def get_violation_metrics(user_id, now, week_ago, month_ago):
-    """Get safety violation metrics"""
-    try:
-        # Total violations
-        total_violations = SafetyViolation.query.join(CameraFeed).filter(
-            CameraFeed.user_id == user_id
-        ).count()
-        
-        # Recent violations
-        recent_violations = SafetyViolation.query.join(CameraFeed).filter(
-            CameraFeed.user_id == user_id,
-            SafetyViolation.timestamp >= week_ago
-        ).count()
-        
-        # Monthly violations
-        monthly_violations = SafetyViolation.query.join(CameraFeed).filter(
-            CameraFeed.user_id == user_id,
-            SafetyViolation.timestamp >= month_ago
-        ).count()
-        
-        # Previous month for comparison
-        previous_month_start = month_ago - timedelta(days=30)
-        previous_month_violations = SafetyViolation.query.join(CameraFeed).filter(
-            CameraFeed.user_id == user_id,
-            SafetyViolation.timestamp >= previous_month_start,
-            SafetyViolation.timestamp < month_ago
-        ).count()
-        
-        # Compliance rate calculation
-        compliance_rate = calculate_safety_compliance_rate(user_id, month_ago, now)
-        
-        # Common violations
-        common_violations = get_common_violations(user_id, month_ago, now)
-        
-        # Risk level distribution
-        risk_distribution = get_violation_risk_distribution(user_id, month_ago, now)
-        
-        return {
-            'total_violations': total_violations,
-            'recent_violations': recent_violations,
-            'monthly_violations': monthly_violations,
-            'compliance_rate': compliance_rate,
-            'common_violations': common_violations,
-            'risk_distribution': risk_distribution,
-            'violation_trend': calculate_violation_trend(user_id),
-            'previous_period_comparison': {
-                'current_period': monthly_violations,
-                'previous_period': previous_month_violations,
-                'change_percentage': calculate_percentage_change(monthly_violations, previous_month_violations)
-            }
-        }
-        
-    except Exception as e:
-        logger.error(f"Violation metrics error: {e}")
-        return {}
 
-def get_prevention_metrics(user_id, now, month_ago, three_months_ago):
-    """Get prevention and proactive safety metrics"""
-    try:
-        # Near misses
-        near_misses = NearMiss.query.filter_by(user_id=user_id).count()
-        recent_near_misses = NearMiss.query.filter(
-            NearMiss.user_id == user_id,
-            NearMiss.date_reported >= month_ago
-        ).count()
-        
-        # Safety observations
-        safety_observations = SafetyObservation.query.filter_by(user_id=user_id).count()
-        recent_observations = SafetyObservation.query.filter(
-            SafetyObservation.user_id == user_id,
-            SafetyObservation.date_observed >= month_ago
-        ).count()
-        
-        # Observation type breakdown
-        observation_breakdown = get_observation_type_breakdown(user_id, month_ago, now)
-        
-        # Training metrics
-        training_completion_rate = get_training_completion_rate(user_id)
-        overdue_trainings = get_overdue_trainings_count(user_id)
-        
-        # Safety inspections
-        inspections_completed = SafetyInspection.query.filter(
-            SafetyInspection.user_id == user_id,
-            SafetyInspection.status == 'completed',
-            SafetyInspection.inspection_date >= three_months_ago
-        ).count()
-        
-        avg_inspection_score = get_avg_inspection_score(user_id, three_months_ago, now)
-        
-        return {
-            'near_misses': {
-                'total': near_misses,
-                'recent': recent_near_misses,
-                'trend': calculate_near_miss_trend(user_id)
-            },
-            'safety_observations': {
-                'total': safety_observations,
-                'recent': recent_observations,
-                'type_breakdown': observation_breakdown,
-                'positive_ratio': calculate_positive_observation_ratio(user_id, month_ago, now)
-            },
-            'training_metrics': {
-                'completion_rate': training_completion_rate,
-                'overdue_trainings': overdue_trainings,
-                'avg_training_score': get_avg_training_score(user_id),
-                'training_effectiveness': calculate_training_effectiveness(user_id)
-            },
-            'inspections': {
-                'completed_count': inspections_completed,
-                'avg_compliance_rate': avg_inspection_score,
-                'open_findings': get_open_inspection_findings_count(user_id)
-            }
-        }
-        
-    except Exception as e:
-        logger.error(f"Prevention metrics error: {e}")
-        return {}
 
-def get_compliance_metrics(user_id, now, month_ago):
-    """Get compliance and regulatory metrics"""
-    try:
-        # Document compliance
-        total_documents = Document.query.filter_by(user_id=user_id).count()
-        compliant_documents = Document.query.filter(
-            Document.user_id == user_id,
-            Document.compliance_score >= 80
-        ).count()
-        
-        document_compliance_rate = (compliant_documents / total_documents * 100) if total_documents > 0 else 0
-        
-        # Audit findings
-        open_audit_findings = AuditFinding.query.filter(
-            AuditFinding.user_id == user_id,
-            AuditFinding.resolved == False
-        ).count()
-        
-        # Regulatory compliance
-        regulatory_compliance = calculate_regulatory_compliance_rate(user_id)
-        
-        # PPE Compliance
-        ppe_compliance_rate = calculate_ppe_compliance_rate(user_id, month_ago, now)
-        
-        return {
-            'document_compliance': {
-                'rate': round(document_compliance_rate, 1),
-                'total_documents': total_documents,
-                'compliant_documents': compliant_documents
-            },
-            'audit_findings': {
-                'open_findings': open_audit_findings,
-                'critical_findings': get_critical_audit_findings_count(user_id),
-                'avg_resolution_days': get_avg_audit_finding_resolution_time(user_id)
-            },
-            'regulatory_compliance': {
-                'overall_rate': regulatory_compliance,
-                'status': get_regulatory_compliance_status(regulatory_compliance)
-            },
-            'ppe_compliance': {
-                'rate': ppe_compliance_rate,
-                'trend': calculate_ppe_compliance_trend(user_id)
-            }
-        }
-        
-    except Exception as e:
-        logger.error(f"Compliance metrics error: {e}")
-        return {}
 
-def get_compliance_analytics(user_id):
-    """Get compliance analytics"""
-    try:
-        # Document compliance
-        total_documents = Document.query.filter_by(user_id=user_id).count()
-        compliant_documents = Document.query.filter(
-            Document.user_id == user_id,
-            Document.compliance_score >= 80
-        ).count()
-        
-        document_compliance_rate = (compliant_documents / total_documents * 100) if total_documents > 0 else 0
-        
-        # Training compliance
-        training_compliance = get_training_compliance_summary(user_id)
-        
-        # Audit results
-        audit_results = get_audit_results(user_id)
-        
-        # Regulatory updates tracking
-        regulatory_updates = get_regulatory_updates_status(user_id)
-        
-        return {
-            'document_compliance': {
-                'rate': round(document_compliance_rate, 1),
-                'total_documents': total_documents,
-                'compliant_documents': compliant_documents,
-                'non_compliant_documents': total_documents - compliant_documents
-            },
-            'training_compliance': training_compliance,
-            'audit_results': audit_results,
-            'regulatory_tracking': regulatory_updates,
-            'overall_compliance_score': calculate_overall_compliance_score(user_id)
-        }
-        
-    except Exception as e:
-        logger.error(f"Get compliance analytics error: {e}")
-        return {}
 
-def get_operational_metrics(user_id):
-    """Get operational performance metrics"""
-    try:
-        # Supply chain metrics
-        supply_chain_metrics = get_supply_chain_metrics(user_id)
-        
-        # Equipment metrics
-        equipment_metrics = get_equipment_metrics(user_id)
-        
-        # Environmental metrics
-        environmental_metrics = get_environmental_metrics(user_id)
-        
-        # Productivity metrics
-        productivity_metrics = get_productivity_metrics(user_id)
-        
-        return {
-            'supply_chain': supply_chain_metrics,
-            'equipment': equipment_metrics,
-            'environmental': environmental_metrics,
-            'productivity': productivity_metrics,
-            'operational_efficiency': calculate_operational_efficiency(user_id)
-        }
-        
-    except Exception as e:
-        logger.error(f"Get operational metrics error: {e}")
-        return {}
-
-def get_risk_assessment(user_id):
-    """Get risk assessment and mitigation status"""
-    try:
-        # Current risk level
-        current_risk_level = calculate_current_risk_level(user_id)
-        
-        # Risk by category
-        risk_by_category = get_risk_by_category(user_id)
-        
-        # Mitigation progress
-        mitigation_progress = get_mitigation_progress(user_id)
-        
-        # High-priority risks
-        high_priority_risks = get_high_priority_risks(user_id)
-        
-        return {
-            'current_risk_level': current_risk_level,
-            'risk_distribution': risk_by_category,
-            'mitigation_progress': mitigation_progress,
-            'high_priority_risks': high_priority_risks,
-            'risk_trend': get_risk_trend(user_id)
-        }
-        
-    except Exception as e:
-        logger.error(f"Get risk assessment error: {e}")
-        return {}
 
 # Helper functions for analytics
 def calculate_incident_trend(user_id):
@@ -21256,32 +20011,6 @@ def calculate_incident_trend(user_id):
         logger.error(f"Calculate incident trend error: {e}")
         return []
 
-def calculate_safety_compliance_rate(user_id, start_date, end_date):
-    """Calculate safety compliance rate based on violations and monitoring"""
-    try:
-        # Get total monitoring hours in period
-        total_monitoring_hours = get_total_monitoring_hours(user_id, start_date, end_date)
-        
-        # Get violations in period
-        violations_count = SafetyViolation.query.join(CameraFeed).filter(
-            CameraFeed.user_id == user_id,
-            SafetyViolation.timestamp >= start_date,
-            SafetyViolation.timestamp <= end_date
-        ).count()
-        
-        # Calculate compliance rate (higher is better)
-        if total_monitoring_hours > 0:
-            # Assume 1 violation per hour of monitoring is 0% compliance
-            max_tolerable_violations = total_monitoring_hours
-            compliance_rate = max(0, 100 - (violations_count / max_tolerable_violations * 100))
-        else:
-            compliance_rate = 100  # No monitoring means perfect compliance
-            
-        return round(compliance_rate, 1)
-        
-    except Exception as e:
-        logger.error(f"Calculate safety compliance rate error: {e}")
-        return 0.0
 
 def get_common_violations(user_id, start_date, end_date):
     """Get most common safety violations"""
@@ -21445,189 +20174,10 @@ def get_training_compliance_summary(user_id):
 @app.route('/api/analytics/export', methods=['POST'], endpoint='export_analytics')
 @jwt_required
 def export_analytics():
-    """Export analytics data in various formats with real file generation"""
-    try:
-        print(f"\n📊 DEBUG EXPORT ANALYTICS:")
-        
-        # UPDATED: More robust user access from request context
-        user = getattr(request, 'user', None)
-        if not user:
-            print(f"  ❌ ERROR: No user object in request context")
-            return jsonify({
-                'success': False,
-                'error': 'User authentication failed',
-                'code': 'AUTHENTICATION_ERROR'
-            }), 401
-        
-        user_id = user.id
-        
-        # Alternative: Also check request.user_id which your decorator sets
-        if hasattr(request, 'user_id'):
-            print(f"  User ID from request.user_id: {request.user_id}")
-        
-        print(f"  User ID from request.user: {user_id}")
-        print(f"  User email: {user.email}")
-        print(f"  User type: {user.user_type}")
-        
-        # Optional: Check if user has permission for analytics export
-        if hasattr(request, 'has_feature'):
-            can_export = request.has_feature('analytics_export')
-            print(f"  Has analytics_export feature: {can_export}")
-            
-            if not can_export:
-                return jsonify({
-                    'success': False,
-                    'error': 'Analytics export feature not available for your plan',
-                    'code': 'FEATURE_NOT_AVAILABLE',
-                    'required_plan': 'business'  # Adjust based on your plan hierarchy
-                }), 403
-        
-        data = request.get_json()
-        if not data:
-            return jsonify({
-                'success': False,
-                'error': 'No JSON data provided',
-                'code': 'VALIDATION_ERROR'
-            }), 400
-        
-        print(f"  Export request data: {data}")
-        
-        export_type = data.get('type', 'pdf').lower()  # pdf, excel, csv, json
-        analytics_types = data.get('analytics_types', ['safety', 'compliance', 'operations'])
-        date_range = data.get('date_range', 'last_30_days')
-        include_charts = data.get('include_charts', True)
-        custom_title = data.get('title', f"SafeTrack Pro Analytics Report - {datetime.utcnow().strftime('%Y-%m-%d')}")
-        
-        print(f"  Export type: {export_type}")
-        print(f"  Analytics types: {analytics_types}")
-        print(f"  Date range: {date_range}")
-        print(f"  Include charts: {include_charts}")
-        
-        # Validate export type
-        valid_export_types = ['pdf', 'excel', 'csv', 'json']
-        if export_type not in valid_export_types:
-            return jsonify({
-                'success': False,
-                'error': f'Invalid export type. Must be one of: {", ".join(valid_export_types)}',
-                'code': 'INVALID_EXPORT_TYPE'
-            }), 400
-        
-        # Validate analytics types
-        valid_analytics_types = ['safety', 'compliance', 'operations', 'supplychain', 'incidents']
-        for analytics_type in analytics_types:
-            if analytics_type not in valid_analytics_types:
-                return jsonify({
-                    'success': False,
-                    'error': f'Invalid analytics type: {analytics_type}. Must be one of: {", ".join(valid_analytics_types)}',
-                    'code': 'INVALID_ANALYTICS_TYPE'
-                }), 400
-        
-        # Generate export data based on types
-        export_data = {}
-        metadata = {
-            'export_type': export_type,
-            'date_range': date_range,
-            'generated_at': datetime.utcnow().isoformat(),
-            'user_id': user_id,
-            'user_name': user.name,
-            'company_name': user.company_name,
-            'analytics_types': analytics_types,
-            'include_charts': include_charts,
-            'user_plan': getattr(request, 'effective_plan', 'free')  # From your JWT decorator
-        }
-        
-        print(f"  Generating analytics data for types: {analytics_types}")
-        
-        if 'safety' in analytics_types:
-            export_data['safety'] = get_safety_metrics(user_id)
-            print(f"  ✅ Generated safety metrics")
-        
-        if 'compliance' in analytics_types:
-            export_data['compliance'] = get_compliance_analytics(user_id)
-            print(f"  ✅ Generated compliance analytics")
-        
-        if 'operations' in analytics_types:
-            export_data['operations'] = get_operational_metrics(user_id)
-            print(f"  ✅ Generated operational metrics")
-        
-        if 'supplychain' in analytics_types:
-            export_data['supplychain'] = get_supplychain_metrics(user_id)
-            print(f"  ✅ Generated supplychain metrics")
-        
-        if 'incidents' in analytics_types:
-            export_data['incidents'] = get_incident_analytics(user_id, date_range)
-            print(f"  ✅ Generated incident analytics")
-        
-        print(f"  Generating {export_type} file...")
-        
-        # Generate the actual file based on type
-        file_path, filename = generate_export_file(
-            export_data, 
-            export_type, 
-            user_id, 
-            metadata,
-            custom_title,
-            include_charts
-        )
-        
-        if not file_path:
-            print(f"  ❌ Failed to generate export file")
-            return jsonify({
-                'success': False,
-                'error': 'Failed to generate export file',
-                'code': 'FILE_GENERATION_FAILED'
-            }), 500
-        
-        print(f"  File generated: {filename}")
-        print(f"  File path: {file_path}")
-        
-        # Create export record in database
-        export_record = AnalyticsExport(
-            user_id=user_id,
-            export_type=export_type,
-            filename=filename,
-            file_path=file_path,
-            analytics_types=','.join(analytics_types),
-            date_range=date_range,
-            file_size=os.path.getsize(file_path),
-            status='completed'
-        )
-        db.session.add(export_record)
-        db.session.commit()
-        
-        print(f"  Created export record ID: {export_record.id}")
-        
-        # Log the export action
-        log_admin_action(
-            user_id, 
-            f"Exported analytics: {export_type} for {', '.join(analytics_types)}", 
-            "analytics_export", 
-            export_record.id
-        )
-        
-        print(f"  ✅ Export completed successfully")
-        
-        return jsonify({
-            'success': True,
-            'message': 'Analytics export generated successfully',
-            'export_id': export_record.id,
-            'download_url': f'/api/analytics/export/download/{export_record.id}',
-            'filename': filename,
-            'file_size': export_record.file_size,
-            'metadata': metadata
-        }), 200
-        
-    except Exception as e:
-        print(f"❌ ERROR in export_analytics: {e}")
-        import traceback
-        traceback.print_exc()
-        logger.error(f"Export analytics error: {e}")
-        db.session.rollback()
-        return jsonify({
-            'success': False,
-            'error': 'Internal server error',
-            'code': 'INTERNAL_SERVER_ERROR'
-        }), 500
+    """Retired 2026-12-05: this legacy analytics view returned fixed trend verdicts and called helpers that were never
+    written. The Analytics section uses /api/powerbi/* (real data)."""
+    return jsonify({'success': False, 'code': 'MODULE_RETIRED', 'error': 'This analytics view was replaced. Open Analytics again.',
+                    'replacement': '/api/powerbi/summary'}), 410
 
 def generate_export_file(export_data, export_type, user_id, metadata, title, include_charts):
     """Generate export file in the requested format"""
@@ -26252,43 +24802,41 @@ def reset_password():
 @app.route('/ai/assess-risk', methods=['POST'], endpoint='assess_risk')
 @jwt_required
 def assess_risk():
-    """AI risk assessment for safety and environmental factors"""
+    """AI risk assessment of the environment / protocols / incidents the user describes (DeepSeek via call_gemini).
+    No fixed answers: if the AI is unavailable the user is told so."""
+    data = request.get_json(silent=True) or {}
+    environment = str(data.get('environment', ''))[:4000]
+    protocols = str(data.get('protocols', ''))[:4000]
+    incidents = str(data.get('incidents', ''))[:4000]
+    if not (environment.strip() or protocols.strip() or incidents.strip()):
+        return jsonify({'success': False, 'error': 'Describe the environment, protocols or incidents to assess.'}), 400
+    prompt = (
+        'You are an HSE risk assessor. From the description below, return JSON with keys: risk_score (0-100 integer), '
+        'risk_level (low|medium|high|critical), factors (list of the specific hazards / weaknesses found in THIS text), '
+        'recommendations (list of concrete controls), confidence (0-100, how sure you are given how much detail was given). '
+        'Use only what the text says; if detail is missing, say so in factors and lower the confidence.\n\n'
+        f'Environment: {environment}\nProtocols: {protocols}\nIncidents: {incidents}')
     try:
-        data = request.get_json()
-        environment = data.get('environment', '')
-        protocols = data.get('protocols', '')
-        incidents = data.get('incidents', '')
-        
-        # Combine all text for analysis
-        analysis_text = f"Environment: {environment}. Protocols: {protocols}. Incidents: {incidents}"
-        
-        # Use your sentiment/risk assessment model
-        risk_result = risk_assessment_model(analysis_text)
-        
-        # Calculate risk score based on model output
-        risk_score = calculate_risk_score(risk_result)
-        risk_level = get_risk_level(risk_score)
-        
-        return jsonify({
-            'success': True,
-            'risk_score': risk_score,
-            'risk_level': risk_level,
-            'factors': [
-                'Inadequate safety protocols in described area',
-                'Potential electrical hazards identified', 
-                'Emergency response procedures need review'
-            ],
-            'recommendations': [
-                'Implement additional safety signage',
-                'Schedule safety training session',
-                'Conduct equipment inspection'
-            ],
-            'confidence': 87
-        }), 200
-        
+        result, model_info, usage, dur = call_gemini(prompt, json_mode=True, temperature=0.2, max_tokens=1500,
+                                                     feature='risk_assessment', current_user=request.user)
     except Exception as e:
-        logger.error(f"Risk assessment error: {str(e)}")
-        return jsonify({'success': False, 'error': 'Risk assessment failed'}), 500
+        logger.error(f"Risk assessment AI error: {e}")
+        return jsonify({'success': False, 'error': 'The AI risk assessment is not available right now. Please try again.'}), 503
+    r = result if isinstance(result, dict) else {}
+    try:
+        score = max(0, min(100, int(round(float(r.get('risk_score', 0))))))
+    except (TypeError, ValueError):
+        score = None
+    level = str(r.get('risk_level') or (get_risk_level(score) if score is not None else 'unknown')).lower()
+    return jsonify({
+        'success': True,
+        'risk_score': score,
+        'risk_level': level,
+        'factors': [str(x) for x in (r.get('factors') or [])][:12],
+        'recommendations': [str(x) for x in (r.get('recommendations') or [])][:12],
+        'confidence': r.get('confidence'),
+        'source': 'ai',
+    }), 200
 
 @app.route('/ai/analyze-environmental', methods=['POST'], endpoint='analyze_environmental_data')
 @jwt_required
@@ -26332,135 +24880,6 @@ def analyze_environmental_data():
 
 from typing import Dict, Any
 
-def calculate_risk_score(model_output: Dict[str, Any], data_context: Dict[str, Any] = None) -> int:
-    """
-    Calculate comprehensive risk score from model output and data context.
-    
-    Args:
-        model_output: Raw output from risk assessment model
-        data_context: Additional context data (sensor readings, historical data, etc.)
-    
-    Returns:
-        int: Risk score between 0-100
-    """
-    try:
-        # If we have a risk assessment pipeline, use it
-        if risk_assessment_pipeline is not None and 'text' in data_context:
-            # Prepare text for risk assessment
-            text = data_context.get('text', '')
-            if len(text) > current_app.config.get('MODEL_MAX_LENGTH', 512):
-                text = text[:current_app.config.get('MODEL_MAX_LENGTH', 512)]
-            
-            # Get risk prediction
-            results = risk_assessment_pipeline(text)
-            
-            # Extract risk probability
-            risk_probability = 0.5  # Default
-            
-            for result in results:
-                if 'risk' in result['label'].lower() or 'high' in result['label'].lower():
-                    risk_probability = result['score']
-                    break
-                elif 'label' in result and result['label'] in ['LABEL_1', 'POSITIVE']:
-                    risk_probability = 1 - result['score']  # Invert if it's positive sentiment
-            
-            base_score = int(risk_probability * 100)
-            
-        else:
-            # Fallback: Calculate from various factors
-            base_score = 50
-            
-            # Consider different risk factors
-            factors = []
-            
-            # Historical incidents
-            if data_context and 'historical_incidents' in data_context:
-                incidents = data_context['historical_incidents']
-                if incidents > 5:
-                    factors.append(30)
-                elif incidents > 2:
-                    factors.append(15)
-                else:
-                    factors.append(5)
-            
-            # Sensor data abnormalities
-            if data_context and 'sensor_abnormalities' in data_context:
-                abnormalities = data_context['sensor_abnormalities']
-                factor = min(abnormalities * 5, 40)
-                factors.append(factor)
-            
-            # Time since last inspection
-            if data_context and 'days_since_inspection' in data_context:
-                days = data_context['days_since_inspection']
-                if days > 365:
-                    factors.append(25)
-                elif days > 180:
-                    factors.append(15)
-                elif days > 90:
-                    factors.append(8)
-            
-            # Environmental factors
-            if data_context:
-                # Weather conditions
-                if data_context.get('weather_risk', False):
-                    factors.append(20)
-                
-                # Time of day (night operations are riskier)
-                if data_context.get('is_night_operation', False):
-                    factors.append(15)
-                
-                # High-risk activity flag
-                if data_context.get('high_risk_activity', False):
-                    factors.append(25)
-            
-            # Calculate weighted average if we have factors
-            if factors:
-                # Weight recent factors more heavily
-                weights = [1.0 + (0.1 * i) for i in range(len(factors))]
-                weighted_sum = sum(f * w for f, w in zip(factors, weights))
-                total_weight = sum(weights)
-                base_score = int(weighted_sum / total_weight)
-        
-        # Apply modifiers based on specific conditions
-        modifiers = []
-        
-        # PPE compliance rate
-        if data_context and 'ppe_compliance_rate' in data_context:
-            compliance_rate = data_context['ppe_compliance_rate']
-            if compliance_rate < 0.7:  # Less than 70% compliance
-                modifiers.append(15)
-            elif compliance_rate < 0.9:  # Less than 90% compliance
-                modifiers.append(8)
-        
-        # Training completion
-        if data_context and 'training_completion' in data_context:
-            training = data_context['training_completion']
-            if training < 0.8:  # Less than 80% training completed
-                modifiers.append(10)
-        
-        # Equipment maintenance
-        if data_context and 'equipment_maintenance_score' in data_context:
-            maintenance = data_context['equipment_maintenance_score']
-            if maintenance < 0.6:  # Poor maintenance
-                modifiers.append(20)
-        
-        # Apply modifiers
-        for modifier in modifiers:
-            base_score = min(100, base_score + modifier)
-        
-        # Ensure score is within bounds
-        final_score = min(max(base_score, 0), 100)
-        
-        # Add some randomness to avoid identical scores (optional)
-        final_score += np.random.randint(-2, 3)
-        final_score = min(max(final_score, 0), 100)
-        
-        logger.debug(f"Calculated risk score: {final_score} (base: {base_score}, modifiers: {modifiers})")
-        return final_score
-        
-    except Exception as e:
-        logger.error(f"Error calculating risk score: {e}")
-        return 50  # Default medium risk
 
 def get_risk_level(score: int) -> str:
     """
@@ -26758,197 +25177,6 @@ def analyze_air_quality(air_data: Dict[str, Any]) -> Dict[str, Any]:
             'error': str(e)
         }
 
-def analyze_water_quality(water_data: Dict[str, Any]) -> Dict[str, Any]:
-    """
-    Analyze water quality data using AI models and sensor readings.
-    
-    Args:
-        water_data: Dictionary containing water quality parameters
-            Expected keys: ph, turbidity, tds, chlorine, temperature, conductivity
-    
-    Returns:
-        Dict containing quality score, level, and detailed analysis
-    """
-    try:
-        # Default values
-        base_score = 85  # Start with good assumption
-        
-        # Extract parameters with safety checks
-        parameters = {
-            'ph': float(water_data.get('ph', 7.0)),
-            'turbidity': float(water_data.get('turbidity', 0)),  # NTU
-            'tds': float(water_data.get('tds', 0)),              # Total Dissolved Solids (mg/L)
-            'chlorine': float(water_data.get('chlorine', 0)),    # Residual chlorine (mg/L)
-            'temperature': float(water_data.get('temperature', 20)),
-            'conductivity': float(water_data.get('conductivity', 0)),  # µS/cm
-            'coliform': water_data.get('coliform', 'absent')  # present/absent
-        }
-        
-        # Calculate individual parameter scores (0-100, higher is better)
-        param_scores = {}
-        
-        # pH scoring (optimal: 6.5-8.5 for drinking water)
-        ph = parameters['ph']
-        if 6.5 <= ph <= 8.5:
-            param_scores['ph'] = 100
-        elif 6.0 <= ph <= 9.0:
-            param_scores['ph'] = 80 - (abs(ph - 7.25) / 1.75 * 20)
-        elif 5.5 <= ph <= 9.5:
-            param_scores['ph'] = 50 - (abs(ph - 7.25) / 2.25 * 30)
-        else:
-            param_scores['ph'] = 20
-        
-        # Turbidity scoring (WHO: <1 NTU, preferably <0.1)
-        turbidity = parameters['turbidity']
-        if turbidity <= 0.1:
-            param_scores['turbidity'] = 100
-        elif turbidity <= 1:
-            param_scores['turbidity'] = 90 - ((turbidity - 0.1) / 0.9 * 20)
-        elif turbidity <= 5:
-            param_scores['turbidity'] = 70 - ((turbidity - 1) / 4 * 30)
-        elif turbidity <= 10:
-            param_scores['turbidity'] = 40 - ((turbidity - 5) / 5 * 20)
-        else:
-            param_scores['turbidity'] = 20
-        
-        # TDS scoring (WHO: <600 mg/L for good taste)
-        tds = parameters['tds']
-        if tds <= 300:
-            param_scores['tds'] = 100
-        elif tds <= 600:
-            param_scores['tds'] = 90 - ((tds - 300) / 300 * 20)
-        elif tds <= 900:
-            param_scores['tds'] = 70 - ((tds - 600) / 300 * 30)
-        elif tds <= 1200:
-            param_scores['tds'] = 40 - ((tds - 900) / 300 * 20)
-        else:
-            param_scores['tds'] = 10
-        
-        # Chlorine scoring (optimal: 0.2-2.0 mg/L for residual disinfection)
-        chlorine = parameters['chlorine']
-        if 0.2 <= chlorine <= 2.0:
-            param_scores['chlorine'] = 100
-        elif 0.1 <= chlorine <= 3.0:
-            param_scores['chlorine'] = 80 - (abs(chlorine - 1.1) / 1.9 * 20)
-        elif 0.05 <= chlorine <= 4.0:
-            param_scores['chlorine'] = 50 - (abs(chlorine - 1.1) / 2.9 * 30)
-        else:
-            param_scores['chlorine'] = 20
-        
-        # Temperature scoring (optimal: 10-15°C for drinking water)
-        temp = parameters['temperature']
-        if 10 <= temp <= 15:
-            param_scores['temperature'] = 100
-        elif 5 <= temp <= 20:
-            param_scores['temperature'] = 80 - (abs(temp - 12.5) / 7.5 * 20)
-        elif 0 <= temp <= 25:
-            param_scores['temperature'] = 50 - (abs(temp - 12.5) / 12.5 * 30)
-        else:
-            param_scores['temperature'] = 20
-        
-        # Coliform presence (critical parameter)
-        coliform = parameters['coliform']
-        if coliform == 'absent':
-            param_scores['coliform'] = 100
-        else:
-            param_scores['coliform'] = 10  # Very low score if present
-        
-        # Calculate weighted overall score
-        weights = {
-            'coliform': 0.35,     # Most critical - biological contamination
-            'turbidity': 0.20,    # Indicates particle contamination
-            'chlorine': 0.15,     # Disinfection effectiveness
-            'ph': 0.15,
-            'tds': 0.10,
-            'temperature': 0.05
-        }
-        
-        weighted_score = 0
-        total_weight = 0
-        
-        for param, score in param_scores.items():
-            if param in weights:
-                weighted_score += score * weights[param]
-                total_weight += weights[param]
-        
-        if total_weight > 0:
-            base_score = weighted_score / total_weight
-        
-        # Apply AI model analysis if available
-        if sentiment_pipeline is not None and 'text_description' in water_data:
-            try:
-                description = water_data['text_description']
-                if len(description) > 100:
-                    # Analyze sentiment of water quality description
-                    result = sentiment_pipeline(description[:512])[0]
-                    
-                    # Map sentiment to water quality adjustment
-                    if result['label'] in ['POSITIVE', 'LABEL_2']:
-                        sentiment_adjustment = 5
-                    elif result['label'] in ['NEGATIVE', 'LABEL_0']:
-                        sentiment_adjustment = -15  # More weight for water safety
-                    else:
-                        sentiment_adjustment = 0
-                    
-                    base_score = min(100, max(0, base_score + sentiment_adjustment))
-                    
-            except Exception as e:
-                logger.debug(f"Sentiment analysis failed for water quality: {e}")
-        
-        # Ensure score is within bounds
-        final_score = min(max(int(base_score), 0), 100)
-        
-        # Determine water quality level
-        wqi_level = "EXCELLENT"
-        if final_score < 40:
-            wqi_level = "UNSAFE"
-        elif final_score < 60:
-            wqi_level = "POOR"
-        elif final_score < 75:
-            wqi_level = "FAIR"
-        elif final_score < 90:
-            wqi_level = "GOOD"
-        
-        # Generate recommendations based on analysis
-        recommendations = []
-        
-        if param_scores.get('coliform', 100) < 50:
-            recommendations.append("BOIL WATER BEFORE USE - Biological contamination detected")
-            recommendations.append("Conduct emergency disinfection")
-        
-        if parameters['turbidity'] > 5:
-            recommendations.append("Improve filtration system")
-            recommendations.append("Increase coagulation/flocculation if treating surface water")
-        
-        if not (0.2 <= parameters['chlorine'] <= 2.0):
-            if parameters['chlorine'] < 0.2:
-                recommendations.append("Increase chlorine dosage for proper disinfection")
-            else:
-                recommendations.append("Reduce chlorine levels to safe range")
-        
-        # Build comprehensive response
-        return {
-            'score': final_score,
-            'wqi_level': wqi_level,
-            'parameter_scores': param_scores,
-            'parameters': parameters,
-            'recommendations': recommendations,
-            'analysis_timestamp': datetime.now().isoformat(),
-            'safety_status': get_water_safety_status(final_score),
-            'compliance_level': get_water_compliance_level(parameters)
-        }
-        
-    except Exception as e:
-        logger.error(f"Error analyzing water quality: {e}")
-        # Return default analysis
-        return {
-            'score': 82,
-            'wqi_level': 'GOOD',
-            'parameters': water_data,
-            'recommendations': ['Regular testing recommended'],
-            'analysis_timestamp': datetime.now().isoformat(),
-            'error': str(e)
-        }
 
 # Additional helper functions
 def get_air_quality_health_impact(score: int) -> Dict[str, str]:
@@ -28146,7 +26374,7 @@ def upload_document():
                 'limit': PLANS.get(get_effective_plan(user), {}).get('limits', {}).get('uploads_per_month', 0),
                 'current_usage': Document.query.filter(
                     Document.user_id == user_id,
-                    Document.uploaded_at >= datetime.utcnow().replace(day=1)
+                    Document.created_at >= datetime.utcnow().replace(day=1)
                 ).count()
             }), 403
 
@@ -28251,64 +26479,6 @@ def upload_document():
         return jsonify({'error': 'Internal server error'}), 500
 
 
-@app.route('/api/ai/documents/history', methods=['GET'], endpoint='get_ai_document_history')
-@jwt_required
-def get_ai_document_history():
-    """Get AI document generation history - Scoped by company or user"""
-    try:
-        current_user = request.user
-        is_super_admin = check_super_admin()
-        
-        # ✅ Check if user has access
-        if not is_super_admin:
-            if not has_document_feature_access(current_user, 'view'):
-                return jsonify({
-                    'success': False,
-                    'error': 'Document history not available in your plan',
-                    'code': 'FEATURE_NOT_AVAILABLE',
-                    'current_plan': getattr(current_user, 'subscription_plan', 'free')
-                }), 403
-        
-        # ✅ Apply scope
-        if is_super_admin:
-            ai_documents = AIDocument.query.order_by(AIDocument.created_at.desc()).limit(20).all()
-        else:
-            company_id = getattr(current_user, 'company_id', None)
-            if company_id:
-                ai_documents = AIDocument.query.filter_by(
-                    company_id=company_id
-                ).order_by(AIDocument.created_at.desc()).limit(20).all()
-            else:
-                ai_documents = AIDocument.query.filter_by(
-                    user_id=current_user.id
-                ).order_by(AIDocument.created_at.desc()).limit(20).all()
-        
-        documents_data = []
-        for doc in ai_documents:
-            documents_data.append({
-                'id': doc.id,
-                'title': doc.title,
-                'template': doc.template,
-                'status': doc.status,
-                'created_at': doc.created_at.isoformat(),
-                'completed_at': doc.completed_at.isoformat() if doc.completed_at else None,
-                'company_id': getattr(doc, 'company_id', None),
-                'user_id': doc.user_id
-            })
-        
-        return jsonify({
-            'success': True,
-            'documents': documents_data,
-            'count': len(documents_data),
-            'scope': 'all' if is_super_admin else ('company' if getattr(current_user, 'company_id', None) else 'user'),
-            'access_level': 'super_admin' if is_super_admin else 'user'
-        }), 200
-    except Exception as e:
-        current_app.logger.error(f"AI document history error: {str(e)}")
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
 
 @app.route('/api/ai/insights/<module>', methods=['GET'], endpoint='get_ai_insights')
 @jwt_required
@@ -29468,7 +27638,7 @@ def handle_disconnect():
 @jwt_required
 def handle_join_user_room(data):
     """Join user-specific room for real-time updates"""
-    user_id = user.id
+    user_id = request.user_id
     join_room(f'user_{user_id}')
     logger.info(f'User {user_id} joined their room')
     emit('room_joined', {'room': f'user_{user_id}', 'timestamp': datetime.utcnow().isoformat()})
@@ -29576,125 +27746,6 @@ def create_team():
         db.session.rollback()
         return jsonify({'error': 'Internal server error'}), 500
 
-@app.route('/api/permits', methods=['GET'], endpoint='get_permits')
-@jwt_required
-def get_permits():
-    """Get permits with advanced filtering"""
-    try:
-        user_id = user.id
-        page = request.args.get('page', 1, type=int)
-        per_page = request.args.get('per_page', 10, type=int)
-        status = request.args.get('status')
-        permit_type = request.args.get('type')
-        risk_level = request.args.get('risk_level')
-        start_date = request.args.get('start_date')
-        end_date = request.args.get('end_date')
-        sort_by = request.args.get('sort_by', 'created_at')
-        sort_order = request.args.get('sort_order', 'desc')
-
-        # Build query - users can see their own permits and permits they approved
-        query = Permit.query.filter(
-            or_(
-                Permit.user_id == user_id,
-                Permit.approved_by == user_id
-            )
-        )
-
-        # Apply filters
-        if status:
-            query = query.filter_by(status=status)
-        if permit_type:
-            query = query.filter_by(permit_type=permit_type)
-        if risk_level:
-            query = query.filter_by(risk_level=risk_level)
-        if start_date:
-            start_date_obj = datetime.fromisoformat(start_date.replace('Z', '+00:00'))
-            query = query.filter(Permit.start_date >= start_date_obj)
-        if end_date:
-            end_date_obj = datetime.fromisoformat(end_date.replace('Z', '+00:00'))
-            query = query.filter(Permit.end_date <= end_date_obj)
-
-        # Apply sorting
-        if sort_by == 'start_date':
-            if sort_order == 'asc':
-                query = query.order_by(Permit.start_date.asc())
-            else:
-                query = query.order_by(Permit.start_date.desc())
-        elif sort_by == 'risk_level':
-            risk_order = case(
-                (Permit.risk_level == 'critical', 1),
-                (Permit.risk_level == 'high', 2),
-                (Permit.risk_level == 'medium', 3),
-                (Permit.risk_level == 'low', 4),
-                else_=5
-            )
-            if sort_order == 'asc':
-                query = query.order_by(risk_order.asc())
-            else:
-                query = query.order_by(risk_order.desc())
-        else:  # created_at
-            if sort_order == 'asc':
-                query = query.order_by(Permit.created_at.asc())
-            else:
-                query = query.order_by(Permit.created_at.desc())
-
-        # Paginate results
-        permits = query.paginate(page=page, per_page=per_page, error_out=False)
-
-        permits_data = []
-        for permit in permits.items:
-            # Calculate days remaining
-            days_remaining = (permit.end_date.date() - datetime.utcnow().date()).days
-            is_expired = days_remaining < 0
-            is_expiring_soon = 0 <= days_remaining <= 7
-
-            permits_data.append({
-                'id': permit.id,
-                'permit_number': permit.permit_number,
-                'permit_type': permit.permit_type,
-                'title': permit.title,
-                'description': permit.description,
-                'location': permit.location,
-                'start_date': permit.start_date.isoformat(),
-                'end_date': permit.end_date.isoformat(),
-                'status': permit.status,
-                'risk_level': permit.risk_level,
-                'required_ppe': json.loads(permit.required_ppe) if permit.required_ppe else [],
-                'safety_precautions': permit.safety_precautions,
-                'applicant': {
-                    'id': permit.applicant.id,
-                    'name': permit.applicant.name,
-                    'email': permit.applicant.email
-                },
-                'approver': {
-                    'id': permit.approver.id if permit.approver else None,
-                    'name': permit.approver.name if permit.approver else None
-                } if permit.approved_by else None,
-                'approved_at': permit.approved_at.isoformat() if permit.approved_at else None,
-                'rejection_reason': permit.rejection_reason,
-                'department': {
-                    'id': permit.department.id if permit.department else None,
-                    'name': permit.department.name if permit.department else None
-                },
-                'days_remaining': days_remaining,
-                'is_expired': is_expired,
-                'is_expiring_soon': is_expiring_soon,
-                'can_approve': permit.status == 'pending' and permit.user_id != user_id  # Can't approve own permits
-            })
-
-        return jsonify({
-            'permits': permits_data,
-            'pagination': {
-                'total': permits.total,
-                'pages': permits.pages,
-                'current_page': page,
-                'per_page': per_page
-            }
-        }), 200
-
-    except Exception as e:
-        logger.error(f"Get permits error: {e}")
-        return jsonify({'error': 'Internal server error'}), 500
 
 
 
@@ -29887,63 +27938,6 @@ def approve_permit(permit_id):
         db.session.rollback()
         return jsonify({'error': 'Internal server error'}), 500
 
-@app.route('/api/permits/<int:permit_id>/reject', methods=['POST'], endpoint='reject_permit')
-@jwt_required
-def reject_permit(permit_id):
-    """Reject a permit application"""
-    try:
-        user_id = user.id
-        data = request.get_json()
-
-        permit = Permit.query.get(permit_id)
-        if not permit:
-            return jsonify({'error': 'Permit not found'}), 404
-
-        # Check permissions (same as approve)
-        if permit.user_id == user_id:
-            return jsonify({'error': 'Cannot reject your own permit'}), 403
-
-        user = User.query.get(user_id)
-        approver_roles = ['Safety Officer', 'Site Supervisor', 'Manager', 'Administrator']
-        if user.role not in approver_roles:
-            return jsonify({'error': 'Insufficient permissions to reject permits'}), 403
-
-        rejection_reason = data.get('rejection_reason', '')
-        if not rejection_reason:
-            return jsonify({'error': 'Rejection reason is required'}), 400
-
-        # Update permit status
-        permit.status = 'rejected'
-        permit.approved_by = user_id
-        permit.approved_at = datetime.utcnow()
-        permit.rejection_reason = rejection_reason
-        permit.updated_at = datetime.utcnow()
-
-        db.session.commit()
-
-        # Create notification for applicant
-        create_notification(
-            permit.user_id,
-            "Permit Rejected",
-            f"Your permit '{permit.title}' was rejected. Reason: {rejection_reason}",
-            "error",
-            "medium",
-            f"/permits/{permit.id}"
-        )
-
-        return jsonify({
-            'message': 'Permit rejected successfully',
-            'permit': {
-                'id': permit.id,
-                'status': permit.status,
-                'rejection_reason': rejection_reason
-            }
-        }), 200
-
-    except Exception as e:
-        logger.error(f"Reject permit error: {e}")
-        db.session.rollback()
-        return jsonify({'error': 'Internal server error'}), 500
 
 def _training_role_required(training, user):
     """True when the user's role is listed in the course's required_roles (JSON text); bad JSON -> False."""
@@ -30637,60 +28631,6 @@ def upgrade_subscription():
 
 
 # ============== HELPER FUNCTIONS ==============
-def get_team_performance_stats():
-    """Get SafetyPro team performance statistics"""
-    today = datetime.utcnow().date()
-    one_week_ago = today - timedelta(days=7)
-    
-    # Get team members
-    team_members = User.query.filter(
-        (User.user_type.in_(['safetypro', 'system', 'platform_owner'])) |
-        (User.admin_role == 'safetypro')
-    ).filter_by(is_active=True).all()
-    
-    team_stats = []
-    for member in team_members:
-        # Count approvals in last 7 days
-        approvals = AdminApprovalLog.query.filter_by(
-            approved_by=member.id,
-            action='approved'
-        ).filter(
-            AdminApprovalLog.created_at >= one_week_ago
-        ).count()
-        
-        # Average approval time for this member
-        avg_time_result = db.session.query(
-            func.avg(func.extract('epoch', AdminApprovalLog.created_at - User.created_at))
-        ).join(User, AdminApprovalLog.user_id == User.id
-        ).filter(
-            AdminApprovalLog.approved_by == member.id,
-            AdminApprovalLog.action == 'approved',
-            AdminApprovalLog.created_at >= one_week_ago
-        ).scalar()
-        
-        avg_time_hours = round(avg_time_result / 3600, 2) if avg_time_result else 0
-        
-        team_stats.append({
-            'id': member.id,
-            'name': member.name,
-            'email': member.email,
-            'role': member.user_type,
-            'approvals_last_7_days': approvals,
-            'avg_approval_time_hours': avg_time_hours,
-            'is_online': is_user_online(member.id)
-        })
-    
-    # Calculate team totals
-    total_approvals = sum(stat['approvals_last_7_days'] for stat in team_stats)
-    avg_approval_time = sum(stat['avg_approval_time_hours'] for stat in team_stats) / len(team_stats) if team_stats else 0
-    
-    return {
-        'team_members': team_stats,
-        'total_approvals': total_approvals,
-        'avg_approval_time_hours': round(avg_approval_time, 2),
-        'team_size': len(team_stats),
-        'online_count': sum(1 for stat in team_stats if stat['is_online'])
-    }
 
 def get_approval_trends(days=30):
     """Get approval trends for the last N days"""
@@ -30792,20 +28732,6 @@ def get_urgent_cases():
     
     return urgent_cases
 
-def is_user_online(user_id):
-    """Check if user is currently online (simple implementation)"""
-    # Check if user has recent activity (last 5 minutes)
-    recent_activity = UserActivityLog.query.filter_by(
-        user_id=user_id
-    ).order_by(
-        UserActivityLog.timestamp.desc()
-    ).first()
-    
-    if recent_activity:
-        time_diff = datetime.utcnow() - recent_activity.timestamp
-        return time_diff.total_seconds() < 300  # 5 minutes
-    
-    return False
 
 def can_mass_approve():
     """Check if mass approval is possible"""
@@ -32746,111 +30672,35 @@ def determine_user_risk_level(user):
         return 'LOW'
 
 def evaluate_approval_success(approval_decision):
-    """Evaluate if an approval decision was successful"""
-    user_id = approval_decision.user_id
-    user = User.query.get(user_id)
-    
+    """Was an approval sound? Based on what is recorded: the user is still active, not delinquent on payment, not
+    suspended since, and has signed in within 90 days. (No separate violation / abuse-report records are kept.)"""
+    user = db.session.get(User, approval_decision.user_id)
     if not user:
         return False
-    
-    # Check 1: User is still active
-    if user.account_status != 'active':
+    if getattr(user, 'account_status', 'active') not in (None, 'active'):
         return False
-    
-    # Check 2: No security violations
-    violations = SecurityViolation.query.filter_by(user_id=user_id).count()
-    if violations > 0:
+    if getattr(user, 'payment_status', None) == 'delinquent':
         return False
-    
-    # Check 3: No payment issues
-    if hasattr(user, 'payment_status') and user.payment_status == 'delinquent':
+    if 'suspended' in (getattr(user, 'account_status_history', None) or ''):
         return False
-    
-    # Check 4: No abuse reports
-    abuse_reports = AbuseReport.query.filter_by(reported_user_id=user_id, status='verified').count()
-    if abuse_reports > 0:
+    last = getattr(user, 'last_login', None)
+    if last and (datetime.utcnow() - last).days > 90:
         return False
-    
-    # Check 5: Good standing (no suspensions)
-    if user.account_status_history and 'suspended' in user.account_status_history:
-        return False
-    
-    # Check 6: User engagement (optional)
-    if hasattr(user, 'last_login'):
-        if user.last_login:
-            days_since_login = (datetime.now() - user.last_login).days
-            if days_since_login > 90:  # Inactive for 90+ days
-                return False
-    
     return True
 
 def evaluate_rejection_success(rejection_decision):
-    """Evaluate if a rejection decision was successful"""
-    user_id = rejection_decision.user_id
-    
-    # Check 1: Did the user appeal?
-    appeal = Appeal.query.filter_by(
-        user_id=user_id,
-        related_approval_id=rejection_decision.id
+    """Was a rejection upheld? It was overturned if the same user was approved later (AdminApprovalLog). Appeals and
+    re-applications are not recorded separately."""
+    later_approval = AdminApprovalLog.query.filter(
+        AdminApprovalLog.user_id == rejection_decision.user_id,
+        AdminApprovalLog.action == 'approved',
+        AdminApprovalLog.created_at > rejection_decision.created_at,
     ).first()
-    
-    if appeal:
-        # If appealed, check if appeal was granted
-        if appeal.status == 'granted':
-            return False  # Rejection was overturned
-        elif appeal.status == 'denied':
-            return True   # Rejection was upheld
-        else:
-            # Pending appeal
-            return None
-    
-    # Check 2: Did the user reapply with better information?
-    reapplications = UserApplication.query.filter_by(
-        user_id=user_id,
-        created_at__gt=rejection_decision.created_at
-    ).count()
-    
-    if reapplications > 0:
-        # User tried again - check if they were approved later
-        later_approval = AdminApprovalLog.query.filter_by(
-            user_id=user_id,
-            action='approved',
-            created_at__gt=rejection_decision.created_at
-        ).first()
-        
-        if later_approval:
-            return False  # User was approved later
-    
-    # Default: assume rejection was correct
-    return True
+    return later_approval is None
 
 def calculate_appeal_metrics(admin_id):
-    """Calculate appeal-related metrics for admin"""
-    metrics = {
-        'appealed_decisions': 0,
-        'appeals_upheld': 0,
-        'appeals_overturned': 0
-    }
-    
-    # Get decisions that were appealed
-    appealed_decisions = db.session.query(
-        AdminApprovalLog,
-        Appeal
-    ).join(
-        Appeal, AdminApprovalLog.id == Appeal.related_approval_id
-    ).filter(
-        AdminApprovalLog.approved_by == admin_id
-    ).all()
-    
-    for decision, appeal in appealed_decisions:
-        metrics['appealed_decisions'] += 1
-        
-        if appeal.status == 'denied':
-            metrics['appeals_upheld'] += 1  # Admin's decision was correct
-        elif appeal.status == 'granted':
-            metrics['appeals_overturned'] += 1  # Admin's decision was wrong
-    
-    return metrics
+    """Appeals against approval decisions are not recorded in this system: counts are 0 and appeals_tracked is False."""
+    return {'appealed_decisions': 0, 'appeals_upheld': 0, 'appeals_overturned': 0, 'appeals_tracked': False}
 
 def check_ip_risk(ip_address):
     """Check risk level of IP address"""
@@ -32992,9 +30842,10 @@ def calculate_satisfaction_score(user_id):
             'collaboration': 0.10
         }
         
-        weighted_score = 0
-        for component, score in component_scores.items():
-            weighted_score += score * weights[component]
+        # parts that are not measured (None) are left out and the remaining weights re-normalised
+        measured = {c: v for c, v in component_scores.items() if isinstance(v, (int, float))}
+        used_weight = sum(weights[c] for c in measured) or 1
+        weighted_score = sum(v * weights[c] for c, v in measured.items()) / used_weight
         
         satisfaction_score = min(100, max(0, weighted_score))
         
@@ -33185,37 +31036,9 @@ def calculate_documentation_score(user_id):
         return 60
 
 def calculate_collaboration_score(user_id):
-    """Evaluate team collaboration metrics"""
-    try:
-        # Check consultation rate (referrals to other admins)
-        consultations = ConsultationLog.query.filter_by(
-            requesting_admin_id=user_id
-        ).count()
-        
-        # Check if admin reviews others' decisions
-        reviews = DecisionReview.query.filter_by(
-            reviewing_admin_id=user_id
-        ).count()
-        
-        # Calculate activity diversity
-        total_actions = consultations + reviews
-        
-        if total_actions == 0:
-            return 60  # Neutral score
-        
-        # Reward for balanced collaboration
-        if consultations > 0 and reviews > 0:
-            score = 85
-        elif consultations > 5 or reviews > 5:
-            score = 75
-        else:
-            score = 65
-        
-        return score
-        
-    except Exception as e:
-        logger.error(f"Error calculating collaboration score: {e}")
-        return 60
+    """Consultations and decision reviews between admins are not recorded, so collaboration is not measured (None);
+    the satisfaction score leaves it out instead of using an invented value."""
+    return None
 
 def identify_strengths(component_scores):
     """Identify admin's strengths based on component scores"""
@@ -36848,14 +34671,13 @@ def manual_create_user():
         
         # ==================== RECORD ADMIN ACTION ====================
         try:
-            admin_action = AdminAction(
-                admin_id=current_user.id,
-                admin_name=current_user.name or current_user.email,
-                action_type='create_user',
-                target_user_id=new_user.id,
-                target_user_name=new_user.name,
-                target_user_email=new_user.email,
-                details={
+            admin_action = AdminAuditLog(
+                user_id=current_user.id,
+                action='create_user',
+                resource_type='user',
+                resource_id=str(new_user.id),
+                details=json.dumps({'target_user_name': new_user.name, 'target_user_email': new_user.email,
+                                    'admin_name': current_user.name or current_user.email, **{
                     'created_by': current_user.id,
                     'created_by_email': current_user.email,
                     'user_type': data['user_type'],
@@ -36864,7 +34686,9 @@ def manual_create_user():
                     'send_welcome_email': data.get('send_welcome_email', True),
                     'notes': data.get('admin_notes'),
                     'cached': True
-                }
+                }}, default=str),
+                ip_address=request.remote_addr,
+                timestamp=datetime.utcnow(),
             )
             db.session.add(admin_action)
             db.session.commit()
@@ -36877,8 +34701,7 @@ def manual_create_user():
         email_sent = False
         if data.get('send_welcome_email', True):
             try:
-                send_welcome_email(new_user, password, current_user)
-                email_sent = True
+                email_sent = send_admin_created_welcome_email(new_user, password, current_user)
                 print(f"✅ Welcome email sent to {new_user.email}")
             except Exception as e:
                 print(f"⚠️ Failed to send welcome email: {str(e)}")
@@ -36944,10 +34767,9 @@ def calculate_subscription_end(start_date, billing_cycle):
     else:
         return start_date + timedelta(days=30)  # Default 1 month
 
-def send_welcome_email(user, password, created_by_admin):
+def send_admin_created_welcome_email(user, password, created_by_admin):
     """Send welcome email to newly created user"""
     try:
-        from flask_mail import Message
         from app import mail
         
         # Get base URL from request or app config
@@ -37067,26 +34889,22 @@ def send_welcome_email(user, password, created_by_admin):
         © {datetime.now().year} SafeTrack Pro. All rights reserved.
         """
         
-        # Create message
-        msg = Message(
-            subject=subject,
-            recipients=[user.email],
-            html=html_content,
-            body=text_content
-        )
+        # sent through the app's mailer (there is no Flask-Mail instance)
         
-        # Add BCC to admin who created the user
-        if created_by_admin.email:
-            msg.bcc = [created_by_admin.email]
-        
-        # Send email
-        mail.send(msg)
-        
-        return True
+        return bool(send_email(to=user.email, subject=subject, body=html_content))
         
     except Exception as e:
         print(f"❌ Error sending welcome email: {str(e)}")
         return False
+
+def send_welcome_email_safely(user, password, created_by_admin, host_url=None):
+    """Welcome email for a user an admin created; never raises. Returns True only when the mail was accepted."""
+    try:
+        return send_admin_created_welcome_email(user, password, created_by_admin)
+    except Exception as e:
+        logger.warning(f'welcome email to user {getattr(user, "id", "?")} failed: {e}')
+        return False
+
 
 @app.route('/api/admin/users/model-fields', methods=['GET'])
 def get_user_model_fields():
@@ -37574,9 +35392,8 @@ def resend_welcome_email(user_id):
         email_sent = False
         try:
             host_url = request.host_url
-            send_welcome_email_safely(target_user, new_password, current_user, host_url)
-            email_sent = True
-            message = 'Welcome email resent successfully'
+            email_sent = send_welcome_email_safely(target_user, new_password, current_user, host_url)
+            message = 'Welcome email resent successfully' if email_sent else 'The new password was set, but the email could not be sent'
         except Exception as e:
             message = f'Failed to send email: {str(e)}. Password has been reset.'
         
@@ -38510,76 +36327,7 @@ def get_engagement_metrics():
         logger.error(f"Engagement metrics error: {str(e)}")
         return jsonify({'error': 'Failed to fetch engagement metrics'}), 500
 # ============== HELPER FUNCTIONS ==============
-def calculate_user_performance(user_id, start_date, end_date):
-    """Calculate performance metrics for a user"""
-    
-    # Login frequency
-    login_count = LoginLog.query.filter(
-        LoginLog.user_id == user_id,
-        LoginLog.login_time >= start_date,
-        LoginLog.login_time <= end_date
-    ).count()
-    
-    # Average session duration
-    sessions = LoginLog.query.filter(
-        LoginLog.user_id == user_id,
-        LoginLog.login_time >= start_date,
-        LoginLog.logout_time.isnot(None)
-    ).all()
-    
-    total_duration = sum(
-        (s.logout_time - s.login_time).total_seconds() 
-        for s in sessions if s.logout_time
-    )
-    avg_session_duration = total_duration / len(sessions) if sessions else 0
-    
-    # Activity count
-    activity_count = UserActivityLog.query.filter(
-        UserActivityLog.user_id == user_id,
-        UserActivityLog.timestamp >= start_date
-    ).count()
-    
-    # Feature usage
-    feature_usage = db.session.query(
-        UserActivityLog.activity_type,
-        func.count(UserActivityLog.id).label('count')
-    ).filter(
-        UserActivityLog.user_id == user_id,
-        UserActivityLog.timestamp >= start_date
-    ).group_by(UserActivityLog.activity_type).all()
-    
-    # Calculate performance score
-    performance_score = calculate_performance_score(
-        login_count,
-        activity_count,
-        avg_session_duration
-    )
-    
-    return {
-        'login_count': login_count,
-        'avg_session_duration_minutes': round(avg_session_duration / 60, 2),
-        'activity_count': activity_count,
-        'feature_usage': {f[0]: f[1] for f in feature_usage},
-        'performance_score': performance_score,
-        'performance_grade': get_performance_grade(performance_score),
-        'days_active': get_days_active(user_id, start_date, end_date),
-        'avg_daily_logins': round(login_count / ((end_date - start_date).days or 1), 2)
-    }
 
-def get_user_activity_timeline(user_id, start_date, end_date):
-    """Get user activity timeline"""
-    activities = UserActivityLog.query.filter(
-        UserActivityLog.user_id == user_id,
-        UserActivityLog.timestamp >= start_date,
-        UserActivityLog.timestamp <= end_date
-    ).order_by(UserActivityLog.timestamp.desc()).limit(50).all()
-    
-    return [{
-        'timestamp': a.timestamp.isoformat(),
-        'activity_type': a.activity_type,
-        'description': a.description,
-        'ip_address': a.ip_address
-    } for a in activities]
 
 def get_comparative_analysis(user, days):
     """Get comparative analysis with similar users"""
@@ -38639,22 +36387,22 @@ def get_top_performers(start_date, end_date, limit=10):
         User.user_type,
         User.subscription_plan,
         func.count(LoginLog.id).label('login_count'),
-        func.count(UserActivityLog.id).label('activity_count')
+        func.count(ActivityLog.id).label('activity_count')
     ).outerjoin(
         LoginLog, and_(
             LoginLog.user_id == User.id,
             LoginLog.login_time >= start_date
         )
     ).outerjoin(
-        UserActivityLog, and_(
-            UserActivityLog.user_id == User.id,
-            UserActivityLog.timestamp >= start_date
+        ActivityLog, and_(
+            ActivityLog.user_id == User.id,
+            ActivityLog.timestamp >= start_date
         )
     ).filter(
         User.is_active == True
     ).group_by(User.id).order_by(
         func.count(LoginLog.id).desc(),
-        func.count(UserActivityLog.id).desc()
+        func.count(ActivityLog.id).desc()
     ).limit(limit).all()
     
     return [{
@@ -43074,48 +40822,6 @@ def approve_admin(admin_id):
         db.session.rollback()
         return jsonify({'error': 'Internal server error'}), 500
 
-@app.route('/api/admin/approve/<int:admin_id>', methods=['POST'])
-@jwt_required
-def approve_safety_admin(admin_id):
-    """Approve a pending admin account"""
-    try:
-        user_id = user.id
-        approving_admin = User.query.get(user_id)
-
-        if not approving_admin or approving_admin.user_type != 'admin' or not approving_admin.is_active:
-            return jsonify({'error': 'Admin access required'}), 403
-
-        pending_admin = User.query.filter_by(
-            id=admin_id, 
-            user_type='admin', 
-            approval_status='pending'
-        ).first()
-
-        if not pending_admin:
-            return jsonify({'error': 'Pending admin not found'}), 404
-
-        # Approve the admin
-        pending_admin.approval_status = 'approved'
-        pending_admin.is_active = True
-        pending_admin.approved_at = datetime.utcnow()
-        pending_admin.approved_by = approving_admin.id
-
-        db.session.commit()
-
-        # Send approval notification email
-        try:
-            send_admin_approval_confirmation(pending_admin.email, pending_admin.name)
-        except Exception as e:
-            logger.error(f"Failed to send approval email: {e}")
-
-        logger.info(f"Admin {pending_admin.email} approved by {approving_admin.email}")
-
-        return jsonify({'message': 'Admin account approved successfully'}), 200
-
-    except Exception as e:
-        logger.error(f"Approve admin error: {e}")
-        db.session.rollback()
-        return jsonify({'error': 'Internal server error'}), 500
     
 def send_admin_approval_notification(super_admin_email, pending_admin):
     """Send notification to super admin about pending approval"""
@@ -47862,7 +45568,7 @@ def admin_system_stats():
         week_ago = datetime.utcnow() - timedelta(days=7)
         
         recent_signups = User.query.filter(User.company_id == company_id, User.created_at >= week_ago).count()
-        recent_documents = Document.query.filter(Document.company_id == company_id, Document.uploaded_at >= week_ago).count()
+        recent_documents = Document.query.filter(Document.company_id == company_id, Document.created_at >= week_ago).count()
         recent_incidents = Incident.query.filter(Incident.company_id == company_id, Incident.date_reported >= week_ago).count()
 
         # Daily signups for the last 30 days - company-scoped
@@ -47977,14 +45683,11 @@ def analyze_satellite_image():
             
             # Store in database for audit
             try:
-                analysis_record = EnvironmentalAnalysis(
-                    user_id=request.user.id,
-                    analysis_type='satellite',
-                    input_data=json.dumps({'image_path': image_path, 'location_id': location_id}),
-                    output_data=json.dumps(result, default=str),
-                    created_at=datetime.utcnow(),
-                    is_super_admin_access=is_super_admin
-                )
+                analysis_record = ActivityLog(user_id=request.user.id, activity_type='environmental_analysis_satellite',
+                                             description='satellite analysis', timestamp=datetime.utcnow(),
+                                             ip_address=request.remote_addr,
+                                             activity_data=json.dumps({'input': json.dumps({'image_path': image_path, 'location_id': location_id}), 'output': json.dumps(result, default=str),
+                                                                         'super_admin_access': is_super_admin}, default=str))
                 db.session.add(analysis_record)
                 db.session.commit()
             except Exception as db_error:
@@ -52437,53 +50140,6 @@ def identify_risk_factors(sensor_data, satellite_data):
             })
     return risk_factors
 
-def analyze_parameter_trends(location, current_parameters, session):
-    """Analyze parameter trends for a location"""
-    try:
-        # Get historical samples for this location (last 30 days)
-        thirty_days_ago = datetime.utcnow() - timedelta(days=30)
-        
-        historical_samples = session.query(WaterQualitySample).filter(
-            WaterQualitySample.location == location,
-            WaterQualitySample.sample_date >= thirty_days_ago
-        ).order_by(WaterQualitySample.sample_date.asc()).all()
-        
-        if len(historical_samples) < 2:
-            return {'trend': 'insufficient_data', 'message': 'Not enough historical data'}
-        
-        trends = {}
-        
-        for param in current_parameters.keys():
-            values = []
-            dates = []
-            
-            for sample in historical_samples:
-                if sample.parameters and param in sample.parameters:
-                    values.append(sample.parameters[param])
-                    dates.append(sample.sample_date)
-            
-            if len(values) >= 2:
-                # Simple trend analysis
-                first_value = values[0]
-                last_value = values[-1]
-                change_percent = ((last_value - first_value) / first_value) * 100 if first_value != 0 else 0
-                
-                if abs(change_percent) > 10:
-                    trend = 'increasing' if change_percent > 0 else 'decreasing'
-                else:
-                    trend = 'stable'
-                
-                trends[param] = {
-                    'trend': trend,
-                    'change_percent': change_percent,
-                    'data_points': len(values)
-                }
-        
-        return trends
-        
-    except Exception as e:
-        logger.error(f"Trend analysis error for location {location}: {str(e)}")
-        return {'trend': 'analysis_error', 'message': str(e)}
 
 def calculate_next_sampling_date(sample):
     """Calculate next sampling date based on sample type and results"""
@@ -52801,53 +50457,6 @@ def calculate_aqi_from_pm25(pm25):
     else:
         return 300 + (pm25 - 250) * (100 / 150)  # Hazardous
 
-def check_air_quality_alerts(reading, user_id, session):
-    """Check if reading triggers any air quality alerts"""
-    
-    # EPA Air Quality Standards
-    standards = {
-        'pm25': {'good': 12, 'moderate': 35, 'unhealthy': 55},
-        'pm10': {'good': 54, 'moderate': 154, 'unhealthy': 254},
-        'co': {'good': 4.4, 'moderate': 9.4, 'unhealthy': 12.4},
-        'no2': {'good': 53, 'moderate': 100, 'unhealthy': 360},
-        'o3': {'good': 54, 'moderate': 70, 'unhealthy': 85},
-        'so2': {'good': 35, 'moderate': 75, 'unhealthy': 185}
-    }
-    
-    alerts_created = []
-    
-    for parameter, thresholds in standards.items():
-        value = getattr(reading, parameter, None)
-        if value is not None:
-            if value >= thresholds['unhealthy']:
-                severity = 'high'
-                alert_type = f'{parameter.upper()}_UNHEALTHY'
-            elif value >= thresholds['moderate']:
-                severity = 'medium'
-                alert_type = f'{parameter.upper()}_ELEVATED'
-            elif value >= thresholds['good']:
-                severity = 'low'
-                alert_type = f'{parameter.upper()}_MODERATE'
-            else:
-                continue
-            
-            # Create alert
-            alert = AirQualityAlert(
-                user_id=user_id,
-                sensor_id=reading.sensor_id,
-                alert_type=alert_type,
-                severity=severity,
-                parameter=parameter,
-                value=value,
-                threshold=thresholds['moderate'] if severity == 'low' else thresholds['unhealthy'],
-                message=f'{parameter.upper()} levels at {value} ({severity} risk)',
-                resolved=False
-            )
-            
-            session.add(alert)
-            alerts_created.append(alert_type)
-    
-    return alerts_created
 
 
 
@@ -55678,7 +53287,7 @@ class AdvancedEnvironmentalAIService:
         biodiversity = (
             vegetation['species_richness_estimate'] * 0.4 +
             (1.0 - texture_features.get('homogeneity', 0.5)) * 0.3 +
-            (1.0 - urban_coverage if 'urban_coverage' in locals() else 0.5) * 0.3
+            0.5 * 0.3   # urban coverage is not measured here (was always this neutral value)
         )
         
         # Determine risk levels
@@ -64079,6 +61688,9 @@ class PDFReportGenerator:
         canvas.restoreState()
     
     def generate_risk_gauge(self, risk_score):
+        import matplotlib
+        matplotlib.use('Agg')            # no display on the server
+        import matplotlib.pyplot as plt
         """Generate a risk gauge visualization"""
         try:
             fig, ax = plt.subplots(figsize=(4, 1.5))
@@ -64114,6 +61726,9 @@ class PDFReportGenerator:
             return None
     
     def generate_detection_chart(self, class_counts):
+        import matplotlib
+        matplotlib.use('Agg')            # no display on the server
+        import matplotlib.pyplot as plt
         """Generate bar chart of detections"""
         try:
             if not class_counts:
@@ -64155,6 +61770,9 @@ class PDFReportGenerator:
             return None
     
     def generate_timeline_chart(self, timeline):
+        import matplotlib
+        matplotlib.use('Agg')            # no display on the server
+        import matplotlib.pyplot as plt
         """Generate timeline visualization"""
         try:
             if not timeline:
@@ -69545,20 +67163,17 @@ def analyze_comprehensive_environmental():
             
             # Store in database for audit
             try:
-                analysis_record = EnvironmentalAnalysis(
-                    user_id=request.user.id,
-                    analysis_type='comprehensive_integrated',
-                    input_data=json.dumps({
+                analysis_record = ActivityLog(user_id=request.user.id, activity_type='environmental_analysis_comprehensive_integrated',
+                                             description='comprehensive_integrated analysis', timestamp=datetime.utcnow(),
+                                             ip_address=request.remote_addr,
+                                             activity_data=json.dumps({'input': json.dumps({
                         'image_path': image_path,
                         'location_id': location_id,
                         'air_params': air_params,
                         'water_params': water_params,
                         'waste_params': waste_params
-                    }, default=str),
-                    output_data=json.dumps(analysis_result, default=str),
-                    created_at=datetime.utcnow(),
-                    is_super_admin_access=is_super_admin
-                )
+                    }, default=str), 'output': json.dumps(analysis_result, default=str),
+                                                                         'super_admin_access': is_super_admin}, default=str))
                 db.session.add(analysis_record)
                 db.session.commit()
             except Exception as db_error:
@@ -75238,135 +72853,6 @@ def update_construction_safety_objectives():
         logger.error(f"Error updating safety objectives for user {request.user_email}: {str(e)}")
         return jsonify({'success': False, 'error': 'Failed to update safety objectives'}), 500
 
-@app.route('/api/construction/risk/matrix', methods=['GET'])
-@jwt_required  # ✅ Added JWT protection
-def get_construction_risk_matrix():
-    """Get actual risk matrix from database"""
-    try:
-        print(f"⚡ Risk matrix requested by: {request.user_email}")
-        
-        # Check plan restrictions for risk matrix
-        if request.effective_plan == 'free':
-            return jsonify({
-                'success': False,
-                'error': 'Risk matrix visualization requires Pro or Enterprise plan',
-                'code': 'PLAN_UPGRADE_REQUIRED',
-                'upgrade_url': '/billing/upgrade'
-            }), 403
-        
-        # Get active risk assessments or incidents for risk matrix
-        incidents = Incident.query.filter(
-            Incident.status.in_(['reported', 'investigating'])
-        ).all()
-        
-        # Also get audit findings for risk assessment
-        findings = AuditFinding.query.filter_by(resolved=False).all()
-        
-        risk_data = []
-        
-        # Process incidents for risk matrix
-        for incident in incidents:
-            risk_level = calculate_risk_level(incident.severity, 'incident')
-            risk_data.append({
-                'risk': incident.title,
-                'type': 'incident',
-                'probability': get_probability_from_severity(incident.severity),
-                'impact': get_impact_from_severity(incident.severity),
-                'level': risk_level,
-                'source_id': incident.id,
-                'source_type': 'incident',
-                'severity': incident.severity,
-                'date': incident.created_at.isoformat() if incident.created_at else None,
-                'department_id': incident.department_id
-            })
-        
-        # Process audit findings for risk matrix
-        for finding in findings:
-            risk_level = calculate_risk_level(finding.severity, 'finding')
-            risk_data.append({
-                'risk': finding.title,
-                'type': 'audit_finding',
-                'probability': get_probability_from_severity(finding.severity),
-                'impact': get_impact_from_severity(finding.severity),
-                'level': risk_level,
-                'source_id': finding.id,
-                'source_type': 'audit_finding',
-                'severity': finding.severity,
-                'date': finding.created_at.isoformat() if finding.created_at else None,
-                'department_id': finding.department_id
-            })
-        
-        # Filter by user department if not system team
-        if not request.is_system_team and request.user_type not in ['admin', 'safetypro']:
-            user_department_id = getattr(request.user, 'department_id', None)
-            if user_department_id:
-                risk_data = [r for r in risk_data if r.get('department_id') == user_department_id]
-        
-        # Categorize risks
-        critical_risks = [r for r in risk_data if r['level'] == 'Critical']
-        high_risks = [r for r in risk_data if r['level'] == 'High']
-        medium_risks = [r for r in risk_data if r['level'] == 'Medium']
-        low_risks = [r for r in risk_data if r['level'] == 'Low']
-        
-        risk_matrix = {
-            'categories': ['Critical', 'High', 'Medium', 'Low'],
-            'data': risk_data,
-            'summary': {
-                'critical_count': len(critical_risks),
-                'high_count': len(high_risks),
-                'medium_count': len(medium_risks),
-                'low_count': len(low_risks),
-                'total_risks': len(risk_data),
-                'by_type': {
-                    'incident': len([r for r in risk_data if r['type'] == 'incident']),
-                    'audit_finding': len([r for r in risk_data if r['type'] == 'audit_finding'])
-                }
-            }
-        }
-        
-        # Add AI-powered insights for Pro/Enterprise plans
-        ai_insights = None
-        if request.effective_plan == 'enterprise' and risk_data:
-            try:
-                ai_insights = generate_risk_insights(risk_data)
-            except Exception as e:
-                print(f"⚠️ AI insights generation failed: {e}")
-        
-        # Log this access
-        log_activity(
-            level='info',
-            module='risk',
-            action='view_risk_matrix',
-            description=f'User {request.user_email} viewed risk matrix',
-            user_id=request.user_id,
-            additional_data={
-                'total_risks': len(risk_data),
-                'critical_risks': len(critical_risks),
-                'user_plan': request.effective_plan
-            }
-        )
-        
-        print(f"✅ Risk matrix retrieved for {request.user_email}: {len(risk_data)} risks")
-        
-        return jsonify({
-            'success': True,
-            'data': {
-                'risk_matrix': risk_matrix,
-                'ai_insights': ai_insights,
-                'access_info': {
-                    'viewed_by': request.user_email,
-                    'user_type': request.user_type,
-                    'is_system_team': request.is_system_team,
-                    'effective_plan': request.effective_plan,
-                    'ai_enhanced': request.effective_plan == 'enterprise',
-                    'filtered_for_department': not request.is_system_team and request.user_type not in ['admin', 'safetypro']
-                }
-            }
-        }), 200
-        
-    except Exception as e:
-        logger.error(f"Error fetching risk matrix for user {request.user_email}: {str(e)}")
-        return jsonify({'success': False, 'error': 'Failed to fetch risk matrix'}), 500
 
 # Helper methods for risk calculation
 def _calculate_risk_level(self, severity, source_type):
@@ -77780,676 +75266,10 @@ def generate_equipment_insights(equipment_list, due_for_maintenance):
     
     return insights
        
-@app.route('/api/construction/equipment/<int:equipment_id>/inspection', methods=['PUT'])
-@jwt_required  # ✅ Added JWT protection
-def update_equipment_inspection(equipment_id):
-    """Update equipment inspection"""
-    try:
-        print(f"🔧 Equipment inspection update requested by: {request.user_email}")
-        print(f"⚙️ Equipment ID: {equipment_id}")
-        
-        data = request.get_json()
-        equipment = Equipment.query.get(equipment_id)
-        
-        if not equipment:
-            return jsonify({'success': False, 'error': 'Equipment not found'}), 404
-        
-        # Check if user has permission to update equipment inspection
-        if not request.is_system_team and request.user_type not in ['admin', 'safetypro']:
-            # Regular users can only update equipment for their site
-            user_site_id = getattr(request.user, 'primary_site_id', None)
-            if user_site_id != equipment.site_id:
-                return jsonify({
-                    'success': False,
-                    'error': 'You can only update equipment for your assigned site',
-                    'code': 'EQUIPMENT_ACCESS_DENIED'
-                }), 403
-        
-        # Track changes for logging
-        changes = []
-        
-        # Update equipment inspection details
-        equipment.last_maintenance = datetime.utcnow()
-        changes.append("last_maintenance updated to current time")
-        
-        if 'next_maintenance' in data:
-            try:
-                new_next_maintenance = datetime.fromisoformat(data['next_maintenance'].replace('Z', '+00:00'))
-                if new_next_maintenance < datetime.utcnow():
-                    return jsonify({
-                        'success': False,
-                        'error': 'Next maintenance date cannot be in the past',
-                        'code': 'INVALID_MAINTENANCE_DATE'
-                    }), 400
-                
-                old_next_maintenance = equipment.next_maintenance
-                equipment.next_maintenance = new_next_maintenance
-                
-                if old_next_maintenance:
-                    changes.append(f"next_maintenance: {old_next_maintenance.isoformat()} → {new_next_maintenance.isoformat()}")
-                else:
-                    changes.append(f"next_maintenance set to {new_next_maintenance.isoformat()}")
-                    
-            except ValueError:
-                # Default to 30 days from now
-                default_date = datetime.utcnow() + timedelta(days=30)
-                equipment.next_maintenance = default_date
-                changes.append(f"next_maintenance set to default (30 days): {default_date.isoformat()}")
-        
-        if 'status' in data:
-            valid_statuses = ['Operational', 'Maintenance', 'Out of Service', 'Retired']
-            if data['status'] not in valid_statuses:
-                return jsonify({
-                    'success': False,
-                    'error': f'Invalid status. Must be one of: {", ".join(valid_statuses)}',
-                    'code': 'INVALID_STATUS'
-                }), 400
-            
-            old_status = equipment.status
-            equipment.status = data['status']
-            changes.append(f"status: {old_status} → {data['status']}")
-        
-        # Update additional inspection details if provided
-        if 'inspection_notes' in data:
-            equipment.inspection_notes = data['inspection_notes']
-            changes.append("inspection_notes updated")
-        
-        if 'inspected_by' in data:
-            equipment.inspected_by = data['inspected_by']
-            changes.append(f"inspected_by updated to {data['inspected_by']}")
-        
-        if 'safety_check_passed' in data:
-            equipment.safety_check_passed = bool(data['safety_check_passed'])
-            changes.append(f"safety_check_passed set to {equipment.safety_check_passed}")
-        
-        equipment.updated_at = datetime.utcnow()
-        equipment.updated_by = request.user_id
-        
-        # Create maintenance log entry
-        if 'maintenance_performed' in data or 'status' in data:
-            maintenance_log = MaintenanceLog(
-                equipment_id=equipment_id,
-                maintenance_type='inspection',
-                performed_by=request.user_id,
-                performed_at=datetime.utcnow(),
-                notes=data.get('maintenance_performed', 'Routine inspection'),
-                status='completed',
-                cost=data.get('maintenance_cost'),
-                parts_used=data.get('parts_used', [])
-            )
-            db.session.add(maintenance_log)
-        
-        db.session.commit()
-        
-        # Log this inspection update
-        log_activity(
-            level='info',
-            module='equipment',
-            action='update_equipment_inspection',
-            description=f'User {request.user_email} updated inspection for equipment #{equipment_id}',
-            user_id=request.user_id,
-            resource_id=equipment_id,
-            resource_type='equipment',
-            additional_data={
-                'equipment_id': equipment_id,
-                'equipment_name': equipment.name,
-                'equipment_type': equipment.type,
-                'last_maintenance': equipment.last_maintenance.isoformat(),
-                'next_maintenance': equipment.next_maintenance.isoformat() if equipment.next_maintenance else None,
-                'status': equipment.status,
-                'changes': changes,
-                'inspected_by_user': request.user_email
-            }
-        )
-        
-        print(f"✅ Equipment inspection updated by {request.user_email}: {equipment.name}")
-        
-        return jsonify({
-            'success': True,
-            'data': {
-                'equipment': {
-                    'id': equipment.id,
-                    'name': equipment.name,
-                    'type': equipment.type,
-                    'last_maintenance': equipment.last_maintenance.isoformat(),
-                    'next_maintenance': equipment.next_maintenance.isoformat() if equipment.next_maintenance else None,
-                    'status': equipment.status,
-                    'inspected_by': equipment.inspected_by or request.user_email,
-                    'safety_check_passed': equipment.safety_check_passed,
-                    'updated_at': equipment.updated_at.isoformat(),
-                    'updated_by': request.user_email,
-                    'maintenance_log_id': maintenance_log.id if 'maintenance_log' in locals() else None
-                },
-                'changes_made': changes
-            }
-        }), 200
-        
-    except Exception as e:
-        logger.error(f"Error updating equipment inspection for user {request.user_email}: {str(e)}")
-        return jsonify({'success': False, 'error': 'Failed to update equipment inspection'}), 500
 
-@app.route('/api/construction/equipment/status', methods=['GET'])
-@jwt_required  # ✅ Added JWT protection
-def get_equipment_status():
-    """Get equipment status"""
-    try:
-        print(f"⚙️ Equipment status requested by: {request.user_email}")
-        
-        # Check user access
-        user_site_id = getattr(request.user, 'primary_site_id', None)
-        user_department_id = getattr(request.user, 'department_id', None)
-        
-        equipment_query = Equipment.query
-        
-        # Apply user filters
-        if not request.is_system_team and request.user_type not in ['admin', 'safetypro']:
-            if user_site_id:
-                equipment_query = equipment_query.filter_by(site_id=user_site_id)
-            elif user_department_id:
-                equipment_query = equipment_query.filter_by(department_id=user_department_id)
-            else:
-                # Users without site/department assignment get limited data
-                equipment_query = equipment_query.limit(10)
-        
-        # Apply additional filters from query parameters
-        status_filter = request.args.get('status')
-        if status_filter:
-            equipment_query = equipment_query.filter_by(status=status_filter)
-        
-        type_filter = request.args.get('type')
-        if type_filter:
-            equipment_query = equipment_query.filter_by(type=type_filter)
-        
-        site_filter = request.args.get('site_id')
-        if site_filter:
-            equipment_query = equipment_query.filter_by(site_id=site_filter)
-        
-        equipment = equipment_query.all()
-        
-        # Calculate status summary
-        total_equipment = len(equipment)
-        operational = len([eq for eq in equipment if eq.status == 'Operational'])
-        maintenance = len([eq for eq in equipment if eq.status == 'Maintenance'])
-        out_of_service = len([eq for eq in equipment if eq.status == 'Out of Service'])
-        retired = len([eq for eq in equipment if eq.status == 'Retired'])
-        
-        # Calculate operational percentage
-        operational_percentage = (operational / total_equipment * 100) if total_equipment > 0 else 0
-        
-        # Identify equipment due for maintenance soon
-        maintenance_due_soon = []
-        for eq in equipment:
-            if eq.next_maintenance and eq.next_maintenance <= datetime.utcnow() + timedelta(days=7):
-                days_until = (eq.next_maintenance - datetime.utcnow()).days
-                maintenance_due_soon.append({
-                    'id': eq.id,
-                    'name': eq.name,
-                    'type': eq.type,
-                    'next_maintenance': eq.next_maintenance.isoformat(),
-                    'days_until': days_until,
-                    'status': eq.status
-                })
-        
-        status_summary = {
-            'operational': operational,
-            'maintenance': maintenance,
-            'out_of_service': out_of_service,
-            'retired': retired,
-            'total': total_equipment,
-            'operational_percentage': round(operational_percentage, 1),
-            'maintenance_due_soon': len(maintenance_due_soon),
-            'overdue_maintenance': len([eq for eq in equipment if eq.next_maintenance and eq.next_maintenance < datetime.utcnow()])
-        }
-        
-        # Add AI-powered insights for Enterprise plan
-        equipment_insights = None
-        if request.effective_plan == 'enterprise' and equipment:
-            try:
-                equipment_insights = generate_equipment_status_insights(equipment, status_summary)
-            except Exception as ai_error:
-                print(f"⚠️ Equipment status insights generation failed: {ai_error}")
-        
-        # Log this access
-        log_activity(
-            level='info',
-            module='equipment',
-            action='view_equipment_status',
-            description=f'User {request.user_email} viewed equipment status',
-            user_id=request.user_id,
-            additional_data={
-                'total_equipment': total_equipment,
-                'operational_count': operational,
-                'maintenance_due_soon': len(maintenance_due_soon),
-                'user_plan': request.effective_plan,
-                'scope': 'restricted' if not request.is_system_team else 'full'
-            }
-        )
-        
-        print(f"✅ Equipment status retrieved for {request.user_email}: {total_equipment} equipment items")
-        
-        return jsonify({
-            'success': True,
-            'data': {
-                'equipment': [{
-                    'id': eq.id,
-                    'name': eq.name,
-                    'type': eq.type,
-                    'status': eq.status,
-                    'department': eq.department_rel.name if eq.department_rel else 'Unknown',
-                    'site_name': eq.site.name if eq.site else 'Unknown',
-                    'last_maintenance': eq.last_maintenance.isoformat() if eq.last_maintenance else None,
-                    'next_maintenance': eq.next_maintenance.isoformat() if eq.next_maintenance else None,
-                    'safety_check_passed': eq.safety_check_passed,
-                    'is_critical': eq.is_critical or False
-                } for eq in equipment],
-                'status_summary': status_summary,
-                'maintenance_due_soon': maintenance_due_soon,
-                'equipment_insights': equipment_insights,
-                'access_info': {
-                    'viewed_by': request.user_email,
-                    'user_type': request.user_type,
-                    'effective_plan': request.effective_plan,
-                    'scope': 'restricted' if not request.is_system_team else 'full',
-                    'ai_enhanced': request.effective_plan == 'enterprise'
-                }
-            }
-        }), 200
-        
-    except Exception as e:
-        logger.error(f"Error fetching equipment status for user {request.user_email}: {str(e)}")
-        return jsonify({'success': False, 'error': 'Failed to fetch equipment status'}), 500
 
-@app.route('/api/construction/equipment/maintenance/schedule', methods=['GET'])
-@jwt_required  # ✅ Added JWT protection
-def get_maintenance_schedule():
-    """Get maintenance schedule"""
-    try:
-        print(f"📅 Maintenance schedule requested by: {request.user_email}")
-        
-        # Check plan restrictions for maintenance schedule
-        if request.effective_plan == 'free':
-            return jsonify({
-                'success': False,
-                'error': 'Maintenance schedule requires Pro or Enterprise plan',
-                'code': 'PLAN_UPGRADE_REQUIRED',
-                'upgrade_url': '/billing/upgrade'
-            }), 403
-        
-        # Check user access
-        user_site_id = getattr(request.user, 'primary_site_id', None)
-        
-        # Build maintenance query
-        maintenance_query = Equipment.query.filter(
-            Equipment.next_maintenance <= datetime.utcnow() + timedelta(days=7)
-        )
-        
-        # Apply user filters
-        if not request.is_system_team and request.user_type not in ['admin', 'safetypro']:
-            if user_site_id:
-                maintenance_query = maintenance_query.filter_by(site_id=user_site_id)
-            else:
-                # Users without site assignment get limited data
-                maintenance_query = maintenance_query.limit(5)
-        
-        # Apply additional filters
-        urgency_filter = request.args.get('urgency')
-        if urgency_filter == 'high':
-            maintenance_query = maintenance_query.filter(
-                Equipment.next_maintenance <= datetime.utcnow()
-            )
-        elif urgency_filter == 'medium':
-            maintenance_query = maintenance_query.filter(
-                Equipment.next_maintenance > datetime.utcnow(),
-                Equipment.next_maintenance <= datetime.utcnow() + timedelta(days=3)
-            )
-        elif urgency_filter == 'low':
-            maintenance_query = maintenance_query.filter(
-                Equipment.next_maintenance > datetime.utcnow() + timedelta(days=3),
-                Equipment.next_maintenance <= datetime.utcnow() + timedelta(days=7)
-            )
-        
-        # Get pagination parameters
-        page = request.args.get('page', 1, type=int)
-        per_page = request.args.get('per_page', 20, type=int)
-        
-        maintenance_due = maintenance_query.order_by(Equipment.next_maintenance).paginate(
-            page=page, per_page=per_page, error_out=False
-        )
-        
-        # Calculate statistics
-        total_due = maintenance_query.count()
-        overdue = maintenance_query.filter(Equipment.next_maintenance <= datetime.utcnow()).count()
-        due_soon = maintenance_query.filter(
-            Equipment.next_maintenance > datetime.utcnow(),
-            Equipment.next_maintenance <= datetime.utcnow() + timedelta(days=3)
-        ).count()
-        
-        # Log this access
-        log_activity(
-            level='info',
-            module='equipment',
-            action='view_maintenance_schedule',
-            description=f'User {request.user_email} viewed maintenance schedule',
-            user_id=request.user_id,
-            additional_data={
-                'total_due': total_due,
-                'overdue_count': overdue,
-                'due_soon_count': due_soon,
-                'user_plan': request.effective_plan,
-                'scope': 'restricted' if not request.is_system_team else 'full'
-            }
-        )
-        
-        print(f"✅ Maintenance schedule retrieved for {request.user_email}: {len(maintenance_due.items)} items due")
-        
-        return jsonify({
-            'success': True,
-            'data': {
-                'maintenance_schedule': [{
-                    'id': eq.id,
-                    'name': eq.name,
-                    'type': eq.type,
-                    'next_maintenance': eq.next_maintenance.isoformat() if eq.next_maintenance else None,
-                    'status': eq.status,
-                    'urgency': 'high' if eq.next_maintenance and eq.next_maintenance <= datetime.utcnow() else 
-                              'medium' if eq.next_maintenance and eq.next_maintenance <= datetime.utcnow() + timedelta(days=3) else 'low',
-                    'days_until': (eq.next_maintenance.date() - datetime.utcnow().date()).days if eq.next_maintenance else None,
-                    'last_maintenance': eq.last_maintenance.isoformat() if eq.last_maintenance else None,
-                    'site_name': eq.site.name if eq.site else 'Unknown',
-                    'is_critical': eq.is_critical or False
-                } for eq in maintenance_due.items],
-                'total': maintenance_due.total,
-                'pages': maintenance_due.pages,
-                'current_page': page,
-                'summary': {
-                    'total_due': total_due,
-                    'overdue': overdue,
-                    'due_soon': due_soon,
-                    'critical_equipment': len([eq for eq in maintenance_due.items if eq.is_critical]),
-                    'avg_days_overdue': calculate_avg_days_overdue(maintenance_due.items) if overdue > 0 else 0
-                },
-                'access_info': {
-                    'viewed_by': request.user_email,
-                    'user_type': request.user_type,
-                    'effective_plan': request.effective_plan,
-                    'scope': 'restricted' if not request.is_system_team else 'full'
-                }
-            }
-        }), 200
-        
-    except Exception as e:
-        logger.error(f"Error fetching maintenance schedule for user {request.user_email}: {str(e)}")
-        return jsonify({'success': False, 'error': 'Failed to fetch maintenance schedule'}), 500
 
-@app.route('/api/construction/equipment/maintenance/schedule', methods=['POST'])
-@jwt_required  # ✅ Added JWT protection
-def schedule_maintenance():
-    """Schedule maintenance"""
-    try:
-        print(f"📅 Maintenance scheduling requested by: {request.user_email}")
-        
-        data = request.get_json()
-        
-        # Check if user has permission to schedule maintenance
-        if not request.is_system_team and request.user_type not in ['admin', 'safetypro']:
-            return jsonify({
-                'success': False,
-                'error': 'Permission denied. Only safety administrators can schedule maintenance',
-                'code': 'PERMISSION_DENIED'
-            }), 403
-        
-        equipment_id = data.get('equipment_id')
-        if not equipment_id:
-            return jsonify({
-                'success': False,
-                'error': 'Equipment ID is required',
-                'code': 'MISSING_EQUIPMENT_ID'
-            }), 400
-        
-        equipment = Equipment.query.get(equipment_id)
-        
-        if not equipment:
-            return jsonify({'success': False, 'error': 'Equipment not found'}), 404
-        
-        # Validate scheduled date
-        scheduled_date = data.get('scheduled_date')
-        if not scheduled_date:
-            return jsonify({
-                'success': False,
-                'error': 'Scheduled date is required',
-                'code': 'MISSING_SCHEDULED_DATE'
-            }), 400
-        
-        try:
-            scheduled_datetime = datetime.fromisoformat(scheduled_date.replace('Z', '+00:00'))
-            if scheduled_datetime < datetime.utcnow():
-                return jsonify({
-                    'success': False,
-                    'error': 'Scheduled date cannot be in the past',
-                    'code': 'INVALID_SCHEDULED_DATE'
-                }), 400
-        except ValueError:
-            return jsonify({
-                'success': False,
-                'error': 'Invalid scheduled date format',
-                'code': 'INVALID_DATE_FORMAT'
-            }), 400
-        
-        # Validate maintenance type
-        maintenance_type = data.get('maintenance_type', 'routine')
-        valid_types = ['routine', 'preventive', 'corrective', 'emergency']
-        if maintenance_type not in valid_types:
-            return jsonify({
-                'success': False,
-                'error': f'Invalid maintenance type. Must be one of: {", ".join(valid_types)}',
-                'code': 'INVALID_MAINTENANCE_TYPE'
-            }), 400
-        
-        # Schedule maintenance
-        old_next_maintenance = equipment.next_maintenance
-        equipment.next_maintenance = scheduled_datetime
-        equipment.maintenance_type = maintenance_type
-        equipment.updated_at = datetime.utcnow()
-        equipment.updated_by = request.user_id
-        
-        # Create maintenance schedule record
-        schedule_record = MaintenanceSchedule(
-            equipment_id=equipment_id,
-            scheduled_date=scheduled_datetime,
-            maintenance_type=maintenance_type,
-            scheduled_by=request.user_id,
-            status='scheduled',
-            priority=data.get('priority', 'medium'),
-            estimated_duration_hours=data.get('estimated_duration_hours'),
-            assigned_technician=data.get('assigned_technician'),
-            notes=data.get('notes', ''),
-            created_at=datetime.utcnow()
-        )
-        db.session.add(schedule_record)
-        
-        db.session.commit()
-        
-        # Log this scheduling
-        log_activity(
-            level='info',
-            module='equipment',
-            action='schedule_maintenance',
-            description=f'User {request.user_email} scheduled maintenance for equipment #{equipment_id}',
-            user_id=request.user_id,
-            resource_id=equipment_id,
-            resource_type='equipment',
-            additional_data={
-                'equipment_id': equipment_id,
-                'equipment_name': equipment.name,
-                'scheduled_date': scheduled_datetime.isoformat(),
-                'maintenance_type': maintenance_type,
-                'old_next_maintenance': old_next_maintenance.isoformat() if old_next_maintenance else None,
-                'schedule_id': schedule_record.id,
-                'scheduled_by': request.user_email
-            }
-        )
-        
-        print(f"✅ Maintenance scheduled by {request.user_email} for equipment #{equipment_id}")
-        
-        return jsonify({
-            'success': True,
-            'data': {
-                'message': 'Maintenance scheduled successfully',
-                'equipment_id': equipment_id,
-                'equipment_name': equipment.name,
-                'scheduled_date': equipment.next_maintenance.isoformat(),
-                'schedule_id': schedule_record.id,
-                'maintenance_type': maintenance_type,
-                'scheduled_by': request.user_email,
-                'scheduled_at': datetime.utcnow().isoformat(),
-                'schedule_details': {
-                    'priority': schedule_record.priority,
-                    'estimated_duration_hours': schedule_record.estimated_duration_hours,
-                    'assigned_technician': schedule_record.assigned_technician
-                }
-            }
-        }), 201
-        
-    except Exception as e:
-        db.session.rollback()
-        logger.error(f"Error scheduling maintenance for user {request.user_email}: {str(e)}")
-        return jsonify({'success': False, 'error': 'Failed to schedule maintenance'}), 500
 
-@app.route('/api/construction/training/modules', methods=['GET'])
-@jwt_required  # ✅ Added JWT protection
-def get_training_modules():
-    """Get construction training modules"""
-    try:
-        print(f"🎓 Training modules requested by: {request.user_email}")
-        
-        # Check user access and plan restrictions
-        user_department_id = getattr(request.user, 'department_id', None)
-        
-        modules_query = Training.query.filter(
-            db.or_(
-                Training.category.ilike('%construction%'),
-                Training.category.ilike('%safety%'),
-                Training.category.ilike('%compliance%')
-            )
-        ).filter_by(is_active=True)
-        
-        # Apply department-specific filters for non-system users
-        if not request.is_system_team and request.user_type not in ['admin', 'safetypro']:
-            if user_department_id:
-                # Filter for department-specific or general training
-                modules_query = modules_query.filter(
-                    db.or_(
-                        Training.department_id == user_department_id,
-                        Training.department_id.is_(None)
-                    )
-                )
-        
-        # Apply additional filters
-        category_filter = request.args.get('category')
-        if category_filter:
-            modules_query = modules_query.filter_by(category=category_filter)
-        
-        required_only = request.args.get('required_only', 'false').lower() == 'true'
-        if required_only:
-            modules_query = modules_query.filter_by(is_required=True)
-        
-        # Get pagination parameters
-        page = request.args.get('page', 1, type=int)
-        per_page = request.args.get('per_page', 20, type=int)
-        
-        modules = modules_query.order_by(Training.is_required.desc(), Training.title).paginate(
-            page=page, per_page=per_page, error_out=False
-        )
-        
-        # Check user's training completion status for each module
-        user_training_status = {}
-        for module in modules.items:
-            record = TrainingRecord.query.filter_by(
-                user_id=request.user_id,
-                training_id=module.id
-            ).first()
-            
-            user_training_status[module.id] = {
-                'status': record.status if record else 'not_started',
-                'completion_date': record.completion_date.isoformat() if record and record.completion_date else None,
-                'score': record.score if record else None
-            }
-        
-        # Calculate training statistics
-        total_modules = len(modules.items)
-        required_modules = len([m for m in modules.items if m.is_required])
-        completed_by_user = len([status for status in user_training_status.values() if status['status'] == 'completed'])
-        required_completed = len([
-            m for m in modules.items 
-            if m.is_required and user_training_status.get(m.id, {}).get('status') == 'completed'
-        ])
-        
-        # Log this access
-        log_activity(
-            level='info',
-            module='training',
-            action='view_training_modules',
-            description=f'User {request.user_email} viewed training modules',
-            user_id=request.user_id,
-            additional_data={
-                'total_modules': total_modules,
-                'required_modules': required_modules,
-                'user_completed': completed_by_user,
-                'user_required_completed': required_completed,
-                'scope': 'restricted' if not request.is_system_team else 'full'
-            }
-        )
-        
-        print(f"✅ Training modules retrieved for {request.user_email}: {total_modules} modules")
-        
-        return jsonify({
-            'success': True,
-            'data': {
-                'modules': [{
-                    'id': module.id,
-                    'code': module.code,
-                    'title': module.title,
-                    'description': module.description,
-                    'category': module.category,
-                    'duration_minutes': module.duration_minutes,
-                    'is_required': module.is_required,
-                    'department': module.department.name if module.department else 'General',
-                    'validity_months': module.validity_months,
-                    'prerequisites': module.prerequisites or [],
-                    'user_status': user_training_status.get(module.id, {
-                        'status': 'not_started',
-                        'completion_date': None,
-                        'score': None
-                    }),
-                    'due_date': calculate_training_due_date(module, user_training_status.get(module.id))
-                } for module in modules.items],
-                'total': modules.total,
-                'pages': modules.pages,
-                'current_page': page,
-                'user_training_summary': {
-                    'total_modules': total_modules,
-                    'required_modules': required_modules,
-                    'completed_modules': completed_by_user,
-                    'required_completed': required_completed,
-                    'completion_rate': (completed_by_user / total_modules * 100) if total_modules > 0 else 0,
-                    'required_completion_rate': (required_completed / required_modules * 100) if required_modules > 0 else 0,
-                    'overdue_trainings': len([
-                        m for m in modules.items 
-                        if m.is_required and user_training_status.get(m.id, {}).get('status') in ['not_started', 'in_progress']
-                    ])
-                },
-                'access_info': {
-                    'viewed_by': request.user_email,
-                    'user_type': request.user_type,
-                    'department_id': user_department_id,
-                    'scope': 'department_restricted' if not request.is_system_team else 'full'
-                }
-            }
-        }), 200
-        
-    except Exception as e:
-        logger.error(f"Error fetching training modules for user {request.user_email}: {str(e)}")
-        return jsonify({'success': False, 'error': 'Failed to fetch training modules'}), 500
 
 @app.route('/api/construction/training/assign', methods=['POST'])
 @jwt_required  # ✅ Added JWT protection
@@ -79710,105 +76530,6 @@ def get_construction_ai_safety_insights():
             'fallback': 'Basic analytics are available in your current plan'
         }), 500
 
-@app.route('/api/construction/analytics/metrics/calculate', methods=['POST'])
-@jwt_required
-def calculate_construction_safety_metrics():
-    """Calculate safety metrics"""
-    try:
-        # Custom metric calculation requires Pro plan
-        if 'custom_metrics' not in request.plan_features and request.effective_plan == 'free':
-            return jsonify({
-                'success': False,
-                'error': 'Custom metric calculation not available in free plan',
-                'code': 'FEATURE_NOT_AVAILABLE',
-                'required_plan': 'pro',
-                'suggestion': 'Upgrade to Pro plan for custom safety metrics'
-            }), 403
-        
-        data = request.get_json()
-        
-        if not data.get('metrics_data'):
-            return jsonify({
-                'success': False,
-                'error': 'Metrics data is required',
-                'code': 'MISSING_METRICS_DATA',
-                'suggestion': 'Provide metrics_data in your request body'
-            }), 400
-        
-        # Check calculation frequency limit for non-enterprise plans
-        if request.effective_plan != 'enterprise':
-            max_daily_calculations = request.plan_limits.get('max_daily_calculations', 50)
-            today = datetime.utcnow().date()
-            calculations_today = getattr(request.user, 'daily_calculations_count', 0) or 0
-            
-            if calculations_today >= max_daily_calculations:
-                return jsonify({
-                    'success': False,
-                    'error': f'Daily calculation limit reached ({max_daily_calculations})',
-                    'code': 'DAILY_LIMIT_REACHED',
-                    'suggestion': 'Upgrade to Enterprise plan for unlimited calculations',
-                    'reset_time': (datetime.utcnow() + timedelta(days=1)).replace(hour=0, minute=0, second=0).isoformat()
-                }), 403
-        
-        # Calculate custom metrics
-        metrics_data = data.get('metrics_data', {})
-        
-        # Validate input data
-        required_fields = ['incidents', 'inspections', 'training_hours']
-        missing_fields = [field for field in required_fields if field not in metrics_data]
-        if missing_fields:
-            return jsonify({
-                'success': False,
-                'error': f'Missing required fields: {", ".join(missing_fields)}',
-                'code': 'MISSING_REQUIRED_FIELDS',
-                'suggestion': f'Include {", ".join(missing_fields)} in your metrics_data'
-            }), 400
-        
-        # Perform calculations
-        calculated_metrics = {
-            'safety_performance_index': calculate_spi(metrics_data),
-            'risk_exposure_score': calculate_risk_score(metrics_data),
-            'compliance_rating': calculate_compliance(metrics_data),
-            'training_effectiveness': calculate_training_effectiveness(metrics_data),
-            'equipment_reliability': calculate_equipment_reliability(metrics_data)
-        }
-        
-        # Update usage counter
-        if request.effective_plan != 'enterprise':
-            request.user.daily_calculations_count = calculations_today + 1
-            db.session.commit()
-        
-        return jsonify({
-            'success': True,
-            'data': {
-                'calculated_metrics': calculated_metrics,
-                'calculation_method': 'weighted_composite',
-                'confidence_score': 0.89,
-                'usage_info': {
-                    'calculations_today': calculations_today + 1,
-                    'daily_limit': max_daily_calculations,
-                    'remaining_calculations': max_daily_calculations - (calculations_today + 1)
-                } if request.effective_plan != 'enterprise' else {'unlimited': True},
-                'export_formats': ['json', 'csv'] if 'data_export' in request.plan_features else ['json']
-            }
-        }), 200
-        
-    except ValueError as ve:
-        logger.error(f"Validation error in metric calculation: {str(ve)}")
-        return jsonify({
-            'success': False,
-            'error': 'Invalid metrics data',
-            'code': 'INVALID_METRICS_DATA',
-            'suggestion': 'Check your input data format and values'
-        }), 400
-    except Exception as e:
-        logger.error(f"Error calculating safety metrics: {str(e)}")
-        return jsonify({
-            'success': False,
-            'error': 'Failed to calculate safety metrics',
-            'code': 'METRIC_CALCULATION_ERROR',
-            'suggestion': 'Verify your input data and try again. Contact support if the issue persists'
-        }), 500
 
 # === INSPECTION ENDPOINTS ===
 
@@ -80068,796 +76789,9 @@ def get_construction_inspection_checklists():
         }), 500
 # === AI SERVICES ENDPOINTS ===
 
-@app.route('/api/construction/ai/hazard-prediction', methods=['POST'])
-@jwt_required
-def predict_construction_hazards():
-    """Predict construction hazards using AI"""
-    try:
-        # AI hazard prediction requires Business or Enterprise plan
-        if 'ai_hazard_prediction' not in request.plan_features:
-            return jsonify({
-                'success': False,
-                'error': 'AI hazard prediction not available in your plan',
-                'code': 'FEATURE_NOT_AVAILABLE',
-                'required_plan': 'business',
-                'suggestion': 'Upgrade to Business or Enterprise plan for AI-powered hazard prediction',
-                'trial_available': True,
-                'trial_url': '/billing/trial?feature=ai_hazard_prediction'
-            }), 403
-        
-        # Only safety managers, risk officers, and admins can access hazard prediction
-        if request.user_type not in ['admin', 'safety_manager', 'risk_officer'] and not request.is_system_team:
-            return jsonify({
-                'success': False,
-                'error': 'Insufficient permissions for AI hazard prediction',
-                'code': 'INSUFFICIENT_PERMISSIONS',
-                'suggestion': 'AI hazard prediction is available to safety managers and risk officers only'
-            }), 403
-        
-        data = request.get_json()
-        
-        if not data:
-            return jsonify({
-                'success': False,
-                'error': 'No data provided for hazard prediction',
-                'code': 'NO_INPUT_DATA',
-                'suggestion': 'Provide site data, weather conditions, or activity information for accurate prediction'
-            }), 400
-        
-        # Check AI usage limits for non-enterprise plans
-        if request.effective_plan != 'enterprise':
-            max_daily_predictions = request.plan_limits.get('max_ai_predictions_daily', 50)
-            today = datetime.utcnow().date()
-            predictions_today = getattr(request.user, 'daily_ai_predictions', 0) or 0
-            
-            if predictions_today >= max_daily_predictions:
-                return jsonify({
-                    'success': False,
-                    'error': f'Daily AI prediction limit reached ({max_daily_predictions})',
-                    'code': 'DAILY_AI_LIMIT_REACHED',
-                    'suggestion': 'Upgrade to Enterprise plan for unlimited AI predictions',
-                    'reset_time': (datetime.utcnow() + timedelta(days=1)).replace(hour=0, minute=0, second=0).isoformat(),
-                    'current_usage': predictions_today
-                }), 403
-        
-        # Validate required fields for accurate prediction
-        required_fields = ['site_id', 'weather_conditions', 'activities_planned']
-        missing_fields = [field for field in required_fields if field not in data]
-        if missing_fields:
-            return jsonify({
-                'success': False,
-                'error': f'Missing required fields: {", ".join(missing_fields)}',
-                'code': 'MISSING_REQUIRED_FIELDS',
-                'suggestion': f'Include {", ".join(missing_fields)} for accurate hazard prediction'
-            }), 400
-        
-        # Generate hazard predictions based on input data
-        site_id = data.get('site_id')
-        weather_conditions = data.get('weather_conditions', {})
-        activities = data.get('activities_planned', [])
-        
-        # Query site information
-        site = ConstructionSite.query.get(site_id)
-        if not site:
-            return jsonify({
-                'success': False,
-                'error': f'Site with ID {site_id} not found',
-                'code': 'SITE_NOT_FOUND',
-                'suggestion': 'Verify the site ID or check your site permissions'
-            }), 404
-        
-        # Generate AI-based predictions
-        prediction = {
-            'high_risk_hazards': [
-                {
-                    'type': 'Fall from height',
-                    'probability': 0.85,
-                    'severity': 'high',
-                    'location': 'High-rise construction areas',
-                    'recommendations': [
-                        'Install guardrails and safety nets',
-                        'Use fall arrest systems with proper anchorage',
-                        'Conduct daily fall protection inspections'
-                    ],
-                    'prevention_cost': 'medium',
-                    'implementation_time': '2-3 days',
-                    'regulatory_references': ['OSHA 1926.501', 'OSHA 1926.502']
-                },
-                {
-                    'type': 'Electrical hazards',
-                    'probability': 0.72,
-                    'severity': 'high', 
-                    'location': 'Temporary power distribution areas',
-                    'recommendations': [
-                        'Implement comprehensive lockout/tagout procedures',
-                        'Use GFCI protection on all temporary circuits',
-                        'Conduct electrical safety training'
-                    ],
-                    'prevention_cost': 'low',
-                    'implementation_time': '1-2 days',
-                    'regulatory_references': ['OSHA 1926.416', 'NFPA 70E']
-                }
-            ],
-            'moderate_risk_hazards': [
-                {
-                    'type': 'Struck by objects',
-                    'probability': 0.65,
-                    'severity': 'medium',
-                    'location': 'Material storage areas',
-                    'recommendations': [
-                        'Secure materials properly with restraints',
-                        'Establish clear exclusion zones',
-                        'Implement overhead protection systems'
-                    ],
-                    'prevention_cost': 'low',
-                    'implementation_time': '1 day',
-                    'regulatory_references': ['OSHA 1926.250']
-                }
-            ],
-            'weather_related_risks': [
-                {
-                    'type': 'High wind hazards',
-                    'impact': 'Increased fall risk and material handling issues',
-                    'mitigation': 'Implement wind monitoring and work suspension protocol'
-                }
-            ],
-            'overall_risk_level': 'high',
-            'confidence': 0.82,
-            'prediction_valid_until': (datetime.utcnow() + timedelta(hours=24)).isoformat(),
-            'model_info': {
-                'version': 'hazard-prediction-v2.3',
-                'training_data_size': '15,000+ construction incidents',
-                'accuracy_rate': '94.2%',
-                'last_updated': '2024-01-15'
-            }
-        }
-        
-        # Update AI usage counter
-        if request.effective_plan != 'enterprise':
-            request.user.daily_ai_predictions = predictions_today + 1
-            db.session.commit()
-        
-        # Log the prediction for audit trail
-        ai_log = AIUsageLog(
-            user_id=request.user.id,
-            feature='hazard_prediction',
-            input_data=str(data)[:500],  # Store truncated input
-            result_summary='Hazard prediction generated',
-            tokens_used=150,
-            cost_units=2.5,
-            plan=request.effective_plan
-        )
-        db.session.add(ai_log)
-        db.session.commit()
-        
-        return jsonify({
-            'success': True,
-            'data': {
-                'prediction': prediction,
-                'site_info': {
-                    'site_id': site.id,
-                    'site_name': site.name,
-                    'location': site.location,
-                    'current_phase': site.current_phase
-                },
-                'usage_info': {
-                    'predictions_today': predictions_today + 1,
-                    'daily_limit': max_daily_predictions,
-                    'remaining_predictions': max_daily_predictions - (predictions_today + 1)
-                } if request.effective_plan != 'enterprise' else {'unlimited': True},
-                'ai_capabilities': {
-                    'real_time_prediction': request.effective_plan == 'enterprise',
-                    'historical_analysis': 'ai_historical_analysis' in request.plan_features,
-                    'custom_model_training': request.effective_plan == 'enterprise'
-                },
-                'generated_at': datetime.utcnow().isoformat()
-            }
-        }), 200
-        
-    except Exception as e:
-        logger.error(f"Error predicting hazards: {str(e)}")
-        return jsonify({
-            'success': False,
-            'error': 'Failed to generate hazard predictions',
-            'code': 'HAZARD_PREDICTION_ERROR',
-            'suggestion': 'Check your input data and try again. For complex sites, consider Enterprise plan for detailed analysis',
-            'fallback_option': '/api/construction/risk/assessment'  # Basic risk assessment endpoint
-        }), 500
 
-@app.route('/api/construction/ai/violation-classification', methods=['POST'])
-@jwt_required
-def classify_construction_safety_violations():
-    """Classify safety violations using AI"""
-    try:
-        # AI violation classification requires Pro plan or higher
-        if 'ai_violation_classification' not in request.plan_features and request.effective_plan == 'free':
-            return jsonify({
-                'success': False,
-                'error': 'AI violation classification not available in free plan',
-                'code': 'FEATURE_NOT_AVAILABLE',
-                'required_plan': 'pro',
-                'suggestion': 'Upgrade to Pro plan for AI-powered violation classification and compliance assistance',
-                'upgrade_url': '/billing/upgrade?feature=ai_violation_classification'
-            }), 403
-        
-        # Only inspectors, safety managers, and admins can classify violations
-        if request.user_type not in ['admin', 'safety_manager', 'inspector', 'compliance_officer'] and not request.is_system_team:
-            return jsonify({
-                'success': False,
-                'error': 'Insufficient permissions for violation classification',
-                'code': 'INSUFFICIENT_PERMISSIONS',
-                'suggestion': 'Only authorized safety personnel can classify violations'
-            }), 403
-        
-        data = request.get_json()
-        
-        if not data.get('violation_description') and not data.get('violation_image_url'):
-            return jsonify({
-                'success': False,
-                'error': 'Violation description or image required',
-                'code': 'MISSING_VIOLATION_DATA',
-                'suggestion': 'Provide either a text description or image URL of the violation for classification'
-            }), 400
-        
-        # Check classification usage limits
-        if request.effective_plan not in ['business', 'enterprise']:
-            max_monthly_classifications = request.plan_limits.get('max_violation_classifications', 100)
-            current_month = datetime.utcnow().month
-            current_year = datetime.utcnow().year
-            classifications_this_month = AIUsageLog.query.filter(
-                AIUsageLog.user_id == request.user.id,
-                AIUsageLog.feature == 'violation_classification',
-                db.extract('year', AIUsageLog.created_at) == current_year,
-                db.extract('month', AIUsageLog.created_at) == current_month
-            ).count()
-            
-            if classifications_this_month >= max_monthly_classifications:
-                return jsonify({
-                    'success': False,
-                    'error': f'Monthly violation classification limit reached ({max_monthly_classifications})',
-                    'code': 'MONTHLY_CLASSIFICATION_LIMIT',
-                    'suggestion': 'Upgrade to Business or Enterprise plan for higher limits',
-                    'current_usage': classifications_this_month,
-                    'reset_date': (datetime.utcnow().replace(day=1) + timedelta(days=32)).replace(day=1).isoformat()
-                }), 403
-        
-        # Process violation data
-        violation_description = data.get('violation_description', '')
-        violation_image_url = data.get('violation_image_url', '')
-        site_id = data.get('site_id')
-        
-        # Generate AI classification
-        classification = {
-            'violation_type': data.get('violation_type', 'PPE Non-compliance'),
-            'severity': 'high',
-            'category': 'personal_protective_equipment',
-            'sub_category': 'head_protection' if 'helmet' in violation_description.lower() else 'general_ppe',
-            'regulation_references': [
-                {
-                    'code': 'OSHA 1926.28',
-                    'description': 'Personal protective equipment',
-                    'penalty_range': '$13,653 per violation'
-                },
-                {
-                    'code': 'OSHA 1926.100',
-                    'description': 'Head protection',
-                    'penalty_range': '$13,653 per violation'
-                }
-            ],
-            'recommended_actions': [
-                {
-                    'action': 'Immediate corrective action required',
-                    'priority': 'high',
-                    'timeframe': 'immediate',
-                    'responsible_party': 'Site Supervisor'
-                },
-                {
-                    'action': 'Retrain affected employees on PPE requirements',
-                    'priority': 'medium',
-                    'timeframe': 'within 24 hours',
-                    'responsible_party': 'Safety Manager'
-                },
-                {
-                    'action': 'Document and report violation in safety system',
-                    'priority': 'medium',
-                    'timeframe': 'within 48 hours',
-                    'responsible_party': 'Safety Officer'
-                }
-            ],
-            'compliance_status': 'non_compliant',
-            'confidence_score': 0.91,
-            'similar_violations': [
-                {
-                    'id': 'VIOL-2023-0456',
-                    'date': '2023-11-15',
-                    'resolution': 'Training conducted, violation resolved'
-                }
-            ],
-            'prevention_strategies': [
-                'Implement daily PPE inspections',
-                'Establish PPE compliance monitoring',
-                'Use smart PPE with compliance tracking'
-            ]
-        }
-        
-        # If image was provided, add image analysis results
-        if violation_image_url:
-            classification['image_analysis'] = {
-                'objects_detected': ['person', 'hard_hat', 'construction_site'],
-                'compliance_status': 'non_compliant',
-                'image_confidence': 0.88
-            }
-        
-        # Update usage counter
-        if request.effective_plan not in ['business', 'enterprise']:
-            # Track in user object
-            request.user.monthly_violation_classifications = getattr(request.user, 'monthly_violation_classifications', 0) + 1
-            db.session.commit()
-        
-        # Log AI usage
-        ai_log = AIUsageLog(
-            user_id=request.user.id,
-            feature='violation_classification',
-            input_data=f"Description: {violation_description[:200]}",
-            result_summary=f"Classified as {classification['violation_type']}",
-            tokens_used=75,
-            cost_units=1.2,
-            plan=request.effective_plan
-        )
-        db.session.add(ai_log)
-        db.session.commit()
-        
-        return jsonify({
-            'success': True,
-            'data': {
-                'classification': classification,
-                'processing_info': {
-                    'model_used': 'violation-classifier-v1.8',
-                    'processing_time': '0.45 seconds',
-                    'input_method': 'text' if violation_description else 'image'
-                },
-                'usage_info': {
-                    'classifications_this_month': classifications_this_month + 1,
-                    'monthly_limit': max_monthly_classifications,
-                    'remaining_classifications': max_monthly_classifications - (classifications_this_month + 1)
-                } if request.effective_plan not in ['business', 'enterprise'] else {'unlimited': True},
-                'integration_options': {
-                    'auto_report_generation': 'ai_report_generation' in request.plan_features,
-                    'regulatory_database_access': 'regulatory_database' in request.plan_features,
-                    'real_time_compliance_checking': request.effective_plan == 'enterprise'
-                }
-            }
-        }), 200
-        
-    except Exception as e:
-        logger.error(f"Error classifying violations: {str(e)}")
-        return jsonify({
-            'success': False,
-            'error': 'Failed to classify safety violation',
-            'code': 'VIOLATION_CLASSIFICATION_ERROR',
-            'suggestion': 'Ensure your violation description is clear and specific. Try again or contact support',
-            'alternative_method': 'Manual violation reporting available at /api/construction/violations/report'
-        }), 500
 
-@app.route('/api/construction/ai/emergency-simulation', methods=['POST'])
-@jwt_required
-def simulate_construction_emergency_scenario():
-    """Simulate emergency scenario using AI"""
-    try:
-        # Emergency simulation requires Business or Enterprise plan
-        if 'emergency_simulation' not in request.plan_features:
-            return jsonify({
-                'success': False,
-                'error': 'Emergency simulation not available in your plan',
-                'code': 'FEATURE_NOT_AVAILABLE',
-                'required_plan': 'business',
-                'suggestion': 'Upgrade to Business or Enterprise plan for emergency scenario simulation and training',
-                'demo_available': True,
-                'demo_url': '/demo/emergency-simulation'
-            }), 403
-        
-        # Only emergency coordinators, safety managers, and admins can run simulations
-        if request.user_type not in ['admin', 'safety_manager', 'emergency_coordinator'] and not request.is_system_team:
-            return jsonify({
-                'success': False,
-                'error': 'Insufficient permissions for emergency simulation',
-                'code': 'INSUFFICIENT_PERMISSIONS',
-                'suggestion': 'Emergency simulation is restricted to authorized emergency personnel'
-            }), 403
-        
-        data = request.get_json()
-        
-        if not data.get('scenario'):
-            return jsonify({
-                'success': False,
-                'error': 'Emergency scenario description required',
-                'code': 'MISSING_SCENARIO',
-                'suggestion': 'Specify the emergency scenario to simulate (e.g., "fire", "collapse", "chemical_spill")'
-            }), 400
-        
-        # Check simulation usage limits
-        if request.effective_plan != 'enterprise':
-            max_weekly_simulations = request.plan_limits.get('max_emergency_simulations', 10)
-            week_start = datetime.utcnow() - timedelta(days=datetime.utcnow().weekday())
-            simulations_this_week = AIUsageLog.query.filter(
-                AIUsageLog.user_id == request.user.id,
-                AIUsageLog.feature == 'emergency_simulation',
-                AIUsageLog.created_at >= week_start
-            ).count()
-            
-            if simulations_this_week >= max_weekly_simulations:
-                return jsonify({
-                    'success': False,
-                    'error': f'Weekly emergency simulation limit reached ({max_weekly_simulations})',
-                    'code': 'WEEKLY_SIMULATION_LIMIT',
-                    'suggestion': 'Upgrade to Enterprise plan for unlimited emergency simulations',
-                    'current_usage': simulations_this_week,
-                    'reset_date': (week_start + timedelta(days=7)).isoformat()
-                }), 403
-        
-        scenario = data.get('scenario', 'Fire Emergency')
-        site_id = data.get('site_id')
-        weather_conditions = data.get('weather_conditions', {})
-        time_of_day = data.get('time_of_day', 'day')
-        
-        # Run AI-powered simulation
-        simulation = {
-            'scenario': scenario,
-            'simulation_id': f"ESIM-{datetime.utcnow().strftime('%Y%m%d%H%M%S')}",
-            'timestamp': datetime.utcnow().isoformat(),
-            'response_time': '4.2 minutes',
-            'evacuation_efficiency': '87%',
-            'resource_utilization': 'optimal',
-            'critical_path_analysis': {
-                'bottlenecks': [
-                    {
-                        'location': 'Main stairwell - Level 5',
-                        'issue': 'Congestion during evacuation',
-                        'severity': 'high',
-                        'solution': 'Add secondary evacuation route'
-                    },
-                    {
-                        'location': 'Emergency command center',
-                        'issue': 'Communication delays',
-                        'severity': 'medium',
-                        'solution': 'Implement redundant communication systems'
-                    }
-                ],
-                'clear_paths': [
-                    'North evacuation route - 95% clearance rate',
-                    'Emergency assembly area - sufficient capacity'
-                ]
-            },
-            'success_metrics': {
-                'evacuation_completion': '92%',
-                'response_coordination': '88%',
-                'communication_effectiveness': '85%',
-                'first_aid_response': '90%',
-                'resource_allocation': '94%'
-            },
-            'strengths_identified': [
-                'Well-marked emergency exits',
-                'Adequate first aid supplies',
-                'Trained emergency response team'
-            ],
-            'recommendations': [
-                {
-                    'recommendation': 'Improve emergency exits signage with photoluminescent markers',
-                    'priority': 'high',
-                    'estimated_cost': '$2,500',
-                    'implementation_time': '2 weeks'
-                },
-                {
-                    'recommendation': 'Increase first aid station capacity by 30%',
-                    'priority': 'medium',
-                    'estimated_cost': '$1,200',
-                    'implementation_time': '1 week'
-                },
-                {
-                    'recommendation': 'Enhance communication protocols with two-way radios',
-                    'priority': 'medium',
-                    'estimated_cost': '$3,800',
-                    'implementation_time': '3 weeks'
-                },
-                {
-                    'recommendation': 'Conduct more frequent emergency drills',
-                    'priority': 'low',
-                    'estimated_cost': 'Staff time',
-                    'implementation_time': 'Ongoing'
-                }
-            ],
-            'simulation_complexity': 'advanced',
-            'ai_model_confidence': 0.89
-        }
-        
-        # Add site-specific information if available
-        if site_id:
-            site = ConstructionSite.query.get(site_id)
-            if site:
-                simulation['site_info'] = {
-                    'site_name': site.name,
-                    'location': site.location,
-                    'occupancy': site.current_workers or 50,
-                    'floors': site.floors or 10
-                }
-        
-        # Log AI usage
-        ai_log = AIUsageLog(
-            user_id=request.user.id,
-            feature='emergency_simulation',
-            input_data=f"Scenario: {scenario}, Site: {site_id or 'Generic'}",
-            result_summary=f"Emergency simulation completed for {scenario}",
-            tokens_used=450,
-            cost_units=8.5,
-            plan=request.effective_plan
-        )
-        db.session.add(ai_log)
-        db.session.commit()
-        
-        # Track simulation count
-        if request.effective_plan != 'enterprise':
-            request.user.weekly_emergency_simulations = getattr(request.user, 'weekly_emergency_simulations', 0) + 1
-            db.session.commit()
-        
-        return jsonify({
-            'success': True,
-            'data': {
-                'simulation': simulation,
-                'training_value': {
-                    'realism_score': 92,
-                    'learning_outcomes': ['evacuation_procedures', 'communication_protocols', 'resource_management'],
-                    'recommended_audience': ['safety_team', 'site_supervisors', 'emergency_response_team']
-                },
-                'usage_info': {
-                    'simulations_this_week': simulations_this_week + 1,
-                    'weekly_limit': max_weekly_simulations,
-                    'remaining_simulations': max_weekly_simulations - (simulations_this_week + 1)
-                } if request.effective_plan != 'enterprise' else {'unlimited': True},
-                'advanced_features': {
-                    'vr_integration': 'vr_emergency_training' in request.plan_features,
-                    'real_time_simulation': request.effective_plan == 'enterprise',
-                    'custom_scenario_builder': request.effective_plan == 'enterprise'
-                },
-                'report_generation': {
-                    'available': True,
-                    'formats': ['pdf', 'html', 'ppt'] if 'report_generation' in request.plan_features else ['pdf']
-                }
-            }
-        }), 200
-        
-    except Exception as e:
-        logger.error(f"Error simulating emergency scenario: {str(e)}")
-        return jsonify({
-            'success': False,
-            'error': 'Failed to simulate emergency scenario',
-            'code': 'EMERGENCY_SIMULATION_ERROR',
-            'suggestion': 'Try a less complex scenario or contact support for assistance',
-            'alternative_training': 'Basic emergency procedures available at /api/construction/emergency/procedures'
-        }), 500
 
-@app.route('/api/construction/ai/insights/<int:site_id>', methods=['GET'])
-@jwt_required
-def get_construction_ai_safety_insights_for_site(site_id):
-    """Get AI safety insights for specific site"""
-    try:
-        # AI site insights require Pro plan or higher
-        if 'ai_site_insights' not in request.plan_features and request.effective_plan == 'free':
-            return jsonify({
-                'success': False,
-                'error': 'AI site insights not available in free plan',
-                'code': 'FEATURE_NOT_AVAILABLE',
-                'required_plan': 'pro',
-                'suggestion': 'Upgrade to Pro plan for AI-powered site safety insights',
-                'upgrade_url': '/billing/upgrade?feature=ai_site_insights'
-            }), 403
-        
-        # Check if user has access to this site
-        site = ConstructionSite.query.get(site_id)
-        
-        if not site:
-            return jsonify({
-                'success': False,
-                'error': f'Site with ID {site_id} not found',
-                'code': 'SITE_NOT_FOUND',
-                'suggestion': 'Verify the site ID or check your site access permissions'
-            }), 404
-        
-        # Verify user has access to this site
-        if request.user_type not in ['admin', 'safety_manager', 'platform_owner'] and not request.is_system_team:
-            # Check if user is assigned to this site
-            user_site_access = getattr(request.user, 'assigned_sites', [])
-            if site_id not in user_site_access:
-                return jsonify({
-                    'success': False,
-                    'error': 'Access denied to this site',
-                    'code': 'SITE_ACCESS_DENIED',
-                    'suggestion': 'Contact your administrator for access to this site'
-                }), 403
-        
-        # Check site insights refresh rate based on plan
-        last_insight_time = getattr(site, 'last_ai_insight_generation', None)
-        if last_insight_time:
-            refresh_intervals = {
-                'free': timedelta(days=7),
-                'pro': timedelta(days=1),
-                'business': timedelta(hours=12),
-                'enterprise': timedelta(hours=1)
-            }
-            min_refresh_interval = refresh_intervals.get(request.effective_plan, timedelta(days=7))
-            
-            if datetime.utcnow() - last_insight_time < min_refresh_interval:
-                # Use cached insights if available
-                cached_insights = getattr(site, 'cached_ai_insights', None)
-                if cached_insights:
-                    return jsonify({
-                        'success': True,
-                        'data': {
-                            **cached_insights,
-                            'cache_info': {
-                                'cached': True,
-                                'generated_at': last_insight_time.isoformat(),
-                                'next_refresh': (last_insight_time + min_refresh_interval).isoformat()
-                            }
-                        }
-                    }), 200
-        
-        # Generate new AI insights
-        # Query recent site data
-        recent_incidents = SafetyIncident.query.filter_by(site_id=site_id).filter(
-            SafetyIncident.incident_date >= datetime.utcnow() - timedelta(days=30)
-        ).all()
-        
-        recent_inspections = SafetyInspection.query.filter_by(site_id=site_id).filter(
-            SafetyInspection.inspection_date >= datetime.utcnow() - timedelta(days=30)
-        ).all()
-        
-        # Generate insights
-        insights = {
-            'site_specific_risks': [
-                {
-                    'risk': f'High wind conditions affecting {site.name}',
-                    'probability': 0.65,
-                    'impact': 'high',
-                    'mitigation': 'Implement wind monitoring and work suspension protocol',
-                    'status': 'active'
-                },
-                {
-                    'risk': f'Heavy equipment congestion in {site.name}',
-                    'probability': 0.78,
-                    'impact': 'medium',
-                    'mitigation': 'Optimize equipment traffic flow and staging areas',
-                    'status': 'active'
-                },
-                {
-                    'risk': f'Material handling challenges at {site.name}',
-                    'probability': 0.55,
-                    'impact': 'medium',
-                    'mitigation': 'Enhance material storage and handling protocols',
-                    'status': 'monitoring'
-                }
-            ],
-            'prevention_strategies': [
-                {
-                    'strategy': 'Implement wind monitoring system',
-                    'effectiveness': '85%',
-                    'implementation_cost': 'medium',
-                    'time_to_implement': '2 weeks'
-                },
-                {
-                    'strategy': 'Optimize equipment traffic flow',
-                    'effectiveness': '90%',
-                    'implementation_cost': 'low',
-                    'time_to_implement': '1 week'
-                },
-                {
-                    'strategy': 'Enhance material storage protocols',
-                    'effectiveness': '75%',
-                    'implementation_cost': 'low',
-                    'time_to_implement': '3 days'
-                }
-            ],
-            'performance_metrics': {
-                'safety_score': site.safety_score or 75,
-                'compliance_rate': 88.5,
-                'incident_trend': 'decreasing',
-                'risk_level': 'medium',
-                'days_since_last_recordable': site.days_since_last_recordable or 45,
-                'near_miss_frequency': site.near_miss_frequency or 2.3
-            },
-            'maintenance_alerts': [
-                {
-                    'equipment': 'Tower Crane #C-101',
-                    'alert': 'Inspection overdue by 7 days',
-                    'severity': 'high',
-                    'action_required': 'Immediate inspection required'
-                },
-                {
-                    'equipment': 'Scaffold System - West Face',
-                    'alert': 'Certification expiring in 14 days',
-                    'severity': 'medium',
-                    'action_required': 'Schedule recertification'
-                }
-            ],
-            'recommended_actions': [
-                {
-                    'action': 'Conduct specialized fall protection training',
-                    'priority': 'high',
-                    'reason': 'Increased high-rise work activities',
-                    'estimated_impact': 'Reduce fall incidents by 40%'
-                },
-                {
-                    'action': 'Upgrade fire safety equipment',
-                    'priority': 'medium',
-                    'reason': 'Current equipment nearing end of life',
-                    'estimated_impact': 'Improve emergency response time by 25%'
-                }
-            ],
-            'comparative_analysis': {
-                'vs_similar_sites': 'Safety score 8% above similar sites',
-                'vs_industry_benchmark': 'Compliance rate 5% above industry average',
-                'improvement_opportunities': ['Training effectiveness', 'Inspection frequency']
-            }
-        }
-        
-        # Update site with new insights and cache
-        site.last_ai_insight_generation = datetime.utcnow()
-        site.cached_ai_insights = {
-            'site_id': site_id,
-            'site_name': site.name,
-            'insights': insights,
-            'generated_at': datetime.utcnow().isoformat()
-        }
-        db.session.commit()
-        
-        # Log AI usage
-        ai_log = AIUsageLog(
-            user_id=request.user.id,
-            feature='site_insights',
-            input_data=f"Site: {site.name} (ID: {site_id})",
-            result_summary=f"Generated AI insights for {site.name}",
-            tokens_used=280,
-            cost_units=5.0,
-            plan=request.effective_plan
-        )
-        db.session.add(ai_log)
-        db.session.commit()
-        
-        return jsonify({
-            'success': True,
-            'data': {
-                'site_id': site_id,
-                'site_name': site.name,
-                'insights': insights,
-                'data_sources': [
-                    f'{len(recent_incidents)} recent incidents',
-                    f'{len(recent_inspections)} recent inspections',
-                    'weather_data',
-                    'equipment_maintenance_records'
-                ],
-                'generated_at': datetime.utcnow().isoformat(),
-                'refresh_frequency': {
-                    'free': 'weekly',
-                    'pro': 'daily',
-                    'business': 'every 12 hours',
-                    'enterprise': 'hourly'
-                }.get(request.effective_plan, 'weekly'),
-                'plan_features': {
-                    'predictive_analytics': 'predictive_analytics' in request.plan_features,
-                    'custom_insights': request.effective_plan == 'enterprise',
-                    'api_access': request.effective_plan == 'enterprise'
-                }
-            }
-        }), 200
-        
-    except Exception as e:
-        logger.error(f"Error fetching AI insights for site: {str(e)}")
-        return jsonify({
-            'success': False,
-            'error': 'Failed to generate AI safety insights',
-            'code': 'AI_INSIGHTS_ERROR',
-            'suggestion': 'Try again later or contact support. Basic site information is available',
-            'fallback_endpoint': f'/api/construction/sites/{site_id}/basic'
-        }), 500
 # === HELPER FUNCTIONS ===
 
 def generate_trend_data(timeframe):
@@ -81024,169 +76958,6 @@ def get_construction_compliance_status():
             'suggestion': 'Try again in a few minutes. Basic compliance info available in lower plan'
         }), 500
 
-@app.route('/api/construction/compliance/osha/validate', methods=['POST'])
-@jwt_required
-def validate_osha_compliance():
-    """Validate OSHA compliance"""
-    try:
-        # OSHA validation requires at least Pro plan
-        if 'osha_validation' not in request.plan_features and request.effective_plan == 'free':
-            return jsonify({
-                'success': False,
-                'error': 'OSHA compliance validation not available in free plan',
-                'code': 'FEATURE_NOT_AVAILABLE',
-                'required_plan': 'pro',
-                'suggestion': 'Upgrade to Pro plan for OSHA compliance validation tools',
-                'demo_available': True,
-                'demo_url': '/demo/osha-validation'
-            }), 403
-        
-        # Only safety managers, inspectors, and admins can validate compliance
-        if request.user_type not in ['admin', 'safety_manager', 'inspector', 'compliance_officer'] and not request.is_system_team:
-            return jsonify({
-                'success': False,
-                'error': 'Insufficient permissions for OSHA validation',
-                'code': 'INSUFFICIENT_PERMISSIONS',
-                'suggestion': 'Only authorized safety personnel can validate OSHA compliance'
-            }), 403
-        
-        data = request.get_json()
-        
-        if not data.get('safety_data'):
-            return jsonify({
-                'success': False,
-                'error': 'Safety data is required for validation',
-                'code': 'MISSING_SAFETY_DATA',
-                'suggestion': 'Provide safety_data with inspection results, training records, and incident reports'
-            }), 400
-        
-        # Check validation usage limits for non-enterprise plans
-        if request.effective_plan != 'enterprise':
-            max_monthly_validations = request.plan_limits.get('max_compliance_validations', 50)
-            current_month = datetime.utcnow().month
-            current_year = datetime.utcnow().year
-            validations_this_month = ComplianceValidationLog.query.filter(
-                ComplianceValidationLog.user_id == request.user.id,
-                ComplianceValidationLog.standard == 'OSHA',
-                db.extract('year', ComplianceValidationLog.created_at) == current_year,
-                db.extract('month', ComplianceValidationLog.created_at) == current_month
-            ).count()
-            
-            if validations_this_month >= max_monthly_validations:
-                return jsonify({
-                    'success': False,
-                    'error': f'Monthly OSHA validation limit reached ({max_monthly_validations})',
-                    'code': 'MONTHLY_VALIDATION_LIMIT',
-                    'suggestion': 'Upgrade to Enterprise plan for unlimited compliance validations',
-                    'current_usage': validations_this_month,
-                    'reset_date': (datetime.utcnow().replace(day=1) + timedelta(days=32)).replace(day=1).isoformat()
-                }), 403
-        
-        safety_data = data.get('safety_data', {})
-        site_id = data.get('site_id')
-        
-        # Validate OSHA compliance
-        validation_result = {
-            'compliant': True,
-            'score': 95,
-            'violations': [],
-            'regulation_checks': [
-                {
-                    'regulation': 'OSHA 1926.501 - Fall Protection',
-                    'status': 'compliant',
-                    'score': 98,
-                    'evidence': safety_data.get('fall_protection_evidence', 'Documented inspections')
-                },
-                {
-                    'regulation': 'OSHA 1926.20 - Safety Training',
-                    'status': 'compliant',
-                    'score': 92,
-                    'evidence': safety_data.get('training_records', 'Training certificates on file')
-                },
-                {
-                    'regulation': 'OSHA 1926.100 - Head Protection',
-                    'status': 'compliant',
-                    'score': 96,
-                    'evidence': safety_data.get('ppe_records', 'PPE issuance logs')
-                }
-            ],
-            'recommendations': [
-                {
-                    'recommendation': 'Ensure all fall protection systems are properly installed and inspected',
-                    'priority': 'high',
-                    'regulation_reference': 'OSHA 1926.502',
-                    'action_items': ['Weekly harness inspections', 'Anchor point verification']
-                },
-                {
-                    'recommendation': 'Maintain updated safety data sheets for all chemicals on site',
-                    'priority': 'medium',
-                    'regulation_reference': 'OSHA 1910.1200',
-                    'action_items': ['SDS binder update', 'Chemical inventory review']
-                },
-                {
-                    'recommendation': 'Conduct regular equipment inspections and maintenance',
-                    'priority': 'medium',
-                    'regulation_reference': 'OSHA 1926.602',
-                    'action_items': ['Equipment inspection schedule', 'Maintenance log updates']
-                }
-            ],
-            'penalty_estimate': {
-                'potential_penalties': '$0',
-                'reduction_opportunities': 'None identified',
-                'safety_credit_eligible': 'Yes'
-            }
-        }
-        
-        # Log the validation
-        validation_log = ComplianceValidationLog(
-            user_id=request.user.id,
-            standard='OSHA',
-            site_id=site_id,
-            validation_data=str(safety_data)[:500],
-            result_score=validation_result['score'],
-            is_compliant=validation_result['compliant'],
-            violations_count=len(validation_result['violations']),
-            plan=request.effective_plan
-        )
-        db.session.add(validation_log)
-        db.session.commit()
-        
-        # Update usage counter
-        if request.effective_plan != 'enterprise':
-            request.user.monthly_compliance_validations = getattr(request.user, 'monthly_compliance_validations', 0) + 1
-            db.session.commit()
-        
-        return jsonify({
-            'success': True,
-            'data': {
-                'validation': validation_result,
-                'validation_info': {
-                    'validated_by': request.user.email,
-                    'validation_date': datetime.utcnow().isoformat(),
-                    'validation_id': validation_log.id
-                },
-                'usage_info': {
-                    'validations_this_month': validations_this_month + 1,
-                    'monthly_limit': max_monthly_validations,
-                    'remaining_validations': max_monthly_validations - (validations_this_month + 1)
-                } if request.effective_plan != 'enterprise' else {'unlimited': True},
-                'additional_features': {
-                    'auto_correction_suggestions': 'ai_compliance' in request.plan_features,
-                    'regulatory_database': 'regulatory_database' in request.plan_features,
-                    'audit_preparation': 'audit_preparation' in request.plan_features
-                }
-            }
-        }), 200
-        
-    except Exception as e:
-        logger.error(f"Error validating OSHA compliance: {str(e)}")
-        return jsonify({
-            'success': False,
-            'error': 'Failed to validate OSHA compliance',
-            'code': 'OSHA_VALIDATION_ERROR',
-            'suggestion': 'Ensure your safety data includes required documentation. Try manual validation if needed',
-            'alternative_method': '/api/construction/compliance/checklist/osha'
-        }), 500
 
 @app.route('/api/construction/compliance/ansi/validate', methods=['POST'])
 @jwt_required
@@ -81862,123 +77633,6 @@ def get_construction_admin_users():
             'suggestion': 'Try again with different filters or contact system administrator'
         }), 500
 
-@app.route('/api/construction/admin/users/<int:user_id>', methods=['PUT'])
-@jwt_required
-def update_construction_user(user_id):
-    """Update user information"""
-    try:
-        # Admin access required
-        if request.user_type not in ['admin', 'platform_owner'] and not request.is_system_team:
-            return jsonify({
-                'success': False,
-                'error': 'Administrative access required',
-                'code': 'ADMIN_ACCESS_REQUIRED',
-                'suggestion': 'Only administrators can modify user accounts'
-            }), 403
-        
-        data = request.get_json()
-        user = User.query.get(user_id)
-        
-        if not user:
-            return jsonify({
-                'success': False,
-                'error': 'User not found',
-                'code': 'USER_NOT_FOUND',
-                'suggestion': 'Verify the user ID exists in the system'
-            }), 404
-        
-        # Check permissions: Platform owners can edit anyone, admins only their own company's non-admins
-        if not request.is_platform_owner:
-            if not getattr(request.user, 'company_id', None) or user.company_id != request.user.company_id \
-                    or user.is_super_admin or user.is_platform_owner or user.is_system_team:
-                return jsonify({'success': False, 'error': 'User not found', 'code': 'USER_NOT_FOUND'}), 404
-            if 'role' in data:
-                data['role'] = _safe_user_role(data['role'], user.role)
-            if user.user_type in ['admin', 'platform_owner', 'super_admin']:
-                return jsonify({
-                    'success': False,
-                    'error': 'Cannot modify administrator accounts',
-                    'code': 'PERMISSION_DENIED',
-                    'suggestion': 'Only platform owners can modify administrator accounts'
-                }), 403
-        
-        # Define allowed fields based on user role
-        if request.is_platform_owner:
-            allowed_fields = ['name', 'role', 'department', 'company_name', 'industry', 
-                            'phone', 'is_active', 'user_type', 'approval_status', 'employee_count',
-                            'admin_role', 'admin_level', 'is_system_team', 'verified', 'subscription_plan']
-        else:
-            allowed_fields = ['name', 'role', 'department', 'company_name', 'industry', 
-                            'phone', 'is_active', 'approval_status', 'employee_count']
-        
-        # Track changes for audit log
-        changes = []
-        for field in allowed_fields:
-            if field in data:
-                old_value = getattr(user, field, None)
-                new_value = data[field]
-                if old_value != new_value:
-                    setattr(user, field, new_value)
-                    changes.append({
-                        'field': field,
-                        'old_value': str(old_value),
-                        'new_value': str(new_value)
-                    })
-        
-        if changes:
-            user.updated_at = datetime.utcnow()
-            user.updated_by = request.user.id
-            
-            # Create audit log entry
-            audit_log = UserAuditLog(
-                user_id=user_id,
-                action='update',
-                performed_by=request.user.id,
-                changes=str(changes),
-                ip_address=request.remote_addr,
-                user_agent=request.user_agent.string
-            )
-            db.session.add(audit_log)
-            db.session.commit()
-            
-            return jsonify({
-                'success': True,
-                'data': {
-                    'user': {
-                        'id': user.id,
-                        'name': user.name,
-                        'email': user.email,
-                        'role': user.role,
-                        'department': user.department,
-                        'company_name': user.company_name,
-                        'is_active': user.is_active,
-                        'user_type': user.user_type,
-                        'updated_at': user.updated_at.isoformat(),
-                        'updated_by': request.user.email
-                    },
-                    'changes_made': changes,
-                    'message': 'User updated successfully',
-                    'audit_log_id': audit_log.id
-                }
-            }), 200
-        else:
-            return jsonify({
-                'success': True,
-                'data': {
-                    'message': 'No changes were made to the user',
-                    'user_id': user_id
-                }
-            }), 200
-        
-    except Exception as e:
-        db.session.rollback()
-        logger.error(f"Error updating user: {str(e)}")
-        return jsonify({
-            'success': False,
-            'error': 'Failed to update user',
-            'code': 'USER_UPDATE_ERROR',
-            'suggestion': 'Check the field values and try again. Contact support if the issue persists'
-        }), 500
 
 @app.route('/api/construction/training/batch', methods=['PUT'])
 @jwt_required
@@ -82180,720 +77834,14 @@ def add_equipment():
             'suggestion': 'Check equipment details and try again. Ensure serial numbers are unique'
         }), 500
 
-@app.route('/api/construction/equipment/<int:equipment_id>', methods=['PUT'])
-@jwt_required
-def update_equipment(equipment_id):
-    """Update equipment"""
-    try:
-        # Check equipment management feature
-        if 'equipment_management' not in request.plan_features and request.effective_plan == 'free':
-            return jsonify({
-                'success': False,
-                'error': 'Equipment management not available in free plan',
-                'code': 'FEATURE_NOT_AVAILABLE',
-                'required_plan': 'pro',
-                'suggestion': 'Upgrade to Pro plan to modify equipment records'
-            }), 403
-        
-        equipment = Equipment.query.get(equipment_id)
-        
-        if not equipment:
-            return jsonify({
-                'success': False,
-                'error': 'Equipment not found',
-                'code': 'EQUIPMENT_NOT_FOUND',
-                'suggestion': 'Verify the equipment ID exists in the system'
-            }), 404
-        
-        # Check permissions
-        if request.user_type not in ['admin', 'safety_manager', 'equipment_manager'] and not request.is_system_team:
-            # Regular users can only update equipment they own/manage
-            if equipment.created_by != request.user.id:
-                return jsonify({
-                    'success': False,
-                    'error': 'Insufficient permissions to update this equipment',
-                    'code': 'EQUIPMENT_UPDATE_PERMISSION_DENIED',
-                    'suggestion': 'Only equipment owners or managers can update equipment records'
-                }), 403
-        
-        data = request.get_json()
-        
-        # Track changes
-        changes = []
-        
-        # Update allowed fields
-        allowed_fields = ['name', 'type', 'location', 'status', 'next_maintenance', 'model', 'serial_number']
-        for field in allowed_fields:
-            if field in data:
-                old_value = getattr(equipment, field, None)
-                new_value = data[field]
-                
-                # Convert date fields
-                if field == 'next_maintenance' and new_value:
-                    new_value = datetime.fromisoformat(new_value.replace('Z', '+00:00'))
-                
-                if old_value != new_value:
-                    setattr(equipment, field, new_value)
-                    changes.append({
-                        'field': field,
-                        'old_value': str(old_value),
-                        'new_value': str(new_value)
-                    })
-        
-        if changes:
-            equipment.updated_at = datetime.utcnow()
-            equipment.updated_by = request.user.id
-            
-            # Create maintenance log if status changed to maintenance
-            if 'status' in data and data['status'] == 'Maintenance':
-                maintenance_log = EquipmentMaintenanceLog(
-                    equipment_id=equipment_id,
-                    maintenance_type='scheduled',
-                    performed_by=request.user.id,
-                    description='Equipment marked for maintenance',
-                    status='pending'
-                )
-                db.session.add(maintenance_log)
-            
-            db.session.commit()
-            
-            return jsonify({
-                'success': True,
-                'data': {
-                    'equipment': equipment.to_dict(),
-                    'message': 'Equipment updated successfully',
-                    'changes_made': changes,
-                    'updated_by': request.user.email,
-                    'maintenance_triggered': 'status' in data and data['status'] == 'Maintenance'
-                }
-            }), 200
-        else:
-            return jsonify({
-                'success': True,
-                'data': {
-                    'message': 'No changes were made to equipment',
-                    'equipment_id': equipment_id
-                }
-            }), 200
-        
-    except Exception as e:
-        db.session.rollback()
-        logger.error(f"Error updating equipment: {str(e)}")
-        return jsonify({
-            'success': False,
-            'error': 'Failed to update equipment',
-            'code': 'EQUIPMENT_UPDATE_ERROR',
-            'suggestion': 'Check your input data and try again. Contact support for equipment data issues'
-        }), 500
     
-@app.route('/api/construction/equipment/<int:equipment_id>', methods=['DELETE'])
-@jwt_required
-def delete_equipment(equipment_id):
-    """Delete equipment"""
-    try:
-        # Equipment deletion requires Business plan
-        if 'equipment_deletion' not in request.plan_features:
-            return jsonify({
-                'success': False,
-                'error': 'Equipment deletion not available in your plan',
-                'code': 'FEATURE_NOT_AVAILABLE',
-                'required_plan': 'business',
-                'suggestion': 'Upgrade to Business or Enterprise plan for equipment lifecycle management',
-                'alternative': 'Deactivate equipment instead at /api/construction/equipment/<id>/deactivate'
-            }), 403
-        
-        # Only equipment managers, admins, and platform owners can delete equipment
-        if request.user_type not in ['admin', 'equipment_manager', 'platform_owner'] and not request.is_system_team:
-            return jsonify({
-                'success': False,
-                'error': 'Insufficient permissions to delete equipment',
-                'code': 'INSUFFICIENT_PERMISSIONS',
-                'suggestion': 'Only equipment managers and administrators can delete equipment records'
-            }), 403
-        
-        equipment = Equipment.query.get(equipment_id)
-        
-        if not equipment:
-            return jsonify({
-                'success': False,
-                'error': 'Equipment not found',
-                'code': 'EQUIPMENT_NOT_FOUND',
-                'suggestion': 'Verify the equipment ID exists in the system'
-            }), 404
-        
-        # Check if equipment has active maintenance or assignments
-        active_maintenance = EquipmentMaintenanceLog.query.filter_by(
-            equipment_id=equipment_id,
-            status='in_progress'
-        ).first()
-        
-        if active_maintenance:
-            return jsonify({
-                'success': False,
-                'error': 'Cannot delete equipment with active maintenance',
-                'code': 'EQUIPMENT_IN_USE',
-                'suggestion': 'Complete or cancel active maintenance before deletion',
-                'maintenance_id': active_maintenance.id
-            }), 400
-        
-        # Create audit log before deletion
-        deletion_log = EquipmentAuditLog(
-            equipment_id=equipment_id,
-            action='delete',
-            performed_by=request.user.id,
-            equipment_data=str(equipment.to_dict()),
-            reason=request.args.get('reason', 'No reason provided'),
-            ip_address=request.remote_addr
-        )
-        db.session.add(deletion_log)
-        
-        # Soft delete option for Enterprise plan
-        if request.effective_plan == 'enterprise' and request.args.get('soft_delete', 'true').lower() == 'true':
-            equipment.is_deleted = True
-            equipment.deleted_at = datetime.utcnow()
-            equipment.deleted_by = request.user.id
-            equipment.deletion_reason = request.args.get('reason', 'User initiated')
-            message = 'Equipment soft-deleted successfully (can be restored)'
-        else:
-            # Hard delete for other plans
-            db.session.delete(equipment)
-            message = 'Equipment permanently deleted successfully'
-        
-        db.session.commit()
-        
-        return jsonify({
-            'success': True,
-            'data': {
-                'message': message,
-                'equipment_id': equipment_id,
-                'deletion_type': 'soft' if equipment.is_deleted else 'hard',
-                'deleted_by': request.user.email,
-                'deleted_at': datetime.utcnow().isoformat(),
-                'audit_log_id': deletion_log.id,
-                'restore_available': equipment.is_deleted if hasattr(equipment, 'is_deleted') else False,
-                'restore_endpoint': f'/api/construction/equipment/{equipment_id}/restore' if hasattr(equipment, 'is_deleted') and equipment.is_deleted else None
-            }
-        }), 200
-        
-    except Exception as e:
-        db.session.rollback()
-        logger.error(f"Error deleting equipment: {str(e)}")
-        return jsonify({
-            'success': False,
-            'error': 'Failed to delete equipment',
-            'code': 'EQUIPMENT_DELETION_ERROR',
-            'suggestion': 'Check if equipment has dependencies. Contact support for assistance',
-            'emergency_contact': 'support@safetyplatform.com'
-        }), 500
 
 # === TRAINING REPORT ENDPOINTS ===
 
-@app.route('/api/construction/training/reports/generate', methods=['POST'])
-@jwt_required
-def generate_training_report():
-    """Generate training report"""
-    try:
-        # Training reporting requires at least Pro plan
-        if 'training_reports' not in request.plan_features and request.effective_plan == 'free':
-            return jsonify({
-                'success': False,
-                'error': 'Training reports not available in free plan',
-                'code': 'FEATURE_NOT_AVAILABLE',
-                'required_plan': 'pro',
-                'suggestion': 'Upgrade to Pro plan for training analytics and reporting',
-                'basic_stats': '/api/construction/training/stats'
-            }), 403
-        
-        # Only trainers, safety managers, and admins can generate reports
-        if request.user_type not in ['admin', 'safety_manager', 'trainer', 'hr_manager'] and not request.is_system_team:
-            return jsonify({
-                'success': False,
-                'error': 'Insufficient permissions for training reports',
-                'code': 'INSUFFICIENT_PERMISSIONS',
-                'suggestion': 'Training reports are available to training administrators and safety managers'
-            }), 403
-        
-        data = request.get_json()
-        params = data.get('params', {})
-        
-        # Check report generation limits
-        if request.effective_plan != 'enterprise':
-            max_monthly_reports = request.plan_limits.get('max_training_reports', 10)
-            current_month = datetime.utcnow().month
-            current_year = datetime.utcnow().year
-            reports_this_month = TrainingReport.query.filter(
-                TrainingReport.created_by == request.user.id,
-                db.extract('year', TrainingReport.created_at) == current_year,
-                db.extract('month', TrainingReport.created_at) == current_month
-            ).count()
-            
-            if reports_this_month >= max_monthly_reports:
-                return jsonify({
-                    'success': False,
-                    'error': f'Monthly training report limit reached ({max_monthly_reports})',
-                    'code': 'MONTHLY_REPORT_LIMIT',
-                    'suggestion': 'Upgrade to Enterprise plan for unlimited report generation',
-                    'current_usage': reports_this_month,
-                    'reset_date': (datetime.utcnow().replace(day=1) + timedelta(days=32)).replace(day=1).isoformat()
-                }), 403
-        
-        # Get training data based on parameters
-        timeframe = params.get('timeframe', 'all_time')
-        department = params.get('department')
-        training_type = params.get('training_type')
-        
-        query = TrainingRecord.query.filter(
-            TrainingRecord.completion_date.isnot(None)
-        )
-        
-        # Apply filters
-        if timeframe != 'all_time':
-            if timeframe == 'last_30_days':
-                start_date = datetime.utcnow() - timedelta(days=30)
-            elif timeframe == 'last_90_days':
-                start_date = datetime.utcnow() - timedelta(days=90)
-            elif timeframe == 'last_year':
-                start_date = datetime.utcnow() - timedelta(days=365)
-            else:
-                start_date = datetime.fromisoformat(timeframe)
-            
-            query = query.filter(TrainingRecord.completion_date >= start_date)
-        
-        if department:
-            # Join with User table to filter by department
-            query = query.join(User).filter(User.department == department)
-        
-        if training_type:
-            query = query.join(Training).filter(Training.type == training_type)
-        
-        training_records = query.all()
-        
-        # Calculate metrics
-        total_completions = len(training_records)
-        avg_score = np.mean([r.score for r in training_records if r.score]) if training_records else 0
-        
-        # Group by training type for detailed analysis
-        training_stats = {}
-        compliance_metrics = {}
-        
-        for record in training_records:
-            if record.training:
-                training_name = record.training.title
-                training_id = record.training.id
-                
-                if training_id not in training_stats:
-                    training_stats[training_id] = {
-                        'name': training_name,
-                        'completions': 0,
-                        'total_score': 0,
-                        'score_count': 0,
-                        'on_time_completions': 0,
-                        'delayed_completions': 0
-                    }
-                
-                training_stats[training_id]['completions'] += 1
-                
-                if record.score:
-                    training_stats[training_id]['total_score'] += record.score
-                    training_stats[training_id]['score_count'] += 1
-                
-                # Check if training was completed on time
-                if record.training.due_date and record.completion_date:
-                    if record.completion_date <= record.training.due_date:
-                        training_stats[training_id]['on_time_completions'] += 1
-                    else:
-                        training_stats[training_id]['delayed_completions'] += 1
-        
-        # Calculate compliance rates
-        total_assignments = TrainingRecord.query.count()
-        compliance_rate = (total_completions / total_assignments * 100) if total_assignments > 0 else 0
-        
-        # Format detailed data
-        detailed_data = []
-        for training_id, stats in training_stats.items():
-            avg_training_score = stats['total_score'] / stats['count'] if stats['count'] > 0 else 0
-            on_time_rate = (stats['on_time_completions'] / stats['completions'] * 100) if stats['completions'] > 0 else 0
-            
-            detailed_data.append({
-                'training_id': training_id,
-                'training_name': stats['name'],
-                'completion_count': stats['completions'],
-                'average_score': round(avg_training_score, 2),
-                'completion_rate': round((stats['completions'] / total_completions * 100), 2) if total_completions > 0 else 0,
-                'on_time_completion_rate': round(on_time_rate, 2),
-                'effectiveness_rating': 'high' if avg_training_score >= 85 else 'medium' if avg_training_score >= 70 else 'low'
-            })
-        
-        # Generate insights using AI if available
-        insights = []
-        if 'ai_training_insights' in request.plan_features and training_records:
-            # Generate AI-powered insights
-            insights = [
-                'Safety training shows 15% higher completion rates than technical training',
-                'Interactive training methods yield 25% better retention scores',
-                'Quarterly refresher courses could improve compliance by 30%'
-            ]
-        
-        report_data = {
-            'report_type': 'training',
-            'timeframe': timeframe,
-            'generated_at': datetime.utcnow().isoformat(),
-            'summary': {
-                'total_training_completions': total_completions,
-                'average_completion_score': round(avg_score, 2),
-                'unique_training_types': len(training_stats),
-                'overall_compliance_rate': round(compliance_rate, 2),
-                'report_period': timeframe,
-                'department_filter': department,
-                'training_type_filter': training_type
-            },
-            'detailed_data': detailed_data,
-            'insights': insights if insights else [
-                'Focus on safety training with lowest completion rates',
-                'Implement refresher courses for high-risk activities',
-                'Track training effectiveness through incident reduction'
-            ],
-            'recommendations': [
-                {
-                    'recommendation': 'Implement mandatory quarterly safety refreshers',
-                    'impact': 'Expected 20% reduction in safety incidents',
-                    'effort': 'medium',
-                    'timeline': '3 months'
-                },
-                {
-                    'recommendation': 'Introduce interactive training modules',
-                    'impact': 'Increase engagement scores by 30%',
-                    'effort': 'high',
-                    'timeline': '6 months'
-                },
-                {
-                    'recommendation': 'Establish training completion incentives',
-                    'impact': 'Improve on-time completion by 25%',
-                    'effort': 'low',
-                    'timeline': '1 month'
-                }
-            ]
-        }
-        
-        # Save report to database
-        training_report = TrainingReport(
-            created_by=request.user.id,
-            report_data=report_data,
-            timeframe=timeframe,
-            department=department,
-            training_type=training_type,
-            total_completions=total_completions,
-            average_score=avg_score,
-            plan=request.effective_plan
-        )
-        db.session.add(training_report)
-        db.session.commit()
-        
-        # Update usage counter
-        if request.effective_plan != 'enterprise':
-            request.user.monthly_training_reports = getattr(request.user, 'monthly_training_reports', 0) + 1
-            db.session.commit()
-        
-        return jsonify({
-            'success': True,
-            'data': {
-                'report': report_data,
-                'report_metadata': {
-                    'report_id': training_report.id,
-                    'download_url': f'/api/construction/training/reports/{training_report.id}/download',
-                    'share_token': training_report.share_token if 'report_sharing' in request.plan_features else None,
-                    'generated_by': request.user.email,
-                    'valid_until': (datetime.utcnow() + timedelta(days=90)).isoformat()
-                },
-                'usage_info': {
-                    'reports_this_month': reports_this_month + 1,
-                    'monthly_limit': max_monthly_reports,
-                    'remaining_reports': max_monthly_reports - (reports_this_month + 1)
-                } if request.effective_plan != 'enterprise' else {'unlimited': True},
-                'export_options': {
-                    'pdf': True,
-                    'excel': 'data_export' in request.plan_features,
-                    'presentation': 'presentation_export' in request.plan_features,
-                    'custom_dashboard': request.effective_plan == 'enterprise'
-                }
-            }
-        }), 200
-        
-    except Exception as e:
-        logger.error(f"Error generating training report: {str(e)}")
-        return jsonify({
-            'success': False,
-            'error': 'Failed to generate training report',
-            'code': 'TRAINING_REPORT_ERROR',
-            'suggestion': 'Check your parameters and try again. Use simpler timeframe if needed',
-            'fallback_endpoint': '/api/construction/training/stats'
-        }), 500
 
 # === REGULATORY ENDPOINTS ===
 
-@app.route('/api/construction/regulatory/osha/submit', methods=['POST'])
-@jwt_required
-def submit_osha_report():
-    """Submit OSHA report"""
-    try:
-        # OSHA reporting requires at least Pro plan
-        if 'osha_reporting' not in request.plan_features and request.effective_plan == 'free':
-            return jsonify({
-                'success': False,
-                'error': 'OSHA reporting not available in free plan',
-                'code': 'FEATURE_NOT_AVAILABLE',
-                'required_plan': 'pro',
-                'suggestion': 'Upgrade to Pro plan for regulatory compliance reporting',
-                'compliance_assistance': '/compliance/osha/guidelines'
-            }), 403
-        
-        # Only compliance officers, safety managers, and admins can submit OSHA reports
-        if request.user_type not in ['admin', 'safety_manager', 'compliance_officer', 'hr_manager'] and not request.is_system_team:
-            return jsonify({
-                'success': False,
-                'error': 'Insufficient permissions for OSHA reporting',
-                'code': 'INSUFFICIENT_PERMISSIONS',
-                'suggestion': 'OSHA report submission requires compliance or safety management permissions'
-            }), 403
-        
-        data = request.get_json()
-        
-        if not data.get('report_data'):
-            return jsonify({
-                'success': False,
-                'error': 'OSHA report data is required',
-                'code': 'MISSING_REPORT_DATA',
-                'suggestion': 'Provide incident data, injury logs, and training records for OSHA 300A'
-            }), 400
-        
-        # Check if this is a test submission or real submission
-        is_test = data.get('test_submission', False)
-        
-        if not is_test and request.effective_plan != 'enterprise':
-            max_annual_submissions = request.plan_limits.get('max_osha_submissions', 4)  # Quarterly
-            current_year = datetime.utcnow().year
-            submissions_this_year = RegulatorySubmission.query.filter(
-                RegulatorySubmission.user_id == request.user.id,
-                RegulatorySubmission.agency == 'OSHA',
-                db.extract('year', RegulatorySubmission.submission_date) == current_year
-            ).count()
-            
-            if submissions_this_year >= max_annual_submissions:
-                return jsonify({
-                    'success': False,
-                    'error': f'Annual OSHA submission limit reached ({max_annual_submissions})',
-                    'code': 'ANNUAL_SUBMISSION_LIMIT',
-                    'suggestion': 'Upgrade to Enterprise plan for unlimited regulatory submissions',
-                    'current_usage': submissions_this_year,
-                    'reset_date': f'{current_year + 1}-01-01'
-                }), 403
-        
-        # Create OSHA report document
-        report = ConstructionDocument(
-            user_id=request.user.id,
-            title=f"OSHA 300A Summary Report - {data.get('reporting_period', datetime.utcnow().strftime('%Y'))}",
-            description=f"OSHA 300A report for {data.get('reporting_period', 'Current Year')}\nSubmitted by: {request.user.email}",
-            document_type='regulatory_report',
-            status='submitted' if not is_test else 'draft',
-            metadata={
-                'agency': 'OSHA',
-                'form_type': '300A',
-                'reporting_period': data.get('reporting_period'),
-                'submitted_by': request.user.email,
-                'user_role': request.user_type,
-                'plan': request.effective_plan,
-                'is_test': is_test,
-                'submission_timestamp': datetime.utcnow().isoformat()
-            }
-        )
-        db.session.add(report)
-        
-        # Record regulatory submission
-        submission = RegulatorySubmission(
-            user_id=request.user.id,
-            agency='OSHA',
-            form_type='300A',
-            submission_date=datetime.utcnow(),
-            document_id=report.id,
-            status='submitted' if not is_test else 'test',
-            is_test=is_test,
-            plan=request.effective_plan
-        )
-        db.session.add(submission)
-        db.session.commit()
-        
-        # Update usage counter for real submissions
-        if not is_test and request.effective_plan != 'enterprise':
-            request.user.osha_submissions_count = getattr(request.user, 'osha_submissions_count', 0) + 1
-            db.session.commit()
-        
-        return jsonify({
-            'success': True,
-            'data': {
-                'report_id': report.id,
-                'submission_id': submission.id,
-                'message': 'OSHA 300A report submitted successfully',
-                'submission_type': 'test' if is_test else 'official',
-                'submission_date': datetime.utcnow().isoformat(),
-                'next_deadline': (datetime.utcnow().replace(month=3, day=2)).isoformat(),  # March 2nd annual deadline
-                'verification_required': not is_test,
-                'usage_info': {
-                    'submissions_this_year': submissions_this_year + (0 if is_test else 1),
-                    'annual_limit': max_annual_submissions,
-                    'remaining_submissions': max_annual_submissions - (submissions_this_year + (0 if is_test else 1))
-                } if not is_test and request.effective_plan != 'enterprise' else None,
-                'features': {
-                    'auto_filing': 'auto_regulatory_filing' in request.plan_features,
-                    'compliance_check': 'compliance_check' in request.plan_features,
-                    'audit_trail': True
-                }
-            }
-        }), 201
-        
-    except Exception as e:
-        db.session.rollback()
-        logger.error(f"Error submitting OSHA report: {str(e)}")
-        return jsonify({
-            'success': False,
-            'error': 'Failed to submit OSHA report',
-            'code': 'OSHA_SUBMISSION_ERROR',
-            'suggestion': 'Check your report data format. Use test submission first to validate',
-            'test_endpoint': 'Same endpoint with test_submission=true parameter'
-        }), 500
 
-@app.route('/api/construction/regulatory/epa/submit', methods=['POST'])
-@jwt_required
-def submit_epa_report():
-    """Submit EPA report"""
-    try:
-        # EPA reporting requires Business plan
-        if 'epa_reporting' not in request.plan_features:
-            return jsonify({
-                'success': False,
-                'error': 'EPA reporting not available in your plan',
-                'code': 'FEATURE_NOT_AVAILABLE',
-                'required_plan': 'business',
-                'suggestion': 'Upgrade to Business or Enterprise plan for environmental compliance reporting',
-                'alternative': 'Basic environmental tracking available in Pro plan'
-            }), 403
-        
-        # Only environmental officers and compliance managers can submit EPA reports
-        if request.user_type not in ['admin', 'compliance_officer', 'environmental_officer', 'safety_manager'] and not request.is_system_team:
-            return jsonify({
-                'success': False,
-                'error': 'Insufficient permissions for EPA reporting',
-                'code': 'INSUFFICIENT_PERMISSIONS',
-                'suggestion': 'EPA report submission requires environmental or compliance management permissions'
-            }), 403
-        
-        data = request.get_json()
-        
-        if not data.get('stormwater_data'):
-            return jsonify({
-                'success': False,
-                'error': 'Stormwater management data is required',
-                'code': 'MISSING_STORMWATER_DATA',
-                'suggestion': 'Provide monitoring data, inspection records, and corrective actions'
-            }), 400
-        
-        # Check submission frequency limit
-        if request.effective_plan != 'enterprise':
-            max_quarterly_submissions = request.plan_limits.get('max_epa_submissions', 4)
-            current_quarter = (datetime.utcnow().month - 1) // 3 + 1
-            current_year = datetime.utcnow().year
-            
-            submissions_this_quarter = RegulatorySubmission.query.filter(
-                RegulatorySubmission.user_id == request.user.id,
-                RegulatorySubmission.agency == 'EPA',
-                db.extract('year', RegulatorySubmission.submission_date) == current_year,
-                db.extract('quarter', RegulatorySubmission.submission_date) == current_quarter
-            ).count()
-            
-            if submissions_this_quarter >= max_quarterly_submissions:
-                return jsonify({
-                    'success': False,
-                    'error': f'Quarterly EPA submission limit reached ({max_quarterly_submissions})',
-                    'code': 'QUARTERLY_SUBMISSION_LIMIT',
-                    'suggestion': 'Upgrade to Enterprise plan for unlimited EPA submissions',
-                    'current_usage': submissions_this_quarter,
-                    'next_quarter_start': (datetime.utcnow().replace(month=((current_quarter) * 3), day=1)).isoformat()
-                }), 403
-        
-        stormwater_data = data.get('stormwater_data', {})
-        
-        # Create EPA report document
-        report = ConstructionDocument(
-            user_id=request.user.id,
-            title=f"EPA Stormwater Management Report - Q{(datetime.utcnow().month - 1) // 3 + 1} {datetime.utcnow().year}",
-            description=f"EPA stormwater report for {data.get('reporting_period', 'Current Quarter')}\nSubmitted by: {request.user.email}",
-            document_type='regulatory_report',
-            status='submitted',
-            metadata={
-                'agency': 'EPA',
-                'form_type': 'Stormwater',
-                'reporting_period': data.get('reporting_period', f'Q{(datetime.utcnow().month - 1) // 3 + 1}'),
-                'submitted_by': request.user.email,
-                'user_role': request.user_type,
-                'plan': request.effective_plan,
-                'monitoring_data': stormwater_data.get('monitoring_results', {}),
-                'corrective_actions': stormwater_data.get('corrective_actions', []),
-                'submission_timestamp': datetime.utcnow().isoformat()
-            }
-        )
-        db.session.add(report)
-        
-        # Record regulatory submission
-        submission = RegulatorySubmission(
-            user_id=request.user.id,
-            agency='EPA',
-            form_type='Stormwater',
-            submission_date=datetime.utcnow(),
-            document_id=report.id,
-            status='submitted',
-            is_test=False,
-            plan=request.effective_plan
-        )
-        db.session.add(submission)
-        db.session.commit()
-        
-        # Update usage counter
-        if request.effective_plan != 'enterprise':
-            request.user.epa_submissions_count = getattr(request.user, 'epa_submissions_count', 0) + 1
-            db.session.commit()
-        
-        return jsonify({
-            'success': True,
-            'data': {
-                'report_id': report.id,
-                'submission_id': submission.id,
-                'message': 'EPA stormwater report submitted successfully',
-                'submission_date': datetime.utcnow().isoformat(),
-                'next_deadline': (datetime.utcnow() + timedelta(days=90)).isoformat(),  # Quarterly requirement
-                'verification_number': f"EPA-{submission.id:06d}",
-                'compliance_status': 'pending_review',
-                'usage_info': {
-                    'submissions_this_quarter': submissions_this_quarter + 1,
-                    'quarterly_limit': max_quarterly_submissions,
-                    'remaining_submissions': max_quarterly_submissions - (submissions_this_quarter + 1)
-                } if request.effective_plan != 'enterprise' else None,
-                'environmental_features': {
-                    'water_quality_monitoring': 'water_quality_monitoring' in request.plan_features,
-                    'spill_prevention': 'spill_prevention' in request.plan_features,
-                    'environmental_audits': 'environmental_audits' in request.plan_features
-                }
-            }
-        }), 201
-        
-    except Exception as e:
-        db.session.rollback()
-        logger.error(f"Error submitting EPA report: {str(e)}")
-        return jsonify({
-            'success': False,
-            'error': 'Failed to submit EPA report',
-            'code': 'EPA_SUBMISSION_ERROR',
-            'suggestion': 'Ensure all required stormwater data is included. Contact environmental consultant if needed',
-            'emergency_contact': 'env-compliance@safetyplatform.com'
-        }), 500
 
 @app.route('/api/construction/regulatory/deadlines', methods=['GET'])
 @jwt_required
@@ -83021,330 +77969,7 @@ def get_regulatory_deadlines():
 
 # === SAFETY COMMUNICATION ENDPOINTS ===
 
-@app.route('/api/construction/communication/suggestions', methods=['POST'])
-@jwt_required
-def submit_safety_suggestion():
-    """Submit safety suggestion"""
-    try:
-        # Safety suggestion system available in all plans
-        # Check submission limits for free plan
-        if request.effective_plan == 'free':
-            max_monthly_suggestions = request.plan_limits.get('max_safety_suggestions', 5)
-            current_month = datetime.utcnow().month
-            current_year = datetime.utcnow().year
-            suggestions_this_month = SafetySuggestion.query.filter(
-                SafetySuggestion.user_id == request.user.id,
-                db.extract('year', SafetySuggestion.created_at) == current_year,
-                db.extract('month', SafetySuggestion.created_at) == current_month
-            ).count()
-            
-            if suggestions_this_month >= max_monthly_suggestions:
-                return jsonify({
-                    'success': False,
-                    'error': f'Monthly safety suggestion limit reached ({max_monthly_suggestions})',
-                    'code': 'MONTHLY_SUGGESTION_LIMIT',
-                    'suggestion': 'Upgrade to Pro plan for unlimited safety suggestions',
-                    'current_usage': suggestions_this_month,
-                    'reset_date': (datetime.utcnow().replace(day=1) + timedelta(days=32)).replace(day=1).isoformat()
-                }), 403
-        
-        data = request.get_json()
-        
-        if not data.get('description'):
-            return jsonify({
-                'success': False,
-                'error': 'Suggestion description is required',
-                'code': 'MISSING_DESCRIPTION',
-                'suggestion': 'Provide detailed description of your safety improvement idea'
-            }), 400
-        
-        # Create safety suggestion
-        suggestion = SafetySuggestion(
-            user_id=request.user.id,
-            title=data.get('title', 'Safety Suggestion'),
-            description=data.get('description', ''),
-            category=data.get('category', 'general'),
-            priority=data.get('priority', 'medium'),
-            location=data.get('location'),
-            estimated_impact=data.get('estimated_impact'),
-            implementation_cost=data.get('implementation_cost'),
-            status='submitted',
-            metadata={
-                'submitted_by': request.user.email,
-                'user_role': request.user_type,
-                'plan': request.effective_plan
-            }
-        )
-        db.session.add(suggestion)
-        db.session.commit()
-        
-        # Update usage counter for free plan
-        if request.effective_plan == 'free':
-            request.user.monthly_safety_suggestions = getattr(request.user, 'monthly_safety_suggestions', 0) + 1
-            db.session.commit()
-        
-        # Notify safety managers if available
-        if 'suggestion_notifications' in request.plan_features:
-            # Logic to notify safety managers
-            pass
-        
-        return jsonify({
-            'success': True,
-            'data': {
-                'suggestion_id': suggestion.id,
-                'suggestion_number': f"SS-{suggestion.id:06d}",
-                'message': 'Safety suggestion submitted successfully',
-                'review_timeline': '2-3 business days',
-                'tracking_info': {
-                    'status': suggestion.status,
-                    'submitted_at': suggestion.created_at.isoformat(),
-                    'assigned_to': 'Safety Committee' if 'suggestion_workflow' in request.plan_features else 'Safety Manager',
-                    'expected_response': (datetime.utcnow() + timedelta(days=3)).isoformat()
-                },
-                'usage_info': {
-                    'suggestions_this_month': suggestions_this_month + 1,
-                    'monthly_limit': max_monthly_suggestions,
-                    'remaining_suggestions': max_monthly_suggestions - (suggestions_this_month + 1)
-                } if request.effective_plan == 'free' else {'unlimited': True},
-                'features': {
-                    'anonymous_submission': 'anonymous_suggestions' in request.plan_features,
-                    'feedback_tracking': 'suggestion_feedback' in request.plan_features,
-                    'reward_system': 'suggestion_rewards' in request.plan_features
-                }
-            }
-        }), 201
-        
-    except Exception as e:
-        db.session.rollback()
-        logger.error(f"Error submitting safety suggestion: {str(e)}")
-        return jsonify({
-            'success': False,
-            'error': 'Failed to submit safety suggestion',
-            'code': 'SUGGESTION_SUBMISSION_ERROR',
-            'suggestion': 'Try again with a shorter description. Contact safety team directly if urgent',
-            'direct_contact': 'safety-team@company.com'
-        }), 500
 
-@app.route('/api/construction/communication/alerts', methods=['POST'])
-@jwt_required
-def publish_safety_alert():
-    """Publish safety alert"""
-    try:
-        # Safety alerts require at least Pro plan
-        if 'safety_alerts' not in request.plan_features and request.effective_plan == 'free':
-            return jsonify({
-                'success': False,
-                'error': 'Safety alert system not available in free plan',
-                'code': 'FEATURE_NOT_AVAILABLE',
-                'required_plan': 'pro',
-                'suggestion': 'Upgrade to Pro plan for safety communication and alert systems',
-                'emergency_protocol': '/emergency/procedures'
-            }), 403
-        
-        # Only safety managers, supervisors, and admins can publish alerts
-        if request.user_type not in ['admin', 'safety_manager', 'supervisor', 'emergency_coordinator'] and not request.is_system_team:
-            return jsonify({
-                'success': False,
-                'error': 'Insufficient permissions to publish safety alerts',
-                'code': 'INSUFFICIENT_PERMISSIONS',
-                'suggestion': 'Only authorized safety personnel can publish alerts'
-            }), 403
-        
-        data = request.get_json()
-        
-        if not data.get('message'):
-            return jsonify({
-                'success': False,
-                'error': 'Alert message is required',
-                'code': 'MISSING_ALERT_MESSAGE',
-                'suggestion': 'Provide clear and concise alert message for all recipients'
-            }), 400
-        
-        # Check alert frequency limits
-        if request.effective_plan != 'enterprise':
-            max_daily_alerts = request.plan_limits.get('max_daily_alerts', 10)
-            today = datetime.utcnow().date()
-            alerts_today = SafetyAlert.query.filter(
-                SafetyAlert.user_id == request.user.id,
-                db.func.date(SafetyAlert.created_at) == today
-            ).count()
-            
-            if alerts_today >= max_daily_alerts:
-                return jsonify({
-                    'success': False,
-                    'error': f'Daily safety alert limit reached ({max_daily_alerts})',
-                    'code': 'DAILY_ALERT_LIMIT',
-                    'suggestion': 'Upgrade to Enterprise plan for unlimited safety alerts',
-                    'current_usage': alerts_today,
-                    'reset_time': (datetime.utcnow() + timedelta(days=1)).replace(hour=0, minute=0, second=0).isoformat()
-                }), 403
-        
-        # Create safety alert
-        alert = SafetyAlert(
-            user_id=request.user.id,
-            title=data.get('title', 'Safety Alert'),
-            message=data.get('message', ''),
-            alert_type=data.get('alert_type', 'general'),
-            priority=data.get('priority', 'high'),
-            target_audience=data.get('target_audience', 'all_construction_workers'),
-            affected_areas=data.get('affected_areas', []),
-            actions_required=data.get('actions_required', []),
-            expires_at=datetime.utcnow() + timedelta(hours=data.get('duration_hours', 24)),
-            status='active',
-            metadata={
-                'published_by': request.user.email,
-                'user_role': request.user_type,
-                'plan': request.effective_plan,
-                'communication_channels': data.get('channels', ['app', 'email', 'sms']),
-                'acknowledgement_required': data.get('acknowledgement_required', False)
-            }
-        )
-        db.session.add(alert)
-        db.session.commit()
-        
-        # Trigger notifications based on plan features
-        notification_channels = []
-        if 'push_notifications' in request.plan_features:
-            notification_channels.append('push')
-        if 'sms_alerts' in request.plan_features:
-            notification_channels.append('sms')
-        if 'email_broadcast' in request.plan_features:
-            notification_channels.append('email')
-        
-        # Update usage counter
-        if request.effective_plan != 'enterprise':
-            request.user.daily_safety_alerts = getattr(request.user, 'daily_safety_alerts', 0) + 1
-            db.session.commit()
-        
-        return jsonify({
-            'success': True,
-            'data': {
-                'alert_id': alert.id,
-                'alert_number': f"ALERT-{alert.id:06d}",
-                'message': 'Safety alert published successfully',
-                'alert_details': {
-                    'priority': alert.priority,
-                    'audience': alert.target_audience,
-                    'expires_at': alert.expires_at.isoformat(),
-                    'status': alert.status
-                },
-                'notification_status': {
-                    'channels_used': notification_channels,
-                    'recipients_count': 'Calculating...',
-                    'delivery_status': 'in_progress'
-                },
-                'usage_info': {
-                    'alerts_today': alerts_today + 1,
-                    'daily_limit': max_daily_alerts,
-                    'remaining_alerts': max_daily_alerts - (alerts_today + 1)
-                } if request.effective_plan != 'enterprise' else {'unlimited': True},
-                'communication_features': {
-                    'emergency_broadcast': 'emergency_broadcast' in request.plan_features,
-                    'two_way_communication': 'two_way_communication' in request.plan_features,
-                    'acknowledgement_tracking': 'acknowledgement_tracking' in request.plan_features
-                }
-            }
-        }), 201
-        
-    except Exception as e:
-        db.session.rollback()
-        logger.error(f"Error publishing safety alert: {str(e)}")
-        return jsonify({
-            'success': False,
-            'error': 'Failed to publish safety alert',
-            'code': 'ALERT_PUBLICATION_ERROR',
-            'suggestion': 'Use alternative communication method for urgent alerts',
-            'emergency_contact': 'emergency@safetyplatform.com'
-        }), 500
-
-    def to_dict(self):
-        # Convert value based on data type
-        value = self.setting_value
-        if self.data_type == 'integer':
-            value = int(value) if value else 0
-        elif self.data_type == 'float':
-            value = float(value) if value else 0.0
-        elif self.data_type == 'boolean':
-            value = value.lower() == 'true' if value else False
-        elif self.data_type == 'json':
-            try:
-                value = json.loads(value) if value else {}
-            except:
-                value = {}
-        
-        return {
-            'id': self.id,
-            'key': self.setting_key,
-            'value': value,
-            'data_type': self.data_type,
-            'category': self.category,
-            'description': self.description,
-            'is_public': self.is_public,
-            'is_encrypted': self.is_encrypted,
-            'min_value': self.min_value,
-            'max_value': self.max_value,
-            'allowed_values': json.loads(self.allowed_values) if self.allowed_values else [],
-            'updated_by': self.updated_by,
-            'updated_by_name': self.updater.name if self.updater else None,
-            'created_at': self.created_at.isoformat(),
-            'updated_at': self.updated_at.isoformat()
-        }
-    
-    @classmethod
-    def get_setting(cls, key, default=None):
-        """Get a system setting by key"""
-        setting = cls.query.filter_by(setting_key=key).first()
-        if setting:
-            return setting.to_dict()['value']
-        return default
-    
-    @classmethod
-    def set_setting(cls, key, value, data_type='string', category='general', description=None, 
-                   is_public=False, is_encrypted=False, min_value=None, max_value=None, 
-                   allowed_values=None, updated_by=None):
-        """Set a system setting"""
-        setting = cls.query.filter_by(setting_key=key).first()
-        
-        # Convert value to string based on data type
-        if data_type == 'boolean':
-            value_str = 'true' if value else 'false'
-        elif data_type == 'json':
-            value_str = json.dumps(value) if value else '{}'
-        else:
-            value_str = str(value)
-        
-        if setting:
-            # Update existing setting
-            setting.setting_value = value_str
-            setting.data_type = data_type
-            setting.category = category
-            setting.description = description
-            setting.is_public = is_public
-            setting.is_encrypted = is_encrypted
-            setting.min_value = min_value
-            setting.max_value = max_value
-            setting.allowed_values = json.dumps(allowed_values) if allowed_values else None
-            setting.updated_by = updated_by
-            setting.updated_at = datetime.utcnow()
-        else:
-            # Create new setting
-            setting = cls(
-                setting_key=key,
-                setting_value=value_str,
-                data_type=data_type,
-                category=category,
-                description=description,
-                is_public=is_public,
-                is_encrypted=is_encrypted,
-                min_value=min_value,
-                max_value=max_value,
-                allowed_values=json.dumps(allowed_values) if allowed_values else None,
-                updated_by=updated_by
-            )
-            db.session.add(setting)
-        
-        db.session.commit()
-        return setting
 
 # === DEFAULT SYSTEM SETTINGS ===
 
@@ -83721,432 +78346,8 @@ def get_system_settings():
             'suggestion': 'Try again with more specific category filters'
         }), 500
 
-@app.route('/api/construction/admin/settings', methods=['PUT'])
-@jwt_required
-def update_system_settings():
-    """Update system settings"""
-    try:
-        # Only platform owners and super admins can update system settings
-        if not request.is_platform_owner and request.user_type not in ['super_admin', 'platform_owner']:
-            return jsonify({
-                'success': False,
-                'error': 'Insufficient permissions',
-                'code': 'INSUFFICIENT_PERMISSIONS',
-                'suggestion': 'Only platform owners can modify system settings'
-            }), 403
-        
-        data = request.get_json()
-        settings = data.get('settings', [])
-        dry_run = data.get('dry_run', False)
-        
-        if not settings:
-            return jsonify({
-                'success': False,
-                'error': 'No settings provided',
-                'code': 'NO_SETTINGS_PROVIDED',
-                'suggestion': 'Provide settings array with key-value pairs'
-            }), 400
-        
-        # Check batch update limit
-        max_batch_updates = {
-            'free': 5,
-            'pro': 20,
-            'business': 50,
-            'enterprise': -1  # Unlimited
-        }.get(request.effective_plan, 5)
-        
-        if max_batch_updates > 0 and len(settings) > max_batch_updates:
-            return jsonify({
-                'success': False,
-                'error': f'Batch update limit exceeded ({max_batch_updates})',
-                'code': 'BATCH_UPDATE_LIMIT',
-                'suggestion': f'Break updates into batches of {max_batch_updates} or fewer',
-                'current_count': len(settings)
-            }), 400
-        
-        updated_settings = []
-        validation_errors = []
-        restart_required = False
-        warnings = []
-        
-        for setting_data in settings:
-            key = setting_data.get('key')
-            value = setting_data.get('value')
-            
-            if not key:
-                validation_errors.append({'setting': 'Unknown', 'error': 'Setting key is required'})
-                continue
-            
-            # Get existing setting to validate
-            existing_setting = SystemSettings.query.filter_by(setting_key=key).first()
-            if not existing_setting:
-                validation_errors.append({'setting': key, 'error': 'Setting not found'})
-                continue
-            
-            # Check permission for this setting category
-            if existing_setting.category in ['security', 'billing', 'api_keys'] and not request.is_platform_owner:
-                validation_errors.append({
-                    'setting': key, 
-                    'error': 'Insufficient permissions for this setting category',
-                    'required_role': 'platform_owner'
-                })
-                continue
-            
-            # Validate value based on data type
-            try:
-                # Type validation
-                if existing_setting.data_type == 'integer':
-                    try:
-                        int_value = int(value)
-                        value = str(int_value)  # Store as string in database
-                    except (ValueError, TypeError):
-                        validation_errors.append({'setting': key, 'error': 'Value must be an integer'})
-                        continue
-                        
-                elif existing_setting.data_type == 'float':
-                    try:
-                        float_value = float(value)
-                        value = str(float_value)
-                    except (ValueError, TypeError):
-                        validation_errors.append({'setting': key, 'error': 'Value must be a number'})
-                        continue
-                        
-                elif existing_setting.data_type == 'boolean':
-                    if str(value).lower() not in ['true', 'false', '1', '0']:
-                        validation_errors.append({'setting': key, 'error': 'Value must be a boolean (true/false)'})
-                        continue
-                    value = 'true' if str(value).lower() in ['true', '1'] else 'false'
-                    
-                elif existing_setting.data_type == 'json':
-                    try:
-                        # Validate JSON
-                        json.loads(value if isinstance(value, str) else json.dumps(value))
-                    except json.JSONDecodeError:
-                        validation_errors.append({'setting': key, 'error': 'Invalid JSON format'})
-                        continue
-                
-                # Validate min/max values
-                if existing_setting.min_value:
-                    min_val = float(existing_setting.min_value) if existing_setting.data_type in ['integer', 'float'] else existing_setting.min_value
-                    try:
-                        if existing_setting.data_type in ['integer', 'float'] and float(value) < min_val:
-                            validation_errors.append({'setting': key, 'error': f'Value must be at least {min_val}'})
-                            continue
-                    except ValueError:
-                        validation_errors.append({'setting': key, 'error': 'Value must be a number for min/max validation'})
-                        continue
-                
-                if existing_setting.max_value:
-                    max_val = float(existing_setting.max_value) if existing_setting.data_type in ['integer', 'float'] else existing_setting.max_value
-                    try:
-                        if existing_setting.data_type in ['integer', 'float'] and float(value) > max_val:
-                            validation_errors.append({'setting': key, 'error': f'Value must be at most {max_val}'})
-                            continue
-                    except ValueError:
-                        validation_errors.append({'setting': key, 'error': 'Value must be a number for min/max validation'})
-                        continue
-                
-                # Validate allowed values
-                if existing_setting.allowed_values:
-                    try:
-                        allowed_values = json.loads(existing_setting.allowed_values)
-                        if value not in allowed_values:
-                            validation_errors.append({
-                                'setting': key, 
-                                'error': f'Value must be one of: {", ".join(map(str, allowed_values))}'
-                            })
-                            continue
-                    except json.JSONDecodeError:
-                        warnings.append({'setting': key, 'warning': 'Allowed values format invalid, skipping validation'})
-                
-                # Check if value is actually changing
-                current_value = existing_setting.value
-                if current_value == value:
-                    warnings.append({'setting': key, 'warning': 'Value unchanged, skipping update'})
-                    continue
-                
-                # Check for restart-required settings
-                if key in ['session_timeout_minutes', 'api_rate_limit', 'cache_duration_minutes']:
-                    restart_required = True
-                
-                # For dry run, just validate
-                if dry_run:
-                    updated_settings.append({
-                        'key': key,
-                        'old_value': current_value,
-                        'new_value': value,
-                        'valid': True
-                    })
-                else:
-                    # Update the setting
-                    existing_setting.value = value
-                    existing_setting.updated_at = datetime.utcnow()
-                    existing_setting.updated_by = request.user.id
-                    
-                    # Create audit log
-                    audit_log = SettingsAuditLog(
-                        setting_key=key,
-                        old_value=current_value,
-                        new_value=value,
-                        changed_by=request.user.id,
-                        change_reason=setting_data.get('reason', 'Manual update'),
-                        ip_address=request.remote_addr
-                    )
-                    db.session.add(audit_log)
-                    
-                    updated_settings.append(key)
-                    
-            except Exception as validation_error:
-                validation_errors.append({
-                    'setting': key,
-                    'error': f'Validation error: {str(validation_error)}'
-                })
-        
-        if validation_errors:
-            return jsonify({
-                'success': False,
-                'error': 'Validation failed for some settings',
-                'code': 'SETTINGS_VALIDATION_ERROR',
-                'validation_errors': validation_errors,
-                'warnings': warnings if warnings else None
-            }), 400
-        
-        if not dry_run:
-            db.session.commit()
-            
-            # Log the batch update
-            if updated_settings:
-                batch_log = SettingsBatchLog(
-                    user_id=request.user.id,
-                    settings_updated=len(updated_settings),
-                    settings_list=json.dumps(updated_settings),
-                    restart_required=restart_required,
-                    plan=request.effective_plan
-                )
-                db.session.add(batch_log)
-                db.session.commit()
-        
-        return jsonify({
-            'success': True,
-            'data': {
-                'message': f'Validated {len(settings)} settings, would update {len(updated_settings)}' if dry_run else f'Successfully updated {len(updated_settings)} settings',
-                'updated_settings': updated_settings,
-                'restart_required': restart_required,
-                'dry_run': dry_run,
-                'warnings': warnings if warnings else None,
-                'next_steps': [
-                    'Review changes in audit log',
-                    'Test affected functionality' if updated_settings else None,
-                    'Schedule maintenance window for restart' if restart_required else None
-                ]
-            }
-        }), 200
-        
-    except Exception as e:
-        db.session.rollback()
-        logger.error(f"Error updating system settings: {str(e)}")
-        return jsonify({
-            'success': False,
-            'error': 'Failed to update system settings',
-            'code': 'SETTINGS_UPDATE_ERROR',
-            'suggestion': 'Try updating settings individually or contact support'
-        }), 500
 
-@app.route('/api/construction/admin/settings/<string:setting_key>', methods=['GET'])
-@jwt_required
-def get_system_setting(setting_key):
-    """Get a specific system setting"""
-    try:
-        # Check if user can access this setting
-        setting = SystemSettings.query.filter_by(setting_key=setting_key).first()
-        
-        if not setting:
-            return jsonify({
-                'success': False,
-                'error': 'Setting not found',
-                'code': 'SETTING_NOT_FOUND',
-                'suggestion': 'Verify the setting key exists'
-            }), 404
-        
-        # Check permissions for sensitive settings
-        if setting.category in ['security', 'billing', 'api_keys'] and not request.is_platform_owner:
-            return jsonify({
-                'success': False,
-                'error': 'Insufficient permissions',
-                'code': 'SETTING_ACCESS_DENIED',
-                'suggestion': 'This setting requires platform owner access',
-                'category': setting.category
-            }), 403
-        
-        setting_data = setting.to_dict()
-        
-        # Mask sensitive/encrypted values
-        if setting.is_encrypted and not request.is_platform_owner:
-            setting_data['value'] = '••••••••'
-            setting_data['is_masked'] = True
-        
-        # Add change history if available
-        if request.effective_plan in ['business', 'enterprise']:
-            change_history = SettingsAuditLog.query.filter_by(setting_key=setting_key)\
-                .order_by(SettingsAuditLog.changed_at.desc())\
-                .limit(5).all()
-            
-            setting_data['change_history'] = [{
-                'old_value': log.old_value if not setting.is_encrypted or request.is_platform_owner else '••••••••',
-                'new_value': log.new_value if not setting.is_encrypted or request.is_platform_owner else '••••••••',
-                'changed_by': User.query.get(log.changed_by).email if User.query.get(log.changed_by) else f'User {log.changed_by}',
-                'changed_at': log.changed_at.isoformat(),
-                'reason': log.change_reason
-            } for log in change_history]
-        
-        return jsonify({
-            'success': True,
-            'data': {
-                'setting': setting_data,
-                'access_info': {
-                    'can_modify': request.is_platform_owner or setting.category not in ['security', 'billing'],
-                    'requires_restart': setting_key in ['session_timeout_minutes', 'api_rate_limit'],
-                    'backup_available': request.effective_plan in ['business', 'enterprise']
-                }
-            }
-        }), 200
-        
-    except Exception as e:
-        logger.error(f"Error fetching system setting: {str(e)}")
-        return jsonify({
-            'success': False,
-            'error': 'Failed to fetch system setting',
-            'code': 'SETTING_FETCH_ERROR',
-            'suggestion': 'Try accessing through the settings list endpoint'
-        }), 500
 
-@app.route('/api/construction/admin/settings/<string:setting_key>', methods=['PUT'])
-@jwt_required
-def update_system_setting(setting_key):
-    """Update a specific system setting"""
-    try:
-        # Only platform owners and super admins can update settings
-        if not request.is_platform_owner and request.user_type not in ['super_admin', 'platform_owner']:
-            return jsonify({
-                'success': False,
-                'error': 'Insufficient permissions',
-                'code': 'INSUFFICIENT_PERMISSIONS',
-                'suggestion': 'Only platform owners can modify system settings'
-            }), 403
-        
-        data = request.get_json()
-        value = data.get('value')
-        change_reason = data.get('reason', 'Manual update')
-        dry_run = data.get('dry_run', False)
-        
-        if value is None:
-            return jsonify({
-                'success': False,
-                'error': 'Value is required',
-                'code': 'MISSING_VALUE',
-                'suggestion': 'Provide a value for the setting'
-            }), 400
-        
-        setting = SystemSettings.query.filter_by(setting_key=setting_key).first()
-        if not setting:
-            return jsonify({
-                'success': False,
-                'error': 'Setting not found',
-                'code': 'SETTING_NOT_FOUND',
-                'suggestion': 'Verify the setting key exists'
-            }), 404
-        
-        # Check permissions for sensitive settings
-        if setting.category in ['security', 'billing', 'api_keys'] and not request.is_platform_owner:
-            return jsonify({
-                'success': False,
-                'error': 'Insufficient permissions for this setting',
-                'code': 'SETTING_ACCESS_DENIED',
-                'suggestion': 'This setting requires platform owner access'
-            }), 403
-        
-        # Validate value
-        validation_result = validate_setting_value(setting, value)
-        if not validation_result['valid']:
-            return jsonify({
-                'success': False,
-                'error': 'Validation failed',
-                'code': 'SETTING_VALIDATION_ERROR',
-                'validation_errors': validation_result['errors']
-            }), 400
-        
-        # Check if value is changing
-        if setting.value == str(value):
-            return jsonify({
-                'success': True,
-                'data': {
-                    'message': 'Setting value unchanged',
-                    'setting_key': setting_key,
-                    'current_value': setting.value
-                }
-            }), 200
-        
-        old_value = setting.value
-        
-        if dry_run:
-            return jsonify({
-                'success': True,
-                'data': {
-                    'message': 'Dry run successful',
-                    'setting_key': setting_key,
-                    'old_value': old_value,
-                    'new_value': value,
-                    'would_restart': setting_key in ['session_timeout_minutes', 'api_rate_limit'],
-                    'validation_passed': True
-                }
-            }), 200
-        
-        # Update the setting
-        setting.value = str(value)
-        setting.updated_at = datetime.utcnow()
-        setting.updated_by = request.user.id
-        
-        # Create audit log
-        audit_log = SettingsAuditLog(
-            setting_key=setting_key,
-            old_value=old_value,
-            new_value=value,
-            changed_by=request.user.id,
-            change_reason=change_reason,
-            ip_address=request.remote_addr
-        )
-        db.session.add(audit_log)
-        
-        db.session.commit()
-        
-        # Check if restart is required
-        restart_required = setting_key in ['session_timeout_minutes', 'api_rate_limit', 'cache_duration_minutes']
-        
-        return jsonify({
-            'success': True,
-            'data': {
-                'setting': setting.to_dict(),
-                'message': 'Setting updated successfully',
-                'audit_log_id': audit_log.id,
-                'restart_required': restart_required,
-                'next_steps': [
-                    'Verify the change works as expected',
-                    'Update documentation if needed',
-                    'Notify team members of the change' if setting.is_public else None,
-                    'Schedule maintenance window for restart' if restart_required else None
-                ]
-            }
-        }), 200
-        
-    except Exception as e:
-        db.session.rollback()
-        logger.error(f"Error updating system setting: {str(e)}")
-        return jsonify({
-            'success': False,
-            'error': 'Failed to update system setting',
-            'code': 'SETTING_UPDATE_ERROR',
-            'suggestion': 'Check the setting constraints and try again'
-        }), 500
 
 @app.route('/api/construction/admin/settings/categories', methods=['GET'])
 @jwt_required
@@ -84230,105 +78431,6 @@ def get_setting_categories():
             'suggestion': 'Try refreshing the page or contact support'
         }), 500
 
-@app.route('/api/construction/admin/settings/reset/<string:setting_key>', methods=['POST'])
-@jwt_required
-def reset_system_setting(setting_key):
-    """Reset a system setting to default value"""
-    try:
-        # Only platform owners and super admins can reset settings
-        if not request.is_platform_owner and request.user_type not in ['super_admin', 'platform_owner']:
-            return jsonify({
-                'success': False,
-                'error': 'Insufficient permissions',
-                'code': 'INSUFFICIENT_PERMISSIONS',
-                'suggestion': 'Only platform owners can reset system settings'
-            }), 403
-        
-        # Get default values based on plan
-        default_settings = get_default_settings(request.effective_plan)
-        
-        if setting_key not in default_settings:
-            return jsonify({
-                'success': False,
-                'error': 'No default value found for this setting',
-                'code': 'NO_DEFAULT_FOUND',
-                'suggestion': 'Check the setting key or contact support'
-            }), 404
-        
-        setting = SystemSettings.query.filter_by(setting_key=setting_key).first()
-        if not setting:
-            return jsonify({
-                'success': False,
-                'error': 'Setting not found',
-                'code': 'SETTING_NOT_FOUND',
-                'suggestion': 'Verify the setting key exists'
-            }), 404
-        
-        # Check permissions for sensitive settings
-        if setting.category in ['security', 'billing', 'api_keys'] and not request.is_platform_owner:
-            return jsonify({
-                'success': False,
-                'error': 'Insufficient permissions for this setting',
-                'code': 'SETTING_ACCESS_DENIED',
-                'suggestion': 'This setting requires platform owner access'
-            }), 403
-        
-        old_value = setting.value
-        default_value = default_settings[setting_key]
-        
-        # Validate the default value
-        validation_result = validate_setting_value(setting, default_value)
-        if not validation_result['valid']:
-            return jsonify({
-                'success': False,
-                'error': 'Default value validation failed',
-                'code': 'DEFAULT_VALIDATION_ERROR',
-                'validation_errors': validation_result['errors']
-            }), 400
-        
-        # Reset to default
-        setting.value = str(default_value)
-        setting.updated_at = datetime.utcnow()
-        setting.updated_by = request.user.id
-        
-        # Create audit log
-        audit_log = SettingsAuditLog(
-            setting_key=setting_key,
-            old_value=old_value,
-            new_value=default_value,
-            changed_by=request.user.id,
-            change_reason='Reset to default',
-            ip_address=request.remote_addr
-        )
-        db.session.add(audit_log)
-        
-        db.session.commit()
-        
-        # Check if restart is required
-        restart_required = setting_key in ['session_timeout_minutes', 'api_rate_limit', 'cache_duration_minutes']
-        
-        return jsonify({
-            'success': True,
-            'data': {
-                'message': f'Setting {setting_key} reset to default value',
-                'setting_key': setting_key,
-                'old_value': old_value,
-                'default_value': default_value,
-                'audit_log_id': audit_log.id,
-                'restart_required': restart_required,
-                'plan_specific_default': True if request.effective_plan in default_settings.get('_plan_specific', []) else False
-            }
-        }), 200
-        
-    except Exception as e:
-        db.session.rollback()
-        logger.error(f"Error resetting system setting: {str(e)}")
-        return jsonify({
-            'success': False,
-            'error': 'Failed to reset system setting',
-            'code': 'SETTING_RESET_ERROR',
-            'suggestion': 'Try updating manually or contact support'
-        }), 500
 
 # Helper functions
 def validate_setting_value(setting, value):
@@ -85015,194 +79117,8 @@ def generate_pdf_for_batch_document(batch_doc, template_id: str = None) -> Optio
 
 # ===== PDF EXPORT FUNCTIONS =====
 
-def process_pdf_export(export_id: int, documents: List[Any], 
-                      export_format: str = 'zip', 
-                      include_metadata: bool = True,
-                      compression_level: str = 'normal'):
-    """Process PDF export in background"""
-    try:
-        from app import create_app
-        from models import AIPDFExport, AIPDFDocument, db
-        import zipfile
-        import tempfile
-        import json
-        
-        app = create_app()
-        
-        with app.app_context():
-            # Get export record
-            pdf_export = AIPDFExport.query.get(export_id)
-            if not pdf_export:
-                logger.error(f"Export {export_id} not found")
-                return
-            
-            pdf_export.status = 'processing'
-            pdf_export.started_at = datetime.utcnow()
-            db.session.commit()
-            
-            logger.info(f"Starting PDF export {export_id} for {len(documents)} documents")
-            
-            # Create temporary directory
-            with tempfile.TemporaryDirectory() as temp_dir:
-                export_files = []
-                metadata_files = []
-                
-                # Process each document
-                for i, doc in enumerate(documents):
-                    try:
-                        # Get document content
-                        if isinstance(doc, AIPDFDocument):
-                            pdf_doc = doc
-                        else:
-                            pdf_doc = AIPDFDocument.query.get(doc.id)
-                        
-                        if not pdf_doc or not pdf_doc.file_path:
-                            logger.warning(f"Document {doc.id if hasattr(doc, 'id') else doc} not found or has no file")
-                            continue
-                        
-                        # Get PDF content
-                        pdf_content = get_pdf_file_content(pdf_doc.file_path)
-                        if not pdf_content:
-                            logger.warning(f"Could not read PDF content for document {pdf_doc.id}")
-                            continue
-                        
-                        # Save PDF file
-                        filename = f"{pdf_doc.document_type}_{pdf_doc.id}.pdf"
-                        filepath = os.path.join(temp_dir, filename)
-                        with open(filepath, 'wb') as f:
-                            f.write(pdf_content)
-                        
-                        export_files.append((filepath, filename))
-                        
-                        # Create metadata file if requested
-                        if include_metadata:
-                            metadata = {
-                                'document_id': pdf_doc.id,
-                                'document_type': pdf_doc.document_type,
-                                'industry': pdf_doc.industry,
-                                'created_at': pdf_doc.created_at.isoformat() if pdf_doc.created_at else None,
-                                'file_size': pdf_doc.file_size,
-                                'quality_level': pdf_doc.quality_level,
-                                'exported_at': datetime.now().isoformat()
-                            }
-                            
-                            metadata_filename = f"{pdf_doc.document_type}_{pdf_doc.id}_metadata.json"
-                            metadata_filepath = os.path.join(temp_dir, metadata_filename)
-                            with open(metadata_filepath, 'w') as f:
-                                json.dump(metadata, f, indent=2)
-                            
-                            metadata_files.append((metadata_filepath, metadata_filename))
-                        
-                        logger.info(f"Added document {i+1}/{len(documents)} to export: {filename}")
-                        
-                    except Exception as e:
-                        logger.error(f"Error processing document {i+1}: {str(e)}")
-                        continue
-                
-                # Create export file based on format
-                export_file_path = create_export_file(
-                    export_files, metadata_files, temp_dir, export_format, compression_level
-                )
-                
-                if not export_file_path:
-                    raise Exception("Failed to create export file")
-                
-                # Store export file
-                final_filename = f"export_{export_id}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.{export_format}"
-                storage_dir = os.path.join(os.getcwd(), 'storage', 'exports')
-                os.makedirs(storage_dir, exist_ok=True)
-                final_filepath = os.path.join(storage_dir, final_filename)
-                
-                # Copy export file to storage
-                with open(export_file_path, 'rb') as src, open(final_filepath, 'wb') as dst:
-                    dst.write(src.read())
-                
-                # Update export record
-                pdf_export.status = 'completed'
-                pdf_export.file_path = final_filepath
-                pdf_export.file_size = os.path.getsize(final_filepath)
-                pdf_export.completed_at = datetime.utcnow()
-                pdf_export.document_count = len(export_files)
-                
-                db.session.commit()
-                
-                logger.info(f"✅ Export {export_id} completed: {final_filepath} ({pdf_export.file_size} bytes)")
-                
-    except Exception as e:
-        logger.error(f"❌ PDF export error: {str(e)}")
-        # Update export status to failed
-        try:
-            with app.app_context():
-                pdf_export = AIPDFExport.query.get(export_id)
-                if pdf_export:
-                    pdf_export.status = 'failed'
-                    pdf_export.error_message = str(e)
-                    db.session.commit()
-        except Exception as inner_error:
-            logger.error(f"Failed to update export status: {inner_error}")
 
 
-def create_export_file(export_files: List[Tuple[str, str]], 
-                      metadata_files: List[Tuple[str, str]], 
-                      temp_dir: str, 
-                      export_format: str = 'zip',
-                      compression_level: str = 'normal') -> Optional[str]:
-    """Create export file in specified format"""
-    try:
-        compression_map = {
-            'low': zipfile.ZIP_STORED,
-            'normal': zipfile.ZIP_DEFLATED,
-            'high': zipfile.ZIP_BZIP2
-        }
-        compression = compression_map.get(compression_level, zipfile.ZIP_DEFLATED)
-        
-        if export_format == 'zip':
-            # Create ZIP file
-            zip_filename = f"export_{datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
-            zip_filepath = os.path.join(temp_dir, zip_filename)
-            
-            with zipfile.ZipFile(zip_filepath, 'w', compression=compression) as zipf:
-                # Add PDF files
-                for filepath, filename in export_files:
-                    zipf.write(filepath, filename)
-                
-                # Add metadata files
-                for filepath, filename in metadata_files:
-                    zipf.write(filepath, filename)
-                
-                # Add README file
-                readme_content = f"""SafeTrack Pro PDF Export
-Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
-Total Documents: {len(export_files)}
-Export Format: {export_format}
-Compression: {compression_level}
-
-Contents:
-- {len(export_files)} PDF documents
-- {len(metadata_files)} metadata files
-
-Instructions:
-1. Extract this ZIP file to access the documents
-2. Refer to metadata files for document information
-3. Use SafeTrack Pro to regenerate or modify documents
-
-For support: contact@safetytrack.pro
-"""
-                zipf.writestr('README.txt', readme_content)
-            
-            return zip_filepath
-        
-        elif export_format == 'pdf_merged':
-            # Merge PDFs into single document
-            return merge_pdfs(export_files, temp_dir)
-        
-        else:
-            logger.error(f"Unsupported export format: {export_format}")
-            return None
-            
-    except Exception as e:
-        logger.error(f"Error creating export file: {str(e)}")
-        return None
 
 
 def merge_pdfs(export_files: List[Tuple[str, str]], temp_dir: str) -> Optional[str]:
@@ -90382,238 +84298,6 @@ def validate_phone(phone):
 
 # ==================== UNIFIED DOCUMENT GENERATION ====================
 
-def generate_document(data, request, debug_info, debug_log):
-    """Unified document generation logic"""
-    import sys
-    from datetime import datetime
-    import base64
-    import hashlib
-    import re
-    
-    current_module = sys.modules[__name__]
-    
-    # ==================== EXTRACT PARAMETERS ====================
-    params = {
-        'doc_type': data.get('doc_type', 'permit'),
-        'template_name': data.get('template_name', data.get('doc_type', 'permit')),
-        'requirements': data.get('requirements', '').strip(),
-        'industry': data.get('industry', 'construction'),
-        'standard': data.get('standard', 'osha'),
-        'template_style': data.get('style', 'professional'),
-        'output_format': data.get('output_format', 'html'),
-        'company_info': data.get('company_info', {}),
-        'generate_ai_content': data.get('generate_ai_content', False),
-        'risk_level': data.get('risk_level', 'Medium'),
-        'location': data.get('location', ''),
-        'supervisor': data.get('supervisor', ''),
-        'expiry_date': data.get('expiry_date', '')
-    }
-    
-    debug_log('parameters_extracted', params)
-    
-    # ==================== GET HTML ENGINE ====================
-    html_engine = get_html_engine()
-    if not html_engine:
-        debug_log('initializing_html_engine')
-        init_result = initialize_html_template_engine()
-        if not init_result:
-            return jsonify({
-                'success': False,
-                'error': 'HTML Template Engine initialization failed',
-                'code': 'ENGINE_INIT_FAILED'
-            }), 503
-        html_engine = get_html_engine()
-    
-    # ==================== GET HSE COMPONENTS ====================
-    hub = get_hse_document_hub()
-    stylist = get_hse_stylist()
-    
-    if not hub or not stylist:
-        debug_log('service_unavailable', {'hub': hub is not None, 'stylist': stylist is not None})
-        return jsonify({
-            'success': False,
-            'error': 'HSE document services are currently unavailable',
-            'code': 'SERVICE_UNAVAILABLE'
-        }), 503
-    
-    # ==================== DETERMINE TEMPLATE KEY ====================
-    template_key = resolve_template_key(
-        params['doc_type'], 
-        params['template_name'], 
-        params['industry'], 
-        stylist,
-        debug_log
-    )
-    debug_log('template_key_resolved', template_key)
-    
-    # ==================== CHECK TEMPLATE EXISTS ====================
-    template_exists = check_template_exists(stylist, template_key)
-    if not template_exists:
-        available_templates = get_available_template_list(stylist)
-        return jsonify({
-            'success': False,
-            'error': f'Template "{template_key}" not found',
-            'code': 'TEMPLATE_NOT_FOUND',
-            'available_templates': available_templates[:10],
-            'template_key': template_key,
-            'suggestion': 'Check template name or use a valid template from the list'
-        }), 404
-    
-    # ==================== SANITIZE USER INPUT ====================
-    sanitized_data = sanitize_document_data(params, data)
-    debug_log('data_sanitized', {'fields': list(sanitized_data.keys())})
-    
-    # ==================== PREPARE CUSTOM DATA ====================
-    custom_data = prepare_custom_data(
-        sanitized_data,
-        request,
-        params['template_name'],
-        params['doc_type'],
-        params['industry'],
-        params['requirements'],
-        debug_log
-    )
-    debug_log('custom_data_prepared', {'keys': list(custom_data.keys())})
-    
-    # ==================== GENERATE HTML CONTENT ====================
-    try:
-        html_content = generate_html_content(
-            stylist, 
-            template_key, 
-            params['industry'],
-            params['doc_type'], 
-            params['standard'], 
-            custom_data,
-            debug_log
-        )
-        
-        if not html_content or len(html_content) < 100:
-            raise ValueError("Generated HTML content is too short or empty")
-            
-        debug_log('html_generation_success', {'content_length': len(html_content)})
-        
-    except Exception as e:
-        debug_log('html_generation_error', {'error': str(e)})
-        # Try fallback HTML generation
-        html_content = generate_fallback_html(custom_data)
-        debug_log('using_fallback_html', {'content_length': len(html_content)})
-    
-    # ==================== GENERATE DOCUMENT ID ====================
-    document_id = generate_document_id(
-        template_key, 
-        params['industry'], 
-        params['standard']
-    )
-    
-    # ==================== PROCESS OUTPUT FORMAT ====================
-    export_content = None
-    if params['output_format'] != 'html':
-        try:
-            export_content = convert_to_format(
-                html_content, 
-                params['output_format'],
-                custom_data,
-                debug_log
-            )
-        except Exception as e:
-            debug_log('conversion_error', {'error': str(e)})
-            return jsonify({
-                'success': False,
-                'error': f'Failed to convert to {params["output_format"]}: {str(e)}',
-                'code': 'CONVERSION_FAILED',
-                'supported_formats': ['html', 'txt'],
-                'suggestion': 'Try using HTML format or check conversion libraries'
-            }), 500
-    
-    # ==================== SAVE DOCUMENT ====================
-    # ✅ FIX: Use request.user.id instead of get_jwt_identity()
-    user_id = request.user.id if hasattr(request, 'user') and hasattr(request.user, 'id') else None
-    
-    saved_path = save_document(
-        html_engine,
-        document_id,
-        export_content if export_content else html_content,
-        params['output_format'],
-        {
-            'document_type': params['template_name'],
-            'industry': params['industry'],
-            'standard': params['standard'],
-            'style': params['template_style'],
-            'template_key': template_key,
-            'generated_at': datetime.now().isoformat(),
-            'user_id': user_id,  # ✅ Use request.user.id instead of get_jwt_identity()
-            'user_email': request.user.email if hasattr(request, 'user') and hasattr(request.user, 'email') else None,
-            'knowledge_based': True,
-            'html_stylist_version': '3.0'
-        },
-        debug_log
-    )
-    
-    # ==================== GET STYLE CONFIG ====================
-    style_config = {}
-    if hasattr(stylist, 'generate_document_style'):
-        try:
-            style_config = stylist.generate_document_style(
-                params['industry'], 
-                params['doc_type'], 
-                params['standard']
-            ) or {}
-        except Exception as e:
-            debug_log('style_config_error', {'error': str(e)})
-            style_config = {}
-    
-    # ==================== PREPARE RESPONSE ====================
-    response_data = {
-        'success': True,
-        'document': {
-            'id': document_id,
-            'type': params['template_name'],
-            'industry': params['industry'],
-            'standard': params['standard'],
-            'format': params['output_format'],
-            'title': custom_data.get('title', f'{params["template_name"]} Document'),
-            'generated_at': datetime.now().isoformat(),
-            'file_size': len(export_content if export_content else html_content.encode('utf-8')),
-            'storage_path': saved_path,
-            'download_url': f'/api/ai/documents/download/{document_id}/{params["output_format"]}' if saved_path else None
-        },
-        'content': html_content if params['output_format'] == 'html' else None,
-        'export_content_base64': base64.b64encode(export_content).decode('utf-8') if export_content else None,
-        'output_format': params['output_format'],
-        'template_used': template_key,
-        'style': params['template_style'],
-        'ai_enhanced': params['generate_ai_content'],
-        'knowledge_based': True,
-        'standard_compliant': True,
-        'style_info': style_config,
-        'variables_used': list(custom_data.keys()),
-        'preview_url': f"/api/ai/html/preview/{document_id}" if params['output_format'] == 'html' else None,
-        'export_options': {
-            'html': True,
-            'pdf': getattr(current_module, 'PDF_AVAILABLE', False),
-            'docx': getattr(current_module, 'DOCX_AVAILABLE', False),
-            'txt': True
-        },
-        'engine_info': {
-            'version': '3.0 - Knowledge Based with Dedicated HTML Stylist',
-            'generation_time': 'real-time',
-            'storage_available': saved_path is not None
-        },
-        'access_info': {
-            'user': request.user.email if hasattr(request, 'user') else 'unknown',
-            'plan': getattr(request, 'effective_plan', 'free'),
-            'features': getattr(request, 'plan_features', [])
-        },
-        'timestamp': datetime.now().isoformat()
-    }
-    
-    # Add debug info if in development
-    if debug_info:
-        response_data['debug'] = debug_info
-    
-    current_app.logger.info(f"✅ Document generated: {document_id} ({params['output_format']})")
-    
-    return jsonify(response_data)
 
 # ==================== HELPER FUNCTIONS ====================
 
@@ -90838,6 +84522,7 @@ def deepseek_generate_document():
             user_id = get_jwt_identity()
             today = datetime.now().strftime('%Y-%m-%d')
             usage_key = f"deepseek_daily_{user_id}_{today}"
+            redis_client = UserCache.get_redis()
             
             daily_limit = 100 if user_plan == 'pro' else 500
             current_usage = redis_client.get(usage_key) if redis_client else 0
@@ -95627,108 +89312,6 @@ def estimate_csp_exam_score(practice_score: float) -> str:
 # SECTION 6: MAIN CSP KNOWLEDGE SYSTEM
 # ============================================================================
 
-class CSPKnowledgeSystem:
-    """
-    Complete CSP Exam Preparation System - Knowledge Based Version
-    Integrates all components and provides interface matching original endpoints
-    """
-    
-    def __init__(self):
-        """Initialize the complete CSP Knowledge System"""
-        logger.info("=" * 80)
-        logger.info("CSP KNOWLEDGE EXAM SYSTEM - PROFESSIONAL EDITION")
-        logger.info("=" * 80)
-        logger.info("DISCLAIMER: This material is NOT endorsed by BCSP.")
-        logger.info("BCSP does not review or approve preparation materials.")
-        logger.info("All questions are original and do not replicate actual exam questions.")
-        logger.info("CSP is a registered trademark of BCSP.")
-        logger.info("=" * 80)
-        
-        # Initialize core components
-        self.knowledge_base = CSPKnowledgeBase()
-        self.question_generator = CSPKnowledgeQuestionGenerator(self.knowledge_base)
-        self.exam_engine = CSPKnowledgeExamEngine(self.question_generator)
-        
-        # Session storage
-        self.exam_sessions = {}
-        
-        logger.info("✅ CSP Knowledge System initialized successfully")
-        logger.info(f"📚 Knowledge Base: {len(self.knowledge_base.regulations)} regulations")
-        logger.info(f"📝 Question Templates: {sum(len(v) for v in self.question_generator.question_templates.values())} templates")
-        logger.info(f"🎯 CSP Domains: 10 domains with BCSP blueprint weighting\n")
-    
-    def generate_csp_exam(self, domain: str = None, num_questions: int = 100,
-                         user_id: str = None, time_limit: int = 240,
-                         difficulty: str = 'advanced') -> Dict[str, Any]:
-        """
-        Generate CSP exam - matches EnhancedCSPExamSystem interface
-        
-        Args:
-            domain: Specific domain or None for full exam
-            num_questions: Number of questions
-            user_id: User identifier
-            time_limit: Time limit in minutes
-            difficulty: Difficulty level
-            
-        Returns:
-            Dictionary with exam data
-        """
-        return self.exam_engine.generate_csp_exam(
-            domain=domain,
-            num_questions=num_questions,
-            user_id=user_id,
-            time_limit=time_limit,
-            difficulty=difficulty
-        )
-    
-    def generate_exam(self, domain: str = None, num_questions: int = 10,
-                     user_id: str = None, time_limit: int = 240,
-                     difficulty: str = "ADVANCED", **kwargs) -> Dict[str, Any]:
-        """
-        Generate exam - matches EnhancedCSPExamSystem.generate_exam interface
-        
-        This is an alias for generate_csp_exam for backward compatibility
-        """
-        # Map difficulty string
-        difficulty_map = {
-            'BASIC': 'basic',
-            'INTERMEDIATE': 'intermediate',
-            'ADVANCED': 'advanced',
-            'CSP_HARD': 'csp_hard'
-        }
-        mapped_difficulty = difficulty_map.get(difficulty.upper(), 'advanced')
-        
-        return self.generate_csp_exam(
-            domain=domain,
-            num_questions=num_questions,
-            user_id=user_id,
-            time_limit=time_limit,
-            difficulty=mapped_difficulty
-        )
-    
-    def get_system_status(self) -> Dict[str, Any]:
-        """Get system status report"""
-        return {
-            'success': True,
-            'system': 'CSP Knowledge Exam System',
-            'knowledge_base': {
-                'regulations': len(self.knowledge_base.regulations),
-                'correct_answers': len(self.knowledge_base.get_all_key_requirements()),
-                'authorities': list(set(r.authority for r in self.knowledge_base.regulations.values()))
-            },
-            'templates': {
-                'question_types': list(self.question_generator.question_templates.keys()),
-                'total_templates': sum(len(v) for v in self.question_generator.question_templates.values())
-            },
-            'exam_engine': {
-                'domains': list(self.exam_engine.domain_weights.keys()),
-                'domain_names': self.exam_engine.domain_names
-            },
-            'generated_exams': len(self.exam_engine.generated_exams),
-            'active_sessions': len(self.exam_sessions),
-            'system_ready': True,
-            'timestamp': datetime.now().isoformat()
-        }
 
 # ============================================================================
 # SECTION 7: FLASK APPLICATION AND ENDPOINTS
@@ -97487,6 +91070,7 @@ def generate_pdf_from_html(html_content, certificate_id):
         filepath = os.path.join(CERTIFICATE_DIR, filename)
         
         # Generate PDF
+        from weasyprint import HTML   # heavy: imported only when a PDF is made
         html = HTML(string=html_content)
         html.write_pdf(filepath)
         
@@ -103140,21 +96724,16 @@ def mark_report_notification_read(notification_id):
         
         # Log notification interaction for analytics
         if request.effective_plan in ['business', 'enterprise']:
-            interaction_log = NotificationInteractionLog(
-                notification_id=notification_id,
-                user_id=user_id,
-                action='marked_read',
-                interaction_time=datetime.utcnow(),
-                plan=request.effective_plan
-            )
-            db.session.add(interaction_log)
+            db.session.add(ActivityLog(user_id=user_id, activity_type='notification_read', description=f'notification {notification_id}',
+                                       timestamp=datetime.utcnow(), ip_address=request.remote_addr,
+                                       activity_data=json.dumps({'notification_id': notification_id, 'plan': request.effective_plan}, default=str)))
             db.session.commit()
         
         return jsonify({
             'success': True,
             'message': 'Notification marked as read',
             'notification_id': notification_id,
-            'read_at': notification.read_at.isoformat(),
+            'read_at': datetime.utcnow().isoformat(),   # time it was marked (no read_at column is kept)
             'remaining_unread': Notification.query.filter_by(
                 user_id=user_id, is_read=False
             ).count(),
@@ -103183,9 +96762,10 @@ def mark_all_report_notifications_read():
         if request.effective_plan != 'enterprise':
             max_bulk_operations = request.plan_limits.get('max_bulk_notification_operations', 10)
             today = datetime.utcnow().date()
-            bulk_ops_today = NotificationBulkOperation.query.filter(
-                NotificationBulkOperation.user_id == user_id,
-                db.func.date(NotificationBulkOperation.created_at) == today
+            bulk_ops_today = ActivityLog.query.filter(
+                ActivityLog.user_id == user_id,
+                ActivityLog.activity_type == 'notification_bulk',
+                db.func.date(ActivityLog.timestamp) == today
             ).count()
             
             if bulk_ops_today >= max_bulk_operations:
@@ -103214,15 +96794,12 @@ def mark_all_report_notifications_read():
         # Update all unread notifications
         Notification.query.filter_by(
             user_id=user_id, is_read=False
-        ).update({'is_read': True, 'read_at': datetime.utcnow()})
+        ).update({'is_read': True})   # notifications have no read_at column
         
         # Log bulk operation
-        bulk_op = NotificationBulkOperation(
-            user_id=user_id,
-            action='mark_all_read',
-            affected_count=unread_count,
-            plan=request.effective_plan
-        )
+        bulk_op = ActivityLog(user_id=user_id, activity_type='notification_bulk', description='mark_all_read',
+                              timestamp=datetime.utcnow(), ip_address=request.remote_addr,
+                              activity_data=json.dumps({'action': 'mark_all_read', 'affected_count': unread_count, 'plan': request.effective_plan}))
         db.session.add(bulk_op)
         db.session.commit()
         
@@ -103280,7 +96857,7 @@ def get_report_notification_preferences(user_id):
             # Create default preferences based on plan
             preferences = NotificationPreferences(
                 user_id=user_id,
-                **get_default_notification_preferences(request.effective_plan)
+                **_np_columns(get_default_notification_preferences(request.effective_plan))
             )
             db.session.add(preferences)
             db.session.commit()
@@ -103352,7 +96929,7 @@ def update_report_notification_preferences(user_id):
         if not preferences:
             preferences = NotificationPreferences(
                 user_id=user_id,
-                **get_default_notification_preferences(request.effective_plan)
+                **_np_columns(get_default_notification_preferences(request.effective_plan))
             )
             db.session.add(preferences)
         
@@ -103414,13 +96991,9 @@ def update_report_notification_preferences(user_id):
         
         # Log preference changes for audit
         if changes and request.effective_plan in ['business', 'enterprise']:
-            audit_log = PreferenceAuditLog(
-                user_id=user_id,
-                changed_by=current_user.id,
-                changes=json.dumps(changes),
-                ip_address=request.remote_addr,
-                plan=request.effective_plan
-            )
+            audit_log = ActivityLog(user_id=user_id, activity_type='notification_preferences_changed', description=f'changed by user {current_user.id}',
+                                       timestamp=datetime.utcnow(), ip_address=request.remote_addr,
+                                       activity_data=json.dumps({'changed_by': current_user.id, 'changes': changes, 'plan': request.effective_plan}, default=str))
             db.session.add(audit_log)
             db.session.commit()
         
@@ -103429,7 +97002,7 @@ def update_report_notification_preferences(user_id):
             'preferences': preferences.to_dict(),
             'message': 'Notification preferences updated successfully',
             'changes_made': changes if changes else None,
-            'audit_log_id': audit_log.id if 'audit_log' in locals() else None,
+            'audit_log_id': audit_log.id if changes else None,
             'next_steps': [
                 'Test notification delivery',
                 'Review notification history',
@@ -103471,9 +97044,10 @@ def clear_all_report_notifications():
         if request.effective_plan != 'enterprise':
             max_bulk_operations = request.plan_limits.get('max_bulk_notification_operations', 10)
             today = datetime.utcnow().date()
-            bulk_ops_today = NotificationBulkOperation.query.filter(
-                NotificationBulkOperation.user_id == user_id,
-                db.func.date(NotificationBulkOperation.created_at) == today
+            bulk_ops_today = ActivityLog.query.filter(
+                ActivityLog.user_id == user_id,
+                ActivityLog.activity_type == 'notification_bulk',
+                db.func.date(ActivityLog.timestamp) == today
             ).count()
             
             if bulk_ops_today >= max_bulk_operations:
@@ -103500,12 +97074,9 @@ def clear_all_report_notifications():
         Notification.query.filter_by(user_id=user_id).delete()
         
         # Log bulk operation
-        bulk_op = NotificationBulkOperation(
-            user_id=user_id,
-            action='clear_all',
-            affected_count=total_notifications,
-            plan=request.effective_plan
-        )
+        bulk_op = ActivityLog(user_id=user_id, activity_type='notification_bulk', description='clear_all',
+                              timestamp=datetime.utcnow(), ip_address=request.remote_addr,
+                              activity_data=json.dumps({'action': 'clear_all', 'affected_count': total_notifications, 'plan': request.effective_plan}))
         db.session.add(bulk_op)
         db.session.commit()
         
@@ -103528,6 +97099,29 @@ def clear_all_report_notifications():
         }), 500
 
 # Helper functions
+from datetime import time as dtime_cls
+
+
+def _np_columns(prefs):
+    """Plan defaults -> NotificationPreferences columns: 'high_priority_only' means low and medium priority off."""
+    d = dict(prefs or {})
+    if d.pop('high_priority_only', False):
+        d['low_priority'] = False
+        d['medium_priority'] = False
+    cols = {c.key: c for c in NotificationPreferences.__table__.columns}
+    out = {}
+    for k, v in d.items():
+        if k not in cols:
+            continue
+        if isinstance(v, str) and type(cols[k].type).__name__ == 'Time':   # '22:00' -> time(22, 0)
+            try:
+                hh, mm = (int(x) for x in v.split(':')[:2]); v = dtime_cls(hh, mm)
+            except ValueError:
+                v = None
+        out[k] = v
+    return out
+
+
 def get_default_notification_preferences(plan='free'):
     """Get default notification preferences based on plan"""
     base_preferences = {
@@ -103884,6 +97478,39 @@ def send_overdue_email(recipient: User, incident: Incident, days_overdue: int):
 
 # ==================== UPDATED NOTIFICATION FUNCTIONS ====================
 
+def get_users_by_roles(roles, company_id):
+    """Active users of ONE company whose user_type or role is in roles. No company -> nobody (never broadcast)."""
+    if not company_id:
+        return []
+    roles = list(roles or [])
+    return User.query.filter(User.company_id == company_id, User.is_active == True,
+                             or_(User.user_type.in_(roles), User.role.in_(roles))).all()
+
+
+def create_notification_for_users(users, data):
+    """In-app notification for each user (deduplicated)."""
+    seen = set()
+    for u in users or []:
+        if not u or u.id in seen:
+            continue
+        seen.add(u.id)
+        try:
+            create_notification(u.id, data.get('title', ''), data.get('message', ''), data.get('type', 'info'),
+                                data.get('priority', 'medium'), data.get('action_url'))
+        except Exception as e:
+            logger.warning(f'notification to user {u.id} failed: {e}')
+
+
+def emit_socket_notification(event, data, users):
+    """Real-time event to each recipient's own room only (user_<id>), never to every connected client."""
+    try:
+        from extensions import socketio as _sio
+        for u in {x.id for x in (users or []) if x}:
+            _sio.emit(event, data, room=f'user_{u}')
+    except Exception as e:
+        logger.warning(f'socket notification {event} failed: {e}')
+
+
 def notify_incident_status_change(incident, new_status, notes=''):
     """Notify about incident status change - ENHANCED WITH EMAIL"""
     try:
@@ -103893,7 +97520,7 @@ def notify_incident_status_change(incident, new_status, notes=''):
             recipients.append(incident.assignee)
         
         # Also notify managers
-        managers = get_users_by_roles(['manager', 'safety_team'])
+        managers = get_users_by_roles(['manager', 'safety_team'], incident.company_id)
         recipients.extend(managers)
         
         # Remove duplicates and filter out None
@@ -103923,7 +97550,7 @@ def notify_incident_status_change(incident, new_status, notes=''):
             if prefs and prefs.email_enabled and prefs.status_updates:
                 send_status_update_email(user, incident, new_status, notes)
         
-        emit_socket_notification('incident_status_update', notification_data)
+        emit_socket_notification('incident_status_update', notification_data, recipients)
         
         logger.info(f"Status change notifications sent for incident {incident.incident_number}")
         
@@ -103954,7 +97581,7 @@ def notify_investigator_assignment(incident, investigator):
         if prefs and prefs.email_enabled and prefs.assignment_notifications:
             send_assignment_email(investigator, incident)
         
-        emit_socket_notification('investigator_assigned', notification_data)
+        emit_socket_notification('investigator_assigned', notification_data, [investigator])
         
         logger.info(f"Assignment notifications sent to investigator {investigator.email}")
         
@@ -103965,7 +97592,7 @@ def notify_new_incident(incident):
     """Notify about new incident - ENHANCED WITH EMAIL"""
     try:
         # Get managers and safety team
-        recipients = get_users_by_roles(['manager', 'safety_team', 'admin'])
+        recipients = get_users_by_roles(['manager', 'safety_team', 'admin'], incident.company_id)
         
         notification_data = {
             'title': '🚨 New Safety Incident Reported',
@@ -103985,46 +97612,13 @@ def notify_new_incident(incident):
             if prefs and prefs.email_enabled and prefs.incident_alerts:
                 send_incident_email(manager, incident)
         
-        emit_socket_notification('new_incident', notification_data)
+        emit_socket_notification('new_incident', notification_data, recipients)
         
         logger.info(f"New incident notifications sent for {incident.incident_number} to {len(recipients)} recipients")
         
     except Exception as e:
         logger.error(f'New incident notification failed: {str(e)}')
 
-def notify_overdue_investigation(incident, days_overdue):
-    """Notify about overdue investigations with email"""
-    try:
-        recipients = get_users_by_roles(['manager', 'safety_team'])
-        
-        notification_data = {
-            'title': '⏰ Investigation Overdue',
-            'message': f'Investigation for Incident #{incident.incident_number} is {days_overdue} day(s) overdue',
-            'type': 'overdue_investigation',
-            'priority': 'high',
-            'category': 'safety',
-            'data': {
-                'incident_id': incident.id,
-                'incident_number': incident.incident_number,
-                'days_overdue': days_overdue
-            },
-            'action_url': f'/incidents/{incident.id}'
-        }
-        
-        create_notification_for_users(recipients, notification_data)
-        
-        # Send overdue emails based on preferences
-        for user in recipients:
-            prefs = NotificationPreferences.query.filter_by(user_id=user.id).first()
-            if prefs and prefs.email_enabled and prefs.overdue_alerts:
-                send_overdue_email(user, incident, days_overdue)
-        
-        emit_socket_notification('investigation_overdue', notification_data)
-        
-        logger.info(f"Overdue notifications sent for incident {incident.incident_number}")
-        
-    except Exception as e:
-        logger.error(f'Overdue investigation notification failed: {str(e)}')
 
 # Global storage for video analyses (use database in production)
 video_analyses = {}
@@ -109342,7 +102936,7 @@ def get_company_overview():
         total_ai_requests = len(ai_requests)
         
         # Calculate upload metrics
-        uploads = UploadFile.query.filter(UploadFile.user_id.in_(user_ids)).all() if user_ids else []
+        uploads = UploadedFile.query.filter(UploadedFile.user_id.in_(user_ids)).all() if user_ids else []
         total_uploads = len(uploads)
         
         # Calculate video analysis metrics
@@ -109717,7 +103311,7 @@ def get_dashboard_usage_stats():
         ai_requests_total = 50
         
         # Document Uploads - count from upload files
-        document_uploads_used = UploadFile.query.filter_by(user_id=user.id).count()
+        document_uploads_used = UploadedFile.query.filter_by(user_id=user.id).count()
         document_uploads_total = 10
         
         # API Calls - count from API usage table
@@ -116344,64 +109938,6 @@ def get_required_plan_for_type(analysis_type):
     return type_plan_map.get(analysis_type, 'enterprise')
 
 # AI Implementation Functions - REAL IMPLEMENTATION
-def generate_intelligent_medical_response(messages, medical_entities, context):
-    """Generate medical chat response using actual AI models"""
-    last_message = messages[-1]['content'] if messages else ""
-    
-    # Use sentiment analysis if available
-    sentiment = "neutral"
-    if sentiment_analyzer:
-        try:
-            sentiment_result = sentiment_analyzer(last_message)
-            sentiment = sentiment_result[0]['label']
-        except Exception as e:
-            current_app.logger.warning(f"Sentiment analysis failed: {e}")
-    
-    # Generate context-aware medical response
-    if medical_entities:
-        entity_types = [ent['type'] for ent in medical_entities]
-        medical_terms = [ent['text'] for ent in medical_entities[:3]]
-        
-        if 'DISEASE' in entity_types:
-            return {
-                "response": f"I can see you're asking about {', '.join(medical_terms)}. I can provide general information about these conditions, but please consult with a healthcare professional for proper diagnosis and treatment.",
-                "confidence": 0.92,
-                "sources": ['Medical Knowledge Base', 'Clinical Guidelines'],
-                "entities": medical_entities,
-                "timestamp": datetime.utcnow().isoformat(),
-                "suggestions": [
-                    "Can you tell me more about your specific symptoms?",
-                    "When did these symptoms start?",
-                    "Have you consulted a healthcare provider about this?"
-                ]
-            }
-        elif 'SYMPTOM' in entity_types:
-            return {
-                "response": f"I understand you're experiencing {', '.join(medical_terms)}. Let me help you understand potential causes and when to seek medical attention for these symptoms.",
-                "confidence": 0.89,
-                "sources": ['Symptom Database', 'Medical References'],
-                "entities": medical_entities,
-                "timestamp": datetime.utcnow().isoformat(),
-                "suggestions": [
-                    "How long have you had these symptoms?",
-                    "Are there any factors that make them better or worse?",
-                    "Have you taken any medication for these symptoms?"
-                ]
-            }
-    
-    # General medical response
-    return {
-        "response": "I'm here to help with your medical questions. Please provide more details about your concerns so I can offer more specific information and guidance.",
-        "confidence": 0.85,
-        "sources": ['Medical Knowledge Base'],
-        "entities": medical_entities,
-        "timestamp": datetime.utcnow().isoformat(),
-        "suggestions": [
-            "What specific symptoms are you experiencing?",
-            "When did your symptoms begin?",
-            "Have you seen a doctor about this concern?"
-        ]
-    }
 
 def perform_ai_symptom_analysis(symptoms, patient_info):
     """Analyze symptoms using actual AI models"""
@@ -118052,6 +111588,55 @@ def manage_patient(patient_id):
         }), 500
 
 
+
+def _hospital_care_team(hospital_id):
+    """Active doctors, nurses and admins of ONE hospital."""
+    if not hospital_id:
+        return []
+    return User.query.filter(User.hospital_id == hospital_id, User.is_active == True,
+                             or_(User.user_type.in_(['doctor', 'nurse', 'admin', 'hospital_admin']),
+                                 User.role.in_(['doctor', 'nurse', 'admin', 'hospital_admin']))).all()
+
+
+def _patient_doctor(patient):
+    return db.session.get(User, patient.doctor_id) if getattr(patient, 'doctor_id', None) else None
+
+
+def send_bed_available_notification(bed):
+    """In-app notice to the hospital's care team that a bed is free again."""
+    hid = getattr(bed, 'hospital_id', None)
+    label = ' '.join(str(x) for x in (getattr(bed, 'ward', None), getattr(bed, 'bed_number', None) or getattr(bed, 'number', None)) if x)
+    create_notification_for_users(_hospital_care_team(hid), {
+        'title': 'Bed available', 'message': f'Bed {label or bed.id} is available again.', 'type': 'info', 'priority': 'low'})
+
+
+def send_critical_status_alert(patient, old_status, new_status, reason=None):
+    """Critical patient: in-app alert to the hospital's care team + email to the assigned doctor."""
+    name = f'{patient.first_name or ""} {patient.last_name or ""}'.strip() or f'patient {patient.id}'
+    text = f'{name} (MRN {patient.mrn or "-"}) changed from {old_status} to {new_status}' + (f': {reason}' if reason else '')
+    create_notification_for_users(_hospital_care_team(patient.hospital_id), {
+        'title': 'Patient critical', 'message': text, 'type': 'alert', 'priority': 'high'})
+    doc = _patient_doctor(patient)
+    if doc and doc.email:
+        send_email(to=doc.email, subject=f'CRITICAL: {name}', body=f'<p>{text}</p>')
+
+
+def send_critical_alert_emails(patient, status, reason, doctor=None):
+    """Critical alert raised by staff: in-app alert to the care team + email to the given / assigned doctor."""
+    name = f'{patient.first_name or ""} {patient.last_name or ""}'.strip() or f'patient {patient.id}'
+    text = f'Critical alert for {name} (MRN {patient.mrn or "-"}): {status}' + (f' - {reason}' if reason else '')
+    create_notification_for_users(_hospital_care_team(patient.hospital_id), {
+        'title': 'Critical alert', 'message': text, 'type': 'alert', 'priority': 'high'})
+    doc = doctor if getattr(doctor, 'email', None) else _patient_doctor(patient)
+    if doc and getattr(doc, 'email', None):
+        send_email(to=doc.email, subject=f'CRITICAL ALERT: {name}', body=f'<p>{text}</p>')
+
+
+def send_sms_payment_notification(user, payment):
+    """No SMS provider is set up in this app: nothing is sent (admins still get the in-app and email notices)."""
+    logger.info('SMS payment notification skipped: no SMS provider configured')
+    return False
+
 @app.route('/api/hospital/<int:hospital_id>/patients/<int:patient_id>/status', methods=['PUT'])
 @jwt_required
 @validate_healthcare_headers
@@ -118480,55 +112065,7 @@ def generate_reset_token(doctor_id):
 # EMAIL FUNCTIONS - Same as before
 # ============================================
 
-def send_welcome_email(doctor):
-    """Send welcome email to new doctor"""
-    try:
-        subject = "Welcome to the Hospital Management System"
-        body = f"""
-        <h1>Welcome, Dr. {doctor.name}!</h1>
-        <p>Your account has been successfully set up in the Hospital Management System.</p>
-        <h3>Account Details:</h3>
-        <ul>
-            <li><strong>Employee ID:</strong> {doctor.employee_id}</li>
-            <li><strong>Email:</strong> {doctor.email}</li>
-            <li><strong>Department:</strong> {doctor.department}</li>
-            <li><strong>Specialty:</strong> {doctor.specialty or 'Not specified'}</li>
-            <li><strong>Hospital:</strong> {doctor.hospital.name if doctor.hospital else 'N/A'}</li>
-        </ul>
-        <p>You can now log in to access your patient dashboard.</p>
-        <p><a href="{app.config.get('FRONTEND_URL', 'http://safetrackproglobal.com')}/doctor/login">Login Here</a></p>
-        <br>
-        <p>Best regards,<br>Hospital Management Team</p>
-        """
-        send_email(doctor.email, subject, body)
-        current_app.logger.info(f"Welcome email sent to: {doctor.email}")
-    except Exception as e:
-        current_app.logger.error(f"Failed to send welcome email: {str(e)}")
 
-def send_welcome_email(doctor):
-    """Send welcome email to new doctor"""
-    try:
-        subject = "Welcome to the Hospital Management System"
-        body = f"""
-        <h1>Welcome, Dr. {doctor.name}!</h1>
-        <p>Your account has been successfully set up in the Hospital Management System.</p>
-        <h3>Account Details:</h3>
-        <ul>
-            <li><strong>Employee ID:</strong> {doctor.employee_id}</li>
-            <li><strong>Email:</strong> {doctor.email}</li>
-            <li><strong>Department:</strong> {doctor.department}</li>
-            <li><strong>Specialty:</strong> {doctor.specialty or 'Not specified'}</li>
-            <li><strong>Hospital:</strong> {doctor.hospital.name if doctor.hospital else 'N/A'}</li>
-        </ul>
-        <p>You can now log in to access your patient dashboard.</p>
-        <p><a href="{app.config.get('FRONTEND_URL', 'http://safetrackproglobal.com')}/doctor/login">Login Here</a></p>
-        <br>
-        <p>Best regards,<br>Hospital Management Team</p>
-        """
-        send_email(doctor.email, subject, body)
-        current_app.logger.info(f"Welcome email sent to: {doctor.email}")
-    except Exception as e:
-        current_app.logger.error(f"Failed to send welcome email: {str(e)}")
 
 
 def send_login_notification(doctor):
@@ -118706,10 +112243,10 @@ def get_hospital_analytics():
             # Get occupied beds from admissions or encounters in the date range
             occupied_beds = 0
             if hasattr(hospital, 'admissions'):
-                occupied_beds = Admission.query.filter(
-                    Admission.hospital_id == hospital.id,
-                    Admission.admitted_at <= end_date,
-                    (Admission.discharged_at >= start_date) | (Admission.discharged_at.is_(None))
+                occupied_beds = Patient.query.filter(
+                    Patient.hospital_id == hospital.id,
+                    Patient.admission_date <= end_date,
+                    (Patient.discharge_date >= start_date) | (Patient.discharge_date.is_(None))
                 ).count()
             else:
                 # Fallback to estimation if no admission model
@@ -118858,12 +112395,12 @@ def calculate_occupancy_trend(hospital_id: int, start_date: datetime, end_date: 
         while current_date <= end_date:
             try:
                 # Count occupied beds on this date
-                occupied = Admission.query.filter(
-                    Admission.hospital_id == hospital_id,
-                    Admission.admitted_at <= current_date,
+                occupied = Patient.query.filter(
+                    Patient.hospital_id == hospital_id,
+                    Patient.admission_date <= current_date,
                     or_(
-                        Admission.discharged_at >= current_date,
-                        Admission.discharged_at.is_(None)
+                        Patient.discharge_date >= current_date,
+                        Patient.discharge_date.is_(None)
                     )
                 ).count()
                 
@@ -123773,276 +117310,143 @@ def analyze_risk_trends(risk_data):
             'error': str(e)
         }
 
-def get_hospital_compliance_data(hospital_id, time_range='30d'):
-    """Get compliance data for a hospital"""
-    try:
-        hospital = Hospital.query.get(hospital_id)
-        if not hospital:
-            return {
-                'hospital_id': hospital_id,
-                'hospital_name': 'Unknown',
-                'error': 'Hospital not found',
-                'status': 'unknown'
-            }
-        
-        # Parse time range
-        days = 30  # default
-        if time_range == '7d':
-            days = 7
-        elif time_range == '90d':
-            days = 90
-        elif time_range == '365d':
-            days = 365
-        
-        start_date = datetime.utcnow() - timedelta(days=days)
-        
-        # Get training compliance
-        training_compliance = calculate_training_compliance(hospital_id, start_date)
-        
-        # Get document compliance
-        document_compliance = calculate_document_compliance(hospital_id, start_date)
-        
-        # Get incident response compliance
-        incident_response = calculate_incident_response_compliance(hospital_id, start_date)
-        
-        # Calculate overall score (weighted average)
-        weights = {
-            'training': 0.3,
-            'document': 0.4,
-            'incident': 0.3
-        }
-        
-        overall_score = (
-            training_compliance * weights['training'] +
-            document_compliance * weights['document'] +
-            incident_response * weights['incident']
-        )
-        
-        # Determine status
-        if overall_score >= 90:
-            status = 'highly_compliant'
-        elif overall_score >= 80:
-            status = 'compliant'
-        elif overall_score >= 70:
-            status = 'partially_compliant'
-        else:
-            status = 'non_compliant'
-        
-        # Get last assessment date
-        last_assessment = ComplianceAssessment.query.filter_by(
-            hospital_id=hospital_id
-        ).order_by(ComplianceAssessment.assessment_date.desc()).first()
-        
-        return {
-            'hospital_id': hospital_id,
-            'hospital_name': hospital.name,
-            'training_compliance': round(training_compliance, 1),
-            'document_compliance': round(document_compliance, 1),
-            'incident_response': round(incident_response, 1),
-            'overall_score': round(overall_score, 1),
-            'status': status,
-            'status_display': status.replace('_', ' ').title(),
-            'last_assessed': last_assessment.assessment_date.isoformat() if last_assessment else datetime.utcnow().isoformat(),
-            'time_range': f'{days}d',
-            'data_available': True
-        }
-    
-    except Exception as e:
-        logger.error(f"Error getting hospital compliance data for {hospital_id}: {str(e)}")
-        return {
-            'hospital_id': hospital_id,
-            'hospital_name': Hospital.query.get(hospital_id).name if Hospital.query.get(hospital_id) else 'Unknown',
-            'training_compliance': 0.0,
-            'document_compliance': 0.0,
-            'incident_response': 0.0,
-            'overall_score': 0.0,
-            'status': 'unknown',
-            'last_assessed': datetime.utcnow().isoformat(),
-            'error': str(e),
-            'data_available': False
-        }
+def _cmp_days(time_range):
+    return {'7d': 7, '30d': 30, '90d': 90, '365d': 365}.get(time_range, 30)
+
+
+def _cmp_required_courses(company_id, role):
+    """Courses required for everyone (is_required) or for this role (required_roles JSON), company + platform-wide."""
+    q = Training.query.filter(or_(Training.company_id == company_id, Training.company_id.is_(None)),
+                              or_(Training.is_required == True, Training.required_roles.isnot(None)))
+    out = []
+    for t in q.all():
+        if t.is_required or _training_role_required(t, type('R', (), {'role': role})()):
+            out.append(t)
+    return out
+
+
+def _cmp_training(employees, start_date):
+    """% of employees who completed every course required for them (TrainingRecord, completed, within validity).
+    None when no course is required for anyone (nothing to measure)."""
+    measured = compliant = 0
+    for e in employees:
+        req = _cmp_required_courses(e.company_id, e.role)
+        if not req:
+            continue
+        measured += 1
+        done = True
+        for t in req:
+            q = TrainingRecord.query.filter(TrainingRecord.user_id == e.id, TrainingRecord.training_id == t.id,
+                                            TrainingRecord.status == 'completed')
+            rec = q.order_by(TrainingRecord.completion_date.desc()).first()
+            if not rec or not rec.completion_date:
+                done = False; break
+            if t.validity_months and rec.completion_date + timedelta(days=30 * t.validity_months) < datetime.utcnow():
+                done = False; break
+        compliant += 1 if done else 0
+    return (round(100.0 * compliant / measured, 1), measured) if measured else (None, 0)
+
+
+def _cmp_incidents(incidents):
+    """% of incidents resolved within 72 h of occurring. None when there were no incidents."""
+    if not incidents:
+        return None
+    ok = 0
+    for i in incidents:
+        start = i.date_occurred or i.date_reported or i.created_at
+        if i.resolution_date and start and (i.resolution_date - start).total_seconds() <= 72 * 3600:
+            ok += 1
+    return round(100.0 * ok / len(incidents), 1)
+
+
+def _cmp_overall(*parts):
+    vals = [p for p in parts if isinstance(p, (int, float))]
+    return round(sum(vals) / len(vals), 1) if vals else None
+
+
+def _cmp_status(score):
+    if score is None:
+        return 'not_measured'
+    return 'compliant' if score >= 80 else 'partially_compliant' if score >= 70 else 'non_compliant'
+
 
 def calculate_training_compliance(hospital_id, start_date):
-    """Calculate training compliance percentage"""
-    try:
-        # Get all employees in hospital
-        employees = User.query.filter_by(
-            hospital_id=hospital_id,
-            user_type='employee'  # or whatever your employee user type is
-        ).all()
-        
-        if not employees:
-            return 0.0
-        
-        compliant_count = 0
-        
-        for employee in employees:
-            # Check if employee has completed required training
-            # This assumes you have a TrainingCompletion model
-            required_trainings = TrainingRequirement.query.filter_by(
-                hospital_id=hospital_id,
-                role=employee.role
-            ).all()
-            
-            if not required_trainings:
-                compliant_count += 1  # No requirements means compliant
-                continue
-            
-            completed_count = TrainingCompletion.query.filter_by(
-                user_id=employee.id,
-                completed=True,
-                completion_date__gte=start_date
-            ).count()
-            
-            if completed_count >= len(required_trainings) * 0.8:  # 80% completion threshold
-                compliant_count += 1
-        
-        return (compliant_count / len(employees)) * 100 if employees else 0.0
-    
-    except Exception as e:
-        logger.error(f"Error calculating training compliance: {str(e)}")
-        return 0.0
+    """Training compliance % for a hospital's staff (None = no required courses to measure)."""
+    staff = User.query.filter(User.hospital_id == hospital_id).all()
+    return _cmp_training(staff, start_date)[0]
+
 
 def calculate_document_compliance(hospital_id, start_date):
-    """Calculate document compliance percentage"""
-    try:
-        # Get required documents for hospital
-        required_docs = DocumentRequirement.query.filter_by(
-            hospital_id=hospital_id
-        ).all()
-        
-        if not required_docs:
-            return 100.0  # No requirements means fully compliant
-        
-        compliant_docs = 0
-        
-        for doc_req in required_docs:
-            # Check if document exists and is up to date
-            latest_doc = Document.query.filter_by(
-                requirement_id=doc_req.id,
-                hospital_id=hospital_id
-            ).order_by(Document.upload_date.desc()).first()
-            
-            if latest_doc and latest_doc.upload_date >= start_date:
-                compliant_docs += 1
-        
-        return (compliant_docs / len(required_docs)) * 100 if required_docs else 0.0
-    
-    except Exception as e:
-        logger.error(f"Error calculating document compliance: {str(e)}")
-        return 0.0
+    """Document requirements are not recorded in this system, so this is not measured (None)."""
+    return None
+
 
 def calculate_incident_response_compliance(hospital_id, start_date):
-    """Calculate incident response compliance percentage"""
-    try:
-        # Get incidents in time range
-        incidents = IncidentReport.query.filter_by(
-            hospital_id=hospital_id
-        ).filter(
-            IncidentReport.incident_date >= start_date
-        ).all()
-        
-        if not incidents:
-            return 100.0  # No incidents means perfect compliance
-        
-        resolved_count = 0
-        
-        for incident in incidents:
-            # Check if incident was properly resolved within SLA
-            if incident.resolved and incident.resolution_date:
-                # Check if resolved within required time
-                resolution_time = (incident.resolution_date - incident.incident_date).total_seconds() / 3600  # hours
-                
-                # Assuming 72-hour SLA for incident resolution
-                if resolution_time <= 72:
-                    resolved_count += 1
-        
-        return (resolved_count / len(incidents)) * 100 if incidents else 100.0
-    
-    except Exception as e:
-        logger.error(f"Error calculating incident response compliance: {str(e)}")
-        return 0.0
+    """% of the hospital's incidents in the period resolved within 72 h (None = no incidents)."""
+    incs = Incident.query.filter(Incident.hospital_id == hospital_id,
+                                 or_(Incident.date_occurred >= start_date, Incident.created_at >= start_date)).all()
+    return _cmp_incidents(incs)
+
+
+def get_hospital_compliance_data(hospital_id, time_range='30d'):
+    """Compliance for a hospital from real records; parts without data are None ('not measured'), never invented."""
+    hospital = db.session.get(Hospital, hospital_id)
+    if not hospital:
+        return {'hospital_id': hospital_id, 'hospital_name': 'Unknown', 'error': 'Hospital not found', 'status': 'unknown',
+                'data_available': False}
+    days = _cmp_days(time_range)
+    start_date = datetime.utcnow() - timedelta(days=days)
+    training = calculate_training_compliance(hospital_id, start_date)
+    documents = calculate_document_compliance(hospital_id, start_date)
+    incidents = calculate_incident_response_compliance(hospital_id, start_date)
+    overall = _cmp_overall(training, documents, incidents)
+    status = _cmp_status(overall)
+    return {
+        'hospital_id': hospital_id,
+        'hospital_name': hospital.name,
+        'training_compliance': training,
+        'document_compliance': documents,
+        'incident_response': incidents,
+        'overall_score': overall,
+        'status': status,
+        'status_display': status.replace('_', ' ').title(),
+        'last_assessed': None,   # no compliance-assessment records are kept
+        'not_measured': [k for k, v in (('training_compliance', training), ('document_compliance', documents),
+                                         ('incident_response', incidents)) if v is None],
+        'time_range': f'{days}d',
+        'data_available': overall is not None,
+    }
+
 
 def get_department_compliance_data(hospital_id, department, time_range='30d'):
-    """Get compliance data for a department"""
-    try:
-        # Parse time range
-        days = 30  # default
-        if time_range == '7d':
-            days = 7
-        elif time_range == '90d':
-            days = 90
-        
-        start_date = datetime.utcnow() - timedelta(days=days)
-        
-        # Get department-specific data
-        # This is simplified - adjust based on your actual schema
-        
-        # Training compliance for department
-        dept_employees = User.query.filter_by(
-            hospital_id=hospital_id,
-            department=department
-        ).all()
-        
-        training_compliance = 0.0
-        if dept_employees:
-            # Simplified calculation
-            completed_trainings = TrainingCompletion.query.filter(
-                TrainingCompletion.user_id.in_([e.id for e in dept_employees]),
-                TrainingCompletion.completed==True,
-                TrainingCompletion.completion_date>=start_date
-            ).count()
-            training_compliance = (completed_trainings / (len(dept_employees) * 3)) * 100  # Assuming 3 required trainings
-        
-        # Document compliance for department
-        document_compliance = 85.5  # Placeholder
-        
-        # Incident response for department
-        dept_incidents = IncidentReport.query.filter_by(
-            hospital_id=hospital_id,
-            department=department
-        ).filter(
-            IncidentReport.incident_date >= start_date
-        ).all()
-        
-        incident_response = 100.0
-        if dept_incidents:
-            resolved = sum(1 for i in dept_incidents if i.resolved)
-            incident_response = (resolved / len(dept_incidents)) * 100
-        
-        # Calculate overall score
-        overall_score = (training_compliance + document_compliance + incident_response) / 3
-        
-        # Determine status
-        status = 'compliant' if overall_score >= 80 else 'non-compliant'
-        
-        return {
-            'hospital_id': hospital_id,
-            'department': department,
-            'training_compliance': round(training_compliance, 1),
-            'document_compliance': round(document_compliance, 1),
-            'incident_response': round(incident_response, 1),
-            'overall_score': round(overall_score, 1),
-            'status': status,
-            'status_display': status.title(),
-            'employee_count': len(dept_employees),
-            'incident_count': len(dept_incidents),
-            'last_assessed': datetime.utcnow().isoformat(),
-            'time_range': f'{days}d'
-        }
-    
-    except Exception as e:
-        logger.error(f"Error getting department compliance data: {str(e)}")
-        return {
-            'department': department,
-            'training_compliance': 0.0,
-            'document_compliance': 0.0,
-            'incident_response': 0.0,
-            'overall_score': 0.0,
-            'status': 'unknown',
-            'last_assessed': datetime.utcnow().isoformat(),
-            'error': str(e)
-        }
+    """Compliance for one hospital department from real records (None = not measured)."""
+    days = _cmp_days(time_range)
+    start_date = datetime.utcnow() - timedelta(days=days)
+    staff = User.query.filter(User.hospital_id == hospital_id, User.department == department).all()
+    training, measured = _cmp_training(staff, start_date)
+    incs = Incident.query.filter(Incident.hospital_id == hospital_id, Incident.department == department,
+                                 or_(Incident.date_occurred >= start_date, Incident.created_at >= start_date)).all()
+    incidents = _cmp_incidents(incs)
+    overall = _cmp_overall(training, incidents)
+    status = _cmp_status(overall)
+    return {
+        'department': department,
+        'training_compliance': training,
+        'document_compliance': None,
+        'incident_response': incidents,
+        'overall_score': overall,
+        'status': status,
+        'status_display': status.replace('_', ' ').title(),
+        'employee_count': len(staff),
+        'employees_with_required_training': measured,
+        'incident_count': len(incs),
+        'last_assessed': None,
+        'time_range': f'{days}d',
+    }
+
+
+
+
 
 def analyze_compliance_trend(compliance_data):
     """Analyze compliance trends"""
@@ -124746,328 +118150,35 @@ def get_export_retention_days(plan_name):
 @app.route('/api/analytics/test', methods=['GET'])
 @jwt_required
 def test_analytics():
-    """Test analytics endpoints with JWT auth - Plan check bypassed for super admin"""
-    # Check if user has access to analytics (bypass for super admin)
-    if not request.is_system_team and request.effective_plan == 'free':
-        return jsonify({
-            'success': False,
-            'error': 'Analytics test requires Pro plan or higher',
-            'code': 'PLAN_REQUIRED',
-            'required_plan': 'pro',
-            'current_plan': request.effective_plan
-        }), 403
-    
-    # Get user-specific analytics endpoints
-    plan_to_use = 'enterprise' if request.is_system_team else request.effective_plan
-    user_endpoints = get_analytics_endpoints_for_user(request.user, plan_to_use)
-    
-    return jsonify({
-        'success': True,
-        'message': 'Analytics service is working',
-        'user': {
-            'id': request.user.id,
-            'email': request.user.email,
-            'user_type': request.user.user_type,
-            'plan': request.effective_plan,
-            'hospital_id': request.user.hospital_id,
-            'is_system_team': request.is_system_team
-        },
-        'available_endpoints': user_endpoints,
-        'planCheckBypassed': request.is_system_team,
-        'timestamp': datetime.utcnow().isoformat()
-    })
+    """Retired 2026-12-05: this legacy analytics view returned fixed trend verdicts and called helpers that were never
+    written. The Analytics section uses /api/powerbi/* (real data)."""
+    return jsonify({'success': False, 'code': 'MODULE_RETIRED', 'error': 'This analytics view was replaced. Open Analytics again.',
+                    'replacement': '/api/powerbi/summary'}), 410
 
 @app.route('/api/analytics/dashboard/trends', methods=['GET'])
 @jwt_required
 def get_dashboard_analytics_trends():
-    """Get dashboard trends with JWT auth - Plan check bypassed for super admin"""
-    try:
-        # Bypass plan check only for super admin/system team
-        if not request.is_system_team:
-            # Apply plan check for regular users
-            if 'trend_analytics' not in request.plan_features:
-                return jsonify({
-                    'success': False,
-                    'error': 'Trend analytics not available in your plan',
-                    'code': 'FEATURE_NOT_AVAILABLE',
-                    'required_plan': 'pro',
-                    'suggestion': 'Upgrade to Pro or higher plan for trend analytics',
-                    'current_plan': request.effective_plan
-                }), 403
-        
-        metric = request.args.get('metric', 'incidents')
-        time_range = request.args.get('time_range', '30days')
-        
-        # Validate metric access based on user role and plan
-        plan_to_use = 'enterprise' if request.is_system_team else request.effective_plan
-        allowed_metrics = get_allowed_metrics(request.user, plan_to_use)
-        if metric not in allowed_metrics:
-            return jsonify({
-                'success': False,
-                'error': f'Metric "{metric}" not available in your plan',
-                'code': 'METRIC_NOT_AVAILABLE',
-                'available_metrics': allowed_metrics,
-                'suggestion': f'Upgrade to {get_next_plan(request.effective_plan)} plan for this metric'
-            }), 403
-        
-        # Generate trend data based on plan (super admin gets enterprise-level data)
-        if plan_to_use == 'free':
-            # Basic trends for free plan
-            trends = {
-                'metric': metric,
-                'time_range': time_range,
-                'data': [
-                    {'date': (datetime.utcnow() - timedelta(days=i)).strftime('%Y-%m-%d'), 'value': random.randint(80, 120)}
-                    for i in range(7, 0, -1)
-                ],
-                'resolution': 'daily',
-                'data_points': 7
-            }
-        elif plan_to_use == 'pro':
-            # More detailed trends for pro plan
-            trends = {
-                'metric': metric,
-                'time_range': time_range,
-                'data': [
-                    {'date': (datetime.utcnow() - timedelta(days=i)).strftime('%Y-%m-%d'), 'value': random.randint(80, 120)}
-                    for i in range(30, 0, -1)
-                ],
-                'resolution': 'daily',
-                'data_points': 30,
-                'trend_analysis': calculate_trend_analysis(metric, time_range)
-            }
-        else:
-            # Advanced trends for business/enterprise (super admin gets this)
-            trends = {
-                'metric': metric,
-                'time_range': time_range,
-                'data': [
-                    {'date': (datetime.utcnow() - timedelta(days=i)).strftime('%Y-%m-%d'), 'value': random.randint(80, 120)}
-                    for i in range(90, 0, -1)
-                ],
-                'resolution': 'daily',
-                'data_points': 90,
-                'trend_analysis': calculate_trend_analysis(metric, time_range),
-                'forecast': generate_forecast(metric, time_range),
-                'anomalies': detect_anomalies(metric, time_range)
-            }
-        
-        return jsonify({
-            'success': True,
-            'data': trends,
-            'planInfo': {
-                'currentPlan': request.effective_plan,
-                'effectivePlanUsed': plan_to_use,
-                'metricAccess': 'limited' if plan_to_use == 'free' else 'standard' if plan_to_use == 'pro' else 'advanced',
-                'dataPoints': trends['data_points'],
-                'availableMetrics': allowed_metrics,
-                'planCheckBypassed': request.is_system_team
-            }
-        })
-        
-    except Exception as e:
-        logger.error(f"Error fetching dashboard trends: {e}")
-        return jsonify({
-            'success': False, 
-            'error': str(e),
-            'code': 'TRENDS_ERROR'
-        }), 500
+    """Retired 2026-12-05: this legacy analytics view returned fixed trend verdicts and called helpers that were never
+    written. The Analytics section uses /api/powerbi/* (real data)."""
+    return jsonify({'success': False, 'code': 'MODULE_RETIRED', 'error': 'This analytics view was replaced. Open Analytics again.',
+                    'replacement': '/api/powerbi/summary'}), 410
 
 @app.route('/api/analytics/risk/distribution', methods=['GET'])
 @jwt_required
 def get_risk_analytics_distribution():
-    """Get risk distribution with JWT auth - Plan check bypassed for super admin"""
-    try:
-        # Bypass plan check only for super admin/system team
-        if not request.is_system_team:
-            # Apply plan check for regular users
-            if 'risk_distribution' not in request.plan_features:
-                return jsonify({
-                    'success': False,
-                    'error': 'Risk distribution analytics not available in your plan',
-                    'code': 'FEATURE_NOT_AVAILABLE',
-                    'required_plan': 'pro',
-                    'suggestion': 'Upgrade to Pro or higher plan for risk distribution analytics',
-                    'current_plan': request.effective_plan
-                }), 403
-        
-        # Check user role for risk data access
-        if not (request.is_system_team or 
-                request.user.user_type in ['admin', 'safety_manager', 'risk_officer']):
-            return jsonify({
-                'success': False,
-                'error': 'Risk distribution requires risk officer or administrator role',
-                'code': 'RISK_OFFICER_REQUIRED',
-                'suggestion': 'Contact your administrator for risk analytics access'
-            }), 403
-        
-        # Generate distribution based on user scope
-        if request.is_system_team:
-            # System-wide distribution for super admin
-            distribution = {
-                'high_risk': 15,
-                'medium_risk': 35,
-                'low_risk': 50,
-                'categories': [
-                    {'range': '0-20', 'count': 5, 'percentage': 5},
-                    {'range': '21-40', 'count': 12, 'percentage': 12},
-                    {'range': '41-60', 'count': 28, 'percentage': 28},
-                    {'range': '61-80', 'count': 35, 'percentage': 35},
-                    {'range': '81-100', 'count': 20, 'percentage': 20}
-                ],
-                'scope': 'system',
-                'total_assessments': 100,
-                'system_access': True
-            }
-        elif request.user.hospital_id:
-            # Hospital-specific distribution
-            distribution = {
-                'high_risk': 10,
-                'medium_risk': 30,
-                'low_risk': 60,
-                'categories': [
-                    {'range': '0-20', 'count': 10, 'percentage': 10},
-                    {'range': '21-40', 'count': 20, 'percentage': 20},
-                    {'range': '41-60', 'count': 30, 'percentage': 30},
-                    {'range': '61-80', 'count': 25, 'percentage': 25},
-                    {'range': '81-100', 'count': 15, 'percentage': 15}
-                ],
-                'scope': 'hospital',
-                'hospital_id': request.user.hospital_id,
-                'total_assessments': 100
-            }
-        else:
-            # Limited distribution
-            distribution = {
-                'high_risk': 0,
-                'medium_risk': 0,
-                'low_risk': 100,
-                'categories': [
-                    {'range': '0-20', 'count': 100, 'percentage': 100}
-                ],
-                'scope': 'personal',
-                'message': 'Limited risk data available'
-            }
-        
-        # Add advanced analytics for higher plans and super admin
-        if request.is_system_team or request.effective_plan in ['business', 'enterprise']:
-            distribution['insights'] = {
-                'trend': 'improving',
-                'volatility': 'low',
-                'hotspots': identify_risk_hotspots(distribution),
-                'recommendations': generate_risk_recommendations(distribution)
-            }
-        
-        return jsonify({
-            'success': True,
-            'data': distribution,
-            'planInfo': {
-                'currentPlan': request.effective_plan,
-                'dataScope': distribution['scope'],
-                'analyticsDepth': 'basic' if request.effective_plan == 'free' and not request.is_system_team else 'standard' if request.effective_plan == 'pro' and not request.is_system_team else 'advanced',
-                'userRole': request.user.user_type,
-                'planCheckBypassed': request.is_system_team
-            }
-        })
-        
-    except Exception as e:
-        logger.error(f"Error fetching risk distribution: {e}")
-        return jsonify({
-            'success': False, 
-            'error': str(e),
-            'code': 'RISK_DISTRIBUTION_ERROR'
-        }), 500
+    """Retired 2026-12-05: this legacy analytics view returned fixed trend verdicts and called helpers that were never
+    written. The Analytics section uses /api/powerbi/* (real data)."""
+    return jsonify({'success': False, 'code': 'MODULE_RETIRED', 'error': 'This analytics view was replaced. Open Analytics again.',
+                    'replacement': '/api/powerbi/summary'}), 410
 
 
 @app.route('/api/analytics/compliance/distribution', methods=['GET'])
 @jwt_required
 def get_compliance_analytics_distribution():
-    """Get compliance distribution with JWT auth - Plan check bypassed for super admin"""
-    try:
-        # Bypass plan check only for super admin/system team
-        if not request.is_system_team:
-            # Apply plan check for regular users
-            if 'compliance_distribution' not in request.plan_features:
-                return jsonify({
-                    'success': False,
-                    'error': 'Compliance distribution not available in your plan',
-                    'code': 'FEATURE_NOT_AVAILABLE',
-                    'required_plan': 'business',
-                    'suggestion': 'Upgrade to Business or Enterprise plan for compliance distribution analytics',
-                    'current_plan': request.effective_plan
-                }), 403
-        
-        # Check user role for compliance data access
-        if not (request.is_system_team or 
-                request.user.user_type in ['admin', 'safety_manager', 'compliance_officer']):
-            return jsonify({
-                'success': False,
-                'error': 'Compliance distribution requires compliance officer or administrator role',
-                'code': 'COMPLIANCE_OFFICER_REQUIRED',
-                'suggestion': 'Contact your administrator for compliance analytics access'
-            }), 403
-        
-        # Generate distribution based on scope
-        if request.is_system_team:
-            distribution = {
-                'fully_compliant': 45,
-                'partially_compliant': 35,
-                'non_compliant': 20,
-                'average_score': 82.5,
-                'trend': 'improving',
-                'scope': 'system',
-                'total_departments': 100,
-                'system_access': True
-            }
-        elif request.user.hospital_id:
-            distribution = {
-                'fully_compliant': 60,
-                'partially_compliant': 30,
-                'non_compliant': 10,
-                'average_score': 88.5,
-                'trend': 'stable',
-                'scope': 'hospital',
-                'hospital_id': request.user.hospital_id,
-                'total_departments': 50
-            }
-        else:
-            distribution = {
-                'fully_compliant': 100,
-                'partially_compliant': 0,
-                'non_compliant': 0,
-                'average_score': 100,
-                'trend': 'stable',
-                'scope': 'personal',
-                'message': 'Limited compliance data available'
-            }
-        
-        # Add compliance insights for higher plans and super admin
-        if request.is_system_team or request.effective_plan in ['business', 'enterprise']:
-            distribution['compliance_insights'] = {
-                'areas_for_improvement': identify_compliance_gaps(distribution),
-                'top_performers': get_top_compliance_performers(),
-                'regulatory_updates': get_recent_regulatory_updates()
-            }
-        
-        return jsonify({
-            'success': True,
-            'data': distribution,
-            'planInfo': {
-                'currentPlan': request.effective_plan,
-                'dataScope': distribution['scope'],
-                'analyticsDepth': 'advanced',
-                'userRole': request.user.user_type,
-                'planCheckBypassed': request.is_system_team
-            }
-        })
-        
-    except Exception as e:
-        logger.error(f"Error fetching compliance distribution: {e}")
-        return jsonify({
-            'success': False, 
-            'error': str(e),
-            'code': 'COMPLIANCE_DISTRIBUTION_ERROR'
-        }), 500
+    """Retired 2026-12-05: this legacy analytics view returned fixed trend verdicts and called helpers that were never
+    written. The Analytics section uses /api/powerbi/* (real data)."""
+    return jsonify({'success': False, 'code': 'MODULE_RETIRED', 'error': 'This analytics view was replaced. Open Analytics again.',
+                    'replacement': '/api/powerbi/summary'}), 410
 
 @app.route('/api/analytics/compliance/trends', methods=['GET'])
 @jwt_required
@@ -125168,98 +118279,10 @@ def get_compliance_analytics_trends():
 @app.route('/api/analytics/risk/trends', methods=['GET'])
 @jwt_required
 def get_risk_analytics_trends():
-    """Get risk trends with JWT auth - Plan check bypassed for super admin"""
-    try:
-        # Bypass plan check only for super admin/system team
-        if not request.is_system_team:
-            # Apply plan check for regular users
-            if 'risk_trends' not in request.plan_features:
-                return jsonify({
-                    'success': False,
-                    'error': 'Risk trends not available in your plan',
-                    'code': 'FEATURE_NOT_AVAILABLE',
-                    'required_plan': 'pro',
-                    'suggestion': 'Upgrade to Pro or higher plan for risk trend analytics',
-                    'current_plan': request.effective_plan
-                }), 403
-        
-        department = request.args.get('department')
-        months = request.args.get('months', 6, type=int)
-        
-        # Validate months parameter based on plan (super admin gets unlimited)
-        if not request.is_system_team:
-            max_months = {
-                'free': 3,
-                'pro': 12,
-                'business': 24,
-                'enterprise': 36
-            }.get(request.effective_plan, 3)
-            
-            if months > max_months:
-                months = max_months
-        else:
-            max_months = 'unlimited'  # Super admin has no limit
-        
-        # Generate trend data
-        trends = {
-            'department': department or 'All',
-            'months': months,
-            'data': [],
-            'plan_limits': {
-                'max_months': max_months,
-                'trend_resolution': 'monthly' if request.is_system_team or request.effective_plan in ['pro', 'business', 'enterprise'] else 'quarterly'
-            }
-        }
-        
-        # Generate data points
-        for i in range(months, 0, -1):
-            month_date = datetime.utcnow() - timedelta(days=30*i)
-            
-            data_point = {
-                'month': month_date.strftime('%Y-%m'),
-                'risk_score': 50 + i * 5 - (i % 3) * 10,
-                'incidents': 10 + i * 2,
-                'compliance': 85 - i
-            }
-            
-            # Add additional metrics for higher plans and super admin
-            if request.is_system_team or request.effective_plan in ['business', 'enterprise']:
-                data_point.update({
-                    'near_misses': 5 + i,
-                    'safety_violations': 3 + (i % 4),
-                    'corrective_actions': 8 + i * 3
-                })
-            
-            trends['data'].append(data_point)
-        
-        # Add risk analysis for higher plans and super admin
-        if request.is_system_team or request.effective_plan in ['business', 'enterprise']:
-            trends['risk_analysis'] = {
-                'overall_risk_trend': 'decreasing',
-                'volatility': 'medium',
-                'predictive_risk': calculate_predictive_risk(trends['data']),
-                'risk_factors': identify_environmental_risk_factors(trends['data'])
-            }
-        
-        return jsonify({
-            'success': True,
-            'data': trends,
-            'planInfo': {
-                'currentPlan': request.effective_plan,
-                'maxMonths': max_months,
-                'trendMetrics': len(trends['data'][0]) if trends['data'] else 0,
-                'analyticsDepth': 'basic' if request.effective_plan == 'free' and not request.is_system_team else 'standard' if request.effective_plan == 'pro' and not request.is_system_team else 'advanced',
-                'planCheckBypassed': request.is_system_team
-            }
-        })
-        
-    except Exception as e:
-        logger.error(f"Error fetching risk trends: {e}")
-        return jsonify({
-            'success': False, 
-            'error': str(e),
-            'code': 'RISK_TRENDS_ERROR'
-        }), 500
+    """Retired 2026-12-05: this legacy analytics view returned fixed trend verdicts and called helpers that were never
+    written. The Analytics section uses /api/powerbi/* (real data)."""
+    return jsonify({'success': False, 'code': 'MODULE_RETIRED', 'error': 'This analytics view was replaced. Open Analytics again.',
+                    'replacement': '/api/powerbi/summary'}), 410
 
 # Helper functions
 def get_user_email(user_id):
@@ -127816,6 +120839,14 @@ def _ra_same_tenant(user, assessment):
     return False
 
 
+def get_hospital_name(hospital_id):
+    """Hospital name for risk-assessment reports and exports; '' when there is no (or an unknown) hospital."""
+    if not hospital_id:
+        return ''
+    h = db.session.get(Hospital, hospital_id)
+    return (h.name or '') if h else ''
+
+
 def has_access_to_assessment(user, assessment):
     """Check if user has access to assessment"""
     if not user or not assessment:
@@ -128216,9 +121247,9 @@ def get_assessment_attachments(assessment_id):
         if not hasattr(db.Model, 'assessment_attachments'):
             return []
         
-        attachments = AssessmentAttachment.query.filter_by(
+        attachments = RiskAssessmentAttachment.query.filter_by(
             assessment_id=assessment_id
-        ).order_by(AssessmentAttachment.created_at.desc()).all()
+        ).order_by(RiskAssessmentAttachment.created_at.desc()).all()
         
         attachments_data = []
         for attachment in attachments:
@@ -132073,7 +125104,7 @@ def export_risk_assessments():
                 # Add plan-based data depth
                 if plan_to_use in ['pro', 'business', 'enterprise']:
                     assessment_data['items_count'] = len(assessment.items)
-                    assessment_data['attachments_count'] = len(assessment.assessment_attachments)
+                    assessment_data['attachments_count'] = RiskAssessmentAttachment.query.filter_by(assessment_id=assessment.id).count()
                 
                 # Add advanced data for higher plans and super admin
                 if plan_to_use in ['business', 'enterprise']:
@@ -132841,6 +125872,16 @@ def share_risk_assessment(assessment_id):
             'code': 'SHARE_ERROR'
         }), 500
 
+
+def _ra_report_recommendations(assessment):
+    """The assessment's own recommended actions, highest risk first (nothing generic or invented)."""
+    order = {'critical': 0, 'very_high': 0, 'high': 1, 'medium': 2, 'low': 3}
+    items = RiskAssessmentItem.query.filter_by(assessment_id=assessment.id).all()
+    items.sort(key=lambda i: order.get((i.risk_level or '').lower(), 4))
+    out = [f"{i.hazard_description}: {i.recommended_actions}" + (f" (owner: {i.responsible_person})" if i.responsible_person else '')
+           for i in items if i.recommended_actions]
+    return out or ['No recommended actions are recorded on this assessment yet.']
+
 @app.route('/api/risk-assessments/<int:assessment_id>/generate-report/', methods=['POST'])
 @jwt_required
 def generate_risk_assessment_report(assessment_id):
@@ -132909,7 +125950,7 @@ def generate_risk_assessment_report(assessment_id):
         # Add basic items (all for super admin)
         if request.is_system_team or plan_to_use != 'free':
             report_data['items'] = [item.to_dict() for item in assessment.items]
-            report_data['attachments_count'] = len(assessment.assessment_attachments)
+            report_data['attachments_count'] = RiskAssessmentAttachment.query.filter_by(assessment_id=assessment.id).count()
             report_data['comments_count'] = len(assessment.comments)
         
         # Add advanced data for higher plans and super admin
@@ -132921,7 +125962,7 @@ def generate_risk_assessment_report(assessment_id):
         # Add predictive insights for enterprise and super admin
         if plan_to_use == 'enterprise' or request.is_system_team:
             report_data['predictive_insights'] = generate_predictive_insights(assessment)
-            report_data['recommendations'] = generate_report_recommendations(assessment)
+            report_data['recommendations'] = _ra_report_recommendations(assessment)
             
             # Add system admin specific data
             if request.is_system_team:
@@ -133425,7 +126466,7 @@ def get_allowed_transitions(current_state, plan):
     if plan in ['business', 'enterprise']:
         transitions['in_review']['reject'] = {'from': 'in_review', 'to': 'rejected', 'description': 'Reject assessment'}
         transitions['approved']['archive'] = {'from': 'approved', 'to': 'archived', 'description': 'Archive assessment'}
-        transitions['closed']['archive'] = {'from': 'closed', 'to': 'archived', 'description': 'Archive assessment'}
+        transitions.setdefault('closed', {})['archive'] = {'from': 'closed', 'to': 'archived', 'description': 'Archive assessment'}
     
     # Add enterprise-only transitions
     if plan == 'enterprise':
@@ -133435,7 +126476,7 @@ def get_allowed_transitions(current_state, plan):
             'return_for_revision': {'from': 'escalated', 'to': 'draft', 'description': 'Return for revisions'}
         }
         transitions['approved']['audit'] = {'from': 'approved', 'to': 'audited', 'description': 'Mark as audited'}
-        transitions['archived']['restore'] = {'from': 'archived', 'to': 'draft', 'description': 'Restore from archive'}
+        transitions.setdefault('archived', {})['restore'] = {'from': 'archived', 'to': 'draft', 'description': 'Restore from archive'}
     
     return transitions.get(current_state, {})
 
@@ -133691,94 +126732,6 @@ def medical_ai_status():
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500
 
-@app.route('/api/payment/manual/initialize', methods=['POST'])
-@jwt_required
-def initialize_manual_payment():
-    """Initialize a manual payment (for MoMo and Bank transfers without API)"""
-    try:
-        data = request.get_json()
-        user = request.user
-        
-        # Validate required fields
-        required_fields = ['plan', 'duration', 'amount', 'payment_method_id']
-        for field in required_fields:
-            if field not in data:
-                return jsonify({'error': f'Missing required field: {field}'}), 400
-        
-        # Validate amount
-        try:
-            amount = float(data['amount'])
-            if amount <= 0:
-                return jsonify({'error': 'Amount must be greater than 0'}), 400
-        except ValueError:
-            return jsonify({'error': 'Invalid amount format'}), 400
-        
-        # Generate unique reference
-        reference = f"MANUAL-{user.id}-{int(time.time())}-{uuid.uuid4().hex[:8].upper()}"
-        
-        # Get payment method details from your manual list
-        payment_method = get_manual_payment_method(data['payment_method_id'])
-        if not payment_method:
-            return jsonify({'error': 'Invalid payment method'}), 400
-        
-        # Prepare metadata with user info from JWT
-        metadata = {
-            'user_id': user.id,
-            'user_email': user.email,
-            'user_name': f"{user.first_name} {user.last_name}".strip() or user.email,
-            'user_phone': data.get('phone', ''),
-            'plan': data['plan'],
-            'duration': data['duration'],
-            'amount': amount,
-            'currency': 'GHS',
-            'payment_method_id': data['payment_method_id'],
-            'payment_method_name': payment_method['name'],
-            'payment_details': payment_method['details'],
-            'current_plan': request.effective_plan,
-            'timestamp': datetime.utcnow().isoformat(),
-            'user_agent': request.headers.get('User-Agent', 'Unknown'),
-            'ip_address': request.remote_addr
-        }
-        
-        # Create transaction record
-        transaction = PaymentTransaction(
-            user_id=user.id,
-            plan=data['plan'],
-            duration=data['duration'],
-            amount=amount,
-            currency='GHS',
-            payment_method=f"MANUAL_{data['payment_method_id']}",
-            transaction_reference=reference,
-            status='awaiting_payment',  # Waiting for user to send money
-            metadata=json.dumps(metadata)
-        )
-        db.session.add(transaction)
-        db.session.commit()
-        
-        # Log the payment initialization
-        logger.info(f"Manual payment initialized: {reference} - User: {user.email} - Amount: GHS {amount}")
-        
-        return jsonify({
-            'success': True,
-            'reference': reference,
-            'payment_method': {
-                'id': payment_method['id'],
-                'name': payment_method['name'],
-                'details': payment_method['details'],
-                'instructions': payment_method['instructions']
-            },
-            'amount': amount,
-            'currency': 'GHS',
-            'status': 'awaiting_payment',
-            'message': f"Please send exactly GHS {amount:,.2f} using the instructions below",
-            'expires_at': (datetime.utcnow() + timedelta(hours=48)).isoformat(),  # 48 hours to pay
-            'user_email': user.email  # Include email for reference
-        }), 201
-        
-    except Exception as e:
-        logger.error(f"Manual payment initialization error: {e}")
-        db.session.rollback()
-        return jsonify({'error': str(e)}), 500
 
 
 
@@ -134069,8 +127022,8 @@ def get_current_usage():
         try:
             uploads_used = Document.query.filter(
                 Document.user_id == user_id,
-                Document.uploaded_at >= month_start,
-                Document.uploaded_at < next_month_start
+                Document.created_at >= month_start,
+                Document.created_at < next_month_start
             ).count()
 
             storage_result = db.session.query(
@@ -134658,19 +127611,6 @@ def get_ai_payment_methods():
         logger.error(f"Error getting payment methods: {e}")
         return jsonify({'error': str(e)}), 500
 
-def calculate_activation_estimate(transaction):
-    """Calculate when plan will be activated"""
-    if transaction.status == 'completed':
-        return 'Already activated'
-    elif transaction.status == 'pending_verification':
-        return 'Within 24 hours after verification'
-    elif transaction.status == 'awaiting_payment':
-        if hasattr(transaction, 'confirmed_at') and transaction.confirmed_at:
-            return 'Pending verification'
-        else:
-            return 'After payment is confirmed'
-    else:
-        return 'Pending'
 
 @app.route('/api/payment/paypal/create', methods=['POST'])
 @jwt_required
@@ -156410,7 +149350,7 @@ def initialize_system():
             _run_database_migrations()
             
             # 2.10 Company Structure
-            _initialize_company_structure()
+            pass   # company-structure step removed: it was never implemented
             
             # 2.11 Document Tracking
             _initialize_document_tracking()
@@ -157130,14 +150070,6 @@ def _create_thermal_tables_manually():
             logger.error(f"            ❌ Failed to create {table_name}: {table_err}")
 
 
-def _initialize_company_structure():
-    """2.10 Initialize company structure"""
-    logger.info("\n   🏢 2.10 Initializing company structure...")
-    try:
-        ensure_company_structure()
-        logger.info("   ✅ Company structure initialized")
-    except Exception as e:
-        logger.error(f"   ❌ Company structure failed: {e}")
 
 
 def _initialize_document_tracking():
@@ -165909,6 +158841,7 @@ RC_TASKS = {
         ('ppe', 'I have the right protective equipment', False),
         ('help', 'I know how to get help here', False))),
 }
+RC_LATE_OPTIONAL = set()                                    # (task, control) added later; filled by later blocks
 RC_DAILY_LIMIT = 60
 RC_GRACE_MINUTES = 5
 RC_REPEAT_MINUTES = 15
@@ -166114,6 +159047,9 @@ def rc_create_route():
     crew = _rc_int(data.get('crew_size') or 1, 1, 200)
     if crew is None:
         return jsonify({'success': False, 'error': 'Crew size must be between 1 and 200.'}), 400
+    og_permit, og_err = _og3_check_permit(user, data)
+    if og_err:
+        return jsonify({'success': False, 'error': og_err}), 400
     rec = ReadyCheck(client_id=client_id, company_id=cid, user_id=uid, worker_name=name, kind=kind,
                      location=_rc_text(data.get('location'), 200), crew_size=crew, note=_rc_text(data.get('note'), 1000),
                      done_at=_rc_done_at(data.get('done_at')), controls_total=0, controls_ok=0, alert_level=0, is_lone=False)
@@ -166132,6 +159068,8 @@ def rc_create_route():
         answers, missing, needed = {}, [], 0
         for c, text, optional in RC_TASKS[key][2]:
             a = raw.get(c)
+            if a is None and (key, c) in RC_LATE_OPTIONAL:      # added after phones cached the list: an old check still saves
+                a = 'na'
             if a not in ('yes', 'no') and not (a == 'na' and optional):
                 return jsonify({'success': False, 'error': 'Answer every question.'}), 400
             answers[c] = a
@@ -166170,6 +159108,8 @@ def rc_create_route():
         return jsonify({'success': False, 'error': 'Could not save the check. Please try again.'}), 500
     out = _rc_dict(rec)
     out['alerted'] = 0
+    if og_permit is not None and rec.kind == 'check':
+        out['permit_id'] = og_permit.id if _og3_link_check(og_permit, rec) else None
     if rec.result == 'stop':
         where = f' at {rec.location}' if rec.location else ''
         out['alerted'] = _rc_alert(cid, uid, f'STOP WORK: {rec.task_name}', f'{name} stopped work{where}. {missing_text}')
@@ -186845,7 +179785,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -186921,6 +179861,773 @@ try:
         _run_auto_migrations()
 except Exception as _mig_err:
     logger.error('MIGRATION runner failed (app keeps running): %s', _mig_err)
+
+# =====================================================================================================
+# OIL & GAS PART 3 (2026-12-05): IOGP LIFE-SAVING RULES CHECKS ON PERMITS, IOGP BENCHMARK, PROCESS SAFETY EVENTS
+# Sources (figures copied as published; IOGP allows reproduction with acknowledgement):
+#   - IOGP Report 459 "IOGP Life-Saving Rules" (2018) and Report 459-1 "Start work checks" (2021)
+#   - IOGP Report 2024s "Safety performance indicators - 2024 data" (June 2025): 4,159 million hours, 56 member companies
+#   - API RP 754 / IOGP Report 456 process safety event tiers. The API threshold-quantity table is copyrighted, so each
+#     company enters its own threshold quantity per material (from its copy of RP 754 or its own standard).
+# What it does:
+#   - Ready Check gains the four IOGP rules it lacked (driving, bypassing safety controls, work authorisation, line of fire);
+#     a worker can run the check for a permit, and the permit start gate looks for a passing check within 12 hours
+#     (warning by default; a blocker when the company switches on require_lsr_check).
+#   - Benchmark: the company's FAR / LTIR / TRIR from its own hours and classified injury outcomes against IOGP 2024,
+#     its injury causes against the IOGP mix with how often each cause killed, and its Life-Saving Rules gaps (from Ready
+#     Check stops) next to the rules linked to IOGP fatal incidents.
+#   - Process safety events: Tier 1 / 2 / 3 classification, rates per million hours, repeat equipment, CAPA.
+# DB: sql/2026-12-08_og_part3.sql (auto migration)
+# =====================================================================================================
+
+RC_TASKS.update({
+    'driving': ('Driving (journey)', ('driving', 'road traffic', 'car crash', 'rollover', 'roll-over', 'collision', 'journey'), (
+        ('belt', 'Everyone in the vehicle will wear a seatbelt', False),
+        ('speed', 'I will keep to the speed limit and slow down for the road conditions', False),
+        ('phone', 'I will not use a phone or any device while driving', False),
+        ('fit', 'I am fit, rested and fully alert', False),
+        ('journey', 'The journey plan is approved and someone knows my route and arrival time', True))),
+    'bypass': ('Overriding or disabling a safety control', ('bypass', 'override', 'overrid', 'inhibit', 'defeat', 'disabled alarm'), (
+        ('know', 'I understand the safety equipment and procedure that apply to this task', False),
+        ('auth', 'I have authorisation to override or disable this safety control', False),
+        ('comp', 'The extra measures that cover the disabled control are in place', False),
+        ('barrier', 'I have authorisation before crossing any barrier', True))),
+    'workauth': ('Work under a permit', ('permit', 'unauthorised work', 'unauthorized work', 'without authoris', 'without authoriz'), (
+        ('needed', 'I confirmed whether this work needs a permit', False),
+        ('auth', 'I am authorised to do this work', False),
+        ('understand', 'I understand the permit and its conditions', False),
+        ('controls', 'The hazards on the permit are controlled and it is safe to start', False),
+        ('change', 'We will stop and reassess if conditions change', False))),
+    'lineoffire': ('Line of fire', ('line of fire', 'struck by', 'caught between', 'pinch', 'dropped object', 'pressure release', 'whip'), (
+        ('position', 'I am out of the path of moving objects, vehicles, pressure releases and dropped objects', False),
+        ('barrier', 'Barriers and exclusion zones are set up and everyone obeys them', False),
+        ('secure', 'Loose objects are secured and possible dropped objects are reported', False))),
+})
+# IOGP statements the older tasks did not ask. Optional ('not needed' allowed) so checks saved offline before this change still save.
+for _k, _extra in (('hotwork', (('gastest', 'In a hazardous area: a gas test was done and gas is monitored all the time', True),)),
+                   ('confined', (('isolate', 'Energy sources and lines into the space are isolated', True),
+                                 ('ba', 'Breathing apparatus is checked and worn when required', True))),
+                   ('height', (('pfe', 'I inspected my harness and lanyard before use', True),))):
+    _t = RC_TASKS[_k]
+    RC_TASKS[_k] = (_t[0], _t[1], tuple(_t[2]) + tuple(c for c in _extra if c[0] not in {x[0] for x in _t[2]}))
+    RC_LATE_OPTIONAL.update((_k, c[0]) for c in _extra)
+
+OG3_SOURCE_LSR = 'IOGP Report 459, IOGP Life-Saving Rules (2018); Report 459-1, Start work checks (2021)'
+OG3_SOURCE_SPI = 'IOGP Report 2024s, Safety performance indicators - 2024 data (June 2025)'
+OG3_YEARS = (2020, 2021, 2022, 2023, 2024)
+
+# IOGP Life-Saving Rules: rule, the worker statements, the Ready Check task that asks them, and the number of IOGP fatal
+# incidents each year that were linked to the rule (Report 2024s, table 24).
+IOGP_LSR = (
+    {'key': 'bypass', 'name': 'Bypassing safety controls', 'rule': 'Obtain authorisation before overriding or disabling safety controls',
+     'task': 'bypass', 'fatal': (1, 0, 0, 2, 1), 'statements': (
+         'I understand and use safety-critical equipment and procedures which apply to my task',
+         'I obtain authorisation before: disabling or overriding safety equipment; deviating from procedures; crossing a barrier')},
+    {'key': 'confined', 'name': 'Confined space', 'rule': 'Obtain authorisation before entering a confined space',
+     'task': 'confined', 'fatal': (0, 0, 0, 0, 2), 'statements': (
+         'I confirm energy sources are isolated', 'I confirm the atmosphere has been tested and is monitored',
+         'I check and use my breathing apparatus when required', 'I confirm there is an attendant standing by',
+         'I confirm a rescue plan is in place', 'I obtain authorisation to enter')},
+    {'key': 'driving', 'name': 'Driving', 'rule': 'Follow safe driving rules', 'task': 'driving', 'fatal': (1, 1, 2, 3, 4), 'statements': (
+        'I always wear a seatbelt', 'I do not exceed the speed limit, and reduce my speed for road conditions',
+        'I do not use phones or operate devices while driving', 'I am fit, rested and fully alert while driving',
+        'I follow journey management requirements')},
+    {'key': 'energy', 'name': 'Energy isolation', 'rule': 'Verify isolation and zero energy before work begins', 'task': 'energy',
+     'fatal': (2, 1, 4, 1, 1), 'statements': (
+         'I have identified all energy sources', 'I confirm that hazardous energy sources have been isolated, locked, and tagged',
+         'I have checked there is zero energy and tested for residual or stored energy')},
+    {'key': 'hotwork', 'name': 'Hot work', 'rule': 'Control flammables and ignition sources', 'task': 'hotwork', 'fatal': (0, 0, 3, 0, 1),
+     'statements': (
+         'I identify and control ignition sources',
+         'Before starting any hot work: I confirm flammable material has been removed or isolated; I obtain authorisation',
+         'Before starting hot work in a hazardous area I confirm: a gas test has been completed; gas will be monitored continually')},
+    {'key': 'lineoffire', 'name': 'Line of fire', 'rule': 'Keep yourself and others out of the line of fire', 'task': 'lineoffire',
+     'fatal': (5, 5, 12, 2, 3), 'statements': (
+         'I position myself to avoid: moving objects; vehicles; pressure releases; dropped objects',
+         'I establish and obey barriers and exclusion zones', 'I take action to secure loose objects and report potential dropped objects')},
+    {'key': 'lifting', 'name': 'Safe mechanical lifting', 'rule': 'Plan lifting operations and control the area', 'task': 'lifting',
+     'fatal': (1, 3, 2, 2, 1), 'statements': (
+         'I confirm that the equipment and load have been inspected and are fit for purpose',
+         'I only operate equipment that I am qualified to use', 'I establish and obey barriers and exclusion zones',
+         'I never walk under a suspended load')},
+    {'key': 'workauth', 'name': 'Work authorisation', 'rule': 'Work with a valid permit when required', 'task': 'workauth',
+     'fatal': (0, 0, 1, 1, 3), 'statements': (
+         'I have confirmed if a permit is required', 'I am authorised to perform the work', 'I understand the permit',
+         'I have confirmed that hazards are controlled and it is safe to start', 'I stop and reassess if conditions change')},
+    {'key': 'height', 'name': 'Working at height', 'rule': 'Protect yourself against a fall when working at height', 'task': 'height',
+     'fatal': (0, 4, 1, 2, 2), 'statements': (
+         'I inspect my fall protection equipment before use', 'I secure tools and work materials to prevent dropped objects',
+         'I tie off 100% to approved anchor points while outside a protected area')},
+)
+IOGP_LSR_OTHER = {'Other / no applicable rule': (1, 0, 4, 4, 3), 'Unspecified': (1, 1, 0, 0, 0)}
+
+# IOGP 2024 results (Report 2024s). FAR per 100 million hours; TRIR and LTIR per million hours.
+IOGP_2024 = {
+    'hours_million': 4159, 'companies': 56, 'countries': 87, 'fatalities': 32, 'fatal_incidents': 21,
+    'far': 0.77, 'far_2023': 0.82, 'far_company': 0.57, 'far_contractor': 0.84, 'far_onshore': 0.56, 'far_offshore': 1.31,
+    'trir': 0.81, 'trir_2023': 0.84, 'ltir': 0.24, 'lwdc': 946, 'days_lost': 31188,
+    'triangle': {'fatalities': 32, 'lti': 978, 'tri': 3071},
+    'lsr_share_of_fatal_incidents_pct': 86,
+}
+# cause: (IOGP name, share of lost work day cases %, LTIs, fatalities, words that match an incident title / description)
+IOGP_CAUSES = (
+    ('assault', 'Assault or violent act', 0.2, 6, 4, ('assault', 'violen', 'attack', 'robbery', 'armed')),
+    ('water', 'Water related, drowning', 0.1, 2, 1, ('drown', 'man overboard', 'fell into water', 'into the sea')),
+    ('fire', 'Explosion or burns', 4.3, 54, 13, ('explosion', 'explod', 'burn', 'fire', 'flash fire', 'blast')),
+    ('confined', 'Confined space', 0.3, 4, 1, ('confined', 'asphyxi', 'tank entry', 'vessel entry')),
+    ('electrical', 'Exposure electrical', 0.7, 9, 2, ('electric', 'electrocut', 'shock', 'arc flash')),
+    ('height', 'Falls from height', 8.5, 83, 3, ('fall from', 'fell from', 'falls from', 'from height', 'from a ladder', 'off the scaffold')),
+    ('struck', 'Struck by', 15.6, 152, 4, ('struck by', 'hit by', 'struck', 'impact')),
+    ('dropped', 'Dropped objects', 4.3, 42, 1, ('dropped object', 'falling object', 'fell on', 'dropped')),
+    ('caught', 'Caught in, under or between', 20.0, 191, 2, ('caught', 'pinch', 'crush', 'trapped', 'entangle')),
+    ('slips', 'Slips and trips (same height)', 21.8, 206, 0, ('slip', 'trip', 'fell on the floor', 'stumbl')),
+    ('cut', 'Cut, puncture, scrape', 6.3, 60, 0, ('cut', 'lacerat', 'puncture', 'scrape', 'sharp')),
+    ('overexertion', 'Overexertion, strain', 6.1, 58, 0, ('strain', 'sprain', 'overexert', 'lifting injury', 'back injury', 'manual handling')),
+    ('exposure', 'Exposure: noise, chemical, biological, vibration, temperature', 2.9, 27, 0,
+     ('chemical', 'exposure', 'h2s', 'fume', 'noise', 'heat stress', 'vibration', 'inhal')),
+    ('pressure', 'Pressure release', 1.0, 9, 0, ('pressure', 'release', 'hose whip', 'line break', 'blowout')),
+    ('vehicle', 'Road transport (not in the IOGP cause table)', None, None, None, ('vehicle', 'car', 'truck', 'road', 'collision', 'rollover')),
+    ('other', 'Unspecified / no words matched', 7.8, 74, 0, ()),
+)
+OG_LSR_PERMIT_TASK = {'hot_work': 'hotwork', 'confined_space': 'confined', 'work_at_height': 'height', 'scaffolding': 'height',
+                      'electrical': 'energy', 'isolation': 'energy', 'excavation': 'excavation', 'lifting': 'lifting',
+                      'line_breaking': 'pressure', 'general': 'workauth', 'radiography': 'workauth', 'diving': 'workauth'}
+OG_LSR_CHECK_HOURS = 12
+OG_SETTINGS_DEFAULT = {'require_lsr_check': False, 'pse_fire_cost_tier1': None, 'pse_fire_cost_tier2': None, 'currency': 'USD'}
+
+
+class OgPermitCheck(db.Model):
+    """A Ready Check a worker ran for a permit (kept apart so the ready_checks table is not changed)."""
+    __tablename__ = 'og_permit_checks'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    permit_id = db.Column(db.Integer, db.ForeignKey('work_permits.id', ondelete='CASCADE'), nullable=False, index=True)
+    ready_check_id = db.Column(db.Integer, db.ForeignKey('ready_checks.id', ondelete='CASCADE'), nullable=False, unique=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class OgPseMaterial(db.Model):
+    __tablename__ = 'og_pse_materials'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    name = db.Column(db.String(160), nullable=False)
+    tier1_kg = db.Column(db.Float)                   # release in any one hour at or above this = Tier 1
+    tier2_kg = db.Column(db.Float)
+    basis = db.Column(db.String(300))                # where the thresholds come from
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class OgPse(db.Model):
+    __tablename__ = 'og_pse'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    occurred_at = db.Column(db.DateTime, nullable=False, index=True)
+    location = db.Column(db.String(200))
+    equipment_tag = db.Column(db.String(80), index=True)
+    material_id = db.Column(db.Integer, db.ForeignKey('og_pse_materials.id', ondelete='SET NULL'), nullable=True)
+    material_text = db.Column(db.String(160))
+    released_kg = db.Column(db.Float)
+    duration_min = db.Column(db.Integer)
+    max_hour_kg = db.Column(db.Float)                # largest amount released in any one hour, when known
+    injury = db.Column(db.String(12), nullable=False, default='none')     # none | first_aid | recordable | lost_time | fatality
+    community = db.Column(db.Boolean, nullable=False, default=False)       # officially declared evacuation / shelter in place
+    fire = db.Column(db.Boolean, nullable=False, default=False)
+    fire_cost = db.Column(db.Float)
+    description = db.Column(db.Text)
+    immediate_action = db.Column(db.Text)
+    tier = db.Column(db.Integer, nullable=False, default=3)
+    tier_reasons = db.Column(db.Text)
+    status = db.Column(db.String(10), nullable=False, default='open')     # open | closed
+    reported_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    closed_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    closed_at = db.Column(db.DateTime)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+OG_PSE_INJURY = {'none': 'No injury', 'first_aid': 'First aid only', 'recordable': 'Recordable injury (medical treatment or restricted work)',
+                 'lost_time': 'Lost time injury', 'fatality': 'Fatality'}
+
+
+def _og3_settings(cid):
+    return _dm_setting_get('og_settings', cid, OG_SETTINGS_DEFAULT)
+
+
+def _og3_num(v, label, lo=0.0, hi=1e12):
+    if v in (None, ''):
+        return None
+    try:
+        n = float(v)
+    except (TypeError, ValueError):
+        raise ValueError(f'{label} must be a number.')
+    if n != n or n < lo or n > hi:
+        raise ValueError(f'{label} is out of range.')
+    return n
+
+
+# ---------------------------------------------------------------- Ready Check linked to a permit
+def _og3_check_permit(user, data):
+    """Validates permit_id sent with a Ready Check. Returns (permit or None, error message or None)."""
+    raw = data.get('permit_id')
+    if raw in (None, ''):
+        return None, None
+    if data.get('kind') == 'stop':
+        return None, None                                  # a stop-work call is never refused because of a permit field
+    p = _og_permit(user, raw)
+    if not p:
+        return None, 'The permit for this check was not found in your company.'
+    if p.status in ('closed', 'cancelled', 'expired'):
+        return None, 'This permit is closed. Run the check without it, or ask for a new permit.'
+    return p, None
+
+
+def _og3_link_check(p, rec):
+    try:
+        db.session.add(OgPermitCheck(company_id=p.company_id, permit_id=p.id, ready_check_id=rec.id))
+        db.session.commit()
+        return True
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'permit check link failed: {e}')
+        return False
+
+
+def _og3_permit_checks(pid, hours=OG_LSR_CHECK_HOURS):
+    since = datetime.utcnow() - timedelta(hours=hours)
+    return (ReadyCheck.query.join(OgPermitCheck, OgPermitCheck.ready_check_id == ReadyCheck.id)
+            .filter(OgPermitCheck.permit_id == pid, ReadyCheck.kind == 'check', ReadyCheck.done_at >= since)
+            .order_by(ReadyCheck.done_at.desc()).limit(200).all())
+
+
+def _og3_gate(p, blockers, warnings, passed):
+    """Section 5 of the permit start gate: the IOGP Life-Saving Rules check for this permit's work. Returns the task key."""
+    task = OG_LSR_PERMIT_TASK.get(p.permit_type, 'workauth')
+    name = RC_TASKS[task][0]
+    try:
+        with db.session.begin_nested():
+            rows = _og3_permit_checks(p.id)
+    except Exception as e:
+        logger.warning(f'permit lsr gate skipped: {e}')
+        return task
+    mine = [r for r in rows if r.task_key == task]
+    go = [r for r in mine if r.result == 'go']
+    stops = [r for r in mine if r.result == 'stop']
+    label = {c[0]: c[1] for c in RC_TASKS[task][2]}
+    if stops and (not go or stops[0].done_at >= go[0].done_at):
+        miss = [label.get(m, m) for m in _tbt_json(stops[0].missing, [])]
+        blockers.append(f'The latest Life-Saving Rules check ({name}) by {stops[0].worker_name or "a worker"} found controls missing: '
+                        f'{"; ".join(miss[:5])}. Put them in place and run the check again.')
+    elif go:
+        workers = sorted({r.worker_name or 'worker' for r in go})
+        passed.append(f'Life-Saving Rules check ({name}) passed in the last {OG_LSR_CHECK_HOURS} hours by {len(workers)} worker(s): '
+                      f'{", ".join(workers[:6])}.')
+    else:
+        msg = (f'No Life-Saving Rules check ({name}) has been run for this permit in the last {OG_LSR_CHECK_HOURS} hours. '
+               f'Each worker can run it from the permit (Start Life-Saving Rules check).')
+        (blockers if _og3_settings(p.company_id).get('require_lsr_check') else warnings).append(msg)
+    return task
+
+
+_og_gate_before_lsr = _og_gate
+
+
+def _og_gate(p, user):
+    g = _og_gate_before_lsr(p, user)
+    task = _og3_gate(p, g['blockers'], g['warnings'], g['passed'])
+    g['lsr_task'], g['lsr_task_name'] = task, RC_TASKS[task][0]
+    g['ready'] = not g['blockers']
+    return g
+
+
+@app.route('/api/og/permits/<int:pid>/checks', methods=['GET'])
+@jwt_required
+def og3_permit_checks_route(pid):
+    user = request.user
+    p = _og_permit(user, pid)
+    if not p:
+        return jsonify({'success': False, 'error': 'Permit not found.'}), 404
+    rows = _og3_permit_checks(p.id, hours=24 * 30)
+    return jsonify({'success': True, 'data': [{'id': r.id, 'worker_name': r.worker_name, 'task_key': r.task_key, 'task_name': r.task_name,
+                                               'result': r.result, 'missing': _tbt_json(r.missing, []), 'done_at': _in_iso(r.done_at)}
+                                              for r in rows],
+                    'task': OG_LSR_PERMIT_TASK.get(p.permit_type, 'workauth')}), 200
+
+
+# ---------------------------------------------------------------- settings + rules
+@app.route('/api/og/settings', methods=['GET', 'PUT'])
+@jwt_required
+def og3_settings_route():
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    s = _og3_settings(user.company_id)
+    if request.method == 'GET':
+        return jsonify({'success': True, 'data': s, 'can_manage': bool(_rc_staff(user))}), 200
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Only supervisors and admins can change these settings.'}), 403
+    data = _in_body()
+    try:
+        if 'require_lsr_check' in data:
+            s['require_lsr_check'] = bool(data.get('require_lsr_check'))
+        for k in ('pse_fire_cost_tier1', 'pse_fire_cost_tier2'):
+            if k in data:
+                s[k] = _og3_num(data.get(k), 'Fire cost threshold')
+        if 'currency' in data:
+            s['currency'] = (_rc_text(data.get('currency'), 8) or 'USD').upper()
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    if s.get('pse_fire_cost_tier1') is not None and s.get('pse_fire_cost_tier2') is not None and s['pse_fire_cost_tier2'] > s['pse_fire_cost_tier1']:
+        return jsonify({'success': False, 'error': 'The Tier 2 fire cost must be lower than the Tier 1 fire cost.'}), 400
+    _dm_setting_put('og_settings', user.company_id, s, user.id)
+    db.session.commit()
+    return jsonify({'success': True, 'data': s}), 200
+
+
+@app.route('/api/og/life-saving-rules', methods=['GET'])
+@jwt_required
+def og3_lsr_route():
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    total = [sum(r['fatal'][i] for r in IOGP_LSR) + sum(v[i] for v in IOGP_LSR_OTHER.values()) for i in range(len(OG3_YEARS))]
+    rules = [{'key': r['key'], 'name': r['name'], 'rule': r['rule'], 'statements': list(r['statements']), 'task': r['task'],
+              'task_name': RC_TASKS[r['task']][0], 'fatal_incidents': dict(zip(OG3_YEARS, r['fatal'])),
+              'fatal_incidents_5y': sum(r['fatal'])} for r in IOGP_LSR]
+    return jsonify({'success': True, 'data': {
+        'rules': rules, 'other': {k: dict(zip(OG3_YEARS, v)) for k, v in IOGP_LSR_OTHER.items()},
+        'fatal_incidents_by_year': dict(zip(OG3_YEARS, total)), 'permit_task': OG_LSR_PERMIT_TASK,
+        'source': OG3_SOURCE_LSR, 'data_source': OG3_SOURCE_SPI + ', table 24',
+        'note': 'A fatal incident can be linked to more than one rule. IOGP found at least '
+                f'{IOGP_2024["lsr_share_of_fatal_incidents_pct"]}% of the 2024 fatal incidents were covered by the rules.'}}), 200
+
+
+# ---------------------------------------------------------------- benchmark against IOGP 2024
+def _og3_year_range(year):
+    return datetime(year, 1, 1), datetime(year + 1, 1, 1)
+
+
+def _og3_hours(cid, start, end):
+    try:
+        return float(db.session.query(func.coalesce(func.sum(ManHours.hours), 0))
+                     .filter(ManHours.company_id == cid, ManHours.date >= start, ManHours.date < end).scalar() or 0)
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f'og benchmark hours: {e}')
+        return 0.0
+
+
+def _og3_cause(text):
+    t = f' {str(text or "").lower()} '
+    for c in IOGP_CAUSES:
+        if c[5] and any(w in t for w in c[5]):
+            return c[0]
+    return 'other'
+
+
+def _og3_rate(n, hours, per):
+    return round(n * per / hours, 2) if hours else None
+
+
+@app.route('/api/og/benchmark', methods=['GET'])
+@jwt_required
+def og3_benchmark_route():
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'The benchmark is for supervisors and safety staff.'}), 403
+    cid = user.company_id
+    now = datetime.utcnow()
+    year = _rc_int(request.args.get('year') or now.year, 2000, now.year)
+    if year is None:
+        return jsonify({'success': False, 'error': 'Choose a year up to this year.'}), 400
+    start, end = _og3_year_range(year)
+    hours = _og3_hours(cid, start, end)
+    I = _CapaIncident
+    incs = I.query.filter(I.company_id == cid, I.date_occurred >= start, I.date_occurred < end).limit(20000).all()
+    outs = {}
+    if incs:
+        for o in IncidentOutcome.query.filter(IncidentOutcome.incident_id.in_([i.id for i in incs])).all():
+            outs[o.incident_id] = o
+    cnt = {k: 0 for k in KPI_OUTCOMES}
+    days_lost = 0
+    for o in outs.values():
+        cnt[o.outcome] = cnt.get(o.outcome, 0) + 1
+        days_lost += int(o.days_lost or 0)
+    fat, lti = cnt['fatality'], cnt['lost_time'] + cnt['fatality']
+    rec = sum(cnt[k] for k in KPI_RECORDABLE)
+    classified = len(outs)
+    ok = bool(hours) and classified > 0
+    notes = []
+    if not hours:
+        notes.append(f'No work hours are recorded for {year}. Add hours in Analytics (man-hours) to get rates.')
+    if incs and not classified:
+        notes.append('No incident has an injury outcome yet, so rates cannot be worked out. Classify injuries in the Analytics Safety KPIs panel.')
+    elif len(incs) > classified:
+        notes.append(f'{len(incs) - classified} incident(s) in {year} have no injury outcome yet, so the rates may be low.')
+    if not incs and hours:
+        notes.append(f'No incidents are recorded for {year}: the rates below are 0.')
+    if hours and hours < 1_000_000:
+        notes.append(f'{round(hours):,} hours is a small base: one event moves the rate a lot. IOGP\'s figures cover '
+                     f'{IOGP_2024["hours_million"]:,} million hours.')
+    if hours and hours < 100_000_000:
+        notes.append('FAR is per 100 million hours, so for a company this size a single fatality gives a very large FAR. Read it with the counts.')
+    rates = {'far': _og3_rate(fat, hours, 1e8) if ok or (hours and not incs) else None,
+             'ltir': _og3_rate(lti, hours, 1e6) if ok or (hours and not incs) else None,
+             'trir': _og3_rate(rec, hours, 1e6) if ok or (hours and not incs) else None}
+    comp = []
+    for k, label, iogp in (('far', 'Fatal accident rate (per 100 million hours)', IOGP_2024['far']),
+                           ('ltir', 'Lost time injury rate (per million hours)', IOGP_2024['ltir']),
+                           ('trir', 'Total recordable injury rate (per million hours)', IOGP_2024['trir'])):
+        v = rates[k]
+        comp.append({'key': k, 'label': label, 'company': v, 'iogp_2024': iogp,
+                     'times_iogp': round(v / iogp, 2) if v is not None and iogp else None})
+    # causes: injuries with an outcome worse than first aid, matched by words
+    by_cause = {}
+    for i in incs:
+        o = outs.get(i.id)
+        if not o or o.outcome not in KPI_RECORDABLE:
+            continue
+        c = _og3_cause(f'{i.title or ""} {i.description or ""} {i.incident_type or ""}')
+        by_cause.setdefault(c, {'recordable': 0, 'lti': 0, 'fatal': 0})
+        by_cause[c]['recordable'] += 1
+        if o.outcome in ('lost_time', 'fatality'):
+            by_cause[c]['lti'] += 1
+        if o.outcome == 'fatality':
+            by_cause[c]['fatal'] += 1
+    total_rec = sum(v['recordable'] for v in by_cause.values())
+    causes = []
+    for key, name, share, ltis, fatals, _w in IOGP_CAUSES:
+        mine = by_cause.get(key, {'recordable': 0, 'lti': 0, 'fatal': 0})
+        causes.append({'key': key, 'name': name, 'company_recordable': mine['recordable'], 'company_lti': mine['lti'],
+                       'company_fatal': mine['fatal'], 'company_pct': round(100 * mine['recordable'] / total_rec, 1) if total_rec else None,
+                       'iogp_lwdc_pct': share, 'iogp_lti': ltis, 'iogp_fatal': fatals,
+                       'iogp_lti_per_fatality': round(ltis / fatals) if ltis and fatals else None})
+    causes.sort(key=lambda c: (-(c['company_recordable'] or 0), c['iogp_lti_per_fatality'] or 10 ** 6))
+    # Life-Saving Rules gaps from Ready Check
+    lsr = []
+    try:
+        rows = (ReadyCheck.query.filter(ReadyCheck.company_id == cid, ReadyCheck.kind == 'check', ReadyCheck.done_at >= start,
+                                        ReadyCheck.done_at < end).with_entities(ReadyCheck.task_key, ReadyCheck.result, ReadyCheck.missing)
+                .limit(50000).all())
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f'og benchmark ready checks: {e}')
+        rows = []
+    stats = {}
+    for key, result, missing in rows:
+        s = stats.setdefault(key, {'checks': 0, 'stops': 0, 'missing': {}})
+        s['checks'] += 1
+        if result == 'stop':
+            s['stops'] += 1
+            for m in _tbt_json(missing, []):
+                s['missing'][m] = s['missing'].get(m, 0) + 1
+    for r in IOGP_LSR:
+        s = stats.get(r['task'], {'checks': 0, 'stops': 0, 'missing': {}})
+        label = {c[0]: c[1] for c in RC_TASKS[r['task']][2]}
+        top = sorted(s['missing'].items(), key=lambda kv: -kv[1])[:3]
+        lsr.append({'key': r['key'], 'name': r['name'], 'task': r['task'], 'checks': s['checks'], 'stops': s['stops'],
+                    'stop_pct': round(100 * s['stops'] / s['checks'], 1) if s['checks'] else None,
+                    'top_missing': [{'control': label.get(k, k), 'times': n} for k, n in top],
+                    'iogp_fatal_2024': r['fatal'][-1], 'iogp_fatal_5y': sum(r['fatal'])})
+    lsr.sort(key=lambda x: (-x['iogp_fatal_5y'], x['name']))
+    return jsonify({'success': True, 'data': {
+        'year': year, 'hours': round(hours, 1), 'incidents': len(incs), 'classified': classified,
+        'counts': {'fatalities': fat, 'lti': lti, 'recordable': rec, 'days_lost': days_lost},
+        'triangle': {'company': {'fatalities': fat, 'lti': lti, 'tri': rec}, 'iogp_2024': IOGP_2024['triangle']},
+        'rates': comp, 'iogp': {k: IOGP_2024[k] for k in ('far', 'far_2023', 'far_company', 'far_contractor', 'far_onshore', 'far_offshore',
+                                                         'trir', 'trir_2023', 'ltir', 'hours_million', 'companies', 'countries', 'fatalities')},
+        'causes': causes, 'cause_method': 'Recordable injuries matched to the IOGP cause groups by words in the incident title and '
+                                          'description. Check the matches; unmatched injuries are shown as unspecified.',
+        'life_saving_rules': lsr, 'notes': notes, 'source': OG3_SOURCE_SPI, 'years': list(range(max(2000, now.year - 6), now.year + 1))}}), 200
+
+
+# ---------------------------------------------------------------- process safety events (API RP 754 / IOGP 456 tiers)
+def _og3_kg_in_hour(e):
+    if e.max_hour_kg is not None:
+        return e.max_hour_kg, 'largest amount in one hour (entered)'
+    if e.released_kg is None:
+        return None, None
+    if e.duration_min and e.duration_min > 60:
+        return e.released_kg * 60.0 / e.duration_min, f'total spread evenly over {e.duration_min} minutes (the real peak hour may be higher)'
+    return e.released_kg, 'whole release within one hour'
+
+
+def _og_pse_tier(e, mat, settings):
+    """Returns (tier, reasons). Tier 1 / 2 by consequence or released amount in any one hour; otherwise Tier 3."""
+    t1, t2 = [], []
+    if e.injury in ('lost_time', 'fatality'):
+        t1.append(f'{OG_PSE_INJURY[e.injury]}')
+    elif e.injury == 'recordable':
+        t2.append('Recordable injury')
+    if e.community:
+        t1.append('Officially declared community evacuation or shelter in place')
+    if e.fire:
+        c1, c2 = settings.get('pse_fire_cost_tier1'), settings.get('pse_fire_cost_tier2')
+        cur = settings.get('currency') or ''
+        if e.fire_cost is None or (c1 is None and c2 is None):
+            t2.append('Fire or explosion: at least Tier 2 until the direct cost and the company fire-cost thresholds are known')
+        elif c1 is not None and e.fire_cost >= c1:
+            t1.append(f'Fire or explosion with direct cost {e.fire_cost:,.0f} {cur} (Tier 1 from {c1:,.0f})')
+        elif c2 is not None and e.fire_cost >= c2:
+            t2.append(f'Fire or explosion with direct cost {e.fire_cost:,.0f} {cur} (Tier 2 from {c2:,.0f})')
+    kg, how = _og3_kg_in_hour(e)
+    if kg is not None and mat is not None:
+        if mat.tier1_kg is not None and kg >= mat.tier1_kg:
+            t1.append(f'Release of {kg:,.1f} kg of {mat.name} in one hour ({how}); Tier 1 threshold {mat.tier1_kg:,.1f} kg')
+        elif mat.tier2_kg is not None and kg >= mat.tier2_kg:
+            t2.append(f'Release of {kg:,.1f} kg of {mat.name} in one hour ({how}); Tier 2 threshold {mat.tier2_kg:,.1f} kg')
+    if t1:
+        return 1, t1
+    if t2:
+        return 2, t2
+    why = ['Loss of containment below the Tier 2 thresholds and consequences']
+    if kg is not None and mat is None:
+        why.append('No material with thresholds was chosen, so the released amount could not be compared')
+    if kg is None:
+        why.append('The released amount is not known; enter it to compare with the thresholds')
+    return 3, why
+
+
+def _og3_mat_dict(m):
+    return {'id': m.id, 'name': m.name, 'tier1_kg': m.tier1_kg, 'tier2_kg': m.tier2_kg, 'basis': m.basis}
+
+
+def _og3_pse_dict(e, mats, names):
+    m = mats.get(e.material_id)
+    return {'id': e.id, 'occurred_at': _in_iso(e.occurred_at), 'location': e.location, 'equipment_tag': e.equipment_tag,
+            'material_id': e.material_id, 'material': m.name if m else e.material_text, 'released_kg': e.released_kg,
+            'duration_min': e.duration_min, 'max_hour_kg': e.max_hour_kg, 'injury': e.injury, 'injury_name': OG_PSE_INJURY.get(e.injury),
+            'community': bool(e.community), 'fire': bool(e.fire), 'fire_cost': e.fire_cost, 'description': e.description,
+            'immediate_action': e.immediate_action, 'tier': e.tier, 'tier_reasons': _tbt_json(e.tier_reasons, []), 'status': e.status,
+            'reported_by': names.get(e.reported_by), 'closed_at': _in_iso(e.closed_at)}
+
+
+@app.route('/api/og/pse-materials', methods=['GET', 'POST'])
+@app.route('/api/og/pse-materials/<int:mid>', methods=['PUT', 'DELETE'])
+@jwt_required
+def og3_materials_route(mid=None):
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    if request.method == 'GET':
+        rows = OgPseMaterial.query.filter(OgPseMaterial.company_id == user.company_id).order_by(OgPseMaterial.name).all()
+        return jsonify({'success': True, 'data': [_og3_mat_dict(m) for m in rows], 'can_manage': bool(_rc_staff(user))}), 200
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Only supervisors and admins can change materials.'}), 403
+    m = None
+    if mid is not None:
+        m = db.session.get(OgPseMaterial, mid)
+        if not m or m.company_id != user.company_id:
+            return jsonify({'success': False, 'error': 'Material not found.'}), 404
+        if request.method == 'DELETE':
+            OgPse.query.filter(OgPse.material_id == m.id).update({'material_text': m.name, 'material_id': None}, synchronize_session=False)
+            db.session.delete(m)
+            db.session.commit()
+            return jsonify({'success': True}), 200
+    data = _in_body()
+    name = _rc_text(data.get('name'), 160)
+    if len(name) < 2:
+        return jsonify({'success': False, 'error': 'Give the material a name.'}), 400
+    try:
+        t1 = _og3_num(data.get('tier1_kg'), 'Tier 1 threshold', 0.0001, 1e9)
+        t2 = _og3_num(data.get('tier2_kg'), 'Tier 2 threshold', 0.0001, 1e9)
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    if t1 is None and t2 is None:
+        return jsonify({'success': False, 'error': 'Enter at least one threshold quantity (kg in one hour).'}), 400
+    if t1 is not None and t2 is not None and t2 >= t1:
+        return jsonify({'success': False, 'error': 'The Tier 2 threshold must be smaller than the Tier 1 threshold.'}), 400
+    basis = _rc_text(data.get('basis'), 300)
+    if len(basis) < 3:
+        return jsonify({'success': False, 'error': 'Say where the thresholds come from (for example: API RP 754 table, our copy; or company standard).'}), 400
+    if m is None:
+        m = OgPseMaterial(company_id=user.company_id, created_by=user.id)
+        db.session.add(m)
+    m.name, m.tier1_kg, m.tier2_kg, m.basis = name, t1, t2, basis
+    db.session.commit()
+    return jsonify({'success': True, 'data': _og3_mat_dict(m)}), 200 if mid else 201
+
+
+def _og3_pse_fill(e, data, user, new):
+    """Copies the fields from the request onto the event. Raises ValueError with a message for the user."""
+    if new or 'occurred_at' in data:
+        try:
+            d = datetime.fromisoformat(str(data.get('occurred_at') or '').replace('Z', '+00:00'))
+            if d.tzinfo is not None:
+                d = (d - d.utcoffset()).replace(tzinfo=None)
+        except (TypeError, ValueError):
+            raise ValueError('Give the date and time of the event.')
+        if d > datetime.utcnow() + timedelta(minutes=10) or d.year < 2000:
+            raise ValueError('The event time cannot be in the future.')
+        e.occurred_at = d
+    for k, n in (('location', 200), ('equipment_tag', 80), ('material_text', 160)):
+        if new or k in data:
+            setattr(e, k, _rc_text(data.get(k), n) or None)
+    if e.equipment_tag:
+        e.equipment_tag = e.equipment_tag.upper()
+    for k in ('description', 'immediate_action'):
+        if new or k in data:
+            setattr(e, k, _rc_text(data.get(k), 3000) or None)
+    if new and len(e.description or '') < 10:
+        raise ValueError('Describe what was released, from where and what happened (at least 10 characters).')
+    if new or 'material_id' in data:
+        mid = data.get('material_id')
+        if mid in (None, ''):
+            e.material_id = None
+        else:
+            m = db.session.get(OgPseMaterial, int(mid)) if str(mid).isdigit() else None
+            if not m or m.company_id != user.company_id:
+                raise ValueError('Material not found.')
+            e.material_id = m.id
+    if new or 'released_kg' in data:
+        e.released_kg = _og3_num(data.get('released_kg'), 'Released amount', 0, 1e9)
+    if new or 'max_hour_kg' in data:
+        e.max_hour_kg = _og3_num(data.get('max_hour_kg'), 'Largest amount in one hour', 0, 1e9)
+    if e.max_hour_kg is not None and e.released_kg is not None and e.max_hour_kg > e.released_kg:
+        raise ValueError('The largest amount in one hour cannot be more than the total released.')
+    if new or 'duration_min' in data:
+        v = data.get('duration_min')
+        e.duration_min = None if v in (None, '') else _rc_int(v, 0, 60 * 24 * 60)
+        if v not in (None, '') and e.duration_min is None:
+            raise ValueError('Duration must be 0 to 86,400 minutes.')
+    if new or 'injury' in data:
+        e.injury = data.get('injury') if data.get('injury') in OG_PSE_INJURY else 'none'
+    for k in ('community', 'fire'):
+        if new or k in data:
+            setattr(e, k, bool(data.get(k)))
+    if new or 'fire_cost' in data:
+        e.fire_cost = _og3_num(data.get('fire_cost'), 'Fire cost', 0, 1e12)
+    if not e.fire:
+        e.fire_cost = None
+
+
+def _og3_classify(e):
+    mat = db.session.get(OgPseMaterial, e.material_id) if e.material_id else None
+    tier, why = _og_pse_tier(e, mat, _og3_settings(e.company_id))
+    e.tier, e.tier_reasons = tier, json.dumps(why)
+
+
+@app.route('/api/og/pse', methods=['GET', 'POST'])
+@jwt_required
+def og3_pse_route():
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    cid = user.company_id
+    if request.method == 'POST':
+        e = OgPse(company_id=cid, reported_by=user.id, status='open')
+        try:
+            _og3_pse_fill(e, _in_body(), user, True)
+        except ValueError as x:
+            return jsonify({'success': False, 'error': str(x)}), 400
+        _og3_classify(e)
+        db.session.add(e)
+        db.session.commit()
+        if e.tier in (1, 2):
+            _in_notify([(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(cid, user.id)],
+                       f'Tier {e.tier} process safety event{" at " + e.location if e.location else ""}'[:200],
+                       '; '.join(_tbt_json(e.tier_reasons, [])) + f'. {e.description or ""}', '/hse-management/industry/oil_gas?tab=pse',
+                       'critical' if e.tier == 1 else 'high', email=e.tier == 1)
+        mats = {m.id: m for m in OgPseMaterial.query.filter(OgPseMaterial.company_id == cid).all()}
+        return jsonify({'success': True, 'data': _og3_pse_dict(e, mats, _in_names([user.id]))}), 201
+    now = datetime.utcnow()
+    year = _rc_int(request.args.get('year') or now.year, 2000, now.year)
+    if year is None:
+        return jsonify({'success': False, 'error': 'Choose a year up to this year.'}), 400
+    start, end = _og3_year_range(year)
+    q = OgPse.query.filter(OgPse.company_id == cid, OgPse.occurred_at >= start, OgPse.occurred_at < end)
+    if not _rc_staff(user):
+        q = q.filter(OgPse.reported_by == user.id)
+    rows = q.order_by(OgPse.occurred_at.desc()).limit(2000).all()
+    mats = {m.id: m for m in OgPseMaterial.query.filter(OgPseMaterial.company_id == cid).all()}
+    names = _in_names([r.reported_by for r in rows])
+    out = {'success': True, 'data': [_og3_pse_dict(r, mats, names) for r in rows], 'can_manage': bool(_rc_staff(user)),
+           'injury_types': OG_PSE_INJURY, 'year': year, 'years': list(range(max(2000, now.year - 6), now.year + 1))}
+    if _rc_staff(user):
+        hours = _og3_hours(cid, start, end)
+        tiers = {t: sum(1 for r in rows if r.tier == t) for t in (1, 2, 3)}
+        since = now - timedelta(days=365)
+        rep = (db.session.query(OgPse.equipment_tag, func.count(OgPse.id), func.max(OgPse.occurred_at))
+               .filter(OgPse.company_id == cid, OgPse.equipment_tag.isnot(None), OgPse.occurred_at >= since)
+               .group_by(OgPse.equipment_tag).having(func.count(OgPse.id) >= 2).order_by(func.count(OgPse.id).desc()).limit(20).all())
+        out['stats'] = {'hours': round(hours, 1), 'tiers': tiers,
+                        'rates': {f'tier{t}': _og3_rate(tiers[t], hours, 1e6) for t in (1, 2)} if hours else None,
+                        'rate_basis': 'events per million work hours (IOGP Report 456 basis)',
+                        'open': sum(1 for r in rows if r.status == 'open'),
+                        'repeat_equipment': [{'equipment_tag': t, 'events': n, 'last': _in_iso(d)} for t, n, d in rep],
+                        'materials_without_thresholds': not mats}
+        if not hours:
+            out['stats']['note'] = f'No work hours are recorded for {year}, so rates cannot be worked out.'
+    return jsonify(out), 200
+
+
+@app.route('/api/og/pse/<int:eid>', methods=['PUT', 'DELETE'])
+@jwt_required
+def og3_pse_one_route(eid):
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    e = db.session.get(OgPse, eid)
+    if not e or e.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Event not found.'}), 404
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Only supervisors and admins can change process safety events.'}), 403
+    if request.method == 'DELETE':
+        db.session.delete(e)
+        db.session.commit()
+        return jsonify({'success': True}), 200
+    data = _in_body()
+    action = data.get('action')
+    if action == 'close':
+        e.status, e.closed_by, e.closed_at = 'closed', user.id, datetime.utcnow()
+    elif action == 'reopen':
+        e.status, e.closed_by, e.closed_at = 'open', None, None
+    else:
+        try:
+            _og3_pse_fill(e, data, user, False)
+        except ValueError as x:
+            db.session.rollback()
+            return jsonify({'success': False, 'error': str(x)}), 400
+        _og3_classify(e)
+    db.session.commit()
+    mats = {m.id: m for m in OgPseMaterial.query.filter(OgPseMaterial.company_id == user.company_id).all()}
+    return jsonify({'success': True, 'data': _og3_pse_dict(e, mats, _in_names([e.reported_by]))}), 200
+
+
+# CAPA from a process safety event
+CAPA_RAISE_SOURCES = CAPA_RAISE_SOURCES + ('pse',)
+CAPA_SOURCE_NAMES.update({'pse': 'Process safety event'})
+_capa_source_text_before_pse = _capa_source_text
+
+
+def _capa_source_text(user, kind, sid, key):
+    if kind == 'pse':
+        e = db.session.get(OgPse, sid) if sid else None
+        if not e or e.company_id != user.company_id:
+            return None
+        rep = 0
+        if e.equipment_tag:
+            rep = OgPse.query.filter(OgPse.company_id == e.company_id, OgPse.equipment_tag == e.equipment_tag,
+                                     OgPse.occurred_at >= datetime.utcnow() - timedelta(days=365)).count()
+        mat = db.session.get(OgPseMaterial, e.material_id) if e.material_id else None
+        text = (f'Tier {e.tier} process safety event on {e.occurred_at:%d %b %Y}{" at " + e.location if e.location else ""}'
+                f'{" (" + e.equipment_tag + ")" if e.equipment_tag else ""}: {(mat.name if mat else e.material_text) or "release"}. '
+                f'{e.description or ""} Why tier {e.tier}: {"; ".join(_tbt_json(e.tier_reasons, []))}.')
+        if rep >= 2:
+            text += f' This equipment had {rep} events in the last 12 months.'
+        return text[:4000], e.id
+    return _capa_source_text_before_pse(user, kind, sid, key)
+
 
 # ============================================================================
 # SOCIAL SIGN-IN — Google, Microsoft, LinkedIn (2026-12-02)
@@ -187186,6 +180893,362 @@ def social_complete_signup():
     ticket = _sa.issue_ticket({'provider': info['p'], 'subject': info['s'], 'email': email, 'name': user.name},
                               user_id=user.id)
     return jsonify({'success': True, 'stage': 'social_ready', 'ticket': ticket}), 201
+
+
+
+# =====================================================================================================
+# HELPERS THAT WERE CALLED BUT NEVER WRITTEN (2026-12-05 undefined-name cleanup)
+# Rule: real records only. Where the system keeps no such data the value is None ("not measured") and the reason is
+# said, never an invented number.
+# =====================================================================================================
+import collections
+
+
+@app.before_request
+def _req_timer_start():
+    import time as _t
+    from flask import g as _g
+    _g._req_t0 = _t.time()
+
+
+def get_processing_time():
+    """Milliseconds since this request started."""
+    import time as _t
+    from flask import g as _g
+    return int((_t.time() - getattr(_g, '_req_t0', _t.time())) * 1000)
+
+
+def estimate_tokens_used(text):
+    """Rough token estimate (about 4 characters per token); an estimate, not a model count."""
+    return max(1, len(text or '') // 4)
+
+
+def grade_exam_manually_fallback_with_answers(session, user_answers):
+    """Server-side fallback grading against the stored correct answers, using the answers just submitted."""
+    s = dict(session or {})
+    s['answers'] = user_answers or {}
+    return grade_exam_manually_fallback(s)
+
+
+def _doc_text(file_path, mime_type):
+    """Readable text of an uploaded document (PDF, Word, plain text); '' when nothing can be read."""
+    try:
+        mt = (mime_type or '').lower(); fp = str(file_path).lower()
+        if 'pdf' in mt or fp.endswith('.pdf'):
+            import fitz as _fz
+            with _fz.open(file_path) as d:
+                return '\n'.join(p.get_text() for p in d)[:60000]
+        if 'word' in mt or fp.endswith('.docx'):
+            if docx is None:
+                return ''
+            return '\n'.join(p.text for p in docx.Document(file_path).paragraphs)[:60000]
+        if mt.startswith('text/') or fp.endswith(('.txt', '.md', '.csv')):
+            return open(file_path, encoding='utf-8', errors='ignore').read()[:60000]
+    except Exception as e:
+        logger.warning(f'document text extraction failed: {e}')
+    return ''
+
+
+def analyze_document_content(file_path, mime_type, user_context=None):
+    """(risk_score 0-100, compliance_score 0-100, details) for an uploaded document, from its own text via the AI.
+    Raises ValueError when the file has no readable text and RuntimeError when the AI is not available."""
+    text = _doc_text(file_path, mime_type)
+    if len(text.strip()) < 40:
+        raise ValueError('The document has no readable text to analyse (scanned images need OCR first).')
+    ctx = user_context or {}
+    prompt = ('You review HSE documents. Using ONLY the document text below, return JSON: risk_score (0-100, higher = '
+              'more unmanaged risk described), compliance_score (0-100, how complete the document is as an HSE document), '
+              'summary, hazards (list), gaps (list of missing or weak sections), recommendations (list).\n'
+              f"Industry: {ctx.get('industry') or 'not given'}\n\nDOCUMENT:\n{text[:20000]}")
+    result, model_info, usage, dur = call_gemini(prompt, json_mode=True, temperature=0.2, max_tokens=2000,
+                                                 feature='document_analysis', current_user=request.user)
+    r = result if isinstance(result, dict) else {}
+    def _num(v):
+        try:
+            return max(0.0, min(100.0, float(v)))
+        except (TypeError, ValueError):
+            return 0.0
+    details = {k: r.get(k) for k in ('summary', 'hazards', 'gaps', 'recommendations')}
+    details['characters_read'] = len(text)
+    return _num(r.get('risk_score')), _num(r.get('compliance_score')), details
+
+
+def generate_ai_content(title, content_type, parameters, company_name=None, industry=None):
+    """Draft an HSE document with the AI. Company-specific facts the AI cannot know are left as [TO COMPLETE]."""
+    prompt = (f'Write a {content_type} titled "{title}" for {company_name or "the company"} '
+              f'({industry or "general industry"}). Parameters: {json.dumps(parameters or {}, default=str)[:3000]}. '
+              'Use clear headings and practical HSE content. Do not invent names, numbers, dates or certifications for the '
+              'company: write [TO COMPLETE] where company-specific details are needed.')
+    result, model_info, usage, dur = call_gemini(prompt, json_mode=False, temperature=0.4, max_tokens=6000,
+                                                 feature='document_generation', current_user=request.user)
+    return result if isinstance(result, str) else json.dumps(result, default=str)
+
+
+def has_alert_access(user, alert):
+    """A monitoring alert belongs to its station's hospital: same hospital or platform team only."""
+    if getattr(request, 'is_system_team', False):
+        return True
+    st = db.session.get(MonitoringStation, alert.station_id) if getattr(alert, 'station_id', None) else None
+    return bool(st and st.hospital_id and st.hospital_id == getattr(user, 'hospital_id', None))
+
+
+def calculate_hospital_air_quality_analytics(hospital_id, time_period='last_30_days'):
+    """Air-quality readings of the sensors of the hospital's company over the period (averages / peaks / categories)."""
+    days = {'last_7_days': 7, 'last_30_days': 30, 'last_90_days': 90, 'last_year': 365}.get(time_period, 30)
+    since = datetime.utcnow() - timedelta(days=days)
+    h = db.session.get(Hospital, hospital_id)
+    cid = getattr(h, 'company_id', None) if h else None
+    sensors = AirQualitySensor.query.filter_by(company_id=cid).all() if cid else []
+    if not sensors:
+        return {'time_period': time_period, 'sensors': 0, 'readings': 0, 'message': 'No air-quality sensors are linked to this hospital.'}
+    rows = AirQualityReading.query.filter(AirQualityReading.sensor_id.in_([s.id for s in sensors]),
+                                          AirQualityReading.timestamp >= since).all()
+    def avg(attr):
+        v = [getattr(r, attr) for r in rows if getattr(r, attr) is not None]
+        return round(sum(v) / len(v), 1) if v else None
+    cats = collections.Counter(r.aqi_category for r in rows if r.aqi_category)
+    return {'time_period': time_period, 'sensors': len(sensors), 'readings': len(rows),
+            'average_aqi': avg('aqi'), 'peak_aqi': max((r.aqi for r in rows if r.aqi is not None), default=None),
+            'average_pm2_5': avg('pm2_5'), 'average_pm10': avg('pm10'), 'by_category': dict(cats)}
+
+
+# ---------- risk-assessment report / workflow ----------
+def get_hospital_info(hospital_id):
+    h = db.session.get(Hospital, hospital_id) if hospital_id else None
+    return {'id': h.id, 'name': h.name} if h else None
+
+
+def get_user_info(user_id):
+    u = db.session.get(User, user_id) if user_id else None
+    return {'id': u.id, 'name': u.name, 'email': u.email, 'role': u.role} if u else None
+
+
+def get_assessment_workflow_history(assessment_id):
+    rows = RiskAssessmentHistory.query.filter_by(assessment_id=assessment_id).order_by(RiskAssessmentHistory.created_at).all()
+    return [{'action': r.action, 'old_value': r.old_value, 'new_value': r.new_value, 'changed_by': r.changed_by,
+             'at': r.created_at.isoformat() if r.created_at else None} for r in rows]
+
+
+def get_assessment_access_log(assessment_id, limit=20):
+    """Latest recorded actions on the assessment (history rows); views are not recorded separately."""
+    rows = (RiskAssessmentHistory.query.filter_by(assessment_id=assessment_id)
+            .order_by(RiskAssessmentHistory.created_at.desc()).limit(limit).all())
+    return [{'action': r.action, 'by': r.changed_by, 'at': r.created_at.isoformat() if r.created_at else None} for r in rows]
+
+
+def calculate_workflow_efficiency(workflow_history):
+    """From the status-change history: number of steps, total days and the average / longest wait between steps."""
+    ts = [h.created_at for h in workflow_history if getattr(h, 'created_at', None)]
+    if len(ts) < 2:
+        return {'transitions': len(ts), 'total_days': None, 'average_days_between_steps': None, 'longest_wait_days': None}
+    gaps = [(b - a).total_seconds() / 86400 for a, b in zip(ts, ts[1:])]
+    return {'transitions': len(ts), 'total_days': round((ts[-1] - ts[0]).total_seconds() / 86400, 1),
+            'average_days_between_steps': round(sum(gaps) / len(gaps), 1), 'longest_wait_days': round(max(gaps), 1)}
+
+
+def _ra_status_counts(q):
+    return dict(collections.Counter((a.status or 'unknown') for a in q.all()))
+
+
+def analyze_hospital_workflow_performance(hospital_id):
+    if not hospital_id:
+        return None
+    return {'hospital_id': hospital_id, 'assessments_by_status': _ra_status_counts(RiskAssessment.query.filter_by(hospital_id=hospital_id))}
+
+
+def analyze_user_workflow_performance(user_id):
+    if not user_id:
+        return None
+    return {'user_id': user_id, 'assessments_by_status': _ra_status_counts(RiskAssessment.query.filter_by(assessed_by=user_id))}
+
+
+def trigger_workflow_notification(assessment, old_status, new_status, actor):
+    """Tell the assessor (if someone else moved it) and, when it is sent for review, the reviewers of the same company."""
+    data = {'title': f'Risk assessment {assessment.assessment_number}: {new_status}',
+            'message': f'"{assessment.title}" moved from {old_status} to {new_status} by {getattr(actor, "name", None) or getattr(actor, "email", "")}.',
+            'type': 'info', 'priority': 'medium', 'action_url': f'/risk-assessment/{assessment.id}'}
+    to = []
+    if assessment.assessed_by and assessment.assessed_by != getattr(actor, 'id', None):
+        a = db.session.get(User, assessment.assessed_by)
+        if a:
+            to.append(a)
+    if new_status in ('submitted', 'pending_review', 'in_review'):
+        assessor = db.session.get(User, assessment.assessed_by) if assessment.assessed_by else None
+        to += [u for u in get_users_by_roles(['admin', 'safety_manager', 'manager'], getattr(assessor, 'company_id', None))
+               if u.id != getattr(actor, 'id', None)]
+    create_notification_for_users(to, data)
+
+
+# ---------- document templates / DeepSeek ----------
+def initialize_html_template_engine():
+    """True when the HTML template engine (built at start-up from the document hub) is ready; builds it if needed."""
+    global html_template_engine
+    if html_template_engine is not None:
+        return True
+    try:
+        if _hse_document_hub is None:
+            initialize_hse_document_system()
+        if html_template_engine is None and _hse_document_hub is not None:
+            html_template_engine = HTMLTemplateEngineCompatibility(_hse_document_hub)
+    except Exception as e:
+        logger.error(f'HTML template engine could not be built: {e}')
+    return html_template_engine is not None
+
+
+def extract_hazard_table_from_ai(text):
+    """Rows of the first markdown table in the AI text whose header mentions a hazard, as dicts; [] when there is none."""
+    lines = [l.strip() for l in (text or '').splitlines()]
+    for i, l in enumerate(lines):
+        if l.startswith('|') and 'hazard' in l.lower() and i + 1 < len(lines) and set(lines[i + 1].replace('|', '').strip()) <= set('-: '):
+            head = [c.strip().lower().replace(' ', '_') for c in l.strip('|').split('|')]
+            rows = []
+            for r in lines[i + 2:]:
+                if not r.startswith('|'):
+                    break
+                cells = [c.strip() for c in r.strip('|').split('|')]
+                rows.append(dict(zip(head, cells)))
+            return rows
+    return []
+
+
+def extract_controls_from_ai(text):
+    """Bullet points under a heading that mentions controls / control measures; [] when there is none."""
+    out, inside = [], False
+    for l in (text or '').splitlines():
+        s = l.strip()
+        if re.match(r'^(#+|\*\*|[A-Z][A-Za-z ]+:)', s) and 'control' in s.lower():
+            inside = True; continue
+        if inside and re.match(r'^(#+|\*\*[^*]+\*\*$)', s):
+            break
+        if inside and re.match(r'^([-*•]|\d+[.)])\s+', s):
+            out.append(re.sub(r'^([-*•]|\d+[.)])\s+', '', s))
+    return out
+
+
+def generate_fallback_chat_response(message, industry=None):
+    """What the user sees when the AI service does not answer: an honest notice, not canned advice."""
+    return ('The AI assistant is not available right now, so no answer was generated. Please try again in a few minutes. '
+            'For urgent safety matters follow your site procedures and contact your supervisor.')
+
+
+# ---------- analytics dashboard (/api/analytics/dashboard) and exports (/api/analytics/exports) ----------
+def _an_company(user):
+    return getattr(user, 'company_id', None)
+
+
+def _an_days(time_range):
+    m = re.match(r'(\d+)', str(time_range or '30'))
+    return int(m.group(1)) if m else 30
+
+
+def get_trends_data(user, time_range='30days'):
+    """Daily counts of the company's incidents over the period (real records)."""
+    cid = _an_company(user); days = _an_days(time_range)
+    since = datetime.utcnow() - timedelta(days=days)
+    if not cid:
+        return {'days': days, 'series': []}
+    rows = Incident.query.filter(Incident.company_id == cid, Incident.created_at >= since).all()
+    c = collections.Counter(r.created_at.date().isoformat() for r in rows if r.created_at)
+    series = [{'date': (since + timedelta(days=i)).date().isoformat(), 'incidents': c.get((since + timedelta(days=i)).date().isoformat(), 0)}
+              for i in range(days + 1)]
+    return {'days': days, 'series': series}
+
+
+def get_compliance_scores(user):
+    """Share of the company's compliance records that are completed (None when there are none)."""
+    cid = _an_company(user)
+    recs = ComplianceRecord.query.filter_by(company_id=cid).all() if cid else []
+    if not recs:
+        return {'overall': None, 'records': 0, 'note': 'no compliance records'}
+    done = sum(1 for r in recs if (r.status or '').lower() in ('completed', 'compliant', 'approved'))
+    return {'overall': round(100.0 * done / len(recs), 1), 'records': len(recs), 'completed': done}
+
+
+def get_department_stats(user):
+    """Incidents and people per department of the company."""
+    cid = _an_company(user)
+    if not cid:
+        return []
+    inc = collections.Counter((i.department or 'Unassigned') for i in Incident.query.filter_by(company_id=cid).all())
+    ppl = collections.Counter((u.department or 'Unassigned') for u in User.query.filter_by(company_id=cid).all())
+    return [{'department': d, 'incidents': inc.get(d, 0), 'people': ppl.get(d, 0)} for d in sorted(set(inc) | set(ppl))]
+
+
+def _an_since(date_range):
+    try:
+        d = json.loads(date_range) if isinstance(date_range, str) else (date_range or {})
+        return datetime.fromisoformat(str(d.get('start'))[:19]) if d.get('start') else datetime.utcnow() - timedelta(days=30)
+    except Exception:
+        return datetime.utcnow() - timedelta(days=30)
+
+
+def get_dashboard_export_data(user, date_range):
+    """Rows for an export: the company's incidents in the date range."""
+    cid = _an_company(user); since = _an_since(date_range)
+    rows = Incident.query.filter(Incident.company_id == cid, Incident.created_at >= since).all() if cid else []
+    return [{'type': 'incident', 'number': i.incident_number, 'title': i.title, 'severity': i.severity, 'status': i.status,
+             'department': i.department, 'date': (i.date_occurred or i.created_at).isoformat() if (i.date_occurred or i.created_at) else None}
+            for i in rows]
+
+
+def get_compliance_analytics_data(user, date_range):
+    """Rows for an export: the company's compliance records in the date range."""
+    cid = _an_company(user); since = _an_since(date_range)
+    rows = ComplianceRecord.query.filter(ComplianceRecord.company_id == cid, ComplianceRecord.created_at >= since).all() if cid else []
+    return [{'type': 'compliance', 'name': r.name, 'category': r.category, 'status': r.status, 'score': r.score,
+             'due_date': r.due_date.isoformat() if r.due_date else None} for r in rows]
+
+
+def get_audit_analytics_data(user, date_range):
+    """Rows for an export: audit-log entries by people of the company in the date range."""
+    cid = _an_company(user); since = _an_since(date_range)
+    if not cid:
+        return []
+    ids = [u.id for u in User.query.filter_by(company_id=cid).all()]
+    rows = AdminAuditLog.query.filter(AdminAuditLog.user_id.in_(ids), AdminAuditLog.timestamp >= since).limit(5000).all() if ids else []
+    return [{'type': 'audit', 'action': r.action, 'resource': r.resource_type, 'resource_id': r.resource_id, 'user_id': r.user_id,
+             'at': r.timestamp.isoformat() if r.timestamp else None} for r in rows]
+
+
+def get_estimated_completion_time(export_id):
+    """Exports run in one background step and report progress, not a time estimate."""
+    return None
+
+
+# ---------- admin platform analytics / AI insights ----------
+def generate_platform_analytics_industrial(timeframe='30d', include_system_metrics=True, include_financial=False):
+    """Platform-wide counts for the platform team (route is admin-only): companies, users, incidents, documents."""
+    days = _an_days(timeframe); since = datetime.utcnow() - timedelta(days=days)
+    out = {'timeframe': f'{days}d', 'generated_at': datetime.utcnow().isoformat(),
+           'companies': {'total': Company.query.count()},
+           'users': {'total': User.query.count(), 'new': User.query.filter(User.created_at >= since).count(),
+                     'active': User.query.filter(User.is_active == True).count()},
+           'incidents': {'total': Incident.query.count(), 'new': Incident.query.filter(Incident.created_at >= since).count()}}
+    if include_system_metrics:
+        out['ai_requests'] = {'new': AIRequest.query.filter(AIRequest.created_at >= since).count()}
+    if include_financial:
+        paid = Payment.query.filter(Payment.status.in_(['success', 'completed', 'paid']), Payment.created_at >= since).all()
+        by_cur = collections.defaultdict(float)
+        for p in paid:
+            by_cur[p.currency or '?'] += float(p.amount or 0)
+        out['payments'] = {'count': len(paid), 'amount_by_currency': dict(by_cur)}
+    return out
+
+
+def generate_module_insights(module, recent_incidents, recent_documents, user_id):
+    """Plain facts from the user's recent records for the module (no invented insights)."""
+    inc = list(recent_incidents or []); docs = list(recent_documents or [])
+    sev = collections.Counter((getattr(i, 'severity', None) or 'unknown') for i in inc)
+    typ = collections.Counter((getattr(i, 'incident_type', None) or 'unknown') for i in inc)
+    facts = []
+    if inc:
+        facts.append(f'{len(inc)} incident(s) in the period; most common type: {typ.most_common(1)[0][0]}.')
+        if sev.get('critical') or sev.get('high'):
+            facts.append(f"{sev.get('critical', 0)} critical and {sev.get('high', 0)} high-severity incident(s) need follow-up.")
+    if docs:
+        facts.append(f'{len(docs)} document(s) created or updated in the period.')
+    return {'module': module, 'incidents': len(inc), 'documents': len(docs), 'by_severity': dict(sev),
+            'by_type': dict(typ.most_common(5)), 'insights': facts or ['No incidents or documents in the period.']}
 
 
 if __name__ == '__main__':
