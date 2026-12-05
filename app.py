@@ -179785,7 +179785,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -181160,6 +181160,279 @@ def _capa_source_text(user, kind, sid, key):
         ev = _ai_eval(a, OgAssetReading.query.filter(OgAssetReading.asset_id == a.id).all(), _ai_active_deferral(a.id))
         return (f'{a.tag} {a.name}{" (" + a.unit + ")" if a.unit else ""}: ' + ' '.join(ev['reasons']))[:4000], a.id
     return _capa_source_text_before_ai(user, kind, sid, key)
+
+
+# =====================================================================================================
+# CONSTRUCTION: TEMPORARY WORKS CONTROL (2026-12-06)
+# Formwork, falsework, propping, excavation support, crane bases, hoardings... collapse when they are loaded before
+# they are checked, changed after the check, or struck before the concrete can carry itself. Control follows BS 5975
+# (temporary works procedure): design check category 0-3 with an independent checker for 2 and 3 (another
+# organisation for 3), permit to load after a pre-load inspection, permit to strike only when the concrete strength
+# (cube / cylinder results) reaches the required value and the minimum age has passed, or the designer approves in writing.
+# Any change after the check sends the item back for a re-check and cancels the permit to load.
+# DB: sql/2026-12-10_temporary_works.sql (auto migration)
+# =====================================================================================================
+TW_KINDS = {'formwork': 'Formwork', 'falsework': 'Falsework / back-propping', 'propping': 'Propping / needling', 'excavation_support': 'Excavation support',
+            'scaffold_design': 'Designed scaffold', 'crane_base': 'Crane / hoist base', 'hoarding': 'Hoarding / fencing', 'edge_protection': 'Edge protection system',
+            'other': 'Other'}
+TW_CATS = {'0': 'Category 0: site check of a standard solution', '1': 'Category 1: check by another member of the design team',
+           '2': 'Category 2: independent check by someone not involved in the design', '3': 'Category 3: independent check by another organisation'}
+TW_PRELOAD = [('drawing', 'Built to the checked drawing and design (sizes, spacings, members)'), ('foundation', 'Foundations / sole plates as designed, on firm ground'),
+              ('bracing', 'Bracing, ties and restraints complete'), ('plumb', 'Props and members plumb and seated; wedges tight'),
+              ('changes', 'No changes since the design check'), ('loading', 'Loading sequence and limits briefed to the crew')]
+TW_STATUS = ('proposed', 'designed', 'checked', 'loaded', 'struck', 'removed', 'cancelled')
+
+
+class CnTempWorks(db.Model):
+    __tablename__ = 'cn_temp_works'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    ref = db.Column(db.String(20), nullable=False)
+    title = db.Column(db.String(200), nullable=False)
+    site = db.Column(db.String(200))
+    kind = db.Column(db.String(30), nullable=False)
+    category = db.Column(db.String(1), nullable=False)
+    status = db.Column(db.String(12), nullable=False, default='proposed')
+    designer = db.Column(db.String(160))
+    designer_org = db.Column(db.String(160))
+    design_ref = db.Column(db.String(160))
+    checker = db.Column(db.String(160))
+    checker_org = db.Column(db.String(160))
+    check_ref = db.Column(db.String(160))
+    checked_at = db.Column(db.DateTime)
+    pour_on = db.Column(db.Date)                  # concrete placed (for permit to strike)
+    required_mpa = db.Column(db.Float)
+    min_age_days = db.Column(db.Integer)
+    preload = db.Column(db.Text)                  # {answers, by, at, signed_name}
+    load_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    load_at = db.Column(db.DateTime)
+    erected_by = db.Column(db.String(160))
+    tests = db.Column(db.Text)                    # [{on, mpa, age_days, ref}]
+    strike_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    strike_at = db.Column(db.DateTime)
+    strike_basis = db.Column(db.Text)
+    log = db.Column(db.Text)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _tw_log(t, text, uid):
+    log = _tbt_json(t.log, [])
+    log.insert(0, {'at': datetime.utcnow().isoformat(), 'by': uid, 'text': str(text)[:500]})
+    t.log = json.dumps(log[:200])
+
+
+def _tw_strength(t):
+    tests = _tbt_json(t.tests, [])
+    best = max((x.get('mpa') or 0 for x in tests), default=None)
+    age = (datetime.utcnow().date() - t.pour_on).days if t.pour_on else None
+    return best, age
+
+
+def _tw_next(t):
+    """What must happen next and whether anything blocks it."""
+    best, age = _tw_strength(t)
+    if t.status == 'proposed':
+        return 'Record the design (designer and drawing / calculation reference).'
+    if t.status == 'designed':
+        return 'Independent design check needed (' + TW_CATS[t.category].split(': ')[1] + ').' if t.category != '0' else 'Site check of the standard solution needed.'
+    if t.status == 'checked':
+        return 'Pre-load inspection and permit to load.'
+    if t.status == 'loaded':
+        if t.required_mpa and best is not None and best >= t.required_mpa and (not t.min_age_days or (age is not None and age >= t.min_age_days)):
+            return 'Strength reached: permit to strike can be issued.'
+        if t.required_mpa:
+            return f'In use. Strike only at {t.required_mpa} MPa' + (f' and {t.min_age_days} days' if t.min_age_days else '') + f' (best result {best if best is not None else "none yet"} MPa).'
+        return 'In use. Set the striking criteria (required strength) or get the designer\'s written approval to strike.'
+    return {'struck': 'Struck. Record removal when cleared.', 'removed': 'Closed.', 'cancelled': 'Cancelled.'}.get(t.status, '')
+
+
+def _tw_dict(t, names):
+    best, age = _tw_strength(t)
+    return {'id': t.id, 'ref': t.ref, 'title': t.title, 'site': t.site, 'kind': t.kind, 'kind_name': TW_KINDS.get(t.kind, t.kind), 'category': t.category,
+            'category_name': TW_CATS.get(t.category), 'status': t.status, 'designer': t.designer, 'designer_org': t.designer_org, 'design_ref': t.design_ref,
+            'checker': t.checker, 'checker_org': t.checker_org, 'check_ref': t.check_ref, 'checked_at': _in_iso(t.checked_at),
+            'pour_on': t.pour_on.isoformat() if t.pour_on else None, 'required_mpa': t.required_mpa, 'min_age_days': t.min_age_days,
+            'age_days': age, 'best_mpa': best, 'tests': _tbt_json(t.tests, []), 'preload': _tbt_json(t.preload, None), 'erected_by': t.erected_by,
+            'load_by': names.get(t.load_by), 'load_at': _in_iso(t.load_at), 'strike_by': names.get(t.strike_by), 'strike_at': _in_iso(t.strike_at),
+            'strike_basis': t.strike_basis, 'next': _tw_next(t),
+            'log': [dict(x, by=names.get(x.get('by'))) for x in _tbt_json(t.log, [])[:30]], 'created_at': _in_iso(t.created_at)}
+
+
+def _tw_get(user, tid):
+    t = db.session.get(CnTempWorks, tid)
+    return t if t and t.company_id == getattr(user, 'company_id', None) else None
+
+
+@app.route('/api/cn/temp-works', methods=['GET', 'POST'])
+@jwt_required
+def tw_list_route():
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    cid = user.company_id
+    if request.method == 'POST':
+        if not _rc_staff(user):
+            return jsonify({'success': False, 'error': 'Only the temporary works coordinator, supervisors or admins can register temporary works.'}), 403
+        data = _in_body()
+        title = _rc_text(data.get('title'), 200)
+        if len(title) < 3 or data.get('kind') not in TW_KINDS or str(data.get('category')) not in TW_CATS:
+            return jsonify({'success': False, 'error': 'Give a title, the type of temporary works and the design check category (0-3).'}), 400
+        n = CnTempWorks.query.filter(CnTempWorks.company_id == cid).count() + 1
+        t = CnTempWorks(company_id=cid, ref=f'TW-{n:04d}', title=title, site=_rc_text(data.get('site'), 200) or None, kind=data['kind'],
+                        category=str(data['category']), status='proposed', created_by=user.id, log='[]', tests='[]')
+        _tw_log(t, f'Registered ({TW_CATS[t.category].split(":")[0]})', user.id)
+        db.session.add(t)
+        db.session.commit()
+        return jsonify({'success': True, 'data': _tw_dict(t, _in_names([user.id]))}), 201
+    rows = CnTempWorks.query.filter(CnTempWorks.company_id == cid).order_by(CnTempWorks.id.desc()).limit(1000).all()
+    names = _in_names([x for t in rows for x in (t.load_by, t.strike_by)] + [l.get('by') for t in rows for l in _tbt_json(t.log, [])[:30]])
+    data = [_tw_dict(t, names) for t in rows]
+    live = [t for t in data if t['status'] not in ('removed', 'cancelled')]
+    stats = {'live': len(live), 'awaiting_check': sum(1 for t in live if t['status'] in ('proposed', 'designed')),
+             'awaiting_load_permit': sum(1 for t in live if t['status'] == 'checked'), 'loaded': sum(1 for t in live if t['status'] == 'loaded'),
+             'ready_to_strike': sum(1 for t in live if t['status'] == 'loaded' and t['next'].startswith('Strength reached'))}
+    return jsonify({'success': True, 'data': data, 'stats': stats, 'kinds': TW_KINDS, 'categories': TW_CATS,
+                    'preload_items': [{'key': k, 'text': x} for k, x in TW_PRELOAD], 'can_manage': bool(_rc_staff(user)),
+                    'basis': 'BS 5975 temporary works procedure: design check categories 0-3, permit to load, permit to strike.'}), 200
+
+
+@app.route('/api/cn/temp-works/<int:tid>', methods=['POST'])
+@jwt_required
+def tw_action_route(tid):
+    """action: design | check | load | test | strike | change | remove | cancel"""
+    user = request.user
+    t = _tw_get(user, tid)
+    if not t:
+        return jsonify({'success': False, 'error': 'Temporary works not found.'}), 404
+    data = _in_body()
+    action = data.get('action')
+    if action != 'test' and not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Only the temporary works coordinator, supervisors or admins can do this.'}), 403
+    err = None
+    if action == 'design':
+        if t.status not in ('proposed', 'designed'):
+            err = 'The design is already checked. Use "change" to record a change (it needs a new check).'
+        else:
+            t.designer, t.designer_org, t.design_ref = (_rc_text(data.get(k), 160) or None for k in ('designer', 'designer_org', 'design_ref'))
+            if not t.designer or not t.design_ref:
+                err = 'Give the designer and the drawing / calculation reference.'
+            else:
+                try:
+                    if 'required_mpa' in data:
+                        t.required_mpa = _og3_num(data.get('required_mpa'), 'Required strength', 1, 100)
+                    if 'min_age_days' in data:
+                        v = data.get('min_age_days')
+                        t.min_age_days = None if v in (None, '') else _rc_int(v, 0, 60)
+                        if v not in (None, '') and t.min_age_days is None:
+                            raise ValueError('Minimum age must be 0 to 60 days.')
+                except ValueError as e:
+                    err = str(e)
+                if not err:
+                    t.status = 'designed'
+                    _tw_log(t, f'Design recorded: {t.designer} ({t.designer_org or "-"}), {t.design_ref}', user.id)
+    elif action == 'check':
+        if t.status != 'designed':
+            err = 'Record the design first.'
+        else:
+            checker, org, ref = (_rc_text(data.get(k), 160) for k in ('checker', 'checker_org', 'check_ref'))
+            if not checker or (t.category != '0' and not ref):
+                err = 'Give who checked it and the check certificate / reference.'
+            elif t.category in ('2', '3') and checker.lower() == (t.designer or '').lower():
+                err = f'Category {t.category} needs an independent checker: not the designer.'
+            elif t.category == '3' and (not org or org.lower() == (t.designer_org or '').lower()):
+                err = 'Category 3 needs a checker from another organisation than the designer.'
+            else:
+                t.checker, t.checker_org, t.check_ref, t.checked_at, t.status = checker, org or None, ref or None, datetime.utcnow(), 'checked'
+                _tw_log(t, f'Design check: {checker}{" (" + org + ")" if org else ""}, {ref or "site check"}', user.id)
+    elif action == 'load':
+        if t.status != 'checked':
+            err = 'A permit to load needs a checked design (and no change since).'
+        else:
+            ans = data.get('answers') if isinstance(data.get('answers'), dict) else {}
+            bad = [x for k, x in TW_PRELOAD if ans.get(k) != 'yes']
+            signed = _rc_text(data.get('signed_name'), 120)
+            erected = _rc_text(data.get('erected_by'), 160)
+            if bad:
+                err = 'Every pre-load item must be confirmed: ' + '; '.join(bad[:3])
+            elif not signed:
+                err = 'Sign the permit to load with your name.'
+            elif erected and erected.lower() == (getattr(user, 'name', '') or '').lower():
+                err = 'The person who erected the temporary works cannot issue its permit to load.'
+            else:
+                t.preload = json.dumps({'answers': ans, 'by': user.id, 'at': datetime.utcnow().isoformat(), 'signed_name': signed})
+                t.erected_by = erected or None
+                pour = data.get('pour_on')
+                if pour:
+                    try:
+                        t.pour_on = _ai_date(pour, 'pour date', future_ok=True)
+                    except ValueError as e:
+                        err = str(e)
+                if not err:
+                    t.status, t.load_by, t.load_at = 'loaded', user.id, datetime.utcnow()
+                    _tw_log(t, f'Permit to load issued by {signed}', user.id)
+    elif action == 'test':
+        if t.status != 'loaded':
+            err = 'Concrete results are recorded while the temporary works are loaded.'
+        else:
+            try:
+                on = _ai_date(data.get('on'), 'test date', required=True)
+                mpa = _og3_num(data.get('mpa'), 'Strength', 0.1, 150)
+            except ValueError as e:
+                err = str(e)
+            if not err:
+                if mpa is None:
+                    err = 'Give the strength in MPa.'
+                else:
+                    tests = _tbt_json(t.tests, [])
+                    tests.append({'on': on.isoformat(), 'mpa': mpa, 'ref': _rc_text(data.get('ref'), 80) or None,
+                                  'age_days': (on - t.pour_on).days if t.pour_on else None})
+                    t.tests = json.dumps(tests[-50:])
+                    _tw_log(t, f'Concrete result {mpa} MPa ({on.isoformat()})', user.id)
+    elif action == 'strike':
+        best, age = _tw_strength(t)
+        approval = _rc_text(data.get('designer_approval'), 500)
+        if t.status != 'loaded':
+            err = 'Only loaded temporary works can be struck.'
+        elif not t.required_mpa and not approval:
+            err = 'No striking criteria set: give the designer\'s written approval to strike.'
+        elif t.required_mpa and (best is None or best < t.required_mpa) and not approval:
+            err = f'Concrete has not reached {t.required_mpa} MPa (best result {best if best is not None else "none"}). Wait for results or get the designer\'s written approval.'
+        elif t.min_age_days and (age is None or age < t.min_age_days) and not approval:
+            err = f'Minimum age {t.min_age_days} days not reached (age {age if age is not None else "unknown"} days).'
+        else:
+            t.status, t.strike_by, t.strike_at = 'struck', user.id, datetime.utcnow()
+            t.strike_basis = approval and f'Designer approval: {approval}' or f'Strength {best} MPa >= {t.required_mpa} MPa' + (f', age {age} days' if age is not None else '')
+            _tw_log(t, f'Permit to strike: {t.strike_basis}', user.id)
+    elif action == 'change':
+        note = _rc_text(data.get('note'), 500)
+        if len(note) < 10:
+            err = 'Describe the change (10+ characters).'
+        elif t.status not in ('checked', 'loaded'):
+            err = 'Only checked or loaded temporary works need a change record.'
+        else:
+            was = t.status
+            t.status, t.checker, t.check_ref, t.checked_at, t.load_by, t.load_at, t.preload = 'designed', None, None, None, None, None, None
+            _tw_log(t, f'Change after {was}: {note}. Needs a new design check and permit to load.', user.id)
+            if was == 'loaded':
+                _in_notify([(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(t.company_id, user.id)], f'Temporary works {t.ref} changed while loaded'[:200],
+                           f'{t.title}: {note}. Permit to load withdrawn until re-checked.', '/hse-management/industry/construction?tab=tempworks', 'critical', email=True)
+    elif action in ('remove', 'cancel'):
+        if action == 'remove' and t.status != 'struck':
+            err = 'Strike it before recording removal.'
+        else:
+            t.status = 'removed' if action == 'remove' else 'cancelled'
+            _tw_log(t, 'Removed from site' if action == 'remove' else 'Cancelled', user.id)
+    else:
+        err = 'Unknown action.'
+    if err:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': err}), 409 if action in ('load', 'strike', 'check') else 400
+    db.session.commit()
+    names = _in_names([t.load_by, t.strike_by, user.id] + [l.get('by') for l in _tbt_json(t.log, [])[:30]])
+    return jsonify({'success': True, 'data': _tw_dict(t, names)}), 200
 
 
 # =====================================================================================================
