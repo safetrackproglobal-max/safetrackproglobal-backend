@@ -179785,7 +179785,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -180627,6 +180627,539 @@ def _capa_source_text(user, kind, sid, key):
             text += f' This equipment had {rep} events in the last 12 months.'
         return text[:4000], e.id
     return _capa_source_text_before_pse(user, kind, sid, key)
+
+
+# =====================================================================================================
+# OIL & GAS PART 4: ASSET INTEGRITY (2026-12-06)
+# Plant register of static equipment and safety-critical elements by unit, thickness readings at condition monitoring
+# locations (CMLs), corrosion rate and remaining life, inspection records, deferrals with independent approval, an
+# integrity dashboard, and CAPA from an asset problem.
+# Method (API 510 / API 570 practice): corrosion rate = the higher of the long-term rate (first to last reading) and
+# the short-term rate (previous to last); remaining life = (actual - required thickness) / rate; the next thickness
+# inspection should be no later than half the remaining life (and never more than 10 years). Default intervals by
+# equipment type are only a starting point: each company sets its own from its written inspection plan.
+# DB: sql/2026-12-09_og_integrity.sql (auto migration)
+# =====================================================================================================
+from datetime import date as _ai_d
+AI_TYPES = {'pressure_vessel': ('Pressure vessel', 60), 'piping': ('Piping circuit', 60), 'tank': ('Storage tank', 60),
+            'psv': ('Pressure relief valve', 24), 'heat_exchanger': ('Heat exchanger', 48), 'pipeline': ('Pipeline', 60),
+            'sce_other': ('Other safety-critical element', 12)}
+AI_INSPECTION_KINDS = {'external': 'External visual', 'internal': 'Internal', 'thickness': 'Thickness (UT) survey', 'psv_test': 'Relief valve bench test',
+                       'function_test': 'Function test', 'other': 'Other'}
+AI_RESULTS = {'pass': 'Fit for service', 'repair': 'Repair needed', 'fail': 'Not fit for service'}
+AI_RL_RED_Y, AI_RL_AMBER_Y, AI_MAX_INTERVAL_Y = 2.0, 5.0, 10.0
+AI_MAX_DEFER_DAYS = 180
+
+
+class OgAsset(db.Model):
+    __tablename__ = 'og_assets'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    tag = db.Column(db.String(60), nullable=False)
+    name = db.Column(db.String(200), nullable=False)
+    unit = db.Column(db.String(120))
+    asset_type = db.Column(db.String(30), nullable=False)
+    sce = db.Column(db.Boolean, nullable=False, default=True)
+    service = db.Column(db.String(160))
+    material = db.Column(db.String(120))
+    design_pressure_bar = db.Column(db.Float)
+    design_temp_c = db.Column(db.Float)
+    nominal_thk_mm = db.Column(db.Float)
+    min_thk_mm = db.Column(db.Float)                     # required / retirement thickness from the design calculation
+    inspect_every_months = db.Column(db.Integer)
+    last_inspected = db.Column(db.Date)
+    status = db.Column(db.String(16), nullable=False, default='in_service')   # in_service | out_of_service | retired
+    notes = db.Column(db.Text)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class OgAssetReading(db.Model):
+    __tablename__ = 'og_asset_readings'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    asset_id = db.Column(db.Integer, db.ForeignKey('og_assets.id', ondelete='CASCADE'), nullable=False, index=True)
+    cml = db.Column(db.String(40), nullable=False)
+    measured_on = db.Column(db.Date, nullable=False)
+    thickness_mm = db.Column(db.Float, nullable=False)
+    method = db.Column(db.String(40))
+    note = db.Column(db.String(300))
+    recorded_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class OgAssetInspection(db.Model):
+    __tablename__ = 'og_asset_inspections'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    asset_id = db.Column(db.Integer, db.ForeignKey('og_assets.id', ondelete='CASCADE'), nullable=False, index=True)
+    done_on = db.Column(db.Date, nullable=False)
+    kind = db.Column(db.String(20), nullable=False)
+    result = db.Column(db.String(10), nullable=False)
+    findings = db.Column(db.Text)
+    inspector = db.Column(db.String(120))
+    recorded_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class OgAssetDeferral(db.Model):
+    __tablename__ = 'og_asset_deferrals'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    asset_id = db.Column(db.Integer, db.ForeignKey('og_assets.id', ondelete='CASCADE'), nullable=False, index=True)
+    reason = db.Column(db.Text, nullable=False)
+    risk = db.Column(db.Text, nullable=False)
+    mitigation = db.Column(db.Text, nullable=False)
+    old_due = db.Column(db.Date)
+    new_due = db.Column(db.Date, nullable=False)
+    status = db.Column(db.String(12), nullable=False, default='requested')   # requested | approved | rejected | closed
+    requested_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    decided_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    decided_at = db.Column(db.DateTime)
+    decision_note = db.Column(db.Text)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _ai_date(v, label, required=False, future_ok=False):
+    if v in (None, ''):
+        if required:
+            raise ValueError(f'Give the {label}.')
+        return None
+    try:
+        d = datetime.strptime(str(v)[:10], '%Y-%m-%d').date()
+    except ValueError:
+        raise ValueError(f'The {label} must be a date (YYYY-MM-DD).')
+    if not future_ok and d > datetime.utcnow().date():
+        raise ValueError(f'The {label} cannot be in the future.')
+    return d
+
+
+def _ai_add_months(d, months):
+    y, m = divmod(d.month - 1 + int(months), 12)
+    import calendar
+    day = min(d.day, calendar.monthrange(d.year + y, m + 1)[1])
+    return d.replace(year=d.year + y, month=m + 1, day=day)
+
+
+def _ai_cml_stats(rows, tmin):
+    """rows: readings of one CML. Returns rates (mm/y), remaining life (y) and the reading history."""
+    rows = sorted(rows, key=lambda r: (r.measured_on, r.id))
+    last, first = rows[-1], rows[0]
+    prev = rows[-2] if len(rows) > 1 else None
+
+    def rate(a, b):
+        yrs = (b.measured_on - a.measured_on).days / 365.25
+        return (a.thickness_mm - b.thickness_mm) / yrs if yrs > 0.05 else None
+    lt = rate(first, last) if len(rows) > 1 else None
+    st = rate(prev, last) if prev else None
+    cands = [x for x in (lt, st) if x is not None and x > 0]
+    gov = max(cands) if cands else None
+    out = {'cml': last.cml, 'readings': len(rows), 'last_mm': last.thickness_mm, 'last_on': last.measured_on.isoformat(),
+           'lt_rate': round(lt, 3) if lt is not None else None, 'st_rate': round(st, 3) if st is not None else None,
+           'rate': round(gov, 3) if gov is not None else None, 'below_tmin': tmin is not None and last.thickness_mm < tmin,
+           'remaining_life_y': None, 'next_ut_by': None}
+    if tmin is not None and gov:
+        rl = (last.thickness_mm - tmin) / gov
+        out['remaining_life_y'] = round(rl, 1)
+        days = int(max(0.0, min(rl / 2.0, AI_MAX_INTERVAL_Y)) * 365.25)
+        out['next_ut_by'] = (last.measured_on + timedelta(days=days)).isoformat()
+    return out
+
+
+def _ai_eval(a, readings, deferral, today=None):
+    """Everything the register shows for one asset: CMLs, governing remaining life, due dates and the state."""
+    today = today or datetime.utcnow().date()
+    by = {}
+    for r in readings:
+        by.setdefault(r.cml, []).append(r)
+    cmls = [_ai_cml_stats(v, a.min_thk_mm) for v in by.values()]
+    cmls.sort(key=lambda c: (not c['below_tmin'], c['remaining_life_y'] if c['remaining_life_y'] is not None else 1e9))
+    worst = cmls[0] if cmls else None
+    sched = _ai_add_months(a.last_inspected, a.inspect_every_months) if a.last_inspected and a.inspect_every_months else None
+    ut_due = min((_ai_d.fromisoformat(c['next_ut_by']) for c in cmls if c['next_ut_by']), default=None)
+    deferred_to = deferral.new_due if deferral is not None and deferral.status == 'approved' else None
+    sched_eff = max(sched, deferred_to) if sched and deferred_to else sched        # a deferral moves the schedule only,
+    effective = min([d for d in (sched_eff, ut_due) if d], default=None)          # never the remaining-life date
+    reasons, state = [], 'ok'
+
+    def bump(code, text):
+        nonlocal state
+        order = {'ok': 0, 'no_data': 1, 'due_soon': 2, 'deferred': 3, 'rl_watch': 4, 'overdue': 5, 'rl_short': 6, 'below_tmin': 7}
+        reasons.append(text)
+        if order[code] > order[state]:
+            state = code
+    if a.status != 'in_service':
+        return {'cmls': cmls, 'worst': worst, 'scheduled_due': sched.isoformat() if sched else None, 'ut_due': ut_due.isoformat() if ut_due else None,
+                'due': effective.isoformat() if effective else None, 'state': 'out' if a.status == 'out_of_service' else 'retired',
+                'level': 'grey', 'reasons': ['Out of service' if a.status == 'out_of_service' else 'Retired']}
+    if worst and worst['below_tmin']:
+        bump('below_tmin', f"{worst['cml']} is {worst['last_mm']} mm, below the minimum {a.min_thk_mm} mm: repair or fitness-for-service assessment (API 579) before further use.")
+    elif worst and worst['remaining_life_y'] is not None and worst['remaining_life_y'] < AI_RL_RED_Y:
+        bump('rl_short', f"{worst['cml']}: remaining life {worst['remaining_life_y']} years at {worst['rate']} mm/y.")
+    elif worst and worst['remaining_life_y'] is not None and worst['remaining_life_y'] < AI_RL_AMBER_Y:
+        bump('rl_watch', f"{worst['cml']}: remaining life {worst['remaining_life_y']} years at {worst['rate']} mm/y.")
+    if not a.last_inspected:
+        bump('no_data', 'Never inspected in this register: record the last inspection.')
+    if effective and effective < today:
+        bump('overdue', f'Inspection overdue since {effective.isoformat()} ({(today - effective).days} days).')
+    elif effective and (effective - today).days <= 30:
+        bump('due_soon', f'Inspection due {effective.isoformat()} ({(effective - today).days} days).')
+    if deferred_to:
+        bump('deferred', f'Inspection deferred to {deferred_to.isoformat()} (approved deferral).')
+    if a.min_thk_mm is None and a.asset_type in ('pressure_vessel', 'piping', 'tank', 'pipeline', 'heat_exchanger'):
+        reasons.append('Minimum thickness not set: remaining life cannot be calculated.')
+    level = {'below_tmin': 'red', 'rl_short': 'red', 'overdue': 'red', 'rl_watch': 'amber', 'deferred': 'amber', 'due_soon': 'amber',
+             'no_data': 'grey', 'ok': 'green'}[state]
+    return {'cmls': cmls, 'worst': worst, 'scheduled_due': sched.isoformat() if sched else None, 'ut_due': ut_due.isoformat() if ut_due else None,
+            'due': effective.isoformat() if effective else None, 'state': state, 'level': level, 'reasons': reasons}
+
+
+def _ai_get(user, aid):
+    try:
+        a = db.session.get(OgAsset, int(aid))
+    except (TypeError, ValueError):
+        return None
+    return a if a and a.company_id == getattr(user, 'company_id', None) else None
+
+
+def _ai_active_deferral(aid):
+    return (OgAssetDeferral.query.filter(OgAssetDeferral.asset_id == aid, OgAssetDeferral.status.in_(('requested', 'approved')))
+            .order_by(OgAssetDeferral.id.desc()).first())
+
+
+def _ai_dict(a, ev, deferral=None, names=None, full=False):
+    names = names or {}
+    d = {'id': a.id, 'tag': a.tag, 'name': a.name, 'unit': a.unit, 'asset_type': a.asset_type, 'type_name': AI_TYPES.get(a.asset_type, ('Other',))[0],
+         'sce': bool(a.sce), 'service': a.service, 'material': a.material, 'design_pressure_bar': a.design_pressure_bar, 'design_temp_c': a.design_temp_c,
+         'nominal_thk_mm': a.nominal_thk_mm, 'min_thk_mm': a.min_thk_mm, 'inspect_every_months': a.inspect_every_months,
+         'last_inspected': a.last_inspected.isoformat() if a.last_inspected else None, 'status': a.status, 'notes': a.notes,
+         'due': ev['due'], 'scheduled_due': ev['scheduled_due'], 'ut_due': ev['ut_due'], 'state': ev['state'], 'level': ev['level'], 'reasons': ev['reasons'],
+         'worst_cml': ev['worst'], 'cml_count': len(ev['cmls']),
+         'deferral': None if not deferral else {'id': deferral.id, 'status': deferral.status, 'new_due': deferral.new_due.isoformat(),
+                                                 'requested_by': names.get(deferral.requested_by)}}
+    if full:
+        d['cmls'] = ev['cmls']
+    return d
+
+
+def _ai_parse(a, data, new):
+    if new or 'tag' in data:
+        tag = _rc_text(data.get('tag'), 60).upper()
+        if len(tag) < 2:
+            raise ValueError('Give the equipment tag (for example V-101).')
+        a.tag = tag
+    if new or 'name' in data:
+        name = _rc_text(data.get('name'), 200)
+        if len(name) < 2:
+            raise ValueError('Give the equipment a name.')
+        a.name = name
+    if new or 'asset_type' in data:
+        if data.get('asset_type') not in AI_TYPES:
+            raise ValueError('Choose the equipment type.')
+        a.asset_type = data['asset_type']
+    for k, n in (('unit', 120), ('service', 160), ('material', 120)):
+        if new or k in data:
+            setattr(a, k, _rc_text(data.get(k), n) or None)
+    if new or 'notes' in data:
+        a.notes = _rc_text(data.get('notes'), 2000) or None
+    if new or 'sce' in data:
+        a.sce = bool(data.get('sce', True))
+    for k, label, lo, hi in (('design_pressure_bar', 'Design pressure', -1, 2000), ('design_temp_c', 'Design temperature', -273, 1200),
+                             ('nominal_thk_mm', 'Nominal thickness', 0.1, 500), ('min_thk_mm', 'Minimum thickness', 0.1, 500)):
+        if new or k in data:
+            setattr(a, k, _og3_num(data.get(k), label, lo, hi))
+    if a.nominal_thk_mm is not None and a.min_thk_mm is not None and a.min_thk_mm >= a.nominal_thk_mm:
+        raise ValueError('The minimum thickness must be less than the nominal thickness.')
+    if new or 'inspect_every_months' in data:
+        v = data.get('inspect_every_months')
+        if v in (None, ''):
+            a.inspect_every_months = AI_TYPES[a.asset_type][1]
+        else:
+            m = _rc_int(v, 1, 240)
+            if m is None:
+                raise ValueError('Inspection interval must be 1 to 240 months.')
+            a.inspect_every_months = m
+    if new or 'last_inspected' in data:
+        a.last_inspected = _ai_date(data.get('last_inspected'), 'last inspection date')
+    if 'status' in data:
+        if data['status'] not in ('in_service', 'out_of_service', 'retired'):
+            raise ValueError('Unknown status.')
+        a.status = data['status']
+
+
+@app.route('/api/og/integrity', methods=['GET', 'POST'])
+@jwt_required
+def ai_list_route():
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    cid = user.company_id
+    if request.method == 'POST':
+        if not _rc_staff(user):
+            return jsonify({'success': False, 'error': 'Only supervisors and admins can add equipment to the register.'}), 403
+        a = OgAsset(company_id=cid, created_by=user.id, status='in_service')
+        try:
+            _ai_parse(a, _in_body(), True)
+        except ValueError as e:
+            return jsonify({'success': False, 'error': str(e)}), 400
+        if OgAsset.query.filter(OgAsset.company_id == cid, func.upper(OgAsset.tag) == a.tag).first():
+            return jsonify({'success': False, 'error': f'Tag {a.tag} is already in the register.'}), 409
+        db.session.add(a)
+        db.session.commit()
+        return jsonify({'success': True, 'data': _ai_dict(a, _ai_eval(a, [], None))}), 201
+    assets = OgAsset.query.filter(OgAsset.company_id == cid, OgAsset.status != 'retired').order_by(OgAsset.unit, OgAsset.tag).limit(3000).all()
+    ids = [a.id for a in assets] or [0]
+    reads = {}
+    for r in OgAssetReading.query.filter(OgAssetReading.asset_id.in_(ids)).all():
+        reads.setdefault(r.asset_id, []).append(r)
+    defs = {}
+    for d in OgAssetDeferral.query.filter(OgAssetDeferral.asset_id.in_(ids), OgAssetDeferral.status.in_(('requested', 'approved'))).order_by(OgAssetDeferral.id).all():
+        defs[d.asset_id] = d
+    names = _in_names([d.requested_by for d in defs.values()])
+    rows = [_ai_dict(a, _ai_eval(a, reads.get(a.id, []), defs.get(a.id)), defs.get(a.id), names) for a in assets]
+    order = {'red': 0, 'amber': 1, 'grey': 2, 'green': 3}
+    rows.sort(key=lambda r: (order[r['level']], r['due'] or '9999', r['tag']))
+    today = datetime.utcnow().date()
+    sce = [r for r in rows if r['sce'] and r['status'] == 'in_service']
+    units = {}
+    for r in rows:
+        u = units.setdefault(r['unit'] or 'No unit', {'unit': r['unit'] or 'No unit', 'total': 0, 'red': 0, 'amber': 0})
+        u['total'] += 1
+        if r['level'] in ('red', 'amber'):
+            u[r['level']] += 1
+    rl = sorted([r for r in rows if r['status'] == 'in_service' and r['worst_cml'] and r['worst_cml']['remaining_life_y'] is not None],
+                key=lambda r: r['worst_cml']['remaining_life_y'])[:8]
+    stats = {'assets': len(rows), 'sce': len(sce), 'overdue': sum(1 for r in rows if r['state'] == 'overdue'),
+             'below_tmin': sum(1 for r in rows if r['state'] == 'below_tmin'), 'rl_short': sum(1 for r in rows if r['state'] == 'rl_short'),
+             'due_30d': sum(1 for r in rows if r['due'] and 0 <= (_ai_d.fromisoformat(r['due']) - today).days <= 30),
+             'deferrals_waiting': sum(1 for d in defs.values() if d.status == 'requested'),
+             'deferred': sum(1 for d in defs.values() if d.status == 'approved'),
+             'sce_compliance_pct': round(100 * sum(1 for r in sce if r['state'] not in ('overdue', 'below_tmin', 'no_data')) / len(sce)) if sce else None}
+    return jsonify({'success': True, 'data': rows, 'stats': stats, 'units': sorted(units.values(), key=lambda u: (-u['red'], -u['amber'], u['unit'])),
+                    'shortest_life': [{'id': r['id'], 'tag': r['tag'], 'name': r['name'], 'cml': r['worst_cml']['cml'],
+                                       'remaining_life_y': r['worst_cml']['remaining_life_y'], 'rate': r['worst_cml']['rate']} for r in rl],
+                    'types': [{'id': k, 'name': v[0], 'default_months': v[1]} for k, v in AI_TYPES.items()],
+                    'inspection_kinds': AI_INSPECTION_KINDS, 'results': AI_RESULTS, 'can_manage': bool(_rc_staff(user)),
+                    'method': 'Corrosion rate is the higher of the long-term and short-term rates; remaining life = (last reading - minimum thickness) / rate; '
+                              'next thickness survey by half the remaining life, at most 10 years (API 510 / 570 practice). Default intervals are a starting '
+                              'point only: set each one from your written inspection plan.'}), 200
+
+
+@app.route('/api/og/integrity/<int:aid>', methods=['GET', 'PUT'])
+@jwt_required
+def ai_one_route(aid):
+    user = request.user
+    a = _ai_get(user, aid)
+    if not a:
+        return jsonify({'success': False, 'error': 'Equipment not found.'}), 404
+    if request.method == 'PUT':
+        if not _rc_staff(user):
+            return jsonify({'success': False, 'error': 'Only supervisors and admins can change the register.'}), 403
+        data = _in_body()
+        try:
+            _ai_parse(a, data, False)
+        except ValueError as e:
+            db.session.rollback()
+            return jsonify({'success': False, 'error': str(e)}), 400
+        if 'tag' in data and OgAsset.query.filter(OgAsset.company_id == a.company_id, func.upper(OgAsset.tag) == a.tag, OgAsset.id != a.id).first():
+            db.session.rollback()
+            return jsonify({'success': False, 'error': f'Tag {a.tag} is already in the register.'}), 409
+        db.session.commit()
+    reads = OgAssetReading.query.filter(OgAssetReading.asset_id == a.id).order_by(OgAssetReading.measured_on.desc(), OgAssetReading.id.desc()).all()
+    ins = OgAssetInspection.query.filter(OgAssetInspection.asset_id == a.id).order_by(OgAssetInspection.done_on.desc()).limit(100).all()
+    defs = OgAssetDeferral.query.filter(OgAssetDeferral.asset_id == a.id).order_by(OgAssetDeferral.id.desc()).limit(50).all()
+    active = next((x for x in defs if x.status in ('requested', 'approved')), None)
+    names = _in_names([r.recorded_by for r in reads] + [i.recorded_by for i in ins] + [x.requested_by for x in defs] + [x.decided_by for x in defs])
+    out = _ai_dict(a, _ai_eval(a, reads, active), active, names, full=True)
+    out['readings'] = [{'id': r.id, 'cml': r.cml, 'measured_on': r.measured_on.isoformat(), 'thickness_mm': r.thickness_mm, 'method': r.method, 'note': r.note,
+                        'by': names.get(r.recorded_by)} for r in reads[:500]]
+    out['inspections'] = [{'id': i.id, 'done_on': i.done_on.isoformat(), 'kind': i.kind, 'kind_name': AI_INSPECTION_KINDS.get(i.kind, i.kind), 'result': i.result,
+                           'result_name': AI_RESULTS.get(i.result, i.result), 'findings': i.findings, 'inspector': i.inspector} for i in ins]
+    out['deferrals'] = [{'id': x.id, 'status': x.status, 'reason': x.reason, 'risk': x.risk, 'mitigation': x.mitigation,
+                         'old_due': x.old_due.isoformat() if x.old_due else None, 'new_due': x.new_due.isoformat(), 'requested_by': names.get(x.requested_by),
+                         'decided_by': names.get(x.decided_by), 'decision_note': x.decision_note, 'created_at': _in_iso(x.created_at)} for x in defs]
+    return jsonify({'success': True, 'data': out, 'can_manage': bool(_rc_staff(user)), 'me': user.id}), 200
+
+
+@app.route('/api/og/integrity/<int:aid>/readings', methods=['POST'])
+@jwt_required
+def ai_readings_route(aid):
+    """{cml, measured_on, thickness_mm, method, note} or {rows: 'CML,date,mm' lines pasted from the UT survey sheet}."""
+    user = request.user
+    a = _ai_get(user, aid)
+    if not a:
+        return jsonify({'success': False, 'error': 'Equipment not found.'}), 404
+    data = _in_body()
+    items = []
+    try:
+        if isinstance(data.get('rows'), str) and data['rows'].strip():
+            for n, line in enumerate(data['rows'].strip().splitlines()[:2000], 1):
+                parts = [x.strip() for x in re.split(r'[,;\t]', line) if x.strip()]
+                if len(parts) < 3 or (n == 1 and not re.search(r'\d', parts[2])):
+                    continue
+                items.append((parts[0], parts[1], parts[2]))
+            if not items:
+                raise ValueError('No readings found. Use one line per reading: CML, date, thickness in mm.')
+        else:
+            items.append((data.get('cml'), data.get('measured_on'), data.get('thickness_mm')))
+        rows = []
+        for n, (cml, when, mm) in enumerate(items, 1):
+            cml = _rc_text(cml, 40).upper()
+            if not cml:
+                raise ValueError(f'Line {n}: give the CML (monitoring point) name.')
+            t = _og3_num(mm, f'Line {n} thickness', 0.1, 500)
+            if t is None:
+                raise ValueError(f'Line {n}: give the thickness in mm.')
+            if a.nominal_thk_mm and t > a.nominal_thk_mm * 1.25:
+                raise ValueError(f'Line {n}: {t} mm is more than 25 % above the nominal thickness {a.nominal_thk_mm} mm. Check the reading.')
+            rows.append(OgAssetReading(company_id=a.company_id, asset_id=a.id, cml=cml, measured_on=_ai_date(when, f'line {n} date', required=True),
+                                       thickness_mm=t, method=_rc_text(data.get('method'), 40) or 'UT', note=_rc_text(data.get('note'), 300) or None,
+                                       recorded_by=user.id))
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    for r in rows:
+        db.session.add(r)
+    db.session.commit()
+    reads = OgAssetReading.query.filter(OgAssetReading.asset_id == a.id).all()
+    ev = _ai_eval(a, reads, _ai_active_deferral(a.id))
+    if ev['state'] in ('below_tmin', 'rl_short'):
+        _in_notify([(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(a.company_id, user.id)],
+                   f'Integrity: {a.tag} {"below minimum thickness" if ev["state"] == "below_tmin" else "short remaining life"}'[:200],
+                   ' '.join(ev['reasons'])[:900], '/hse-management/industry/oil_gas?tab=integrity', 'critical' if ev['state'] == 'below_tmin' else 'high',
+                   email=ev['state'] == 'below_tmin')
+    return jsonify({'success': True, 'added': len(rows), 'data': _ai_dict(a, ev, full=True)}), 201
+
+
+@app.route('/api/og/integrity/readings/<int:rid>', methods=['DELETE'])
+@jwt_required
+def ai_reading_delete_route(rid):
+    user = request.user
+    r = db.session.get(OgAssetReading, rid)
+    if not r or r.company_id != getattr(user, 'company_id', None):
+        return jsonify({'success': False, 'error': 'Reading not found.'}), 404
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Only supervisors and admins can delete readings.'}), 403
+    db.session.delete(r)
+    db.session.commit()
+    return jsonify({'success': True}), 200
+
+
+@app.route('/api/og/integrity/<int:aid>/inspections', methods=['POST'])
+@jwt_required
+def ai_inspection_route(aid):
+    user = request.user
+    a = _ai_get(user, aid)
+    if not a:
+        return jsonify({'success': False, 'error': 'Equipment not found.'}), 404
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Only supervisors and admins record inspections.'}), 403
+    data = _in_body()
+    try:
+        done = _ai_date(data.get('done_on'), 'inspection date', required=True)
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    if data.get('kind') not in AI_INSPECTION_KINDS or data.get('result') not in AI_RESULTS:
+        return jsonify({'success': False, 'error': 'Choose the inspection type and the result.'}), 400
+    findings = _rc_text(data.get('findings'), 3000)
+    if data['result'] != 'pass' and len(findings) < 10:
+        return jsonify({'success': False, 'error': 'Describe what was found (at least 10 characters).'}), 400
+    i = OgAssetInspection(company_id=a.company_id, asset_id=a.id, done_on=done, kind=data['kind'], result=data['result'], findings=findings or None,
+                          inspector=_rc_text(data.get('inspector'), 120) or None, recorded_by=user.id)
+    db.session.add(i)
+    if not a.last_inspected or done >= a.last_inspected:
+        a.last_inspected = done
+    if data['result'] == 'fail':
+        a.status = 'out_of_service'
+    for d in OgAssetDeferral.query.filter(OgAssetDeferral.asset_id == a.id, OgAssetDeferral.status.in_(('requested', 'approved'))).all():
+        d.status = 'closed'
+    db.session.commit()
+    if data['result'] != 'pass':
+        _in_notify([(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(a.company_id, user.id)],
+                   f'Integrity: {a.tag} {AI_RESULTS[data["result"]].lower()}'[:200], findings[:900], '/hse-management/industry/oil_gas?tab=integrity',
+                   'critical' if data['result'] == 'fail' else 'high', email=data['result'] == 'fail')
+    return jsonify({'success': True, 'data': {'id': i.id, 'asset_status': a.status}}), 201
+
+
+@app.route('/api/og/integrity/<int:aid>/deferrals', methods=['POST'])
+@jwt_required
+def ai_deferral_route(aid):
+    user = request.user
+    a = _ai_get(user, aid)
+    if not a:
+        return jsonify({'success': False, 'error': 'Equipment not found.'}), 404
+    if _ai_active_deferral(a.id):
+        return jsonify({'success': False, 'error': 'This equipment already has a deferral requested or approved.'}), 409
+    data = _in_body()
+    reason, risk, mit = (_rc_text(data.get(k), 2000) for k in ('reason', 'risk', 'mitigation'))
+    if len(reason) < 10 or len(risk) < 10 or len(mit) < 10:
+        return jsonify({'success': False, 'error': 'Give the reason, the risk of running longer and the extra measures until the inspection (10+ characters each).'}), 400
+    reads = OgAssetReading.query.filter(OgAssetReading.asset_id == a.id).all()
+    ev = _ai_eval(a, reads, None)
+    if ev['state'] == 'below_tmin':
+        return jsonify({'success': False, 'error': 'Equipment below its minimum thickness cannot be deferred: repair it or do a fitness-for-service assessment.'}), 409
+    try:
+        new_due = _ai_date(data.get('new_due'), 'new due date', required=True, future_ok=True)
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    old = _ai_d.fromisoformat(ev['due']) if ev['due'] else None
+    base = max(old or datetime.utcnow().date(), datetime.utcnow().date())
+    if new_due <= base or (new_due - base).days > AI_MAX_DEFER_DAYS:
+        return jsonify({'success': False, 'error': f'The new date must be after the current due date and at most {AI_MAX_DEFER_DAYS} days later.'}), 400
+    if ev['ut_due'] and new_due > _ai_d.fromisoformat(ev['ut_due']):
+        return jsonify({'success': False, 'error': f"The new date is after the thickness survey date set by remaining life ({ev['ut_due']}). That date cannot be deferred."}), 409
+    d = OgAssetDeferral(company_id=a.company_id, asset_id=a.id, reason=reason, risk=risk, mitigation=mit, old_due=old, new_due=new_due,
+                        status='requested', requested_by=user.id)
+    db.session.add(d)
+    db.session.commit()
+    _in_notify([(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(a.company_id, user.id)], f'Deferral requested: {a.tag}'[:200],
+               f'{a.name}: inspection from {old} to {new_due}. {reason}'[:900], '/hse-management/industry/oil_gas?tab=integrity', 'high')
+    return jsonify({'success': True, 'data': {'id': d.id, 'status': d.status}}), 201
+
+
+@app.route('/api/og/integrity/deferrals/<int:did>', methods=['PUT'])
+@jwt_required
+def ai_deferral_decide_route(did):
+    user = request.user
+    d = db.session.get(OgAssetDeferral, did)
+    if not d or d.company_id != getattr(user, 'company_id', None):
+        return jsonify({'success': False, 'error': 'Deferral not found.'}), 404
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Only supervisors and admins decide deferrals.'}), 403
+    if d.status != 'requested':
+        return jsonify({'success': False, 'error': 'This deferral has already been decided.'}), 409
+    if d.requested_by == user.id:
+        return jsonify({'success': False, 'error': 'The person who asked for the deferral cannot approve it.'}), 403
+    data = _in_body()
+    if data.get('decision') not in ('approve', 'reject'):
+        return jsonify({'success': False, 'error': 'Approve or reject.'}), 400
+    note = _rc_text(data.get('note'), 1000)
+    if data['decision'] == 'reject' and len(note) < 5:
+        return jsonify({'success': False, 'error': 'Say why it is rejected.'}), 400
+    d.status = 'approved' if data['decision'] == 'approve' else 'rejected'
+    d.decided_by, d.decided_at, d.decision_note = user.id, datetime.utcnow(), note or None
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'id': d.id, 'status': d.status}}), 200
+
+
+# CAPA from an integrity problem
+CAPA_RAISE_SOURCES = CAPA_RAISE_SOURCES + ('integrity',)
+CAPA_SOURCE_NAMES.update({'integrity': 'Asset integrity'})
+_capa_source_text_before_ai = _capa_source_text
+
+
+def _capa_source_text(user, kind, sid, key):
+    if kind == 'integrity':
+        a = _ai_get(user, sid) if sid else None
+        if not a:
+            return None
+        ev = _ai_eval(a, OgAssetReading.query.filter(OgAssetReading.asset_id == a.id).all(), _ai_active_deferral(a.id))
+        return (f'{a.tag} {a.name}{" (" + a.unit + ")" if a.unit else ""}: ' + ' '.join(ev['reasons']))[:4000], a.id
+    return _capa_source_text_before_ai(user, kind, sid, key)
 
 
 # =====================================================================================================
