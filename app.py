@@ -14754,6 +14754,7 @@ def verify_email_endpoint():
             db.session.delete(verification)
             db.session.commit()
             logger.info(f"✅ Admin email verified, awaiting approval: {user.email} (ID: {user.id})")
+            _onb_welcome_later(user.id)
             return jsonify({
                 'success': True,
                 'message': 'Email verified. Your administrator account is now waiting for approval by the SafeTrack Pro team. '
@@ -14785,6 +14786,7 @@ def verify_email_endpoint():
         db.session.commit()
 
         logger.info(f"✅ User activated: {user.email} (ID: {user.id})")
+        _onb_welcome_later(user.id)
 
         # ✅ Create access token
         from flask_jwt_extended import create_access_token
@@ -181436,6 +181438,322 @@ def tw_action_route(tid):
 
 
 # =====================================================================================================
+# ONBOARDING WELCOME EMAIL (2026-12-06)
+# Sent once per user when the account becomes real: email verified, or a social sign-up. It carries the product tour
+# (EN / FR / AR), the step-by-step tutorials, the AI site check video, and how to reach support (e-mail and WhatsApp).
+# Sent in a background thread a few seconds later so sign-up is never slowed; a setting row stops a second send.
+# =====================================================================================================
+ONB_SITE = 'https://www.safetrackproglobal.com'
+ONB_SUPPORT_EMAIL = 'info@safetrackproglobal.com'
+ONB_WHATSAPP = ('+974 3325 1705', '97433251705')
+ONB_VIDEOS = [
+    ('Product tour (English, 2:58)', '2_Ttf7_f4uI'), ('Visite du produit (Français, 3:11)', '1Z2-Xcj8spk'), ('جولة في المنصة (العربية، 4:28)', '2x9FcgHHfqE'),
+    ('Create your free account (1:48)', 'I5GcL7fvnu8'), ('Set up your company (3:31)', 'MGGJT73M5tk'),
+    ('Plan a crane lift, start to finish (3:01)', 'UPaHF7f334w'), ('SafeTrack AI live check on real site video (0:42)', 'Os6AXVK-ll0'),
+]
+
+
+def _onb_html(user):
+    from html import escape as esc
+    name = esc((getattr(user, 'name', None) or '').split(' ')[0] or 'there')
+    admin = getattr(user, 'user_type', '') == 'admin' and getattr(user, 'approval_status', '') != 'approved'
+    vids = ''.join(f'<tr><td style="padding:6px 0"><a href="https://youtu.be/{vid}" style="color:#1561c9;font-weight:600;text-decoration:none">&#9654; {esc(t)}</a></td></tr>'
+                   for t, vid in ONB_VIDEOS)
+    steps = ('<li>Wait for our approval email (usually within 24 hours), then sign in.</li>' if admin else
+             f'<li><a href="{ONB_SITE}/login" style="color:#1561c9">Sign in</a> and open your dashboard.</li>')
+    return f"""<div style="font-family:Segoe UI,Arial,sans-serif;max-width:620px;margin:auto;color:#17324d">
+  <div style="background:linear-gradient(100deg,#0d2c4f,#124a86);color:#fff;padding:22px 24px;border-radius:12px 12px 0 0">
+    <div style="font-size:20px;font-weight:700">Welcome to SafeTrackPro Global, {name}</div>
+    <div style="font-size:14px;opacity:.85;margin-top:4px">Your account is ready. Here is how to get value from it in the first 10 minutes.</div>
+  </div>
+  <div style="border:1px solid #e3eaf2;border-top:0;padding:20px 24px;border-radius:0 0 12px 12px">
+    <p style="margin-top:0"><b>Start here</b></p>
+    <ol style="padding-left:18px;margin-top:0">{steps}
+      <li>Run a <b>Ready Check</b> before your next high-risk job (2 minutes on a phone).</li>
+      <li>Report one incident or near miss, or upload a site photo to <b>Site Check</b> and let the AI find the safety problems.</li></ol>
+    <p><b>Watch how it works</b> (short videos recorded in the real app)</p>
+    <table style="border-collapse:collapse">{vids}</table>
+    <p style="margin-top:18px"><b>Need help? We answer quickly.</b><br>
+      E-mail: <a href="mailto:{ONB_SUPPORT_EMAIL}" style="color:#1561c9">{ONB_SUPPORT_EMAIL}</a><br>
+      WhatsApp: <a href="https://wa.me/{ONB_WHATSAPP[1]}" style="color:#1561c9">{ONB_WHATSAPP[0]}</a></p>
+    <p style="font-size:12px;color:#55697f;margin-bottom:0">You receive this once because you created an account at {ONB_SITE.replace('https://', '')}.</p>
+  </div></div>"""
+
+
+def _onb_send(user_id):
+    """Background: send the welcome e-mail once. Never raises."""
+    import time as _t
+    _t.sleep(4)
+    with app.app_context():
+        try:
+            u = db.session.get(User, user_id)
+            if not u or not getattr(u, 'email', None):
+                return
+            key = f'onboard_welcome:{u.id}'
+            if _DmSettings.query.filter_by(setting_key=key).first():
+                return
+            _dm_setting_put('onboard_welcome', u.id, {'sent_at': datetime.utcnow().isoformat()}, u.id)   # claim first: no double send
+            db.session.commit()
+            ok = send_email(to=u.email, subject='Welcome to SafeTrackPro Global: videos and support to get started', body=_onb_html(u))
+            logger.info(f'onboarding welcome to user {u.id}: {"sent" if ok else "not sent"}')
+        except Exception as e:
+            db.session.rollback()
+            logger.error(f'onboarding welcome failed for user {user_id}: {e}')
+        finally:
+            db.session.remove()
+
+
+def _onb_welcome_later(user_id):
+    if os.environ.get('ONBOARDING_EMAIL', '1') == '0' or not user_id:
+        return
+    try:
+        threading.Thread(target=_onb_send, args=(user_id,), daemon=True).start()
+    except Exception as e:
+        logger.error(f'onboarding thread: {e}')
+
+
+# =====================================================================================================
+# MINING: FATAL RISK CONTROL ROOM (2026-12-06)
+# One answer for the people who run the mine: which fatal risks are not under control right now, and why.
+# Built only from the company's own records in the mining modules: critical control verifications, ground TARPs,
+# slope / tailings monitoring, blasts, fleet pre-starts, fit-for-shift checks, refuges and exposure samples.
+# Each fatal risk gets red / amber / green with the reasons, and a ranked "act today" list. One-page PDF for the
+# executive team and an opt-in Monday e-mail (company setting mining_brief).
+# =====================================================================================================
+CR_STALE_DAYS = 30
+
+
+def _cr_build(cid, now=None):
+    now = now or datetime.utcnow()
+    since90 = now - timedelta(days=90)
+    rows, acts = {}, []
+
+    def row(key, name, desc=''):
+        if key not in rows:
+            rows[key] = {'key': key, 'name': name, 'description': desc, 'level': 'green', 'reasons': [], 'verification': None, 'tab': 'controls'}
+        return rows[key]
+
+    def flag(r, level, text, tab, weight):
+        order = {'green': 0, 'grey': 1, 'amber': 2, 'red': 3}
+        if order[level] > order[r['level']]:
+            r['level'] = level
+        r['reasons'].append({'level': level, 'text': text, 'tab': tab})
+        acts.append({'risk': r['name'], 'level': level, 'text': text, 'tab': tab, 'weight': weight})
+
+    # 1. fatal risks and their critical control verifications
+    risks = MnRisk.query.filter(MnRisk.company_id == cid, MnRisk.active.is_(True)).all()
+    vers = MnVerification.query.filter(MnVerification.company_id == cid, MnVerification.created_at >= since90).all()
+    open_fail = MnVerification.query.filter(MnVerification.company_id == cid, MnVerification.result == 'failed', MnVerification.action_status == 'open').all()
+    for rk in risks:
+        r = row(f'risk:{rk.id}', rk.name, rk.description or '')
+        mine = [v for v in vers if v.risk_id == rk.id]
+        last = max((v.created_at for v in mine), default=None)
+        failed = [v for v in mine if v.result == 'failed']
+        r['verification'] = {'checks_90d': len(mine), 'failed_90d': len(failed), 'last': _in_iso(last),
+                             'effective_pct': round(100 * (len(mine) - len(failed)) / len(mine)) if mine else None}
+        for v in [x for x in open_fail if x.risk_id == rk.id][:5]:
+            ctrl = {c['id']: c['text'] for c in _tbt_json(rk.controls, [])}
+            bad = [ctrl.get(k, k) for k, a in _tbt_json(v.answers, {}).items() if (a or {}).get('value') == 'no']
+            flag(r, 'red', f'Critical control failed at {v.area} ({v.created_at:%d %b}): {"; ".join(bad[:2])[:200]}. Action still open.', 'controls', 100)
+        if not mine:
+            flag(r, 'amber', 'No critical control verification in the last 90 days: nobody has checked the controls are working.', 'controls', 40)
+        elif last < now - timedelta(days=CR_STALE_DAYS):
+            flag(r, 'amber', f'Last verification {(now - last).days} days ago (over {CR_STALE_DAYS}).', 'controls', 35)
+    by_name = lambda word: next((r for r in rows.values() if word in r['name'].lower()), None)
+    ground = by_name('ground') or row('ground', 'Fall of ground')
+    vehicle = by_name('vehicle') or row('vehicle', 'Vehicle and mobile equipment interaction')
+    blast = by_name('blast') or by_name('explosive') or row('blast', 'Explosives and blasting')
+    fire = by_name('fire')
+    # 2. ground TARPs
+    for t in MnTarp.query.filter(MnTarp.company_id == cid, MnTarp.active.is_(True)).all():
+        if t.level in ('red', 'amber'):
+            flag(ground, t.level, f'{t.name}{" (" + t.location + ")" if t.location else ""}: TARP at {t.level.upper()} - follow the {t.level} actions.', 'tarp', 95 if t.level == 'red' else 60)
+    # 3. slope / tailings monitoring
+    slope = None
+    pts = MnMonitorPoint.query.filter(MnMonitorPoint.company_id == cid, MnMonitorPoint.active.is_(True)).all()
+    for p in pts:
+        rd = MnMonitorReading.query.filter(MnMonitorReading.point_id == p.id).order_by(MnMonitorReading.at).all()
+        an = _mn_analyse(p, rd)
+        if an['level'] in ('red', 'amber'):
+            slope = slope or row('slope', 'Slope, dam and tailings stability', 'Movement and water levels against the trigger levels.')
+            slope['tab'] = 'monitoring'
+            pf = f" Predicted failure around {an['predicted_failure'][:10]} (inverse velocity)." if an.get('predicted_failure') else ''
+            flag(slope, an['level'], f"{p.name} ({p.structure}): {'; '.join(an['reasons'][:2])}.{pf}", 'monitoring', 98 if an['level'] == 'red' else 65)
+    # 4. blasting
+    for b in MnBlast.query.filter(MnBlast.company_id == cid, MnBlast.status.in_(('planned', 'fired'))).all():
+        if b.misfire and not b.reentry_at:
+            flag(blast, 'red', f'{b.ref} at {b.location}: misfire reported, area still closed.', 'blast', 97)
+        elif b.status == 'planned' and now <= b.planned_at <= now + timedelta(hours=24):
+            posts = _tbt_json(b.posts, [])
+            open_p = [p_['name'] for p_ in posts if not p_.get('cleared_at')]
+            if open_p:
+                flag(blast, 'amber', f'{b.ref} at {b.location} fires {b.planned_at:%d %b %H:%M} UTC: {len(open_p)} of {len(posts)} guard posts not yet cleared.', 'blast', 50)
+    # 5. fleet pre-starts
+    fleet = EquipmentItem.query.filter(EquipmentItem.company_id == cid, EquipmentItem.category.in_(MN_FLEET_CATS), EquipmentItem.status != 'retired').all()
+    down = [e.tag_no for e in fleet if e.status == 'out_of_service']
+    unchecked = [e.tag_no for e in fleet if e.status != 'out_of_service' and not (e.last_inspected_at and (now - e.last_inspected_at).total_seconds() < MN_SHIFT_HOURS * 3600)]
+    if unchecked:
+        flag(vehicle, 'amber', f'{len(unchecked)} of {len(fleet)} machines have no pre-start this shift: {", ".join(unchecked[:6])}.', 'fleet', 45)
+    if down:
+        vehicle['reasons'].append({'level': 'grey', 'text': f'Out of service (tagged out, not a risk while parked): {", ".join(down[:6])}.', 'tab': 'fleet'})
+    # 6. fit for shift
+    unfit = MnFatigue.query.filter(MnFatigue.company_id == cid, MnFatigue.result.in_(('not_fit', 'at_risk')), MnFatigue.shift_end >= now).all()
+    if unfit:
+        nf = sum(1 for f in unfit if f.result == 'not_fit')
+        flag(vehicle, 'red' if nf else 'amber', f'{len(unfit)} people on shift now failed or are at risk in the fit-for-shift check ({nf} not fit).', 'fatigue', 80 if nf else 40)
+    # 7. refuges
+    if fire is not None:
+        for rf in MnRefuge.query.filter(MnRefuge.company_id == cid, MnRefuge.active.is_(True)).all():
+            d = _mn_refuge_dict(rf, now)
+            if not d['usable']:
+                flag(fire, 'red' if d['last_ok'] is False else 'amber', f"Refuge {rf.name} ({rf.area}) not ready: {'check overdue' if d['overdue'] else 'last check failed'}.", 'tagboard', 70)
+    # 8. health: silica and dust over the limit (90 days)
+    over = MnSample.query.filter(MnSample.company_id == cid, MnSample.result == 'over', MnSample.sampled_on >= (now - timedelta(days=90)).date()).all()
+    if over:
+        h = row('health', 'Respirable dust and silica (long-term fatal disease)', 'Silicosis and lung cancer from respirable crystalline silica.')
+        h['tab'] = 'exposure'
+        segs = sorted({s.seg for s in over})
+        flag(h, 'amber', f'{len(over)} samples over the exposure limit in 90 days ({", ".join(segs[:3])}): improve dust controls, check respirator fit.', 'exposure', 55)
+    out = [r for r in rows.values()]
+    order = {'red': 0, 'amber': 1, 'grey': 2, 'green': 3}
+    for r in out:
+        if r['level'] == 'green' and not r['reasons'] and r['verification'] and r['verification']['checks_90d']:
+            r['reasons'].append({'level': 'green', 'text': f"{r['verification']['checks_90d']} verifications in 90 days, {r['verification']['effective_pct']}% effective; nothing open.", 'tab': 'controls'})
+    out.sort(key=lambda r: (order[r['level']], r['name']))
+    acts.sort(key=lambda a: -a['weight'])
+    counts = {k: sum(1 for r in out if r['level'] == k) for k in ('red', 'amber', 'green')}
+    return {'generated_at': now.isoformat() + 'Z', 'risks': out, 'act_today': acts[:10], 'counts': counts,
+            'basis': 'Built only from your own records in the mining modules: critical control verifications, ground TARPs, slope and '
+                     'tailings monitoring, blasts, fleet pre-starts, fit-for-shift checks, refuges and exposure samples. A green risk only '
+                     'means nothing in these records points to a problem; it is not a guarantee.'}
+
+
+@app.route('/api/mining/control-room', methods=['GET'])
+@jwt_required
+def cr_route():
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'The control room is for supervisors, managers and admins.'}), 403
+    d = _cr_build(user.company_id)
+    d['brief'] = _dm_setting_get('mining_brief', user.company_id, {'weekly': False, 'last_sent': None})
+    return jsonify({'success': True, 'data': d}), 200
+
+
+@app.route('/api/mining/control-room/brief', methods=['PUT'])
+@jwt_required
+def cr_brief_route():
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    if not _ov_company_scope(user) and (getattr(user, 'user_type', '') or '') != 'admin':
+        return jsonify({'success': False, 'error': 'Only company admins can change the weekly brief.'}), 403
+    s = _dm_setting_get('mining_brief', user.company_id, {'weekly': False, 'last_sent': None})
+    s['weekly'] = bool(_in_body().get('weekly'))
+    _dm_setting_put('mining_brief', user.company_id, s, user.id)
+    db.session.commit()
+    return jsonify({'success': True, 'data': s}), 200
+
+
+def _cr_html(d, company_name, for_email=False):
+    from html import escape as esc
+    col = {'red': '#cf1322', 'amber': '#d48806', 'green': '#389e0d', 'grey': '#8c8c8c'}
+    lab = {'red': 'NOT UNDER CONTROL', 'amber': 'WATCH', 'green': 'No problem found', 'grey': '-'}
+    rows = ''.join(
+        f'<tr><td style="padding:6px 8px;border-bottom:1px solid #eee;width:34%"><b>{esc(r["name"])}</b></td>'
+        f'<td style="padding:6px 8px;border-bottom:1px solid #eee;width:18%"><span style="color:#fff;background:{col[r["level"]]};padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700">{lab[r["level"]]}</span></td>'
+        f'<td style="padding:6px 8px;border-bottom:1px solid #eee;font-size:12px">{"<br>".join(esc(x["text"]) for x in r["reasons"][:3]) or "-"}</td></tr>'
+        for r in d['risks'])
+    acts = ''.join(f'<li style="margin-bottom:4px"><b style="color:{col[a["level"]]}">{esc(a["risk"])}:</b> {esc(a["text"])}</li>' for a in d['act_today'][:6])
+    c = d['counts']
+    link = f'<p><a href="{ONB_SITE}/hse-management/industry/mining?tab=controlroom" style="color:#1561c9">Open the control room</a></p>' if for_email else ''
+    return f"""<div style="font-family:Segoe UI,Arial,sans-serif;color:#17324d;max-width:760px">
+  <div style="background:#0d2c4f;color:#fff;padding:16px 20px;border-radius:10px">
+    <div style="font-size:12px;opacity:.8">{esc(company_name or '')} · Fatal risk control room · {d['generated_at'][:10]}</div>
+    <div style="font-size:20px;font-weight:700;margin-top:4px">{c['red']} fatal risk{'s' if c['red'] != 1 else ''} not under control, {c['amber']} to watch, {c['green']} with no problem found</div>
+  </div>
+  <h3 style="margin:16px 0 6px">Act today</h3><ol style="padding-left:18px;margin:0">{acts or '<li>Nothing urgent in the records.</li>'}</ol>
+  <h3 style="margin:16px 0 6px">Every fatal risk</h3><table style="border-collapse:collapse;width:100%">{rows}</table>
+  {link}<p style="font-size:11px;color:#55697f">{esc(d['basis'])}</p></div>"""
+
+
+@app.route('/api/mining/control-room.pdf', methods=['GET'])
+@jwt_required
+def cr_pdf_route():
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'The control room is for supervisors, managers and admins.'}), 403
+    import pdf_edit_engine
+    comp = db.session.get(Company, user.company_id)
+    html_ = '<html><body style="margin:24px">' + _cr_html(_cr_build(user.company_id), getattr(comp, 'name', '')) + '</body></html>'
+    try:
+        pdf = pdf_edit_engine.html_to_pdf(html_)
+    except Exception as e:
+        logger.error(f'control room pdf: {e}')
+        return jsonify({'success': False, 'error': 'Could not create the PDF.'}), 500
+    from flask import Response
+    return Response(pdf, mimetype='application/pdf', headers={'Content-Disposition': f'attachment; filename="fatal-risk-control-room-{datetime.utcnow():%Y-%m-%d}.pdf"'})
+
+
+def _cr_weekly(now=None):
+    """Monday brief to company admins of companies that switched it on. Returns how many companies were sent."""
+    now = now or datetime.utcnow()
+    if now.weekday() != 0:
+        return 0
+    n = 0
+    for row_ in _DmSettings.query.filter(_DmSettings.setting_key.like('mining_brief:%')).all():
+        try:
+            cid = int(row_.setting_key.split(':', 1)[1])
+            s = _dm_setting_get('mining_brief', cid, {'weekly': False, 'last_sent': None})
+            if not s.get('weekly') or (s.get('last_sent') and s['last_sent'][:10] >= (now - timedelta(days=6)).date().isoformat()):
+                continue
+            comp = db.session.get(Company, cid)
+            d = _cr_build(cid, now)
+            html_ = _cr_html(d, getattr(comp, 'name', ''), for_email=True)
+            subj = f"Monday fatal risk brief: {d['counts']['red']} not under control, {d['counts']['amber']} to watch"
+            admins = [u for u in _TbtUser.query.filter(_TbtUser.company_id == cid).all()
+                      if getattr(u, 'is_active', True) is not False and ((getattr(u, 'user_type', '') or '') in OV_COMPANY_TYPES or (getattr(u, 'user_type', '') == 'admin'))]
+            for u in admins[:20]:
+                if getattr(u, 'email', None):
+                    send_email(to=u.email, subject=subj, body=html_)
+            s['last_sent'] = now.isoformat()
+            _dm_setting_put('mining_brief', cid, s, None)
+            db.session.commit()
+            n += 1
+        except Exception as e:
+            db.session.rollback()
+            logger.error(f'mining weekly brief: {e}')
+    return n
+
+
+def _cr_loop():
+    time.sleep(900)
+    while True:
+        try:
+            with app.app_context():
+                _cr_weekly()
+        except Exception as e:
+            logger.error(f'mining brief loop: {e}')
+        finally:
+            try:
+                with app.app_context():
+                    db.session.remove()
+            except Exception:
+                pass
+        time.sleep(3600)
+
+
+if os.environ.get('READY_CHECK_WATCHER', '1') == '1':
+    threading.Thread(target=_cr_loop, name='mining-brief', daemon=True).start()
+
+
+# =====================================================================================================
 # INDUSTRY HAZARD REGISTERS (2026-12-05)
 # "Hazards and controls" used one 8-item generic list for every industry. Each industry now has its own register
 # (industry_hazards.py): hazards, controls by hierarchy, critical control checks, the matching Ready Check and tool,
@@ -181751,6 +182069,7 @@ def social_complete_signup():
                                     last_used_at=now))
     label = _sa.PROVIDERS.get(info['p'], {}).get('label', info['p'])
     logger.info(f"Social sign-up ({info['p']}): user {user.id} type={user.user_type}")
+    _onb_welcome_later(user.id)
 
     if user.user_type == 'admin':
         db.session.commit()
