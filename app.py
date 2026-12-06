@@ -181999,6 +181999,297 @@ def cr_briefing_route():
 
 
 # =====================================================================================================
+# ESG PART 2 (2026-12-06): charts, climate and weather risk from the weather API, AI-written ESG narrative.
+# Charts come from the same records as the figures. Climate: live conditions and the 48-hour outlook for a site
+# (WeatherAPI via the weather safety analysis) plus the company's own weather-related incidents this year, as
+# physical climate risk signals (TCFD / IFRS S2 "acute physical risk"). The AI narrative is a draft written only
+# from the figures and weather findings passed to it; missing figures stay "not measured".
+# =====================================================================================================
+ESG_WEATHER_WORDS = ('heat', 'heat stress', 'heatstroke', 'dehydrat', 'storm', 'flood', 'lightning', 'wind', 'rain', 'dust storm', 'harmattan', 'cyclone', 'hot weather')
+
+
+def _esg_charts(cid, year):
+    start, end = datetime(year, 1, 1), datetime(year + 1, 1, 1)
+    months = [f'{year}-{m:02d}' for m in range(1, 13)]
+    ghg = {m: {1: 0.0, 2: 0.0, 3: 0.0} for m in months}
+    try:
+        for g in GhgEntry.query.filter(GhgEntry.company_id == cid, GhgEntry.period >= start.date(), GhgEntry.period < end.date()).all():
+            ghg[f'{g.period:%Y-%m}'][g.scope] += g.co2e_kg / 1000
+    except Exception as e:
+        db.session.rollback(); logger.warning(f'esg charts ghg: {e}')
+    inj = {m: {'recordable': 0, 'near_miss': 0, 'other': 0} for m in months}
+    try:
+        I = _CapaIncident
+        incs = I.query.filter(I.company_id == cid, I.date_occurred >= start, I.date_occurred < end).all()
+        outs = {o.incident_id: o for o in IncidentOutcome.query.filter(IncidentOutcome.incident_id.in_([i.id for i in incs] or [0])).all()}
+        for i in incs:
+            k = f'{i.date_occurred:%Y-%m}'
+            o = outs.get(i.id)
+            if o and o.outcome in KPI_RECORDABLE:
+                inj[k]['recordable'] += 1
+            elif _kpi_is_near_miss(i) or (o and o.outcome == 'none'):
+                inj[k]['near_miss'] += 1
+            else:
+                inj[k]['other'] += 1
+    except Exception as e:
+        db.session.rollback(); logger.warning(f'esg charts incidents: {e}')
+    legal = {}
+    try:
+        for x in LegalObligation.query.filter(LegalObligation.company_id == cid, LegalObligation.status != 'not_applicable').all():
+            legal[LG_STATUS.get(x.status, x.status)] = legal.get(LG_STATUS.get(x.status, x.status), 0) + 1
+    except Exception as e:
+        db.session.rollback(); logger.warning(f'esg charts legal: {e}')
+    voice = {}
+    try:
+        for w in WorkplaceVoiceReport.query.filter(WorkplaceVoiceReport.company_id == cid, WorkplaceVoiceReport.created_at >= start,
+                                                   WorkplaceVoiceReport.created_at < end, WorkplaceVoiceReport.duplicate_of.is_(None)).all():
+            lab = WV_STATUS_LABEL.get(w.status, w.status)
+            voice[lab] = voice.get(lab, 0) + 1
+    except Exception as e:
+        db.session.rollback(); logger.warning(f'esg charts voice: {e}')
+    trend = []
+    for y in range(year - 3, year + 1):
+        m = {x['label']: x['value'] for x in _esg_build(cid, y)['metrics']}
+        s1, s2 = m.get('Direct (Scope 1) GHG emissions'), m.get('Energy indirect (Scope 2) GHG emissions')
+        trend.append({'year': y, 'scope12_t': round((s1 or 0) + (s2 or 0), 2) if (s1 is not None or s2 is not None) else None,
+                      'recordable_rate': m.get('Recordable injury rate'), 'ltifr': m.get('Lost time injury frequency rate'),
+                      'legal_pct': m.get('Legal obligations assessed as compliant')})
+    return {'ghg_monthly': [{'month': k, 'scope1': round(v[1], 3), 'scope2': round(v[2], 3), 'scope3': round(v[3], 3)} for k, v in ghg.items()],
+            'incidents_monthly': [{'month': k, **v} for k, v in inj.items()],
+            'legal_status': [{'status': k, 'count': v} for k, v in sorted(legal.items(), key=lambda kv: -kv[1])],
+            'voice_status': [{'status': k, 'count': v} for k, v in sorted(voice.items(), key=lambda kv: -kv[1])],
+            'trend': trend}
+
+
+@app.route('/api/esg/charts', methods=['GET'])
+@jwt_required
+def esg_charts_route():
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'ESG reporting is for managers and admins.'}), 403
+    y = _esg_year()
+    if y is None:
+        return jsonify({'success': False, 'error': 'Choose a year up to this year.'}), 400
+    return jsonify({'success': True, 'data': _esg_charts(user.company_id, y)}), 200
+
+
+def _esg_climate(user, location, year):
+    """Weather now + 48 h outlook for the site and the company's weather-related incidents this year."""
+    data = weather_cache.get(f'ws_raw_{location}') if location else None
+    if not data:
+        data = _ws_fetch_raw(location)
+        if data and location:
+            weather_cache.set(f'ws_raw_{location}', data)
+    out = {'available': False, 'location': None, 'signals': [], 'incidents': None, 'note': None}
+    if isinstance(data, dict) and data.get('current'):
+        a = _ws.analyse(data, today=None, lifts=[])
+        out.update(available=True, location=a['location'], overall=a['overall'], overall_text=a['overall_text'], headline=a['headline'], now=a['now'],
+                   alerts=a['official_alerts'], hourly=[{'time': f"{h.get('date', '')} {h.get('time', '')}".strip(), 'temp_c': h.get('temp_c'), 'feels_c': h.get('feels_c'),
+                                                         'gust_ms': h.get('gust_ms'), 'rain_pct': h.get('rain_pct'), 'level': h.get('level')}
+                                                        for h in (a.get('hourly') or [])[:24]])
+        theme = {'heat': 'Extreme heat (acute physical risk)', 'wind': 'Strong wind and storms (acute physical risk)', 'rain': 'Heavy rain and flooding (acute physical risk)',
+                 'lightning': 'Lightning (acute physical risk)', 'air': 'Air quality (health of workers and neighbours)', 'cold': 'Cold (acute physical risk)',
+                 'uv': 'UV exposure (health)', 'visibility': 'Low visibility'}
+        for r in a['risks']:
+            k = next((t for t in theme if t in (r.get('key') or '')), None)
+            out['signals'].append({'key': r.get('key'), 'risk': theme.get(k, r.get('label')), 'level': r['level'], 'level_text': r['level_text'],
+                                   'value': r.get('value'), 'what_it_means': r.get('summary') or r.get('impact') or ''})
+    else:
+        out['note'] = 'Weather data is not available for this place right now (check the location or the WEATHERAPI_KEY setting).'
+    try:
+        I = _CapaIncident
+        start, end = datetime(year, 1, 1), datetime(year + 1, 1, 1)
+        rows = I.query.filter(I.company_id == user.company_id, I.date_occurred >= start, I.date_occurred < end).with_entities(I.title, I.description, I.incident_type).all()
+        hits = [t for t, d, k in rows if any(w in f' {t or ""} {d or ""} {k or ""} '.lower() for w in ESG_WEATHER_WORDS)]
+        out['incidents'] = {'weather_related': len(hits), 'total': len(rows), 'examples': [_rc_text(h, 120) for h in hits[:3]] if _rc_staff(user) else []}
+    except Exception as e:
+        db.session.rollback(); logger.warning(f'esg climate incidents: {e}')
+    return out
+
+
+@app.route('/api/esg/climate', methods=['GET'])
+@jwt_required
+@limiter.limit('20 per minute')
+def esg_climate_route():
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'ESG reporting is for managers and admins.'}), 403
+    y = _esg_year()
+    if y is None:
+        return jsonify({'success': False, 'error': 'Choose a year up to this year.'}), 400
+    return jsonify({'success': True, 'data': _esg_climate(user, get_location_from_request(), y)}), 200
+
+
+ESG_AI_SYSTEM = ('You write the draft narrative of a company ESG / sustainability report for its management. Use ONLY the figures and '
+                 'weather findings given. Never invent numbers, targets, certifications, policies or initiatives. When a figure is '
+                 '"not measured", say it is not measured and what to collect. Plain English, short paragraphs, no marketing words. '
+                 'Answer as JSON: {"summary": str, "environment": str, "social": str, "governance": str, "climate_risk": str, '
+                 '"priorities": [str, up to 6], "data_gaps": [str, up to 6]}.')
+
+
+@app.route('/api/esg/ai-narrative', methods=['POST'])
+@jwt_required
+@limiter.limit('10 per hour')
+def esg_ai_route():
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'ESG reporting is for managers and admins.'}), 403
+    body = _in_body()
+    now = datetime.utcnow()
+    y = _rc_int(body.get('year') or now.year, 2000, now.year)
+    if y is None:
+        return jsonify({'success': False, 'error': 'Choose a year up to this year.'}), 400
+    d = _esg_build(user.company_id, y)
+    location = _rc_text(body.get('location'), 120) or None
+    clim = _esg_climate(user, location, y) if location or body.get('use_ip') else {'available': False, 'signals': [], 'incidents': None}
+    comp = db.session.get(Company, user.company_id)
+    lines = [f"Company: {getattr(comp, 'name', '')} (industry: {getattr(comp, 'industry', None) or 'not given'}). Reporting year: {y}.",
+             f"Data completeness: {d['completeness_pct']}% ({d['measured']} of {d['total']} figures measured).", 'Figures:']
+    for m in d['metrics']:
+        lines.append(f"- [{m['pillar']}] {m['code']} {m['label']}: {m['value'] if m['measured'] else 'not measured'} {m['unit'] or ''}"
+                     + (f" ({m['note']})" if m['note'] else ''))
+    if clim.get('available'):
+        lines.append(f"Weather at {clim['location'].get('name')}, {clim['location'].get('country')} now and next 48 h: {clim['headline']}")
+        for s in clim['signals'][:8]:
+            lines.append(f"- {s['risk']}: {s['level_text']}" + (f" ({s['value']})" if s.get('value') is not None else ''))
+    if clim.get('incidents'):
+        lines.append(f"Weather-related incidents this year: {clim['incidents']['weather_related']} of {clim['incidents']['total']} incidents.")
+    prompt = '\n'.join(lines)
+    try:
+        parsed, _mi, _usage, _dur = call_gemini(prompt, system_instruction=ESG_AI_SYSTEM, json_mode=True, temperature=0.3, max_tokens=3000,
+                                                feature='esg_narrative', use_cache=False, current_user=user, company_id=user.company_id)
+    except Exception as e:
+        logger.warning(f'esg ai: {str(e)[:300]}')
+        return jsonify({'success': False, 'error': 'The AI writer is not available right now. The figures and charts are still complete.'}), 503
+    if not isinstance(parsed, dict) or not _rc_text(parsed.get('summary'), 4000):
+        return jsonify({'success': False, 'error': 'The AI came back empty. Try again in a minute.'}), 502
+    clean = {k: _rc_text(parsed.get(k), 4000) for k in ('summary', 'environment', 'social', 'governance', 'climate_risk')}
+    for k in ('priorities', 'data_gaps'):
+        clean[k] = [_rc_text(x, 400) for x in (parsed.get(k) or []) if isinstance(x, str) and _rc_text(x, 400)][:6]
+    return jsonify({'success': True, 'data': {'year': y, 'narrative': clean, 'used_weather': bool(clim.get('available')),
+                                              'note': 'AI-written draft from your figures. Check every sentence before you publish it.'}}), 200
+
+
+# =====================================================================================================
+# ESG DATA CHECKER (2026-12-06): finds what would make an ESG figure wrong before it is published.
+# Rules (each one visible to the user with the fix): missing months of hours worked, incidents without an injury
+# outcome, GHG spikes and missing months (from the GHG inventory checks), year-on-year jumps over 50 %, legal
+# obligations never assessed or past their review date, hazardous waste stored past its limit, overdue CAPAs,
+# no training records. Confidence: 100 minus 15 per error and 5 per warning (floor 0); the rule is shown on the page.
+# =====================================================================================================
+def _esg_checks(cid, year):
+    now = datetime.utcnow()
+    today = now.date()
+    start, end = datetime(year, 1, 1), datetime(year + 1, 1, 1)
+    last_m = 12 if year < today.year else max(1, today.month - 1)
+    out = []
+
+    def add(level, area, text, fix, link):
+        out.append({'level': level, 'area': area, 'text': text, 'fix': fix, 'link': link})
+
+    def safe(fn):
+        try:
+            fn()
+        except Exception as e:
+            db.session.rollback()
+            logger.warning(f'esg checks: {e}')
+
+    def hours():
+        rows = ManHours.query.filter(ManHours.company_id == cid, ManHours.date >= start, ManHours.date < end).with_entities(ManHours.date).all()
+        have = {d.month for (d,) in rows}
+        if not have:
+            add('error', 'Hours worked', f'No hours worked recorded for {year}: injury rates and GHG intensity cannot be calculated.',
+                'Enter monthly hours worked.', '/analytics')
+            return
+        miss = [datetime(year, m, 1).strftime('%b') for m in range(1, last_m + 1) if m not in have]
+        if miss:
+            add('warning', 'Hours worked', f'No hours for {", ".join(miss)}: rates per million hours come out too high.', 'Enter the missing months.', '/analytics')
+
+    def outcomes():
+        I = _CapaIncident
+        ids = [i for (i,) in I.query.filter(I.company_id == cid, I.date_occurred >= start, I.date_occurred < end).with_entities(I.id).all()]
+        if ids:
+            done = IncidentOutcome.query.filter(IncidentOutcome.incident_id.in_(ids)).count()
+            if done < len(ids):
+                add('error' if done == 0 else 'warning', 'Injuries (GRI 403-9)', f'{len(ids) - done} of {len(ids)} incidents have no injury outcome: recordable injuries and rates are understated.',
+                    'Classify each incident (first aid, medical, restricted, lost time...).', '/analytics')
+
+    def ghg():
+        g = _ghg_summary(cid, year)
+        for f in g.get('flags') or []:
+            add('warning' if f.get('level') == 'warning' else 'info', 'GHG (GRI 305)', f['text'], 'Check the entry and its unit, or enter the missing month.',
+                '/environmental-management?tab=ghg')
+
+    def jumps():
+        cur = {m['label']: m['value'] for m in _esg_build(cid, year)['metrics']}
+        prev = {m['label']: m['value'] for m in _esg_build(cid, year - 1)['metrics']}
+        for k in ('Direct (Scope 1) GHG emissions', 'Energy indirect (Scope 2) GHG emissions', 'Recordable injury rate', 'Hours worked'):
+            a, b = cur.get(k), prev.get(k)
+            if isinstance(a, (int, float)) and isinstance(b, (int, float)) and b > 0 and abs(a - b) / b > 0.5:
+                part = ' (the year is not over yet)' if year == today.year else ''
+                add('info', 'Year on year', f'{k}: {b:g} -> {a:g} ({round(100 * (a - b) / b):+d}%){part}. Explain the change or check the data.',
+                    'Confirm the figure and note the reason in the report.', None)
+
+    def legal():
+        rows = LegalObligation.query.filter(LegalObligation.company_id == cid, LegalObligation.status != 'not_applicable').all()
+        na = [x for x in rows if x.status == 'not_assessed']
+        late = [x for x in rows if x.next_due and x.next_due < today]
+        if na:
+            add('warning', 'Compliance (GRI 2-27)', f'{len(na)} legal obligations never assessed: the compliance percentage leaves them out.', 'Evaluate them.', '/legal-register')
+        if late:
+            add('warning', 'Compliance (GRI 2-27)', f'{len(late)} legal obligations past their review date: {", ".join(x.title for x in late[:3])}.', 'Re-evaluate them.', '/legal-register')
+
+    def waste():
+        rows = ChemWaste.query.filter(ChemWaste.company_id == cid, ChemWaste.status != 'collected').all()
+        over = [w for w in rows if w.started_on and w.limit_days and (today - w.started_on).days > w.limit_days]
+        if over:
+            add('error', 'Waste (GRI 306)', f'{len(over)} hazardous waste containers stored past their limit: {", ".join(w.name for w in over[:3])}.',
+                'Arrange collection and record the manifest.', '/hse-management/industry/chemical?tab=waste')
+
+    def capa():
+        late = _CapaCA.query.filter(_CapaCA.company_id == cid, _CapaCA.status.notin_(('verified', 'cancelled', 'completed')), _CapaCA.due_date < now).count()
+        if late:
+            add('warning', 'Governance', f'{late} corrective actions are overdue.', 'Close them or reset the dates with a reason.', '/capa')
+
+    def training():
+        n = TrainingRecord.query.filter(TrainingRecord.company_id == cid, TrainingRecord.completion_date >= start, TrainingRecord.completion_date < end).count()
+        if n == 0:
+            add('info', 'Training (GRI 403-5)', f'No training completions recorded for {year}.', 'Record completed training.', None)
+    for fn in (hours, outcomes, ghg, jumps, legal, waste, capa, training):
+        safe(fn)
+    order = {'error': 0, 'warning': 1, 'info': 2}
+    out.sort(key=lambda x: order[x['level']])
+    e = sum(1 for x in out if x['level'] == 'error')
+    w = sum(1 for x in out if x['level'] == 'warning')
+    return {'checks': out, 'errors': e, 'warnings': w, 'confidence': max(0, 100 - 15 * e - 5 * w),
+            'rule': 'Data confidence = 100 - 15 for each error - 5 for each warning (notes do not count). Fix the errors before publishing.'}
+
+
+@app.route('/api/esg/checks', methods=['GET'])
+@jwt_required
+def esg_checks_route():
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'ESG reporting is for managers and admins.'}), 403
+    y = _esg_year()
+    if y is None:
+        return jsonify({'success': False, 'error': 'Choose a year up to this year.'}), 400
+    return jsonify({'success': True, 'data': _esg_checks(user.company_id, y)}), 200
+
+
+# =====================================================================================================
 # INDUSTRY HAZARD REGISTERS (2026-12-05)
 # "Hazards and controls" used one 8-item generic list for every industry. Each industry now has its own register
 # (industry_hazards.py): hazards, controls by hierarchy, critical control checks, the matching Ready Check and tool,
