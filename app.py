@@ -181754,6 +181754,251 @@ if os.environ.get('READY_CHECK_WATCHER', '1') == '1':
 
 
 # =====================================================================================================
+# ESG REPORTING HUB (2026-12-06) + MINING PRE-SHIFT BRIEFING
+# ESG for any industry, built only from the company's own records: GHG inventory, waste log, spills, environmental
+# incidents, hours worked and injury outcomes, training, Workplace Voice (grievance channel), supplier evaluations,
+# legal register, CAPA. Each figure is mapped to the GRI disclosure it supports, shows where it comes from, and is
+# "not measured" (never 0) when the records are missing. Data completeness shows what to collect before publishing.
+# Exports: PDF report with a GRI content index, Excel workbook.
+# =====================================================================================================
+def _esg_build(cid, year):
+    start, end = datetime(year, 1, 1), datetime(year + 1, 1, 1)
+    M = []
+
+    def metric(pillar, code, label, value, unit, source, note=None, detail=None):
+        M.append({'pillar': pillar, 'code': code, 'label': label, 'value': value, 'unit': unit, 'source': source, 'note': note,
+                  'detail': detail, 'measured': value is not None})
+
+    def safe(fn, default=None):
+        try:
+            return fn()
+        except Exception as e:
+            db.session.rollback()
+            logger.warning(f'esg: {e}')
+            return default
+    # ---------------- Environment
+    ghg = safe(lambda: GhgEntry.query.filter(GhgEntry.company_id == cid, GhgEntry.period >= start.date(), GhgEntry.period < end.date()).all(), [])
+    sc = {s: [g for g in ghg if g.scope == s] for s in (1, 2, 3)}
+    t = {s: round(sum(g.co2e_kg for g in sc[s]) / 1000, 3) if sc[s] else None for s in (1, 2, 3)}
+    metric('E', 'GRI 305-1', 'Direct (Scope 1) GHG emissions', t[1], 't CO2e', 'Environmental > GHG emissions',
+           'Fuel and gas burned on site, using the emission factors recorded with each entry.' if t[1] is not None else 'Record fuel, gas and refrigerant use in the GHG inventory.')
+    metric('E', 'GRI 305-2', 'Energy indirect (Scope 2) GHG emissions', t[2], 't CO2e', 'Environmental > GHG emissions',
+           None if t[2] is not None else 'Record purchased electricity in the GHG inventory.')
+    metric('E', 'GRI 305-3', 'Other indirect (Scope 3) GHG emissions', t[3], 't CO2e', 'Environmental > GHG emissions',
+           None if t[3] is not None else 'Optional: business travel, freight, waste.')
+    hours = safe(lambda: float(db.session.query(func.coalesce(func.sum(ManHours.hours), 0)).filter(ManHours.company_id == cid, ManHours.date >= start,
+                                                                                                    ManHours.date < end).scalar() or 0), 0.0)
+    s12 = (t[1] or 0) + (t[2] or 0) if (t[1] is not None or t[2] is not None) else None
+    metric('E', 'GRI 305-4', 'GHG emissions intensity (Scope 1 + 2)', round(s12 * 1e6 / hours, 2) if s12 is not None and hours else None,
+           't CO2e per million hours worked', 'GHG inventory / hours worked', 'Denominator chosen: hours worked (GRI lets the organisation choose).')
+    tgt = safe(lambda: GhgTarget.query.filter(GhgTarget.company_id == cid).first())
+    if tgt is not None:
+        metric('E', 'GRI 305-5', 'GHG reduction target', getattr(tgt, 'target_pct', None), '% reduction',
+               'Environmental > GHG target', f"Base year {getattr(tgt, 'base_year', '?')}, target year {getattr(tgt, 'target_year', '?')}.")
+    waste = safe(lambda: ChemWaste.query.filter(ChemWaste.company_id == cid, ChemWaste.collected_on >= start.date(), ChemWaste.collected_on < end.date()).all(), [])
+    wsum = {}
+    for w in waste:
+        wsum[w.unit or 'unit'] = round(wsum.get(w.unit or 'unit', 0) + (w.quantity or 0), 2)
+    metric('E', 'GRI 306-3', 'Hazardous waste collected for disposal', ', '.join(f'{v:g} {k}' for k, v in wsum.items()) if waste else None, '',
+           'Chemical > Waste log', 'Hazardous chemical waste only (containers collected in the year). Add general waste separately.' if waste else 'Use the chemical waste log.',
+           detail=[{'name': w.name, 'quantity': w.quantity, 'unit': w.unit, 'method': w.disposal_method, 'manifest': w.manifest_no} for w in waste[:50]])
+    spills = safe(lambda: ChemSpill.query.filter(ChemSpill.company_id == cid, ChemSpill.reported_at >= start, ChemSpill.reported_at < end).all(), [])
+    metric('E', 'GRI 306-3 (2016)', 'Significant spills', len(spills), 'spills', 'Chemical > Spills',
+           f"{sum(1 for s in spills if s.reached_drain)} reached a drain." if spills else 'No spills recorded in the year.')
+    envi = safe(lambda: EnvironmentalIncident.query.filter(EnvironmentalIncident.company_id == cid, EnvironmentalIncident.created_at >= start,
+                                                           EnvironmentalIncident.created_at < end).count(), None)
+    metric('E', 'GRI 2-27 (env.)', 'Environmental incidents recorded', envi, 'incidents', 'Environmental > Incidents')
+    # ---------------- Social
+    I = _CapaIncident
+    incs = safe(lambda: I.query.filter(I.company_id == cid, I.date_occurred >= start, I.date_occurred < end).all(), [])
+    outs = {o.incident_id: o for o in safe(lambda: IncidentOutcome.query.filter(IncidentOutcome.incident_id.in_([i.id for i in incs] or [0])).all(), [])}
+    classified = len(outs) > 0 or not incs
+    fat = sum(1 for o in outs.values() if o.outcome == 'fatality')
+    rec = sum(1 for o in outs.values() if o.outcome in KPI_RECORDABLE)
+    lti = sum(1 for o in outs.values() if o.outcome in ('lost_time', 'fatality'))
+    metric('S', 'GRI 403-9', 'Hours worked', round(hours, 1) if hours else None, 'hours', 'Analytics > Man-hours', None if hours else 'Record hours worked to calculate rates.')
+    metric('S', 'GRI 403-9', 'Fatalities as a result of work-related injury', fat if classified else None, 'people', 'Incidents + injury outcomes',
+           None if classified else 'Classify the injury outcome of each incident.')
+    metric('S', 'GRI 403-9', 'Recordable work-related injuries', rec if classified else None, 'injuries', 'Incidents + injury outcomes',
+           f'{len(incs) - len(outs)} incident(s) not classified yet.' if incs and len(outs) < len(incs) else None)
+    metric('S', 'GRI 403-9', 'Recordable injury rate', round(rec * 1e6 / hours, 2) if classified and hours else None, 'per million hours',
+           'Incidents + man-hours', 'GRI allows 200,000 or 1,000,000 hours; this report uses 1,000,000.')
+    metric('S', 'GRI 403-9', 'High-consequence work-related injuries (excl. fatalities)', None, 'injuries', '-',
+           'Not measured: injuries from which the worker cannot (or did not within 6 months) recover need their own classification.')
+    metric('S', 'LTIFR', 'Lost time injury frequency rate', round(lti * 1e6 / hours, 2) if classified and hours else None, 'per million hours', 'Incidents + man-hours')
+    near = sum(1 for i in incs if _kpi_is_near_miss(i))
+    metric('S', 'Leading', 'Near misses reported', near if incs else 0, 'reports', 'Incidents')
+    trn = safe(lambda: TrainingRecord.query.filter(TrainingRecord.company_id == cid, TrainingRecord.completion_date >= start,
+                                                   TrainingRecord.completion_date < end).count(), None)
+    metric('S', 'GRI 403-5', 'Occupational health and safety training completed', trn, 'course completions', 'Training records')
+    wv = safe(lambda: WorkplaceVoiceReport.query.filter(WorkplaceVoiceReport.company_id == cid, WorkplaceVoiceReport.created_at >= start,
+                                                        WorkplaceVoiceReport.created_at < end, WorkplaceVoiceReport.duplicate_of.is_(None)).all(), [])
+    if wv:
+        handled = [w for w in wv if w.status in ('action_taken', 'shared', 'closed', 'not_valid')]
+        resp = sorted(((w.first_response_at - w.created_at).total_seconds() / 3600) for w in wv if w.first_response_at)
+        metric('S', 'GRI 2-25 / 2-26', 'Worker concerns raised through Workplace Voice', len(wv), 'reports', 'Workplace Voice',
+               f'{round(100 * len(handled) / len(wv))}% handled; median first response {round(resp[len(resp) // 2], 1) if resp else "-"} h; '
+               f'{sum(1 for w in wv if w.anonymity == "anonymous")} anonymous.')
+    else:
+        metric('S', 'GRI 2-25 / 2-26', 'Worker concerns raised through Workplace Voice', None, 'reports', 'Workplace Voice', 'Set up the anonymous QR / web channel.')
+    sup = safe(lambda: SupplierEval.query.filter(SupplierEval.company_id == cid, SupplierEval.created_at >= start, SupplierEval.created_at < end).all(), [])
+    metric('S', 'GRI 414-1', 'Suppliers screened using social (HSE) criteria', len(sup) if sup else None, 'evaluations', 'EHS tools > Supplier evaluation',
+           f"{sum(1 for s in sup if s.band in ('fail', 'red', 'rejected'))} failed." if sup else 'Evaluate suppliers and contractors.')
+    # ---------------- Governance
+    lo = safe(lambda: LegalObligation.query.filter(LegalObligation.company_id == cid, LegalObligation.status != 'not_applicable').all(), [])
+    if lo:
+        assessed = [x for x in lo if x.status != 'not_assessed']
+        comp = sum(1 for x in assessed if x.status == 'compliant')
+        metric('G', 'GRI 2-27', 'Legal obligations assessed as compliant', round(100 * comp / len(assessed)) if assessed else None, '%', 'EHS tools > Legal register',
+               f"{len(lo)} obligations: {comp} compliant, {sum(1 for x in lo if x.status == 'partial')} partly, {sum(1 for x in lo if x.status == 'non_compliant')} not compliant, "
+               f"{len(lo) - len(assessed)} not assessed.")
+    else:
+        metric('G', 'GRI 2-27', 'Legal obligations assessed as compliant', None, '%', 'EHS tools > Legal register', 'Build the legal register.')
+    caps = safe(lambda: _CapaCA.query.filter(_CapaCA.company_id == cid, _CapaCA.created_at >= start, _CapaCA.created_at < end).all(), [])
+    if caps:
+        closed = [c for c in caps if (c.status or '') == 'verified']
+        metric('G', 'Management', 'Corrective and preventive actions closed and verified', round(100 * len(closed) / len(caps)), '%', 'CAPA',
+               f'{len(caps)} raised in the year, {len(closed)} closed with an effectiveness check.')
+    else:
+        metric('G', 'Management', 'Corrective and preventive actions closed and verified', None, '%', 'CAPA')
+    measured = sum(1 for m in M if m['measured'])
+    return {'year': year, 'metrics': M, 'completeness_pct': round(100 * measured / len(M)) if M else 0, 'measured': measured, 'total': len(M),
+            'pillars': {p: {'measured': sum(1 for m in M if m['pillar'] == p and m['measured']), 'total': sum(1 for m in M if m['pillar'] == p)} for p in 'ESG'},
+            'basis': 'Every figure comes from your own records in SafeTrackPro and names its source. "Not measured" means the records are missing, '
+                     'not that the value is zero. GRI codes show which disclosure a figure supports; check the full GRI requirements before publishing.'}
+
+
+def _esg_year():
+    now = datetime.utcnow()
+    y = _rc_int(request.args.get('year') or now.year, 2000, now.year)
+    return y
+
+
+@app.route('/api/esg', methods=['GET'])
+@jwt_required
+def esg_route():
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'ESG reporting is for managers and admins.'}), 403
+    y = _esg_year()
+    if y is None:
+        return jsonify({'success': False, 'error': 'Choose a year up to this year.'}), 400
+    d = _esg_build(user.company_id, y)
+    d['previous'] = {m['label']: m['value'] for m in _esg_build(user.company_id, y - 1)['metrics']}
+    d['years'] = list(range(max(2000, datetime.utcnow().year - 6), datetime.utcnow().year + 1))
+    return jsonify({'success': True, 'data': d}), 200
+
+
+def _esg_html(d, company):
+    from html import escape as esc
+    pill = {'E': 'Environment', 'S': 'Social', 'G': 'Governance'}
+    out = [f"""<div style="font-family:Segoe UI,Arial,sans-serif;color:#17324d">
+      <div style="background:#0d2c4f;color:#fff;padding:18px 22px;border-radius:10px"><div style="font-size:12px;opacity:.8">{esc(company or '')}</div>
+      <div style="font-size:22px;font-weight:700">ESG performance report {d['year']}</div>
+      <div style="font-size:12px;opacity:.85">Data completeness {d['completeness_pct']}% ({d['measured']} of {d['total']} figures measured)</div></div>"""]
+    for p in 'ESG':
+        rows = ''.join(f"<tr><td style='padding:5px 6px;border-bottom:1px solid #eee;width:16%;font-size:11px;color:#55697f'>{esc(m['code'])}</td>"
+                       f"<td style='padding:5px 6px;border-bottom:1px solid #eee;width:38%'>{esc(m['label'])}</td>"
+                       f"<td style='padding:5px 6px;border-bottom:1px solid #eee;width:18%'><b>{esc(str(m['value'])) if m['measured'] else '<i style=color:#d48806>not measured</i>'}</b> {esc(m['unit'] or '')}</td>"
+                       f"<td style='padding:5px 6px;border-bottom:1px solid #eee;font-size:11px'>{esc(m['note'] or '')}<br><span style='color:#8c8c8c'>Source: {esc(m['source'])}</span></td></tr>"
+                       for m in d['metrics'] if m['pillar'] == p)
+        out.append(f"<h3 style='margin:18px 0 6px'>{pill[p]}</h3><table style='border-collapse:collapse;width:100%;font-size:12px'>{rows}</table>")
+    idx = ''.join(f"<tr><td style='padding:3px 6px;border-bottom:1px solid #eee'>{esc(m['code'])}</td><td style='padding:3px 6px;border-bottom:1px solid #eee'>{esc(m['label'])}</td>"
+                  f"<td style='padding:3px 6px;border-bottom:1px solid #eee'>{'Reported' if m['measured'] else 'Omitted: data not available'}</td></tr>" for m in d['metrics'] if m['code'].startswith('GRI'))
+    out.append(f"<h3 style='margin:18px 0 6px'>GRI content index</h3><table style='border-collapse:collapse;width:100%;font-size:11px'>{idx}</table>"
+               f"<p style='font-size:10px;color:#55697f'>{esc(d['basis'])}</p></div>")
+    return ''.join(out)
+
+
+@app.route('/api/esg/export', methods=['GET'])
+@jwt_required
+def esg_export_route():
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'ESG reporting is for managers and admins.'}), 403
+    y = _esg_year()
+    if y is None:
+        return jsonify({'success': False, 'error': 'Choose a year up to this year.'}), 400
+    d = _esg_build(user.company_id, y)
+    comp = db.session.get(Company, user.company_id)
+    from flask import Response
+    if request.args.get('format') == 'xlsx':
+        import io as _io
+        from openpyxl import Workbook
+        wb = Workbook(); ws = wb.active; ws.title = f'ESG {y}'
+        ws.append(['Pillar', 'GRI / code', 'Figure', 'Value', 'Unit', 'Measured', 'Source', 'Note'])
+        for m in d['metrics']:
+            ws.append([m['pillar'], m['code'], m['label'], m['value'] if m['measured'] else 'not measured', m['unit'], 'yes' if m['measured'] else 'no', m['source'], m['note'] or ''])
+        for col, w in zip('ABCDEFGH', (8, 16, 50, 18, 26, 10, 34, 70)):
+            ws.column_dimensions[col].width = w
+        buf = _io.BytesIO(); wb.save(buf)
+        return Response(buf.getvalue(), mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                        headers={'Content-Disposition': f'attachment; filename="esg-{y}.xlsx"'})
+    import pdf_edit_engine
+    try:
+        pdf = pdf_edit_engine.html_to_pdf('<html><body style="margin:22px">' + _esg_html(d, getattr(comp, 'name', '')) + '</body></html>')
+    except Exception as e:
+        logger.error(f'esg pdf: {e}')
+        return jsonify({'success': False, 'error': 'Could not create the PDF.'}), 500
+    return Response(pdf, mimetype='application/pdf', headers={'Content-Disposition': f'attachment; filename="esg-report-{y}.pdf"'})
+
+
+# ---------------------------------------------------------------- mining pre-shift briefing
+@app.route('/api/mining/shift-briefing.pdf', methods=['GET'])
+@jwt_required
+def cr_briefing_route():
+    """Printable pre-shift briefing for the supervisor: fatal risks to watch, blasts this shift, ground TARPs, machines
+    without a pre-start, and a crew sign-on table."""
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Briefings are printed by supervisors and managers.'}), 403
+    from html import escape as esc
+    cid, now = user.company_id, datetime.utcnow()
+    d = _cr_build(cid, now)
+    blasts = MnBlast.query.filter(MnBlast.company_id == cid, MnBlast.status == 'planned', MnBlast.planned_at >= now - timedelta(hours=1),
+                                  MnBlast.planned_at <= now + timedelta(hours=MN_SHIFT_HOURS)).order_by(MnBlast.planned_at).all()
+    tarps = MnTarp.query.filter(MnTarp.company_id == cid, MnTarp.active.is_(True)).all()
+    col = {'red': '#cf1322', 'amber': '#d48806', 'green': '#389e0d'}
+    watch = [r for r in d['risks'] if r['level'] in ('red', 'amber')]
+    risk_html = ''.join(f"<li><b style='color:{col[r['level']]}'>{esc(r['name'])}</b>: {esc(r['reasons'][0]['text']) if r['reasons'] else ''}</li>" for r in watch) \
+        or '<li>No fatal risk flagged in the records. Brief the critical controls anyway.</li>'
+    blast_html = ''.join(f"<li><b>{esc(b.ref)}</b> {esc(b.location)} at {b.planned_at:%H:%M} UTC, exclusion {b.exclusion_m} m, re-entry {b.reentry_min} min after firing. "
+                         f"Guard posts: {esc(', '.join(p.get('name', '') for p in _tbt_json(b.posts, [])))}</li>" for b in blasts) or '<li>No blast planned this shift.</li>'
+    tarp_html = ''.join(f"<li>{esc(t.name)}{' (' + esc(t.location) + ')' if t.location else ''}: <b style='color:{col.get(t.level, '#000')}'>{t.level.upper()}</b></li>" for t in tarps) \
+        or '<li>No ground TARPs set up.</li>'
+    sign = ''.join("<tr>" + "<td style='border:1px solid #999;height:26px'></td>" * 4 + "</tr>" for _ in range(14))
+    comp = db.session.get(Company, cid)
+    html_ = f"""<html><body style="margin:22px;font-family:Segoe UI,Arial,sans-serif;color:#17324d">
+      <div style="background:#0d2c4f;color:#fff;padding:14px 18px;border-radius:8px"><div style="font-size:12px;opacity:.8">{esc(getattr(comp, 'name', '') or '')}</div>
+      <div style="font-size:20px;font-weight:700">Pre-shift briefing · {now:%A %d %B %Y, %H:%M} UTC</div></div>
+      <h3>1. Fatal risks to watch this shift</h3><ul>{risk_html}</ul>
+      <h3>2. Blasting this shift</h3><ul>{blast_html}</ul>
+      <h3>3. Ground conditions (TARP)</h3><ul>{tarp_html}</ul>
+      <h3>4. Before you start</h3><ul><li>Pre-start every machine; do not operate anything that fails.</li><li>Fit-for-shift check done for safety-critical roles.</li>
+        <li>Anyone can stop work if a critical control is missing.</li></ul>
+      <h3>5. Crew sign-on</h3><table style="border-collapse:collapse;width:100%;font-size:12px"><tr><th style="border:1px solid #999">Name</th><th style="border:1px solid #999">Role</th>
+        <th style="border:1px solid #999">Work area</th><th style="border:1px solid #999">Signature</th></tr>{sign}</table>
+      <p style="font-size:10px;color:#55697f">Built from the mine's own records in SafeTrackPro at the time of printing.</p></body></html>"""
+    import pdf_edit_engine
+    try:
+        pdf = pdf_edit_engine.html_to_pdf(html_)
+    except Exception as e:
+        logger.error(f'shift briefing pdf: {e}')
+        return jsonify({'success': False, 'error': 'Could not create the PDF.'}), 500
+    from flask import Response
+    return Response(pdf, mimetype='application/pdf', headers={'Content-Disposition': f'attachment; filename="pre-shift-briefing-{now:%Y-%m-%d-%H%M}.pdf"'})
+
+
+# =====================================================================================================
 # INDUSTRY HAZARD REGISTERS (2026-12-05)
 # "Hazards and controls" used one 8-item generic list for every industry. Each industry now has its own register
 # (industry_hazards.py): hazards, controls by hierarchy, critical control checks, the matching Ready Check and tool,
