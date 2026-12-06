@@ -182005,7 +182005,8 @@ def cr_briefing_route():
 # physical climate risk signals (TCFD / IFRS S2 "acute physical risk"). The AI narrative is a draft written only
 # from the figures and weather findings passed to it; missing figures stay "not measured".
 # =====================================================================================================
-ESG_WEATHER_WORDS = ('heat', 'heat stress', 'heatstroke', 'dehydrat', 'storm', 'flood', 'lightning', 'wind', 'rain', 'dust storm', 'harmattan', 'cyclone', 'hot weather')
+# whole words only ("rain" must not match "drain" or "trainee", "wind" not "window"); "dehydrat" is a stem
+ESG_WEATHER_RX = re.compile(r'\b(heat|heatstroke|heat stress|dehydrat\w*|storms?|flood\w*|lightning|winds?|gusts?|rain|rainfall|harmattan|cyclone|hot weather|sunstroke)\b', re.I)
 
 
 def _esg_charts(cid, year):
@@ -182103,7 +182104,7 @@ def _esg_climate(user, location, year):
         I = _CapaIncident
         start, end = datetime(year, 1, 1), datetime(year + 1, 1, 1)
         rows = I.query.filter(I.company_id == user.company_id, I.date_occurred >= start, I.date_occurred < end).with_entities(I.title, I.description, I.incident_type).all()
-        hits = [t for t, d, k in rows if any(w in f' {t or ""} {d or ""} {k or ""} '.lower() for w in ESG_WEATHER_WORDS)]
+        hits = [t for t, d, k in rows if ESG_WEATHER_RX.search(f'{t or ""} {d or ""} {k or ""}')]
         out['incidents'] = {'weather_related': len(hits), 'total': len(rows), 'examples': [_rc_text(h, 120) for h in hits[:3]] if _rc_staff(user) else []}
     except Exception as e:
         db.session.rollback(); logger.warning(f'esg climate incidents: {e}')
