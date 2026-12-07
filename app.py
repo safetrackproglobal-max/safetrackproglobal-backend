@@ -181826,6 +181826,8 @@ def _esg_build(cid, year):
     metric('S', 'GRI 403-9', 'High-consequence work-related injuries (excl. fatalities)', None, 'injuries', '-',
            'Not measured: injuries from which the worker cannot (or did not within 6 months) recover need their own classification.')
     metric('S', 'LTIFR', 'Lost time injury frequency rate', round(lti * 1e6 / hours, 2) if classified and hours else None, 'per million hours', 'Incidents + man-hours')
+    metric('S', 'ESRS S1-14', 'Days lost to work-related injuries', sum(int(o.days_lost or 0) for o in outs.values()) if classified else None, 'days',
+           'Incidents + injury outcomes', None if classified else 'Classify the injury outcome and days lost of each incident.')
     near = sum(1 for i in incs if _kpi_is_near_miss(i))
     metric('S', 'Leading', 'Near misses reported', near if incs else 0, 'reports', 'Incidents')
     trn = safe(lambda: TrainingRecord.query.filter(TrainingRecord.company_id == cid, TrainingRecord.completion_date >= start,
@@ -182288,6 +182290,79 @@ def esg_checks_route():
     if y is None:
         return jsonify({'success': False, 'error': 'Choose a year up to this year.'}), 400
     return jsonify({'success': True, 'data': _esg_checks(user.company_id, y)}), 200
+
+
+# =====================================================================================================
+# AI STATUS (2026-12-07): company admins see their last AI calls and the provider's error, to tell "out of credit"
+# from "wrong key" or "model not found" without server logs. Secrets are redacted.
+# ESG REPORT READINESS: which disclosures of GRI, ISSB IFRS S2 (climate) and ESRS E1 / S1 the records support.
+# =====================================================================================================
+@app.route('/api/ai/call-log', methods=['GET'])
+@jwt_required
+def ai_call_log_route():
+    user = request.user
+    if not getattr(user, 'company_id', None) or not (_ov_company_scope(user) or (getattr(user, 'user_type', '') or '') == 'admin'):
+        return jsonify({'success': False, 'error': 'For company admins.'}), 403
+    from models import AIGenerationLog as _AIL
+    rows = (_AIL.query.filter(_AIL.company_id == user.company_id).order_by(_AIL.created_at.desc()).limit(10).all())
+
+    def clean(t):
+        t = str(t or '')
+        t = re.sub(r'(sk|key|token|bearer)[-_ :=]*[A-Za-z0-9_\-\.]{12,}', r'\1 [hidden]', t, flags=re.I)
+        return t[:300]
+    last_ok = next((r.created_at for r in rows if r.success), None)
+    return jsonify({'success': True, 'data': {
+        'configured': bool(os.environ.get('DEEPSEEK_API_KEY')),
+        'provider': (os.environ.get('DEEPSEEK_BASE_URL') or 'https://tokenhub-intl.tencentcloudmaas.com/v1').split('/')[2],
+        'last_success': _in_iso(last_ok),
+        'calls': [{'at': _in_iso(r.created_at), 'feature': r.feature, 'ok': bool(r.success), 'error': clean(r.error_message) if not r.success else None,
+                   'model': getattr(r, 'model_used', None)} for r in rows]}}), 200
+
+
+ESG_FRAMEWORKS = [
+    ('GRI', 'GRI Standards (topic disclosures used here)', None),
+    ('IFRS S2', 'ISSB IFRS S2 Climate-related disclosures (metrics)', ('GRI 305-1', 'GRI 305-2', 'GRI 305-3', 'GRI 305-4', 'GRI 305-5')),
+    ('ESRS E1', 'EU ESRS E1 Climate change (metrics)', ('GRI 305-1', 'GRI 305-2', 'GRI 305-3', 'GRI 305-4', 'GRI 305-5')),
+    ('ESRS S1', 'EU ESRS S1 Own workforce: health and safety (S1-14)', ('GRI 403-9', 'ESRS S1-14', 'GRI 403-5')),
+]
+
+
+def _esg_readiness(d, checks=None):
+    ms = d['metrics']
+    out = []
+    for key, name, codes in ESG_FRAMEWORKS:
+        items = [m for m in ms if (m['code'].startswith('GRI') if codes is None else m['code'] in codes)]
+        got = [m for m in items if m['measured']]
+        out.append({'key': key, 'name': name, 'available': len(got), 'total': len(items),
+                    'pct': round(100 * len(got) / len(items)) if items else None,
+                    'missing': [f"{m['code']} {m['label']}" for m in items if not m['measured']]})
+    errs = (checks or {}).get('errors', 0)
+    conf = (checks or {}).get('confidence')
+    reasons = []
+    if d['completeness_pct'] < 80:
+        reasons.append(f"Only {d['completeness_pct']}% of figures are measured (aim for 80% or more).")
+    if errs:
+        reasons.append(f'{errs} data error(s) found by the checks.')
+    if conf is not None and conf < 80:
+        reasons.append(f'Data confidence {conf}% (aim for 80% or more).')
+    return {'frameworks': out, 'ready': not reasons, 'reasons': reasons,
+            'note': 'Shows which disclosures your records can support. It is not assurance and not a statement of compliance: '
+                    'check what applies to your company in your country (for example EU CSRD / ESRS or ISSB-based rules).'}
+
+
+@app.route('/api/esg/readiness', methods=['GET'])
+@jwt_required
+def esg_readiness_route():
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'ESG reporting is for managers and admins.'}), 403
+    y = _esg_year()
+    if y is None:
+        return jsonify({'success': False, 'error': 'Choose a year up to this year.'}), 400
+    return jsonify({'success': True, 'data': _esg_readiness(_esg_build(user.company_id, y), _esg_checks(user.company_id, y))}), 200
 
 
 # =====================================================================================================
