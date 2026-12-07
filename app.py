@@ -4298,13 +4298,24 @@ def call_gemini(prompt,
             payload["response_format"] = {"type": "json_object"}
 
         # 🔴 180 SECOND TIMEOUT (matches the test)
-        resp = requests.post(url, headers=headers, json=payload, timeout=180)
-        
-        if resp.status_code != 200:
-            raise RuntimeError(f"DeepSeek API Error {resp.status_code}: {resp.text}")
-            
-        resp_data = resp.json()
-        text = resp_data['choices'][0]['message']['content']
+        # The model reasons before it answers and the reasoning counts against max_tokens, so a small budget can cut
+        # the answer short (finish_reason 'length', or JSON that stops mid-string). Then ask once more with a larger budget.
+        for _attempt in range(2):
+            resp = requests.post(url, headers=headers, json=payload, timeout=180)
+            if resp.status_code != 200:
+                raise RuntimeError(f"DeepSeek API Error {resp.status_code}: {resp.text}")
+            resp_data = resp.json()
+            _choice = resp_data['choices'][0]
+            text = _choice['message'].get('content') or ''
+            _cut = _choice.get('finish_reason') == 'length' or not text.strip()
+            if json_mode and not _cut:
+                try:
+                    json.loads(_clean_json(text))
+                except Exception:
+                    _cut = True
+            if not _cut or _attempt == 1:
+                break
+            payload["max_tokens"] = min(32768, max(8192, int(payload.get("max_tokens") or 4096) * 3))
         
         usage = {
             'prompt_tokens': resp_data.get('usage', {}).get('prompt_tokens', 0),
@@ -178503,7 +178514,7 @@ def lift_weather_route(pid):
             facts = _ws.ai_prompt(analysis)
             if lift_hour:
                 facts += f"\nPlanned lift at {lift_hour['time']}: forecast gust {lift_hour['gust_ms']} m/s against the lift limit {lift_hour['limit_ms']} m/s" + (' with thunder' if lift_hour['thunder'] else '')
-            parsed, _mi, _u, _d = call_gemini(facts, system_instruction=_ws.AI_SYSTEM, json_mode=True, temperature=0.3, max_tokens=2048,
+            parsed, _mi, _u, _d = call_gemini(facts, system_instruction=_ws.AI_SYSTEM, json_mode=True, temperature=0.3, max_tokens=8192,
                                               feature='lift_weather', use_cache=True, current_user=user)
             analysis['ai'] = _ws_clean_ai(parsed)
         except Exception as e:
@@ -178597,7 +178608,7 @@ def weather_safety_analysis_route():
     if request.args.get('ai', '1') == '1':
         try:
             parsed, _mi, _usage, _dur = call_gemini(_ws.ai_prompt(analysis), system_instruction=_ws.AI_SYSTEM, json_mode=True,
-                                                    temperature=0.3, max_tokens=2048, feature='weather_safety', use_cache=True,
+                                                    temperature=0.3, max_tokens=8192, feature='weather_safety', use_cache=True,
                                                     current_user=user)
             analysis['ai'] = _ws_clean_ai(parsed)
             if analysis['ai'] is None:
@@ -182168,7 +182179,7 @@ def esg_ai_route():
         lines.append(f"Weather-related incidents this year: {clim['incidents']['weather_related']} of {clim['incidents']['total']} incidents.")
     prompt = '\n'.join(lines)
     try:
-        parsed, _mi, _usage, _dur = call_gemini(prompt, system_instruction=ESG_AI_SYSTEM, json_mode=True, temperature=0.3, max_tokens=3000,
+        parsed, _mi, _usage, _dur = call_gemini(prompt, system_instruction=ESG_AI_SYSTEM, json_mode=True, temperature=0.3, max_tokens=8192,
                                                 feature='esg_narrative', use_cache=False, current_user=user, company_id=user.company_id)
     except Exception as e:
         logger.warning(f'esg ai: {str(e)[:300]}')
