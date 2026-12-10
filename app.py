@@ -179798,7 +179798,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -182374,6 +182374,763 @@ def esg_readiness_route():
     if y is None:
         return jsonify({'success': False, 'error': 'Choose a year up to this year.'}), 400
     return jsonify({'success': True, 'data': _esg_readiness(_esg_build(user.company_id, y), _esg_checks(user.company_id, y))}), 200
+
+
+# =====================================================================================================
+# COMPETENCE MATRIX + TODAY ON SITE (2026-12-10)
+# Competence: one register of who is trained and certified for what (employees and contractor workers), with role
+# requirements, a people x competence matrix, expiry alerts (30 days, 7 days, expired), evidence files and
+# "who can do this task today". Lifting cards (lifting module) and contractor site inductions are read into the
+# matrix as they are: one source of truth each, no copies.
+# Today on site: one board for the supervisor / site office screen built only from today's real records: stop-work,
+# overdue lone workers, failed gas tests, lifts, permits, isolations, bypasses, blasts, temporary works, Ready Checks,
+# competence gaps of the people doing today's high-risk work, roll call, equipment, CAPA, incidents and the toolbox talk.
+# DB: sql/2026-12-11_competence.sql (auto migration)
+# =====================================================================================================
+from models import CorrectiveAction as _TdCAPA, WorkPermit as _TdPermit
+
+CM_CATALOGUE = {
+    'site_induction': ('Site induction', 'General'), 'first_aid': ('First aid at work', 'General'),
+    'fire_warden': ('Fire warden / marshal', 'General'), 'medical_fitness': ('Medical fitness', 'General'),
+    'defensive_driving': ('Defensive driving', 'General'),
+    'working_at_height': ('Working at height and rescue', 'High-risk work'), 'confined_space': ('Confined space entry', 'High-risk work'),
+    'confined_attendant': ('Confined space attendant / rescue', 'High-risk work'), 'gas_testing': ('Gas testing', 'High-risk work'),
+    'hot_work': ('Hot work / fire watch', 'High-risk work'), 'isolation': ('Isolation / lockout authorised person', 'High-risk work'),
+    'electrical_ap': ('Electrical authorised person', 'High-risk work'), 'excavation': ('Excavation competent person', 'High-risk work'),
+    'permit_issuer': ('Permit to work: issuer', 'Permits'), 'permit_receiver': ('Permit to work: receiver', 'Permits'),
+    'scaffold_inspector': ('Scaffold inspector', 'Equipment'), 'forklift': ('Forklift operator', 'Equipment'),
+    'mewp': ('MEWP / aerial lift operator', 'Equipment'), 'telehandler': ('Telehandler operator', 'Equipment'),
+    'crane_operator': ('Crane / machine operator', 'Lifting'), 'signaller': ('Signaller / banksman', 'Lifting'),
+    'rigger': ('Rigger / slinger', 'Lifting'), 'appointed_person': ('Appointed person (lift planner)', 'Lifting'),
+    'lift_supervisor': ('Lift supervisor', 'Lifting'),
+    'h2s': ('H2S awareness', 'Oil and gas'), 'offshore_survival': ('Offshore survival (BOSIET / FOET)', 'Oil and gas'),
+    'shotfirer': ('Shotfirer / blaster licence', 'Mining'), 'mine_rescue': ('Mine rescue', 'Mining'),
+}
+CM_FROM_CARD = {'operator': 'crane_operator', 'signaller': 'signaller', 'rigger': 'rigger', 'appointed_person': 'appointed_person',
+                'supervisor': 'lift_supervisor'}
+# Ready Check task -> competence the person doing it should hold (any one of them)
+CM_TASK_NEEDS = {'height': ('working_at_height',), 'confined': ('confined_space', 'confined_attendant'), 'energy': ('isolation', 'electrical_ap'),
+                 'hotwork': ('hot_work',), 'lifting': ('rigger', 'signaller', 'crane_operator', 'lift_supervisor')}
+CM_EXPIRING_DAYS = 30
+CM_MAX_FILE = 10 * 1024 * 1024
+
+
+class CmRecord(db.Model):
+    __tablename__ = 'cm_records'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=True, index=True)
+    worker_id = db.Column(db.Integer, db.ForeignKey('contractor_workers.id', ondelete='CASCADE'), nullable=True, index=True)
+    type_key = db.Column(db.String(40), nullable=False)
+    number = db.Column(db.String(100))
+    provider = db.Column(db.String(160))
+    issued_on = db.Column(db.Date)
+    expires_on = db.Column(db.Date)
+    file_name = db.Column(db.String(60))
+    file_mime = db.Column(db.String(40))
+    notes = db.Column(db.String(300))
+    verified_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    verified_at = db.Column(db.DateTime)
+    notified_stage = db.Column(db.Integer, nullable=False, default=0)
+    archived = db.Column(db.Boolean, nullable=False, default=False)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class CmType(db.Model):
+    __tablename__ = 'cm_types'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    name = db.Column(db.String(120), nullable=False)
+    grp = db.Column(db.String(60))
+    archived = db.Column(db.Boolean, nullable=False, default=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class CmRole(db.Model):
+    __tablename__ = 'cm_roles'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    role = db.Column(db.String(120), nullable=False)
+    types = db.Column(db.Text, nullable=False, default='[]')
+    updated_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _cm_norm(s):
+    return re.sub(r'[^a-z0-9]+', ' ', str(s or '').lower()).strip()
+
+
+def _cm_types(cid, all_=False):
+    """{key: (name, group)}: the catalogue plus the company's own types (key c<id>)."""
+    out = dict(CM_CATALOGUE)
+    for t in CmType.query.filter(CmType.company_id == cid).all():
+        if all_ or not t.archived:
+            out[f'c{t.id}'] = (t.name, t.grp or 'Company')
+    return out
+
+
+def _cm_dir(cid):
+    return os.path.join(BASE_UPLOAD_DIR, 'competence', str(int(cid)))
+
+
+def _cm_state(expires_on, day):
+    if expires_on is None:
+        return 'valid'
+    if expires_on < day:
+        return 'expired'
+    return 'expiring' if (expires_on - day).days <= CM_EXPIRING_DAYS else 'valid'
+
+
+CM_RANK = {'valid': 3, 'expiring': 2, 'expired': 1}
+
+
+def _cm_people(cid):
+    """Employees (active users of the company) and active contractor workers: [{key, name, role, firm, kind, id}]."""
+    people = []
+    for u in _TbtUser.query.filter(_TbtUser.company_id == cid).order_by(_TbtUser.name).limit(3000).all():
+        if getattr(u, 'is_active', True) is False:
+            continue
+        people.append({'key': f'u{u.id}', 'id': u.id, 'kind': 'employee', 'name': u.name or u.email, 'role': getattr(u, 'role', None) or '', 'firm': None})
+    firms = {f.id: f for f in ContractorFirm.query.filter(ContractorFirm.company_id == cid).all()}
+    for w in ContractorWorker.query.filter(ContractorWorker.company_id == cid, ContractorWorker.status == 'active').order_by(ContractorWorker.name).limit(5000).all():
+        f = firms.get(w.firm_id)
+        people.append({'key': f'w{w.id}', 'id': w.id, 'kind': 'contractor', 'name': w.name, 'role': w.role or '', 'firm': f.name if f else None,
+                       '_induction': w.induction_valid_until, '_inducted': w.inducted_on})
+    return people
+
+
+def _cm_holdings(cid, day):
+    """{person_key: {type_key: cell}} from the register, lifting cards and contractor inductions; best record wins."""
+    held = {}
+
+    def put(pk, tk, cell):
+        cur = held.setdefault(pk, {}).get(tk)
+        if not cur or (CM_RANK[cell['state']], cell.get('expires_on') or '9999') > (CM_RANK[cur['state']], cur.get('expires_on') or '9999'):
+            held[pk][tk] = cell
+    for r in CmRecord.query.filter(CmRecord.company_id == cid, CmRecord.archived.is_(False)).limit(20000).all():
+        pk = f'u{r.user_id}' if r.user_id else f'w{r.worker_id}' if r.worker_id else None
+        if pk:
+            put(pk, r.type_key, {'state': _cm_state(r.expires_on, day), 'expires_on': r.expires_on.isoformat() if r.expires_on else None,
+                                 'id': r.id, 'source': 'register', 'number': r.number, 'verified': bool(r.verified_at), 'file': bool(r.file_name)})
+    for c in LiftCard.query.filter(LiftCard.company_id == cid, LiftCard.archived.is_(False)).limit(5000).all():
+        tk = CM_FROM_CARD.get(c.role)
+        pk = f'u{c.user_id}' if c.user_id else f'w{c.worker_id}' if c.worker_id else None
+        if tk and pk:
+            put(pk, tk, {'state': _cm_state(c.expires_on, day), 'expires_on': c.expires_on.isoformat() if c.expires_on else None,
+                         'id': c.id, 'source': 'lifting_card', 'number': c.card_no, 'verified': False, 'file': False})
+    for w in ContractorWorker.query.filter(ContractorWorker.company_id == cid, ContractorWorker.status == 'active', ContractorWorker.inducted_on.isnot(None)).limit(5000).all():
+        put(f'w{w.id}', 'site_induction', {'state': _cm_state(w.induction_valid_until, day),
+                                           'expires_on': w.induction_valid_until.isoformat() if w.induction_valid_until else None,
+                                           'id': w.id, 'source': 'contractor_induction', 'number': None, 'verified': False, 'file': False})
+    return held
+
+
+def _cm_requirements(cid):
+    """{normalised role: [type keys]}"""
+    out = {}
+    for r in CmRole.query.filter(CmRole.company_id == cid).all():
+        out[_cm_norm(r.role)] = [k for k in _tbt_json(r.types, []) if isinstance(k, str)]
+    return out
+
+
+def _cm_in_use(cid):
+    return bool(CmRecord.query.filter(CmRecord.company_id == cid, CmRecord.archived.is_(False)).first()
+                or LiftCard.query.filter(LiftCard.company_id == cid, LiftCard.archived.is_(False)).first())
+
+
+def _cm_matrix(cid, day=None):
+    day = day or datetime.utcnow().date()
+    types = _cm_types(cid)
+    people = _cm_people(cid)
+    held = _cm_holdings(cid, day)
+    req = _cm_requirements(cid)
+    rows, used = [], set()
+    for p in people:
+        cells = dict(held.get(p['key'], {}))
+        need = [k for k in req.get(_cm_norm(p['role']), []) if k in types]
+        gaps = []
+        for k in need:
+            c = cells.get(k)
+            if not c or c['state'] == 'expired':
+                gaps.append(k)
+                if not c:
+                    cells[k] = {'state': 'missing'}
+        used.update(cells.keys())
+        rows.append({'key': p['key'], 'id': p['id'], 'kind': p['kind'], 'name': p['name'], 'role': p['role'], 'firm': p['firm'],
+                     'required': need, 'gaps': gaps, 'cells': cells,
+                     'expiring': sorted(k for k, c in cells.items() if c.get('state') == 'expiring')})
+    for v in req.values():
+        used.update(k for k in v if k in types)
+    cols = [{'key': k, 'name': types[k][0], 'group': types[k][1], 'custom': k.startswith('c')} for k in types if k in used]
+    order = list(dict.fromkeys(v[1] for v in CM_CATALOGUE.values()))
+    cols.sort(key=lambda c: (order.index(c['group']) if c['group'] in order else len(order), c['name']))
+    all_cells = [c for r in rows for c in r['cells'].values()]
+    stats = {'people': len(rows), 'records': sum(1 for c in all_cells if c.get('source')),
+             'expired': sum(1 for c in all_cells if c.get('state') == 'expired'), 'expiring': sum(1 for c in all_cells if c.get('state') == 'expiring'),
+             'gaps': sum(len(r['gaps']) for r in rows), 'people_with_gaps': sum(1 for r in rows if r['gaps']),
+             'compliance_pct': (round(100 * sum(1 for r in rows if r['required'] and not r['gaps']) / max(1, sum(1 for r in rows if r['required'])))
+                                if any(r['required'] for r in rows) else None)}
+    return {'columns': cols, 'rows': rows, 'stats': stats, 'types': [{'key': k, 'name': v[0], 'group': v[1]} for k, v in types.items()]}
+
+
+def _cm_person(cid, key):
+    """'u12' / 'w7' -> (user_id, worker_id, name) inside the company, or None."""
+    m = re.fullmatch(r'([uw])(\d{1,9})', str(key or ''))
+    if not m:
+        return None
+    if m.group(1) == 'u':
+        u = db.session.get(_TbtUser, int(m.group(2)))
+        return (u.id, None, u.name) if u and u.company_id == cid else None
+    w = db.session.get(ContractorWorker, int(m.group(2)))
+    return (None, w.id, w.name) if w and w.company_id == cid else None
+
+
+def _cm_date(v, label):
+    if v in (None, ''):
+        return None
+    try:
+        d = datetime.strptime(str(v)[:10], '%Y-%m-%d').date()
+    except ValueError:
+        raise ValueError(f'The {label} must be a date (YYYY-MM-DD).')
+    if d.year < 1950 or d.year > 2100:
+        raise ValueError(f'The {label} is out of range.')
+    return d
+
+
+def _cm_staff_or_403(user):
+    if not getattr(user, 'company_id', None):
+        return jsonify({'success': False, 'error': 'The competence matrix is for company accounts.'}), 403
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Only supervisors, managers and admins can do this.'}), 403
+    return None
+
+
+def _cm_record_dict(r, types, names=None):
+    names = names or {}
+    return {'id': r.id, 'type_key': r.type_key, 'type_name': types.get(r.type_key, (r.type_key,))[0], 'number': r.number, 'provider': r.provider,
+            'issued_on': r.issued_on.isoformat() if r.issued_on else None, 'expires_on': r.expires_on.isoformat() if r.expires_on else None,
+            'state': _cm_state(r.expires_on, datetime.utcnow().date()), 'notes': r.notes, 'file': bool(r.file_name),
+            'verified_by': names.get(r.verified_by), 'verified_at': _in_iso(r.verified_at), 'person': f'u{r.user_id}' if r.user_id else f'w{r.worker_id}'}
+
+
+@app.route('/api/competence', methods=['GET'])
+@jwt_required
+def cm_matrix_route():
+    user = request.user
+    if not getattr(user, 'company_id', None):
+        return jsonify({'success': False, 'error': 'The competence matrix is for company accounts.'}), 403
+    d = _cm_matrix(user.company_id)
+    if not _rc_staff(user):                                   # workers see their own row only
+        d['rows'] = [r for r in d['rows'] if r['key'] == f'u{user.id}']
+        d['stats'] = None
+    d['roles'] = [{'id': r.id, 'role': r.role, 'types': _tbt_json(r.types, [])} for r in CmRole.query.filter(CmRole.company_id == user.company_id).order_by(CmRole.role).all()]
+    d['custom_types'] = [{'id': t.id, 'key': f'c{t.id}', 'name': t.name, 'group': t.grp} for t in CmType.query.filter(CmType.company_id == user.company_id, CmType.archived.is_(False)).all()]
+    d['can_manage'] = bool(_rc_staff(user))
+    d['expiring_days'] = CM_EXPIRING_DAYS
+    d['sources'] = {'register': 'Competence register', 'lifting_card': 'Lifting cards (Lifting > Cards)', 'contractor_induction': 'Contractor site induction'}
+    return jsonify({'success': True, 'data': d}), 200
+
+
+@app.route('/api/competence/person/<key>', methods=['GET'])
+@jwt_required
+def cm_person_route(key):
+    user = request.user
+    if not getattr(user, 'company_id', None):
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    if not _rc_staff(user) and key != f'u{user.id}':
+        return jsonify({'success': False, 'error': 'Only supervisors can see other people.'}), 403
+    p = _cm_person(user.company_id, key)
+    if not p:
+        return jsonify({'success': False, 'error': 'Person not found.'}), 404
+    types = _cm_types(user.company_id, all_=True)
+    q = CmRecord.query.filter(CmRecord.company_id == user.company_id, CmRecord.archived.is_(False))
+    q = q.filter(CmRecord.user_id == p[0]) if p[0] else q.filter(CmRecord.worker_id == p[1])
+    recs = q.order_by(CmRecord.expires_on.is_(None), CmRecord.expires_on).all()
+    names = _in_names([r.verified_by for r in recs])
+    held = _cm_holdings(user.company_id, datetime.utcnow().date()).get(key, {})
+    linked = [{'type_key': k, 'type_name': types.get(k, (k,))[0], **c} for k, c in held.items() if c['source'] != 'register']
+    return jsonify({'success': True, 'data': {'key': key, 'name': p[2], 'records': [_cm_record_dict(r, types, names) for r in recs], 'linked': linked}}), 200
+
+
+def _cm_apply(r, form, types, new):
+    if new or 'type_key' in form:
+        if form.get('type_key') not in types:
+            raise ValueError('Choose the competence.')
+        r.type_key = form.get('type_key')
+    for k, n in (('number', 100), ('provider', 160), ('notes', 300)):
+        if new or k in form:
+            setattr(r, k, _rc_text(form.get(k), n) or None)
+    if new or 'issued_on' in form:
+        r.issued_on = _cm_date(form.get('issued_on'), 'issue date')
+    if new or 'expires_on' in form:
+        r.expires_on = _cm_date(form.get('expires_on'), 'expiry date')
+        r.notified_stage = 0
+    if r.issued_on and r.expires_on and r.expires_on <= r.issued_on:
+        raise ValueError('The expiry date must be after the issue date.')
+    if r.issued_on and r.issued_on > datetime.utcnow().date() + timedelta(days=1):
+        raise ValueError('The issue date cannot be in the future.')
+
+
+def _cm_save_file(r, cid):
+    up = request.files.get('file')
+    if not up or not up.filename:
+        return None
+    raw = up.read(CM_MAX_FILE + 1)
+    if len(raw) > CM_MAX_FILE:
+        return 'The file is larger than 10 MB.'
+    kind = next((v for k, v in CT_MIME.items() if raw.startswith(k)), None)
+    if not kind:
+        return 'Only PDF, PNG or JPG files.'
+    folder = _cm_dir(cid)
+    os.makedirs(folder, exist_ok=True)
+    old = r.file_name
+    r.file_name, r.file_mime = f'{uuid.uuid4().hex}.{kind[1]}', kind[0]
+    with open(os.path.join(folder, r.file_name), 'wb') as fh:
+        fh.write(raw)
+    if old and re.fullmatch(r'[0-9a-f]{32}\.(pdf|png|jpg)', old):
+        try:
+            os.remove(os.path.join(folder, old))
+        except OSError:
+            pass
+    r.verified_by, r.verified_at = None, None
+    return None
+
+
+@app.route('/api/competence/records', methods=['POST'])
+@jwt_required
+def cm_record_add_route():
+    user = request.user
+    deny = _cm_staff_or_403(user)
+    if deny:
+        return deny
+    form = request.form if request.form else _in_body()
+    p = _cm_person(user.company_id, form.get('person'))
+    if not p:
+        return jsonify({'success': False, 'error': 'Choose the person.'}), 400
+    if CmRecord.query.filter(CmRecord.company_id == user.company_id).count() >= 50000:
+        return jsonify({'success': False, 'error': 'Record limit reached.'}), 400
+    r = CmRecord(company_id=user.company_id, user_id=p[0], worker_id=p[1], created_by=user.id, notified_stage=0, archived=False)
+    try:
+        _cm_apply(r, form, _cm_types(user.company_id), True)
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    err = _cm_save_file(r, user.company_id)
+    if err:
+        return jsonify({'success': False, 'error': err}), 400
+    db.session.add(r)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _cm_record_dict(r, _cm_types(user.company_id))}), 201
+
+
+@app.route('/api/competence/records/<int:rid>', methods=['POST', 'DELETE'])
+@jwt_required
+def cm_record_route(rid):
+    """POST (multipart or JSON) edits the record / replaces the evidence; DELETE archives it."""
+    user = request.user
+    deny = _cm_staff_or_403(user)
+    if deny:
+        return deny
+    r = db.session.get(CmRecord, rid)
+    if not r or r.company_id != user.company_id or r.archived:
+        return jsonify({'success': False, 'error': 'Record not found.'}), 404
+    if request.method == 'DELETE':
+        r.archived = True
+        db.session.commit()
+        return jsonify({'success': True}), 200
+    form = request.form if request.form else _in_body()
+    try:
+        _cm_apply(r, form, _cm_types(user.company_id, all_=True), False)
+    except ValueError as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 400
+    err = _cm_save_file(r, user.company_id)
+    if err:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': err}), 400
+    if form.get('verify') in (True, 'true', '1', 1):
+        if not r.file_name:
+            db.session.rollback()
+            return jsonify({'success': False, 'error': 'Upload the certificate before marking it as checked.'}), 400
+        r.verified_by, r.verified_at = user.id, datetime.utcnow()
+    db.session.commit()
+    return jsonify({'success': True, 'data': _cm_record_dict(r, _cm_types(user.company_id, all_=True), _in_names([r.verified_by]))}), 200
+
+
+@app.route('/api/competence/records/<int:rid>/file', methods=['GET'])
+@jwt_required
+def cm_record_file_route(rid):
+    user = request.user
+    r = db.session.get(CmRecord, rid)
+    if not r or r.company_id != getattr(user, 'company_id', None) or r.archived:
+        return jsonify({'success': False, 'error': 'Record not found.'}), 404
+    if not _rc_staff(user) and r.user_id != user.id:
+        return jsonify({'success': False, 'error': 'Only supervisors can open other people\'s certificates.'}), 403
+    path = os.path.join(_cm_dir(r.company_id), r.file_name) if r.file_name and re.fullmatch(r'[0-9a-f]{32}\.(pdf|png|jpg)', r.file_name) else None
+    if not path or not os.path.exists(path):
+        return jsonify({'success': False, 'error': 'No file was uploaded for this record.'}), 404
+    resp = send_file(path, mimetype=r.file_mime, as_attachment=False, download_name=f'competence-{r.id}.{r.file_name.rsplit(".", 1)[1]}')
+    resp.headers['X-Content-Type-Options'] = 'nosniff'
+    resp.headers['Cache-Control'] = 'private, no-store'
+    return resp
+
+
+@app.route('/api/competence/types', methods=['POST'])
+@jwt_required
+def cm_type_add_route():
+    user = request.user
+    deny = _cm_staff_or_403(user)
+    if deny:
+        return deny
+    data = _in_body()
+    name = _rc_text(data.get('name'), 120)
+    if len(name) < 3:
+        return jsonify({'success': False, 'error': 'Give the competence a name (3+ characters).'}), 400
+    if any(_cm_norm(v[0]) == _cm_norm(name) for v in _cm_types(user.company_id).values()):
+        return jsonify({'success': False, 'error': 'That competence is already in the list.'}), 409
+    if CmType.query.filter(CmType.company_id == user.company_id).count() >= 300:
+        return jsonify({'success': False, 'error': 'Limit of 300 company competences reached.'}), 400
+    t = CmType(company_id=user.company_id, name=name, grp=_rc_text(data.get('group'), 60) or 'Company', archived=False)
+    db.session.add(t)
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'id': t.id, 'key': f'c{t.id}', 'name': t.name, 'group': t.grp}}), 201
+
+
+@app.route('/api/competence/types/<int:tid>', methods=['DELETE'])
+@jwt_required
+def cm_type_del_route(tid):
+    user = request.user
+    deny = _cm_staff_or_403(user)
+    if deny:
+        return deny
+    t = db.session.get(CmType, tid)
+    if not t or t.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    t.archived = True
+    db.session.commit()
+    return jsonify({'success': True}), 200
+
+
+@app.route('/api/competence/roles', methods=['POST'])
+@jwt_required
+def cm_role_save_route():
+    """{role, types: [keys]} creates or replaces the requirement for that job role; empty types removes it."""
+    user = request.user
+    deny = _cm_staff_or_403(user)
+    if deny:
+        return deny
+    data = _in_body()
+    role = _rc_text(data.get('role'), 120)
+    if len(role) < 2:
+        return jsonify({'success': False, 'error': 'Give the job role, as written on the people (for example Rigger).'}), 400
+    types = _cm_types(user.company_id)
+    keys = [k for k in dict.fromkeys(data.get('types') or []) if isinstance(k, str) and k in types][:40]
+    row = next((r for r in CmRole.query.filter(CmRole.company_id == user.company_id).all() if _cm_norm(r.role) == _cm_norm(role)), None)
+    if not keys:
+        if row:
+            db.session.delete(row)
+            db.session.commit()
+        return jsonify({'success': True, 'data': None}), 200
+    if not row:
+        if CmRole.query.filter(CmRole.company_id == user.company_id).count() >= 200:
+            return jsonify({'success': False, 'error': 'Limit of 200 roles reached.'}), 400
+        row = CmRole(company_id=user.company_id, role=role)
+        db.session.add(row)
+    row.role, row.types, row.updated_by, row.updated_at = role, json.dumps(keys), user.id, datetime.utcnow()
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'id': row.id, 'role': row.role, 'types': keys}}), 200
+
+
+@app.route('/api/competence/who', methods=['GET'])
+@jwt_required
+def cm_who_route():
+    """People who hold ALL the given competences (valid or expiring, not expired) on a date: ?types=a,b&on=YYYY-MM-DD"""
+    user = request.user
+    deny = _cm_staff_or_403(user)
+    if deny:
+        return deny
+    try:
+        day = _cm_date(request.args.get('on'), 'date') or datetime.utcnow().date()
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    types = _cm_types(user.company_id)
+    want = [k for k in (request.args.get('types') or '').split(',') if k in types][:10]
+    if not want:
+        return jsonify({'success': False, 'error': 'Choose at least one competence.'}), 400
+    held = _cm_holdings(user.company_id, day)
+    out = []
+    for p in _cm_people(user.company_id):
+        cells = held.get(p['key'], {})
+        if all(cells.get(k, {}).get('state') in ('valid', 'expiring') for k in want):
+            soon = min((cells[k]['expires_on'] for k in want if cells[k].get('expires_on')), default=None)
+            out.append({'key': p['key'], 'name': p['name'], 'role': p['role'], 'firm': p['firm'], 'kind': p['kind'], 'first_expiry': soon})
+    return jsonify({'success': True, 'data': out, 'types': [types[k][0] for k in want], 'on': day.isoformat()}), 200
+
+
+@app.route('/api/competence/export.xlsx', methods=['GET'])
+@jwt_required
+def cm_export_route():
+    user = request.user
+    deny = _cm_staff_or_403(user)
+    if deny:
+        return deny
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    from flask import Response
+    d = _cm_matrix(user.company_id)
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'Competence matrix'
+    safe = lambda v: ("'" + v) if isinstance(v, str) and v[:1] in ('=', '+', '-', '@') else v
+    ws.append(['Person', 'Role', 'Contractor'] + [c['name'] for c in d['columns']] + ['Gaps'])
+    for c in ws[1]:
+        c.font = Font(bold=True)
+    fills = {'valid': 'C6EFCE', 'expiring': 'FFEB9C', 'expired': 'FFC7CE', 'missing': 'FFC7CE'}
+    words = {'valid': 'OK', 'expiring': 'Expiring', 'expired': 'EXPIRED', 'missing': 'NEEDED'}
+    for r in d['rows']:
+        vals = [safe(r['name']), safe(r['role']), safe(r['firm'] or '')]
+        for c in d['columns']:
+            cell = r['cells'].get(c['key'])
+            vals.append((words[cell['state']] + (f" {cell['expires_on']}" if cell.get('expires_on') else '')) if cell else '')
+        vals.append(len(r['gaps']))
+        ws.append(vals)
+        for i, c in enumerate(d['columns']):
+            cell = r['cells'].get(c['key'])
+            if cell:
+                ws.cell(row=ws.max_row, column=4 + i).fill = PatternFill('solid', fgColor=fills[cell['state']])
+    buf = io.BytesIO()
+    wb.save(buf)
+    return Response(buf.getvalue(), mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    headers={'Content-Disposition': 'attachment; filename="competence-matrix.xlsx"'})
+
+
+def _cm_send(targets, title, text, priority):
+    """In-app + e-mail for competence expiry, outside the request. targets = [(user_id, email)]."""
+    from html import escape as _esc
+    with app.app_context():
+        try:
+            for uid, _email in targets:
+                try:
+                    if create_notification(uid, title, text, type='warning', priority=priority, action_url='/competence', expires_in_hours=168) is None:
+                        db.session.rollback()
+                except Exception as e:
+                    db.session.rollback()
+                    logger.error(f'competence notification failed: {e}')
+            for _uid, email in targets:
+                if email:
+                    try:
+                        send_email(to=email, subject=title, body=f'<p>{_esc(text)}</p><p>Open the Competence matrix in SafeTrack Pro to update it.</p>')
+                    except Exception as e:
+                        logger.error(f'competence e-mail failed: {e}')
+        finally:
+            db.session.remove()
+
+
+def _cm_alert(targets, title, text, priority='high'):
+    if targets:
+        threading.Thread(target=_cm_send, args=(targets, title[:200], text[:900], priority), daemon=True).start()
+
+
+def _cm_expiry_alerts(today=None):
+    """Once at 30 days, once at 7 days and once on expiry: the supervisors, and the person when they have an account."""
+    today = today or datetime.utcnow().date()
+    rows = (CmRecord.query.filter(CmRecord.archived.is_(False), CmRecord.expires_on.isnot(None), CmRecord.notified_stage < 3,
+                                  CmRecord.expires_on <= today + timedelta(days=CM_EXPIRING_DAYS)).limit(1000).all())
+    by_company = {}
+    for r in rows:
+        days = (r.expires_on - today).days
+        stage = 3 if days < 0 else 2 if days <= 7 else 1
+        if stage <= (r.notified_stage or 0):
+            continue
+        claimed = (CmRecord.query.filter(CmRecord.id == r.id, CmRecord.notified_stage == (r.notified_stage or 0))
+                   .update({'notified_stage': stage}, synchronize_session=False))
+        db.session.commit()
+        if not claimed:
+            continue
+        who = db.session.get(_TbtUser, r.user_id) if r.user_id else None
+        name = who.name if who else (getattr(db.session.get(ContractorWorker, r.worker_id), 'name', None) if r.worker_id else None) or 'Someone'
+        tname = _cm_types(r.company_id, all_=True).get(r.type_key, (r.type_key,))[0]
+        line = f'{name}: {tname} ' + ('has expired' if days < 0 else f'expires in {days} days')
+        by_company.setdefault(r.company_id, []).append(line)
+        if who and getattr(who, 'email', None):
+            _cm_alert([(who.id, who.email)], f'Your {tname} ' + ('has expired' if days < 0 else f'expires in {days} days'),
+                      'Book the refresher and give the new certificate to your supervisor.', 'high' if days < 0 else 'medium')
+    for cid, lines in by_company.items():
+        _cm_alert([(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(cid)], f'Competence: {len(lines)} need attention',
+                  '; '.join(lines[:10]) + (' ...' if len(lines) > 10 else ''), 'high')
+    return sum(len(v) for v in by_company.values())
+
+
+def _cm_watch_loop():
+    time.sleep(420)
+    while True:
+        try:
+            with app.app_context():
+                _cm_expiry_alerts()
+        except Exception as e:
+            logger.error(f'competence expiry watcher: {e}')
+        finally:
+            try:
+                with app.app_context():
+                    db.session.remove()
+            except Exception:
+                pass
+        time.sleep(6 * 3600)
+
+
+if os.environ.get('READY_CHECK_WATCHER', '1') == '1':
+    threading.Thread(target=_cm_watch_loop, name='competence-expiry-watcher', daemon=True).start()
+
+
+# ------------------------------------------------------------------ today on site
+def _td_bounds(tz_min):
+    """Today in the user's time zone (minutes east of UTC from the browser) as naive UTC bounds."""
+    off = timedelta(minutes=tz_min)
+    local_now = datetime.utcnow() + off
+    start_local = datetime(local_now.year, local_now.month, local_now.day)
+    return start_local - off, start_local - off + timedelta(days=1), local_now.date()
+
+
+def _td_build(user, tz_min=0):
+    cid = user.company_id
+    now = datetime.utcnow()
+    d0, d1, day = _td_bounds(tz_min)
+    act, work, people, site = [], [], [], []      # act = needs action now (red / amber)
+
+    def item(lst, level, title, sub='', url=None, when=None, kind=None):
+        lst.append({'level': level, 'title': title[:200], 'sub': (sub or '')[:300], 'url': url, 'at': _in_iso(when) if when else None, 'kind': kind})
+
+    # Ready Check: stop-work still open, lone workers overdue / working, today's checks
+    rcs = ReadyCheck.query.filter(ReadyCheck.company_id == cid, ReadyCheck.created_at >= d0 - timedelta(hours=14)).order_by(ReadyCheck.created_at.desc()).limit(2000).all()
+    for r in ReadyCheck.query.filter(ReadyCheck.company_id == cid, ReadyCheck.status == 'stopped', ReadyCheck.resolved_at.is_(None)).limit(50).all():
+        item(act, 'red', f'Work stopped: {r.task_name or "task"}', f'{r.worker_name or "A worker"}{" at " + r.location if r.location else ""} stopped the job. A supervisor must resolve it.',
+             '/ready-check', r.created_at, 'stop_work')
+    lone_open = [r for r in rcs if r.is_lone and r.status in ('working', 'released') and r.expected_end is not None and not r.finished_at]
+    for r in lone_open:
+        if r.expected_end < now:
+            mins = int((now - r.expected_end).total_seconds() // 60)
+            item(act, 'red', f'Lone worker not checked in: {r.worker_name or "worker"}', f'{mins} min past the agreed time{" at " + r.location if r.location else ""}. Call them now.',
+                 '/ready-check', r.expected_end, 'lone_overdue')
+    today_rc = [r for r in rcs if r.created_at >= d0 and r.created_at < d1]
+    rc_stats = {'total': len(today_rc), 'go': sum(1 for r in today_rc if r.result != 'stop'), 'stop': sum(1 for r in today_rc if r.result == 'stop'),
+                'lone_active': sum(1 for r in lone_open if r.expected_end >= now)}
+    # competence of the people doing today's high-risk Ready Check tasks (once the company keeps competence records)
+    cm_on = _cm_in_use(cid)
+    if cm_on:
+        held = _cm_holdings(cid, day)
+        seen = set()
+        for r in today_rc:
+            need = CM_TASK_NEEDS.get(r.task_key)
+            if not need or not r.user_id or (r.user_id, r.task_key) in seen:
+                continue
+            seen.add((r.user_id, r.task_key))
+            cells = held.get(f'u{r.user_id}', {})
+            best = max((cells[k] for k in need if k in cells), key=lambda c: CM_RANK[c['state']], default=None)
+            if not best or best['state'] == 'expired':
+                names = ' or '.join(CM_CATALOGUE[k][0] for k in need)
+                item(people, 'red' if best else 'amber', f'{r.worker_name or "Worker"}: {r.task_name}',
+                     f'{"Competence expired" if best else "No competence on record"}: {names}.', '/competence', r.created_at, 'competence')
+    # lifts today
+    lifts = LiftPlan.query.filter(LiftPlan.company_id == cid, LiftPlan.status.notin_(('cancelled', 'draft')),
+                                  db.or_(db.and_(LiftPlan.planned_start >= d0, LiftPlan.planned_start < d1),
+                                         db.and_(LiftPlan.started_at.isnot(None), LiftPlan.completed_at.is_(None)))).order_by(LiftPlan.planned_start).limit(100).all()
+    for p in lifts:
+        data = _tbt_json(p.data, {})
+        probs = []
+        try:
+            probs = [f'{r} {n}: {t}' for r, n, code, t in _lift_people_state(user, data, p.equipment_type, p.planned_start or now) if code not in ('ok', 'expiring')]
+        except Exception:
+            db.session.rollback()
+        running = p.started_at and not p.completed_at
+        lvl = 'red' if probs else ('amber' if (p.category == 'critical' or p.status in ('submitted',)) else 'green')
+        item(work, lvl, f'{"Lifting now" if running else "Lift"} {p.ref}: {p.title}',
+             ' · '.join(x for x in (p.site, f'{p.category} lift' if p.category else '', 'not approved yet' if p.status == 'submitted' else '',
+                                     (probs[0] if probs else '')) if x), f'/lifting/{p.id}', p.started_at or p.planned_start, 'lift')
+        for t in probs[:3]:
+            item(people, 'red', f'Lift {p.ref}', t, f'/lifting/{p.id}', p.planned_start, 'competence')
+    # permits
+    for w in _TdPermit.query.filter(_TdPermit.company_id == cid, _TdPermit.status.in_(('active', 'suspended')),
+                                    db.or_(_TdPermit.start_at.is_(None), _TdPermit.start_at < d1)).limit(200).all():
+        if w.end_at and w.end_at < d0:
+            continue
+        expired = w.status == 'active' and w.end_at and w.end_at < now
+        lvl = 'red' if expired else 'amber' if w.status == 'suspended' else 'green'
+        item(act if expired else work, lvl, f'Permit {w.permit_number}: {w.title}',
+             ('Time is up: close or extend it' if expired else 'Suspended' if w.status == 'suspended' else (w.permit_type or '').replace('_', ' ').capitalize())
+             + (f' · {w.location}' if w.location else ''), '/document-management?tab=ptw', w.start_at, 'permit')
+    for lp in LiftPermit.query.filter(LiftPermit.company_id == cid, LiftPermit.status == 'active').limit(100).all():
+        late = lp.valid_to and lp.valid_to < now
+        item(act if late else work, 'red' if late else 'green', f'Lift permit {lp.number}', 'Validity ended: close it or re-issue' if late else f'Receiver {lp.receiver_name or "-"}',
+             f'/lifting/{lp.plan_id}' if lp.plan_id else '/lifting', lp.valid_from, 'lift_permit')
+    # oil & gas: isolations in place, failed gas tests today, active bypasses
+    iso = OgIsolation.query.filter(OgIsolation.company_id == cid, OgIsolation.status.in_(('isolated', 'verified'))).limit(500).all()
+    unver = [i for i in iso if i.status == 'isolated']
+    if iso:
+        item(work, 'amber' if unver else 'green', f'{len(iso)} isolation point{"s" if len(iso) != 1 else ""} locked out',
+             f'{len(unver)} not verified yet' if unver else 'All verified', '/hse-management/industry/oil_gas?tab=permits', None, 'isolation')
+    for g in OgGasTest.query.filter(OgGasTest.company_id == cid, OgGasTest.tested_at >= d0, OgGasTest.tested_at < d1, OgGasTest.result == 'fail').limit(20).all():
+        item(act, 'red', f'Gas test failed: {g.location or "location"}', (g.reasons or '')[:200], '/hse-management/industry/oil_gas?tab=gas', g.tested_at, 'gas')
+    for b in OgBypass.query.filter(OgBypass.company_id == cid, OgBypass.status == 'active').limit(100).all():
+        late = b.planned_end and b.planned_end < now
+        item(act if late else work, 'red' if late else 'amber', f'Safety device bypassed: {b.device_tag}',
+             ('Past its planned end: restore it' if late else (b.reason or '')) + (f' · {b.location}' if b.location else ''), '/hse-management/industry/oil_gas?tab=bypass', b.start_at, 'bypass')
+    # mining blasts today
+    for b in MnBlast.query.filter(MnBlast.company_id == cid, MnBlast.status.in_(('planned', 'fired')), MnBlast.planned_at >= d0 - timedelta(hours=2), MnBlast.planned_at < d1).limit(50).all():
+        waiting = b.status == 'fired' and not b.reentry_at
+        item(act if waiting else work, 'red' if waiting else 'amber', f'Blast {b.ref} {"fired: no re-entry yet" if waiting else "planned"}',
+             ' · '.join(x for x in (b.location, f'exclusion {b.exclusion_m} m' if b.exclusion_m else '', f'shotfirer {b.shotfirer}' if b.shotfirer else '', 'MISFIRE' if b.misfire else '') if x),
+             '/hse-management/industry/mining?tab=blast', b.planned_at, 'blast')
+    # temporary works loaded
+    tw = CnTempWorks.query.filter(CnTempWorks.company_id == cid, CnTempWorks.status == 'loaded').limit(200).all()
+    if tw:
+        item(work, 'amber', f'{len(tw)} temporary works carrying load', 'Nothing may be struck without a permit to strike', '/hse-management/industry/construction?tab=tempworks', None, 'temp_works')
+    # roll call
+    mu = MusterEvent.query.filter(MusterEvent.company_id == cid, MusterEvent.status == 'open').first()
+    if mu:
+        item(act, 'red', f'Roll call open: {mu.reason or mu.kind}', ' · '.join(x for x in (mu.site, f'assembly point {mu.assembly_point}' if mu.assembly_point else '') if x) or 'Everyone to the assembly point', '/roll-call', mu.started_at, 'roll_call')
+    # equipment, CAPA, incidents
+    eq = EquipmentItem.query.filter(EquipmentItem.company_id == cid, EquipmentItem.status != 'retired').limit(5000).all()
+    states = [_eq_state(e, day)[0] for e in eq]
+    dnu, due = states.count('do_not_use') + states.count('cert_expired'), states.count('overdue')
+    if dnu or due:
+        item(site, 'red' if dnu else 'amber', 'Equipment', f'{dnu} tagged do-not-use · {due} inspection overdue', '/inspections?tab=equipment', None, 'equipment')
+    capa = _TdCAPA.query.filter(_TdCAPA.company_id == cid, _TdCAPA.status.notin_(['completed', 'verified', 'cancelled', 'closed'])).limit(5000).all()
+    over = [c for c in capa if c.due_date and c.due_date < d0]
+    today_due = [c for c in capa if c.due_date and d0 <= c.due_date < d1]
+    if over or today_due:
+        item(site, 'red' if over else 'amber', 'Corrective actions', f'{len(over)} overdue · {len(today_due)} due today', '/capa', None, 'capa')
+    incs = Incident.query.filter(Incident.company_id == cid, Incident.date_reported >= d0, Incident.date_reported < d1).order_by(Incident.date_reported.desc()).limit(20).all()
+    for i in incs:
+        sev = (i.severity or '').lower()
+        item(site, 'red' if sev in ('critical', 'high', 'major', 'fatal') else 'amber', f'Reported today: {i.title or i.incident_type or "incident"}',
+             ' · '.join(x for x in (i.severity, i.location, i.status) if x), '/incidents', i.date_reported, 'incident')
+    tb = ToolboxTalk.query.filter(ToolboxTalk.company_id == cid, ToolboxTalk.talk_date == day).order_by(ToolboxTalk.id.desc()).first()
+    talk = {'title': tb.title, 'status': tb.status, 'delivered': bool(tb.delivered_at), 'attendees': tb.attendee_count or 0} if tb else None
+    order = {'red': 0, 'amber': 1, 'green': 2, 'info': 3}
+    for lst in (act, work, people, site):
+        lst.sort(key=lambda x: (order.get(x['level'], 9), x['at'] or ''))
+    reds = sum(1 for lst in (act, work, people, site) for x in lst if x['level'] == 'red')
+    ambers = sum(1 for lst in (act, work, people, site) for x in lst if x['level'] == 'amber')
+    return {'date': day.isoformat(), 'generated_at': now.isoformat() + 'Z', 'headline': {'red': reds, 'amber': ambers},
+            'act_now': act, 'work': work, 'people': people, 'site': site, 'ready_checks': rc_stats, 'toolbox_talk': talk,
+            'lifts_today': len(lifts), 'competence_register': cm_on,
+            'note': 'Built from today\'s records in SafeTrack Pro only. Work that is not recorded here does not show.'}
+
+
+@app.route('/api/today', methods=['GET'])
+@jwt_required
+@limiter.limit('60 per minute')
+def td_route():
+    user = request.user
+    if not getattr(user, 'company_id', None):
+        return jsonify({'success': False, 'error': 'The site board is for company accounts.'}), 403
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'The site board is for supervisors, managers and admins.'}), 403
+    tz = _rc_int(request.args.get('tz') or 0, -840, 840) or 0
+    return jsonify({'success': True, 'data': _td_build(user, tz)}), 200
 
 
 # =====================================================================================================
