@@ -182565,7 +182565,7 @@ def _cm_matrix(cid, day=None):
                      'expiring': sorted(k for k, c in cells.items() if c.get('state') == 'expiring')})
     for v in req.values():
         used.update(k for k in v if k in types)
-    cols = [{'key': k, 'name': types[k][0], 'group': types[k][1], 'custom': k.startswith('c')} for k in types if k in used]
+    cols = [{'key': k, 'name': types[k][0], 'group': types[k][1], 'custom': bool(re.fullmatch(r'c\d+', k))} for k in types if k in used]
     order = list(dict.fromkeys(v[1] for v in CM_CATALOGUE.values()))
     cols.sort(key=lambda c: (order.index(c['group']) if c['group'] in order else len(order), c['name']))
     all_cells = [c for r in rows for c in r['cells'].values()]
