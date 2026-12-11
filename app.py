@@ -179830,7 +179830,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -183183,6 +183183,13 @@ def _td_build(user, tz_min=0):
     if sif_open:
         item(site, 'red', 'Potential SIF events with no action', f'{sif_open} high-energy event{"s" if sif_open != 1 else ""} without a working direct control and no corrective action yet',
              '/sif', None, 'sif')
+    try:   # satellite alerts (fire near a site, flooding, land disturbed outside the boundary) still open, last 72 h
+        for a in SatAlert.query.filter(SatAlert.company_id == cid, SatAlert.status == 'open',
+                                       SatAlert.detected_at >= now - timedelta(hours=72)).order_by(SatAlert.detected_at.desc()).limit(8).all():
+            item(site, a.level if a.level in ('red', 'amber') else 'amber', a.title, SAT_ALERT_KINDS.get(a.kind, a.kind) + ' · satellite',
+                 '/satellite', a.detected_at, 'satellite')
+    except Exception:
+        db.session.rollback()
     tb = ToolboxTalk.query.filter(ToolboxTalk.company_id == cid, ToolboxTalk.talk_date == day).order_by(ToolboxTalk.id.desc()).first()
     talk = {'title': tb.title, 'status': tb.status, 'delivered': bool(tb.delivered_at), 'attendees': tb.attendee_count or 0} if tb else None
     order = {'red': 0, 'amber': 1, 'green': 2, 'info': 3}
@@ -185324,7 +185331,23 @@ def _esgx_evidence(cid, year):
         cor = db.session.query(func.coalesce(func.sum(EsgDataEntry.value), 0)).filter(EsgDataEntry.company_id == cid, EsgDataEntry.metric_key == 'corruption_incidents').scalar() or 0
         if cor:
             ev['G1'].append({'text': f'{cor:g} confirmed corruption incidents recorded.', 'link': None, 'w': 3})
-    for fn in (e1, e2, e3, e4, e5, s1, s2, s3, g1):
+    def sat():
+        ch = [_tbt_json(o.data, {}) for o in SatObs.query.filter(SatObs.company_id == cid, SatObs.kind == 'change', SatObs.period_to >= start.date(),
+                                                                  SatObs.period_to < end.date()).all()]
+        if ch:
+            dis = sum(c['inside']['new_disturbed'] for c in ch)
+            out_ = sum(c['outside']['new_disturbed'] for c in ch)
+            reh = sum(c['inside']['rehabilitated'] for c in ch)
+            ev['E4'].append({'text': f'Satellite: {dis:,.1f} ha newly disturbed and {reh:,.1f} ha rehabilitated inside your sites'
+                                     + (f'; {out_:,.1f} ha disturbed just outside the boundaries.' if out_ else '.'), 'link': '/satellite', 'w': 2 if dis or out_ else 1})
+        fires = SatAlert.query.filter(SatAlert.company_id == cid, SatAlert.kind == 'fire', SatAlert.detected_at >= start, SatAlert.detected_at < end).count()
+        if fires:
+            ev['E4'].append({'text': f'{fires} fire hotspots detected near your sites (NASA FIRMS).', 'link': '/satellite', 'w': 1})
+            ev['S3'].append({'text': f'{fires} fires near your sites: smoke and safety of neighbours.', 'link': '/satellite', 'w': 1})
+        fl = SatAlert.query.filter(SatAlert.company_id == cid, SatAlert.kind == 'flood', SatAlert.detected_at >= start, SatAlert.detected_at < end).count()
+        if fl:
+            ev['E1'].append({'text': f'{fl} flooding events at your sites seen by radar (physical climate risk).', 'link': '/satellite', 'w': 1})
+    for fn in (e1, e2, e3, e4, e5, s1, s2, s3, g1, sat):
         safe(fn)
     out = {}
     for k, items in ev.items():
@@ -185673,6 +185696,744 @@ def esgx_project_one_route(pid):
     _esgx_log(user, 'esg_project', p.id, 'update', f'Project "{p.name}" ({p.status})', before, _esgx_project_dict(p))
     db.session.commit()
     return jsonify({'success': True, 'data': _esgx_project_dict(p)}), 200
+
+
+# =====================================================================================================
+# SATELLITE MONITORING (2026-12-12): site boundaries watched from space, for ESG evidence and site safety.
+# - Land: Sentinel-2 (10-20 m) cloud-free land classes per month for the site and its surroundings: disturbed / bare
+#   ground, vegetation, water. Year-on-year change for the same season: newly disturbed, rehabilitated, new water,
+#   inside and OUTSIDE the boundary (disturbance outside the permitted area is flagged).
+# - Water / flooding: Sentinel-1 radar (sees through cloud) compared with the same weeks last year.
+# - Fires: NASA FIRMS active-fire hotspots near each site (VIIRS + MODIS), checked every 3 hours.
+# - Planet: daily PlanetScope scenes over each site (finder; previews only when PLANET_SHOW_PREVIEWS=1, i.e. once the
+#   Planet licence allows showing them to customers).
+# Every number names its satellite, dates and the share of clear pixels, and can be sent to the ESG data register as
+# evidence (land disturbed / rehabilitated). Alerts feed the Today board and can raise a CAPA.
+# Keys (environment only): SENTINELHUB_CLIENT_ID / SECRET, PLANET_API_KEY, FIRMS_MAP_KEY. Engine: sat_engine.py.
+# DB: sql/2026-12-12_satellite.sql (auto migration)
+# =====================================================================================================
+import sat_engine as _sat
+
+SAT_MAX_SITES = 25
+SAT_MAX_HA = 50000
+SAT_KINDS = {'mine': 'Mine / quarry', 'construction': 'Construction site', 'plant': 'Plant / factory',
+             'tailings': 'Tailings / waste facility', 'oil_gas': 'Oil and gas facility', 'other': 'Other'}
+SAT_ALERT_KINDS = {'fire': 'Fire near the site', 'flood': 'Flooding / new water', 'outside_disturbance': 'Land disturbed outside the boundary'}
+SAT_LAND_MONTHS = 12
+SAT_WATER_DAYS = 24
+SAT_STALE_RUN = timedelta(minutes=25)
+SAT_ATTRIB = {'sentinel': 'Contains modified Copernicus Sentinel data, processed with Sentinel Hub.',
+              'firms': 'Active fires: NASA FIRMS (LANCE), VIIRS and MODIS.', 'planet': 'Imagery © Planet Labs PBC.'}
+_SAT_PLANET = {}       # site_id -> (time, {scene ids}) for the preview proxy
+
+
+class SatSite(db.Model):
+    __tablename__ = 'sat_sites'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    name = db.Column(db.String(120), nullable=False)
+    kind = db.Column(db.String(20), nullable=False, default='mine')
+    geometry = db.Column(db.Text, nullable=False)                         # GeoJSON MultiPolygon (WGS84)
+    area_ha = db.Column(db.Float, nullable=False)
+    centroid_lat = db.Column(db.Float, nullable=False)
+    centroid_lon = db.Column(db.Float, nullable=False)
+    buffer_m = db.Column(db.Integer, nullable=False, default=1000)        # surroundings watched for disturbance / water
+    fire_km = db.Column(db.Float, nullable=False, default=5.0)            # fire alert radius
+    permitted_ha = db.Column(db.Float)                                    # licensed / permitted footprint, if known
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    running_since = db.Column(db.DateTime)
+    last_error = db.Column(db.String(300))
+    last_land_at = db.Column(db.DateTime)
+    last_water_at = db.Column(db.DateTime)
+    last_fire_at = db.Column(db.DateTime)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class SatObs(db.Model):
+    __tablename__ = 'sat_obs'
+    __table_args__ = (db.UniqueConstraint('site_id', 'kind', 'period_from', 'period_to', name='uq_sat_obs'), {'extend_existing': True})
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    site_id = db.Column(db.Integer, db.ForeignKey('sat_sites.id', ondelete='CASCADE'), nullable=False, index=True)
+    kind = db.Column(db.String(12), nullable=False)                       # land | change | water
+    period_from = db.Column(db.Date, nullable=False)
+    period_to = db.Column(db.Date, nullable=False)
+    data = db.Column(db.Text, nullable=False)
+    pu = db.Column(db.Float, nullable=False, default=0)                   # Sentinel Hub processing units spent
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class SatImage(db.Model):
+    __tablename__ = 'sat_images'
+    __table_args__ = (db.UniqueConstraint('site_id', 'kind', 'period_from', 'period_to', name='uq_sat_image'), {'extend_existing': True})
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    site_id = db.Column(db.Integer, db.ForeignKey('sat_sites.id', ondelete='CASCADE'), nullable=False, index=True)
+    kind = db.Column(db.String(12), nullable=False)                       # truecolor | change | water
+    period_from = db.Column(db.Date, nullable=False)
+    period_to = db.Column(db.Date, nullable=False)
+    bbox = db.Column(db.String(200), nullable=False)
+    path = db.Column(db.String(300), nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class SatAlert(db.Model):
+    __tablename__ = 'sat_alerts'
+    __table_args__ = (db.UniqueConstraint('company_id', 'dedupe_key', name='uq_sat_alert'), {'extend_existing': True})
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    site_id = db.Column(db.Integer, db.ForeignKey('sat_sites.id', ondelete='CASCADE'), nullable=False, index=True)
+    kind = db.Column(db.String(24), nullable=False)
+    dedupe_key = db.Column(db.String(160), nullable=False)
+    level = db.Column(db.String(8), nullable=False, default='amber')      # red | amber
+    title = db.Column(db.String(255), nullable=False)
+    detail = db.Column(db.Text)
+    lat = db.Column(db.Float)
+    lon = db.Column(db.Float)
+    observed_at = db.Column(db.DateTime)
+    detected_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    status = db.Column(db.String(10), nullable=False, default='open')     # open | reviewed | dismissed
+    reviewed_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    reviewed_at = db.Column(db.DateTime)
+    note = db.Column(db.String(1000))
+    capa_id = db.Column(db.Integer)
+
+
+# ---------------------------------------------------------------------------------------------- helpers
+def _sat_dir(cid):
+    d = os.path.join(os.environ.get('RAILWAY_VOLUME_MOUNT_PATH', '/app/data'), 'satellite', f'c{int(cid)}')
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def _sat_month(d, n=0):
+    """First day of the month n months from d."""
+    y, m = divmod(d.year * 12 + d.month - 1 + n, 12)
+    return _xdate(y, m + 1, 1)
+
+
+def _sat_month_end(first):
+    return _sat_month(first, 1) - timedelta(days=1)
+
+
+def _sat_geom(s):
+    return json.loads(s.geometry)
+
+
+def _sat_area_box(s):
+    g = _sat_geom(s)
+    return g, _sat.expand(_sat.bbox(g), s.buffer_m or 0)
+
+
+def _sat_site_dict(s, brief=False):
+    g, bb = _sat_area_box(s)
+    out = {'id': s.id, 'name': s.name, 'kind': s.kind, 'kind_text': SAT_KINDS.get(s.kind, s.kind), 'area_ha': s.area_ha,
+           'centroid': [s.centroid_lat, s.centroid_lon], 'bbox': _sat.bbox(g), 'watch_bbox': bb, 'buffer_m': s.buffer_m, 'fire_km': s.fire_km,
+           'permitted_ha': s.permitted_ha, 'active': bool(s.active),
+           'running': bool(s.running_since and s.running_since > datetime.utcnow() - SAT_STALE_RUN), 'last_error': s.last_error,
+           'last_land_at': _in_iso(s.last_land_at), 'last_water_at': _in_iso(s.last_water_at), 'last_fire_at': _in_iso(s.last_fire_at)}
+    if not brief:
+        out['geometry'] = g
+    return out
+
+
+def _sat_obs_dict(o):
+    return {'id': o.id, 'kind': o.kind, 'from': o.period_from.isoformat(), 'to': o.period_to.isoformat(), 'data': _tbt_json(o.data, {}),
+            'pu': round(o.pu or 0, 1), 'at': _in_iso(o.created_at)}
+
+
+def _sat_alert_dict(a, names=None):
+    return {'id': a.id, 'site_id': a.site_id, 'kind': a.kind, 'kind_text': SAT_ALERT_KINDS.get(a.kind, a.kind), 'level': a.level, 'title': a.title,
+            'detail': _tbt_json(a.detail, {}), 'lat': a.lat, 'lon': a.lon, 'observed_at': _in_iso(a.observed_at), 'detected_at': _in_iso(a.detected_at),
+            'status': a.status, 'note': a.note, 'reviewed_by': (names or {}).get(a.reviewed_by) or _esgx_name(a.reviewed_by),
+            'reviewed_at': _in_iso(a.reviewed_at), 'capa_id': a.capa_id}
+
+
+def _sat_save_obs(s, kind, d_from, d_to, data, pu):
+    o = SatObs.query.filter_by(site_id=s.id, kind=kind, period_from=d_from, period_to=d_to).first()
+    if not o:
+        o = SatObs(company_id=s.company_id, site_id=s.id, kind=kind, period_from=d_from, period_to=d_to, data='{}')
+        db.session.add(o)
+    o.data, o.pu, o.created_at = json.dumps(data), pu, datetime.utcnow()
+    db.session.flush()
+    return o
+
+
+def _sat_save_image(s, kind, d_from, d_to, bb, png):
+    path = os.path.join(_sat_dir(s.company_id), f's{s.id}_{kind}_{d_from:%Y%m%d}_{d_to:%Y%m%d}.png')
+    with open(path, 'wb') as f:
+        f.write(png)
+    im = SatImage.query.filter_by(site_id=s.id, kind=kind, period_from=d_from, period_to=d_to).first()
+    if not im:
+        im = SatImage(company_id=s.company_id, site_id=s.id, kind=kind, period_from=d_from, period_to=d_to, bbox='[]', path=path)
+        db.session.add(im)
+    im.bbox, im.path, im.created_at = json.dumps([round(v, 7) for v in bb]), path, datetime.utcnow()
+    db.session.flush()
+    return im
+
+
+def _sat_alert(s, kind, key, level, title, detail, lat=None, lon=None, observed=None):
+    if SatAlert.query.filter_by(company_id=s.company_id, dedupe_key=key[:160]).first():
+        return None
+    a = SatAlert(company_id=s.company_id, site_id=s.id, kind=kind, dedupe_key=key[:160], level=level, title=title[:255],
+                 detail=json.dumps(detail), lat=lat, lon=lon, observed_at=observed)
+    db.session.add(a)
+    db.session.flush()
+    try:
+        _cm_alert([(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(s.company_id)], f'Satellite: {title}'[:200],
+                  f'{s.name}. Open Satellite monitoring in SafeTrackPro to review it.', 'high' if level == 'red' else 'medium')
+    except Exception as e:
+        logger.warning(f'sat alert notify: {e}')
+    return a
+
+
+# ---------------------------------------------------------------------------------------------- jobs
+def _sat_land(s, today=None):
+    """Monthly land classes for the last SAT_LAND_MONTHS complete months (3-month windows ending each month: more
+    clear views in cloudy seasons), the same-season change against a year earlier, and a cloud-free image."""
+    today = today or datetime.utcnow().date()
+    g, bb = _sat_area_box(s)
+    w, h, res, pxha = _sat.grid(bb, min_res=20)
+    msk = _sat.mask(g, bb, w, h)
+    last = _sat_month(today, -1)                                  # last complete month
+    have = {(o.period_from, o.period_to) for o in SatObs.query.filter_by(site_id=s.id, kind='land').all()}
+    latest_img = None
+    for k in range(SAT_LAND_MONTHS):
+        m_first = _sat_month(last, -k)
+        d_from, d_to = _sat_month(m_first, -2), _sat_month_end(m_first)
+        if (d_from, d_to) in have:
+            continue
+        img, pu = _sat.s2_classes(bb, w, h, d_from, d_to)
+        areas = _sat.class_areas(img, msk, pxha)
+        _sat_save_obs(s, 'land', d_from, d_to, {'month': f'{m_first:%Y-%m}', 'res_m': res, **areas, 'satellite': 'Sentinel-2 L2A',
+                                                'method': 'median of cloud-free passes in the 3 months to the month end'}, pu)
+        if k == 0:
+            latest_img = img
+        db.session.commit()
+    # change: same season one year apart
+    a_from, a_to = _sat_month(last, -2), _sat_month_end(last)
+    b_from, b_to = _sat_month(a_from, -12), _sat_month_end(_sat_month(last, -12))
+    if not SatObs.query.filter_by(site_id=s.id, kind='change', period_from=b_from, period_to=a_to).first():
+        after, pu_a = (latest_img, 0.0) if latest_img is not None else _sat.s2_classes(bb, w, h, a_from, a_to)
+        before, pu_b = _sat.s2_classes(bb, w, h, b_from, b_to)
+        res_, png = _sat.change(before, after, msk, pxha)
+        out_ha = res_['outside']['new_disturbed']
+        ring_ha = _sat.class_areas(after, msk, pxha)['outside']['area_ha']
+        _sat_save_obs(s, 'change', b_from, a_to, {'before': [b_from.isoformat(), b_to.isoformat()], 'after': [a_from.isoformat(), a_to.isoformat()],
+                                                  'res_m': res, **res_, 'satellite': 'Sentinel-2 L2A'}, pu_a + pu_b)
+        _sat_save_image(s, 'change', b_from, a_to, bb, png)
+        if out_ha >= max(1.0, 0.005 * ring_ha):
+            _sat_alert(s, 'outside_disturbance', f'outside:{s.id}:{a_to.isoformat()}', 'red' if out_ha >= 10 else 'amber',
+                       f'{s.name}: {out_ha:g} ha newly disturbed outside the boundary',
+                       {'hectares': out_ha, 'within_m': s.buffer_m, 'before': [b_from.isoformat(), b_to.isoformat()], 'after': [a_from.isoformat(), a_to.isoformat()],
+                        'rule': 'Vegetation that became bare ground between the same season a year apart, outside the site boundary '
+                                f'but within {s.buffer_m} m. Flagged from 1 ha (or 0.5% of that area); red from 10 ha.',
+                        'check': 'Could be your own work outside the permit, a neighbour, artisanal mining or farming. Check on the ground.'},
+                       lat=s.centroid_lat, lon=s.centroid_lon, observed=datetime.combine(a_to, datetime.min.time()))
+        db.session.commit()
+    # cloud-free picture of the last 90 days at 10 m
+    t_to = today - timedelta(days=1)
+    t_from = t_to - timedelta(days=90)
+    last_img = SatImage.query.filter_by(site_id=s.id, kind='truecolor').order_by(SatImage.period_to.desc()).first()
+    if not last_img or (t_to - last_img.period_to).days >= 25:
+        w2, h2, _r, _p = _sat.grid(bb, min_res=10)
+        png, pu = _sat.s2_truecolor(bb, w2, h2, t_from, t_to)
+        _sat_save_image(s, 'truecolor', t_from, t_to, bb, png)
+        _sat_save_obs(s, 'image', t_from, t_to, {'kind': 'truecolor'}, pu)
+    s.last_land_at = datetime.utcnow()
+    db.session.commit()
+
+
+def _sat_water(s, today=None, force=False):
+    today = today or datetime.utcnow().date()
+    if not force and s.last_water_at and s.last_water_at > datetime.utcnow() - timedelta(days=6):
+        return
+    g, bb = _sat_area_box(s)
+    w, h, res, pxha = _sat.grid(bb, min_res=20)
+    msk = _sat.mask(g, bb, w, h)
+    n_to = today - timedelta(days=1)
+    n_from = n_to - timedelta(days=SAT_WATER_DAYS)
+    b_from, b_to = n_from - timedelta(days=365), n_to - timedelta(days=365)
+    now_img, pu1 = _sat.s1_water(bb, w, h, n_from, n_to)
+    base_img, pu2 = _sat.s1_water(bb, w, h, b_from, b_to)
+    now, base = _sat.water_areas(now_img, msk, pxha), _sat.water_areas(base_img, msk, pxha)
+    tot_now = now['inside']['water'] + now['outside']['water']
+    tot_base = base['inside']['water'] + base['outside']['water']
+    box_ha = w * h * pxha
+    rule = (f'Radar water (Sentinel-1, VV below {_sat.WATER_DB:g} dB) in the {SAT_WATER_DAYS} days to {n_to}, against the same days a year '
+            'earlier. Flagged when water grows by at least 2 ha (or 1% of the watched area) and by half; red when the site itself gains 5 ha.')
+    _sat_save_obs(s, 'water', n_from, n_to, {'now': now, 'baseline': base, 'baseline_period': [b_from.isoformat(), b_to.isoformat()],
+                                            'res_m': res, 'satellite': 'Sentinel-1 GRD', 'rule': rule}, pu1 + pu2)
+    _sat_save_image(s, 'water', n_from, n_to, bb, _sat.water_overlay(base_img, now_img))
+    grow = tot_now - tot_base
+    if grow >= max(2.0, 0.01 * box_ha) and tot_now >= 1.5 * max(tot_base, 0.01):
+        inside_gain = now['inside']['water'] - base['inside']['water']
+        _sat_alert(s, 'flood', f'flood:{s.id}:{n_to.isoformat()}', 'red' if inside_gain >= 5 else 'amber',
+                   f'{s.name}: {grow:g} ha more water than a year ago',
+                   {'water_now_ha': round(tot_now, 2), 'water_year_ago_ha': round(tot_base, 2), 'inside_site_gain_ha': round(inside_gain, 2),
+                    'period': [n_from.isoformat(), n_to.isoformat()], 'rule': rule,
+                    'check': 'Check pits, drains, sumps, tailings and haul roads; plan dewatering and keep people away from slopes.'},
+                   lat=s.centroid_lat, lon=s.centroid_lon, observed=datetime.combine(n_to, datetime.min.time()))
+    s.last_water_at = datetime.utcnow()
+    db.session.commit()
+
+
+def _sat_fires(s):
+    g = _sat_geom(s)
+    bb = _sat.expand(_sat.bbox(g), (s.fire_km or 5) * 1000)
+    fires = _sat.firms_fires(bb, days=2)
+    n = 0
+    for f in fires:
+        d = _sat.distance_m(g, f['lon'], f['lat'])
+        if d > (s.fire_km or 5) * 1000:
+            continue
+        try:
+            obs = datetime.strptime(f'{f["date"]} {f["time"]}', '%Y-%m-%d %H%M')
+        except (TypeError, ValueError):
+            obs = None
+        where = 'inside the site' if d == 0 else f'{d / 1000:.1f} km from the boundary'
+        a = _sat_alert(s, 'fire', f'fire:{s.id}:{f["date"]}:{f["time"]}:{f["lat"]:.3f}:{f["lon"]:.3f}', 'red' if d <= 1000 else 'amber',
+                       f'{s.name}: fire detected {where}', {**f, 'distance_m': round(d), 'rule': f'Hotspots within {s.fire_km:g} km; red within 1 km or inside.',
+                                                            'check': 'Confirm with the site; check fuel stores, explosives magazines, vegetation and evacuation routes.'},
+                       lat=f['lat'], lon=f['lon'], observed=obs)
+        n += 1 if a else 0
+    s.last_fire_at = datetime.utcnow()
+    db.session.commit()
+    return n
+
+
+def _sat_claim(site_id):
+    now = datetime.utcnow()
+    r = db.session.execute(db.text('UPDATE sat_sites SET running_since = :n WHERE id = :i AND active = :t AND '
+                                   '(running_since IS NULL OR running_since < :stale)'), {'n': now, 'i': site_id, 't': True, 'stale': now - SAT_STALE_RUN})
+    db.session.commit()
+    return r.rowcount == 1
+
+
+def _sat_run(site_id, what='all'):
+    if not _sat_claim(site_id):
+        return 'busy'
+    s = db.session.get(SatSite, site_id)
+    db.session.refresh(s)
+    cfg = _sat.configured()
+    errs = []
+    for step, need, fn in (('land', 'sentinel', lambda: _sat_land(s)), ('water', 'sentinel', lambda: _sat_water(s, force=what == 'water')),
+                           ('fires', 'firms', lambda: _sat_fires(s))):
+        if what not in ('all', step) or not cfg[need]:
+            continue
+        try:
+            fn()
+        except _sat.SatError as e:
+            db.session.rollback()
+            errs.append(f'{step}: {e}')
+        except Exception as e:
+            db.session.rollback()
+            logger.error(f'satellite {step} site {site_id}: {e}')
+            errs.append(f'{step}: unexpected error')
+    s = db.session.get(SatSite, site_id)
+    s.running_since = None
+    s.last_error = '; '.join(errs)[:300] or None
+    db.session.commit()
+    return 'error' if errs else 'ok'
+
+
+def _sat_run_async(site_id, what):
+    if os.environ.get('SAT_SYNC') == '1':
+        return _sat_run(site_id, what)
+
+    def go():
+        with app.app_context():
+            try:
+                _sat_run(site_id, what)
+            except Exception as e:
+                logger.error(f'satellite run {site_id}: {e}')
+            finally:
+                db.session.remove()
+    threading.Thread(target=go, name=f'sat-{site_id}', daemon=True).start()
+    return 'started'
+
+
+def _sat_watch_loop():
+    time.sleep(600)
+    while True:
+        try:
+            with app.app_context():
+                cfg = _sat.configured()
+                if cfg['sentinel'] or cfg['firms']:
+                    last = _sat_month(datetime.utcnow().date(), -1)
+                    for s in SatSite.query.filter(SatSite.active.is_(True)).order_by(SatSite.id).limit(500).all():
+                        need_land = cfg['sentinel'] and not SatObs.query.filter(SatObs.site_id == s.id, SatObs.kind == 'land',
+                                                                               SatObs.period_to == _sat_month_end(last)).first()
+                        need_water = cfg['sentinel'] and (not s.last_water_at or s.last_water_at < datetime.utcnow() - timedelta(days=6))
+                        what = 'all' if (need_land or need_water) else 'fires'
+                        _sat_run(s.id, what)
+        except Exception as e:
+            logger.error(f'satellite watcher: {e}')
+        finally:
+            try:
+                with app.app_context():
+                    db.session.remove()
+            except Exception:
+                pass
+        time.sleep(3 * 3600)
+
+
+if os.environ.get('SATELLITE_WATCHER', '1') == '1':
+    threading.Thread(target=_sat_watch_loop, name='satellite-watcher', daemon=True).start()
+
+
+# ---------------------------------------------------------------------------------------------- routes
+def _sat_get_site(user, sid):
+    s = db.session.get(SatSite, sid)
+    if not s or s.company_id != user.company_id:
+        return None
+    return s
+
+
+def _sat_apply(s, d, cid, new=False):
+    s.name = _rc_text(d.get('name'), 120)
+    if len(s.name) < 2:
+        raise ValueError('Name the site.')
+    s.kind = d.get('kind') if d.get('kind') in SAT_KINDS else 'other'
+    s.buffer_m = int(_gx_num(d.get('buffer_m', 1000), 'the surroundings distance (m)', 0, 10000))
+    s.fire_km = _gx_num(d.get('fire_km', 5), 'the fire alert distance (km)', 0.5, 50)
+    s.permitted_ha = _gx_num(d.get('permitted_ha'), 'the permitted area (ha)', 0, 1e7, allow_none=True)
+    if 'active' in d:
+        s.active = bool(d.get('active'))
+    src = d.get('geometry') if d.get('geometry') is not None else (d.get('kml') or d.get('geojson'))
+    if new or src:
+        if src is None:
+            raise ValueError('Draw the site boundary or upload a GeoJSON / KML file.')
+        if isinstance(src, str) and len(src) > 2_000_000:
+            raise ValueError('The boundary file is too big (2 MB max).')
+        try:
+            g = _sat.parse_geometry(src)
+        except _sat.SatError as e:
+            raise ValueError(str(e))
+        a = _sat.area_ha(g)
+        if a > SAT_MAX_HA:
+            raise ValueError(f'The site is {a:,.0f} ha; split it into parts of up to {SAT_MAX_HA:,} ha.')
+        s.geometry, s.area_ha = json.dumps(g), a
+        s.centroid_lat, s.centroid_lon = _sat.centroid(g)
+
+
+@app.route('/api/satellite', methods=['GET'])
+@jwt_required
+@limiter.limit('60 per minute')
+def sat_home_route():
+    user, err = _esgx_user()
+    if err:
+        return err
+    cid = user.company_id
+    sites = SatSite.query.filter(SatSite.company_id == cid).order_by(SatSite.name).all()
+    latest = {}
+    for o in SatObs.query.filter(SatObs.company_id == cid, SatObs.kind.in_(('land', 'change', 'water'))).order_by(SatObs.period_to).all():
+        latest[(o.site_id, o.kind)] = o
+    month0 = datetime.utcnow().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    pu = db.session.query(func.coalesce(func.sum(SatObs.pu), 0)).filter(SatObs.company_id == cid, SatObs.created_at >= month0).scalar() or 0
+    alerts = SatAlert.query.filter(SatAlert.company_id == cid).order_by(SatAlert.detected_at.desc()).limit(200).all()
+    out = []
+    for s in sites:
+        d = _sat_site_dict(s)
+        for k in ('land', 'change', 'water'):
+            o = latest.get((s.id, k))
+            d[k] = _sat_obs_dict(o) if o else None
+        d['open_alerts'] = sum(1 for a in alerts if a.site_id == s.id and a.status == 'open')
+        out.append(d)
+    return jsonify({'success': True, 'data': {
+        'configured': _sat.configured(), 'sites': out, 'alerts': [_sat_alert_dict(a) for a in alerts], 'kinds': SAT_KINDS,
+        'usage': {'processing_units_this_month': round(float(pu), 1)}, 'limits': {'sites': SAT_MAX_SITES, 'max_ha': SAT_MAX_HA},
+        'attribution': SAT_ATTRIB, 'can_manage': True,
+        'method': 'Land: Sentinel-2 (10-20 m), median of cloud-free passes in 3-month windows; classes from vegetation (NDVI) and water (NDWI) '
+                  'indices. Change: the same 3 months a year apart, pixel by pixel. Water: Sentinel-1 radar, which sees through cloud. Fires: NASA '
+                  'FIRMS hotspots (375 m VIIRS, 1 km MODIS). Satellite figures are independent evidence: check them on the ground before they go '
+                  'into a report.'}}), 200
+
+
+@app.route('/api/satellite/sites', methods=['POST'])
+@jwt_required
+@limiter.limit('30 per minute')
+def sat_sites_route():
+    user, err = _esgx_user()
+    if err:
+        return err
+    cid = user.company_id
+    if SatSite.query.filter_by(company_id=cid).count() >= SAT_MAX_SITES:
+        return jsonify({'success': False, 'error': f'Up to {SAT_MAX_SITES} sites per company.'}), 400
+    s = SatSite(company_id=cid, created_by=user.id)
+    try:
+        _sat_apply(s, _in_body(), cid, new=True)
+    except (ValueError, TypeError) as ex:
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    db.session.add(s)
+    db.session.flush()
+    _esgx_log(user, 'sat_site', s.id, 'create', f'Satellite site "{s.name}" ({s.area_ha:g} ha)', None, {'name': s.name, 'area_ha': s.area_ha, 'buffer_m': s.buffer_m})
+    db.session.commit()
+    started = _sat_run_async(s.id, 'all') if (_sat.configured()['sentinel'] or _sat.configured()['firms']) else None
+    return jsonify({'success': True, 'data': _sat_site_dict(s), 'analysis': started}), 201
+
+
+@app.route('/api/satellite/sites/<int:sid>', methods=['GET', 'PUT', 'DELETE'])
+@jwt_required
+@limiter.limit('60 per minute')
+def sat_site_route(sid):
+    user, err = _esgx_user()
+    if err:
+        return err
+    s = _sat_get_site(user, sid)
+    if not s:
+        return jsonify({'success': False, 'error': 'Site not found.'}), 404
+    if request.method == 'DELETE':
+        for im in SatImage.query.filter_by(site_id=s.id).all():
+            try:
+                if os.path.realpath(im.path).startswith(os.path.realpath(_sat_dir(s.company_id))):
+                    os.remove(im.path)
+            except OSError:
+                pass
+        _esgx_log(user, 'sat_site', s.id, 'delete', f'Satellite site "{s.name}" deleted', {'name': s.name, 'area_ha': s.area_ha}, None)
+        for M_ in (SatAlert, SatImage, SatObs):
+            M_.query.filter_by(site_id=s.id).delete()
+        db.session.delete(s)
+        db.session.commit()
+        return jsonify({'success': True}), 200
+    if request.method == 'PUT':
+        before = {'name': s.name, 'area_ha': s.area_ha, 'buffer_m': s.buffer_m, 'fire_km': s.fire_km, 'permitted_ha': s.permitted_ha}
+        old_geom = s.geometry
+        try:
+            _sat_apply(s, _in_body(), user.company_id)
+        except (ValueError, TypeError) as ex:
+            db.session.rollback()
+            return jsonify({'success': False, 'error': str(ex)}), 400
+        if s.geometry != old_geom:          # new boundary: old figures no longer describe it
+            for M_ in (SatImage, SatObs):
+                M_.query.filter_by(site_id=s.id).delete()
+            s.last_land_at = s.last_water_at = None
+        _esgx_log(user, 'sat_site', s.id, 'update', f'Satellite site "{s.name}" changed' + (' (new boundary)' if s.geometry != old_geom else ''), before,
+                  {'name': s.name, 'area_ha': s.area_ha, 'buffer_m': s.buffer_m, 'fire_km': s.fire_km, 'permitted_ha': s.permitted_ha})
+        db.session.commit()
+        return jsonify({'success': True, 'data': _sat_site_dict(s)}), 200
+    obs = SatObs.query.filter_by(site_id=s.id).order_by(SatObs.period_to).all()
+    imgs = {}
+    for im in SatImage.query.filter_by(site_id=s.id).order_by(SatImage.period_to).all():
+        imgs[im.kind] = {'id': im.id, 'from': im.period_from.isoformat(), 'to': im.period_to.isoformat(), 'bbox': json.loads(im.bbox)}
+    alerts = SatAlert.query.filter_by(site_id=s.id).order_by(SatAlert.detected_at.desc()).limit(100).all()
+    land = [_sat_obs_dict(o) for o in obs if o.kind == 'land'][-SAT_LAND_MONTHS:]
+    changes = [_sat_obs_dict(o) for o in obs if o.kind == 'change']
+    water = [_sat_obs_dict(o) for o in obs if o.kind == 'water'][-12:]
+    return jsonify({'success': True, 'data': {'site': _sat_site_dict(s), 'land': land, 'change': changes[-1] if changes else None, 'changes': changes[-5:],
+                                              'water': water, 'images': imgs, 'alerts': [_sat_alert_dict(a) for a in alerts],
+                                              'esg': _sat_esg_suggest(s, _rc_int(request.args.get('esg_year') or datetime.utcnow().year - 1, 2000,
+                                                                                  datetime.utcnow().year) or datetime.utcnow().year - 1) if land else None,
+                                              'configured': _sat.configured(), 'attribution': SAT_ATTRIB}}), 200
+
+
+@app.route('/api/satellite/sites/<int:sid>/refresh', methods=['POST'])
+@jwt_required
+@limiter.limit('6 per hour')
+def sat_refresh_route(sid):
+    user, err = _esgx_user()
+    if err:
+        return err
+    s = _sat_get_site(user, sid)
+    if not s:
+        return jsonify({'success': False, 'error': 'Site not found.'}), 404
+    what = _in_body().get('what') or 'all'
+    if what not in ('all', 'land', 'water', 'fires'):
+        return jsonify({'success': False, 'error': 'Choose what to refresh.'}), 400
+    cfg = _sat.configured()
+    if not (cfg['sentinel'] or cfg['firms']):
+        return jsonify({'success': False, 'error': 'Satellite keys are not set on the server yet.'}), 503
+    if s.running_since and s.running_since > datetime.utcnow() - SAT_STALE_RUN:
+        return jsonify({'success': False, 'error': 'An analysis is already running for this site.'}), 409
+    st = _sat_run_async(s.id, what)
+    return jsonify({'success': True, 'data': {'status': st}}), 202
+
+
+@app.route('/api/satellite/images/<int:iid>', methods=['GET'])
+@jwt_required
+@limiter.limit('240 per minute')
+def sat_image_route(iid):
+    user, err = _esgx_user()
+    if err:
+        return err
+    im = db.session.get(SatImage, iid)
+    if not im or im.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Image not found.'}), 404
+    base = os.path.realpath(_sat_dir(user.company_id))
+    p = os.path.realpath(im.path)
+    if not p.startswith(base + os.sep) or not os.path.exists(p):
+        return jsonify({'success': False, 'error': 'Image not found.'}), 404
+    from flask import send_file
+    r = send_file(p, mimetype='image/png', max_age=0)
+    r.headers['Cache-Control'] = 'private, max-age=3600'
+    return r
+
+
+@app.route('/api/satellite/sites/<int:sid>/planet', methods=['GET'])
+@jwt_required
+@limiter.limit('20 per minute')
+def sat_planet_route(sid):
+    user, err = _esgx_user()
+    if err:
+        return err
+    s = _sat_get_site(user, sid)
+    if not s:
+        return jsonify({'success': False, 'error': 'Site not found.'}), 404
+    if not _sat.configured()['planet']:
+        return jsonify({'success': False, 'error': 'PLANET_API_KEY is not set on the server.'}), 503
+    days = _rc_int(request.args.get('days') or 30, 1, 365) or 30
+    g = _sat_geom(s)
+    try:
+        scenes = _sat.planet_search(_sat.bbox(g), (datetime.utcnow() - timedelta(days=days)).strftime('%Y-%m-%dT00:00:00Z'))
+    except _sat.SatError as e:
+        return jsonify({'success': False, 'error': str(e)}), 502
+    _SAT_PLANET[s.id] = (time.time(), {x['id'] for x in scenes})
+    previews = _sat.configured()['planet_previews']
+    return jsonify({'success': True, 'data': {'scenes': scenes, 'previews': previews, 'days': days,
+                                              'can_download': any(x['can_download'] for x in scenes),
+                                              'note': ('Previews shown under your Planet licence.' if previews else
+                                                       'Dates and cloud cover only. Previews appear once PLANET_SHOW_PREVIEWS=1 is set, after Planet confirms '
+                                                       'your licence lets customers see the imagery.')
+                                              + ('' if any(x['can_download'] for x in scenes) else
+                                                 ' Your Planet plan allows search, not full-resolution download: the measurements use Sentinel-2 and Sentinel-1.'),
+                                              'attribution': SAT_ATTRIB['planet']}}), 200
+
+
+@app.route('/api/satellite/sites/<int:sid>/planet/<item_id>/thumb', methods=['GET'])
+@jwt_required
+@limiter.limit('120 per minute')
+def sat_planet_thumb_route(sid, item_id):
+    user, err = _esgx_user()
+    if err:
+        return err
+    s = _sat_get_site(user, sid)
+    if not s or not _sat.configured()['planet_previews']:
+        return jsonify({'success': False, 'error': 'Previews are not enabled.'}), 404
+    t, ids = _SAT_PLANET.get(s.id, (0, set()))
+    if item_id not in ids or time.time() - t > 3600:
+        return jsonify({'success': False, 'error': 'Search the scenes for this site first.'}), 404
+    try:
+        png = _sat.planet_thumbnail(item_id)
+    except _sat.SatError as e:
+        return jsonify({'success': False, 'error': str(e)}), 502
+    from flask import Response
+    return Response(png, mimetype='image/png', headers={'Cache-Control': 'private, max-age=3600'})
+
+
+@app.route('/api/satellite/alerts/<int:aid>', methods=['POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def sat_alert_route(aid):
+    user, err = _esgx_user()
+    if err:
+        return err
+    a = db.session.get(SatAlert, aid)
+    if not a or a.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Alert not found.'}), 404
+    d = _in_body()
+    st = d.get('status')
+    if st not in ('reviewed', 'dismissed', 'open'):
+        return jsonify({'success': False, 'error': 'Choose reviewed, dismissed or open.'}), 400
+    note = _rc_text(d.get('note'), 1000) or None
+    if st == 'dismissed' and (not note or len(note) < 5):
+        return jsonify({'success': False, 'error': 'Say why it is dismissed (for example: planned burn, our own permitted work).'}), 400
+    a.status, a.note, a.reviewed_by, a.reviewed_at = st, note or a.note, user.id, datetime.utcnow()
+    _esgx_log(user, 'sat_alert', a.id, st, f'{a.title}: {st}' + (f' ({note})' if note else ''))
+    db.session.commit()
+    return jsonify({'success': True, 'data': _sat_alert_dict(a)}), 200
+
+
+@app.route('/api/satellite/alerts/<int:aid>/action', methods=['POST'])
+@jwt_required
+@limiter.limit('30 per minute')
+def sat_alert_action_route(aid):
+    user, err = _esgx_user()
+    if err:
+        return err
+    a = db.session.get(SatAlert, aid)
+    if not a or a.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Alert not found.'}), 404
+    if a.capa_id and db.session.get(_TdCAPA, a.capa_id):
+        return jsonify({'success': False, 'error': 'An action is already raised for this alert.', 'capa_id': a.capa_id}), 409
+    d = _in_body()
+    det = _tbt_json(a.detail, {})
+    try:
+        ca = _gx_capa(user, d, _rc_text(d.get('title'), 255) or f'Investigate: {a.title}', 'environmental', a.id,
+                      f'{a.title}. {det.get("check") or ""} Satellite: {det.get("rule") or ""}'.strip(), priority='high' if a.level == 'red' else 'medium')
+    except ValueError as ex:
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    a.capa_id, a.status, a.reviewed_by, a.reviewed_at = ca.id, 'reviewed', user.id, datetime.utcnow()
+    _esgx_log(user, 'sat_alert', a.id, 'action', f'{a.title}: corrective action {ca.action_number} raised')
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'capa_id': ca.id, 'number': ca.action_number}}), 201
+
+
+def _sat_esg_suggest(s, year):
+    """Land figures for a year: disturbed (end-of-year state) and rehabilitated (same-season change ending in the year)."""
+    land = SatObs.query.filter(SatObs.site_id == s.id, SatObs.kind == 'land', SatObs.period_to >= _xdate(year, 1, 1),
+                               SatObs.period_to <= _xdate(year, 12, 31)).order_by(SatObs.period_to.desc()).first()
+    chg = SatObs.query.filter(SatObs.site_id == s.id, SatObs.kind == 'change', SatObs.period_to >= _xdate(year, 1, 1),
+                              SatObs.period_to <= _xdate(year, 12, 31)).order_by(SatObs.period_to.desc()).first()
+    out = {'year': year, 'items': []}
+    if land:
+        d = _tbt_json(land.data, {})
+        out['items'].append({'metric_key': 'land_disturbed_ha', 'label': ESGX_DATA['land_disturbed_ha'][1], 'value': d['inside']['bare'],
+                             'period': land.period_to.isoformat()[:7], 'obs_id': land.id, 'clear_pct': d['inside']['clear_pct'],
+                             'evidence': f'Sentinel-2 L2A satellite analysis, {land.period_from}..{land.period_to}, {d["inside"]["clear_pct"]:g}% clear pixels '
+                                         f'(SafeTrackPro satellite obs #{land.id})'})
+    if chg:
+        d = _tbt_json(chg.data, {})
+        out['items'].append({'metric_key': 'land_rehabilitated_ha', 'label': ESGX_DATA['land_rehabilitated_ha'][1], 'value': d['inside']['rehabilitated'],
+                             'period': chg.period_to.isoformat()[:7], 'obs_id': chg.id,
+                             'evidence': f'Sentinel-2 L2A same-season change {d["before"][0]}..{d["before"][1]} vs {d["after"][0]}..{d["after"][1]} '
+                                         f'(SafeTrackPro satellite obs #{chg.id})'})
+    out['note'] = ('Bare ground includes pits, stockpiles, roads and buildings inside the boundary; subtract areas you do not count as disturbed. '
+                   'Rehabilitated = bare ground that became vegetated over the year.')
+    return out
+
+
+@app.route('/api/satellite/sites/<int:sid>/to-esg', methods=['POST'])
+@jwt_required
+@limiter.limit('20 per minute')
+def sat_to_esg_route(sid):
+    user, err = _esgx_user()
+    if err:
+        return err
+    s = _sat_get_site(user, sid)
+    if not s:
+        return jsonify({'success': False, 'error': 'Site not found.'}), 404
+    d = _in_body()
+    now = datetime.utcnow()
+    y = _rc_int(d.get('year') or now.year - 1, 2000, now.year)
+    if y is None:
+        return jsonify({'success': False, 'error': 'Choose a year up to this year.'}), 400
+    want = set(d.get('metrics') or ['land_disturbed_ha', 'land_rehabilitated_ha'])
+    sug = _sat_esg_suggest(s, y)
+    items = [i for i in sug['items'] if i['metric_key'] in want]
+    if not items:
+        return jsonify({'success': False, 'error': f'No satellite figures for {y} yet: run the analysis first.'}), 400
+    if _esgx_year_locked(user.company_id, y):
+        return jsonify({'success': False, 'error': _esgx_lock_msg(y)}), 409
+    made = []
+    for it in items:
+        tag = f'satellite obs #{it["obs_id"]})'
+        if EsgDataEntry.query.filter(EsgDataEntry.company_id == user.company_id, EsgDataEntry.metric_key == it['metric_key'],
+                                     EsgDataEntry.evidence.like(f'%{tag}')).first():
+            continue
+        e = EsgDataEntry(company_id=user.company_id, created_by=user.id, metric_key=it['metric_key'],
+                         period=datetime.strptime(it['period'] + '-01', '%Y-%m-%d').date(), site=s.name[:160], value=it['value'],
+                         evidence=it['evidence'][:300], notes='From Satellite monitoring. Checked on the ground by: ' + (getattr(user, 'name', None) or user.email))
+        db.session.add(e)
+        db.session.flush()
+        _esgx_log(user, 'esg_data', e.id, 'create', f'{it["label"]} {it["period"]}: {it["value"]:g} ha from satellite ({s.name})', None, _esgx_data_dict(e))
+        made.append(_esgx_data_dict(e))
+    db.session.commit()
+    if not made:
+        return jsonify({'success': False, 'error': 'These satellite figures are already in the ESG data.'}), 409
+    return jsonify({'success': True, 'data': made}), 201
 
 
 # =====================================================================================================
