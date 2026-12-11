@@ -710,6 +710,32 @@ def read_geotiff(path):
     return im.convert('F') if im.mode != 'F' else im, (x0, y0, scale[0], scale[1]), epsg % 100, epsg >= 32701
 
 
+def q_(a, p):
+    return a[min(len(a) - 1, max(0, int(p * (len(a) - 1))))]
+
+
+def _fit_plane(pts):
+    """Least-squares plane v = a + b*i + c*j through [(i, j, v)]."""
+    n = len(pts)
+    si = sum(p[0] for p in pts); sj = sum(p[1] for p in pts); sv = sum(p[2] for p in pts)
+    sii = sum(p[0] * p[0] for p in pts); sjj = sum(p[1] * p[1] for p in pts); sij = sum(p[0] * p[1] for p in pts)
+    siv = sum(p[0] * p[2] for p in pts); sjv = sum(p[1] * p[2] for p in pts)
+    m = [[n, si, sj], [si, sii, sij], [sj, sij, sjj]]
+    r = [sv, siv, sjv]
+    det = lambda a: (a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0])
+                     + a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0]))
+    d = det(m)
+    if abs(d) < 1e-12:
+        return (sv / n if n else 0.0, 0.0, 0.0)
+    out = []
+    for k in range(3):
+        mk = [row[:] for row in m]
+        for i in range(3):
+            mk[i][k] = r[i]
+        out.append(det(mk) / d)
+    return tuple(out)
+
+
 def insar_measure(disp_path, coh_path, geom, watch_bb, out_px=400):
     """Movement inside the boundary relative to the surrounding ring, in mm, plus an RGBA overlay PNG on the watch bbox."""
     disp, (x0, y0, sx, sy), zone, south = read_geotiff(disp_path)
@@ -744,16 +770,22 @@ def insar_measure(disp_path, coh_path, geom, watch_bb, out_px=400):
             pix.append((i, j, v, bool(msk[i, j])))
     if len(vals_out) < 30 or len(vals_in) < 10:
         raise SatError('Too few reliable radar pixels (low coherence: vegetation, water or big changes between the passes).')
-    vals_out.sort()
-    ref = vals_out[len(vals_out) // 2]
-    rel = sorted((v - ref) * 1000 for v in vals_in)
-    q = lambda a, p: a[min(len(a) - 1, max(0, int(p * (len(a) - 1))))]
+    # remove the smooth ramp (orbit / atmosphere) with a plane fitted on the stable ring, then measure against it
+    ring = [(i, j, v) for i, j, v, ins in pix if not ins]
+    plane = _fit_plane(ring)
+    resid = lambda i, j, v: v - (plane[0] + plane[1] * i + plane[2] * j)
+    ring_res = sorted(resid(i, j, v) for i, j, v in ring)
+    ref = ring_res[len(ring_res) // 2]
+    rel = sorted((resid(i, j, v) - ref) * 1000 for i, j, v, ins in pix if ins)
+    noise = (q_(ring_res, 0.84) - q_(ring_res, 0.16)) / 2 * 1000
+    q = q_
     px_ha = ((watch_bb[2] - watch_bb[0]) * 111320 * math.cos(math.radians(lat_c)) / ow) * ((watch_bb[3] - watch_bb[1]) * 110574 / oh) / 1e4
     over = Image.new('RGBA', (ow, oh), (0, 0, 0, 0))
     op = over.load()
+    show = max(5.0, 2 * noise)                 # colour only movement clearly above the noise of the stable ground
     for i, j, v, _ins in pix:
-        mm = max(-30.0, min(30.0, (v - ref) * 1000))
-        if abs(mm) < 3:
+        mm = max(-30.0, min(30.0, (resid(i, j, v) - ref) * 1000))
+        if abs(mm) < show:
             continue
         a = int(90 + 140 * abs(mm) / 30)
         op[i, j] = (178, 24, 43, a) if mm > 0 else (33, 102, 172, a)   # red: towards the satellite, blue: away
@@ -762,4 +794,5 @@ def insar_measure(disp_path, coh_path, geom, watch_bb, out_px=400):
     return {'median_mm': round(q(rel, 0.5), 1), 'p05_mm': round(q(rel, 0.05), 1), 'p95_mm': round(q(rel, 0.95), 1),
             'max_abs_mm': round(max(abs(rel[0]), abs(rel[-1])), 1),
             'moving_ha': round(sum(1 for v in rel if abs(v) >= 10) * px_ha, 2), 'reliable_pct': round(100 * len(vals_in) / max(1, inside_total), 1),
+            'noise_mm': round(noise, 1), 'shown_from_mm': round(show, 1), 'ramp_removed': True,
             'ring_pixels': len(vals_out), 'inside_pixels': len(vals_in), 'utm_zone': f'{zone}{"S" if south else "N"}'}, buf.getvalue()

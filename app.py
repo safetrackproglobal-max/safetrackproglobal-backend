@@ -185987,8 +185987,9 @@ def _tsf_pond_check(s, now_ha, n_to):
 
 
 INSAR_AMBER_MM, INSAR_RED_MM, INSAR_CUM_MM = 15.0, 30.0, 20.0
-INSAR_RULE = (f'Line-of-sight movement between two Sentinel-1 passes, inside the boundary against the stable ground around it, pixels with coherence '
-              f'below 0.3 ignored. Alert when 5% of the facility moves {INSAR_AMBER_MM:g} mm or more in one pair (red from {INSAR_RED_MM:g} mm), or the '
+INSAR_RULE = (f'Line-of-sight movement between two Sentinel-1 passes, inside the boundary against the stable ground around it (a smooth '
+              f'orbit / atmosphere tilt fitted on that ground is removed first), pixels with coherence below 0.3 ignored. The alert level is never '
+              f'below twice the noise measured on the stable ground. Alert when 5% of the facility moves {INSAR_AMBER_MM:g} mm or more in one pair (red from {INSAR_RED_MM:g} mm), or the '
               f'median adds up to {INSAR_CUM_MM:g} mm over the last 5 pairs. Atmosphere can add about 5-10 mm of noise: a screening tool that '
               'tells you where to look, to be confirmed with survey prisms, piezometers and inspection.')
 
@@ -186049,10 +186050,11 @@ def _sat_insar(s):
             _sat_save_image(s, 'insar', open_.period_from, open_.period_to, bb, png)
             d['status'] = 'DONE'
             big = max(abs(m['p05_mm']), abs(m['p95_mm']))
+            amber_at = max(INSAR_AMBER_MM, 2 * (m.get('noise_mm') or 0))     # never below twice the noise of the stable ground
             recent = [_tbt_json(o.data, {}).get('median_mm') or 0 for o in
                       SatObs.query.filter_by(site_id=s.id, kind='insar').order_by(SatObs.period_to.desc()).limit(5).all()]
             cum = sum(recent)
-            if big >= INSAR_AMBER_MM or abs(cum) >= INSAR_CUM_MM:
+            if big >= amber_at or abs(cum) >= INSAR_CUM_MM:
                 _sat_alert(s, 'ground_movement', f'insar:{s.id}:{open_.period_to.isoformat()}', 'red' if big >= INSAR_RED_MM else 'amber',
                            f'{s.name}: ground movement up to {big:g} mm in {(open_.period_to - open_.period_from).days} days'
                            + (f' ({cum:+.0f} mm over the last {len(recent)} pairs)' if abs(cum) >= INSAR_CUM_MM else ''),
