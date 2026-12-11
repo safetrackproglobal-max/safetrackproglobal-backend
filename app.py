@@ -185807,7 +185807,7 @@ SAT_MAX_HA = 50000
 SAT_KINDS = {'mine': 'Mine / quarry', 'construction': 'Construction site', 'plant': 'Plant / factory',
              'tailings': 'Tailings / waste facility', 'oil_gas': 'Oil and gas facility', 'other': 'Other'}
 SAT_ALERT_KINDS = {'fire': 'Fire near the site', 'flood': 'Flooding / new water', 'outside_disturbance': 'Land disturbed outside the boundary',
-                   'tsf_pond': 'Tailings pond larger than usual'}
+                   'tsf_pond': 'Tailings pond larger than usual', 'ground_movement': 'Ground movement (radar interferometry)'}
 SAT_LAND_MONTHS = 12
 SAT_WATER_DAYS = 24
 SAT_STALE_RUN = timedelta(minutes=25)
@@ -185911,6 +185911,7 @@ class SatTsf(db.Model):
     last_dsr = db.Column(db.Date)                                            # last independent Dam Safety Review
     next_dsr_due = db.Column(db.Date)
     pond_alert_pct = db.Column(db.Float, nullable=False, default=20.0)       # pond growth that raises an alert
+    insar = db.Column(db.Boolean, nullable=False, default=True)              # ground movement from Sentinel-1 interferometry
     notes = db.Column(db.String(1000))
     updated_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
     updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -185924,7 +185925,7 @@ def _tsf_dict(t):
     return {'consequence': t.consequence, 'raise_method': t.raise_method, 'raise_text': TSF_RAISE.get(t.raise_method), 'height_m': t.height_m, 'status': t.status,
             'eor_name': t.eor_name, 'last_dsr': t.last_dsr.isoformat() if t.last_dsr else None, 'next_dsr_due': t.next_dsr_due.isoformat() if t.next_dsr_due else None,
             'dsr_days': due, 'dsr_state': None if due is None else 'overdue' if due < 0 else 'due_soon' if due <= 90 else 'ok',
-            'pond_alert_pct': t.pond_alert_pct, 'notes': t.notes, 'updated_at': _in_iso(t.updated_at)}
+            'pond_alert_pct': t.pond_alert_pct, 'insar': bool(t.insar), 'notes': t.notes, 'updated_at': _in_iso(t.updated_at)}
 
 
 def _tsf_pond_check(s, now_ha, n_to):
@@ -185947,6 +185948,92 @@ def _tsf_pond_check(s, now_ha, n_to):
                     'check': 'A larger pond can mean less beach and freeboard. Check pond level, beach width, decant and spillway capacity with the Engineer of Record; '
                              'review piezometers and the TARP.'},
                    lat=s.centroid_lat, lon=s.centroid_lon, observed=datetime.combine(n_to, datetime.min.time()))
+
+
+INSAR_AMBER_MM, INSAR_RED_MM, INSAR_CUM_MM = 15.0, 30.0, 20.0
+INSAR_RULE = (f'Line-of-sight movement between two Sentinel-1 passes, inside the boundary against the stable ground around it, pixels with coherence '
+              f'below 0.3 ignored. Alert when 5% of the facility moves {INSAR_AMBER_MM:g} mm or more in one pair (red from {INSAR_RED_MM:g} mm), or the '
+              f'median adds up to {INSAR_CUM_MM:g} mm over the last 5 pairs. Atmosphere can add about 5-10 mm of noise: a screening tool that '
+              'tells you where to look, to be confirmed with survey prisms, piezometers and inspection.')
+
+
+def _sat_insar(s):
+    """One step per run: poll the open HyP3 job (and measure it when ready), or submit the newest new pair."""
+    if s.kind != 'tailings' or not _sat.insar_configured():
+        return
+    t = db.session.get(SatTsf, s.id)
+    if t is not None and not t.insar:
+        return
+    jobs = SatObs.query.filter_by(site_id=s.id, kind='insar_job').order_by(SatObs.period_to.desc()).all()
+    open_ = next((j for j in jobs if _tbt_json(j.data, {}).get('status') in ('SUBMITTED', 'PENDING', 'RUNNING')), None)
+    g, bb = _sat_area_box(s)
+    if open_:
+        d = _tbt_json(open_.data, {})
+        info = _sat.hyp3_job(d['job_id'])
+        d['status'] = info['status'] or d['status']
+        if info['status'] == 'SUCCEEDED':
+            zf = next((f for f in info['files'] if (f['name'] or '').endswith('.zip')), None)
+            if not zf:
+                raise _sat.SatError('HyP3 product has no zip file.')
+            import zipfile, tempfile, shutil
+            tmp = tempfile.mkdtemp(dir=_sat_dir(s.company_id))
+            try:
+                zpath = os.path.join(tmp, 'p.zip')
+                with requests.get(zf['url'], stream=True, timeout=600) as r:
+                    if r.status_code != 200:
+                        raise _sat.SatError(f'HyP3 product download failed ({r.status_code}).')
+                    with open(zpath, 'wb') as fh:
+                        for chunk in r.iter_content(1 << 20):
+                            fh.write(chunk)
+                with zipfile.ZipFile(zpath) as z:
+                    names = z.namelist()
+                    dn = next((n for n in names if n.endswith('_los_disp.tif')), None)
+                    cn = next((n for n in names if n.endswith('_corr.tif')), None)
+                    if not dn:
+                        raise _sat.SatError('HyP3 product has no displacement map.')
+                    paths = {}
+                    for key, n in (('d', dn), ('c', cn)):
+                        if n:
+                            out = os.path.join(tmp, key + '.tif')
+                            with z.open(n) as src, open(out, 'wb') as dst:
+                                shutil.copyfileobj(src, dst)
+                            paths[key] = out
+                m, png = _sat.insar_measure(paths['d'], paths.get('c'), g, bb)
+            finally:
+                shutil.rmtree(tmp, ignore_errors=True)
+            _sat_save_obs(s, 'insar', open_.period_from, open_.period_to, {**m, 'reference': d['reference'], 'secondary': d['secondary'], 'track': d.get('track'),
+                                                                          'days': (open_.period_to - open_.period_from).days, 'rule': INSAR_RULE,
+                                                                          'satellite': 'Sentinel-1 (ASF HyP3 INSAR_GAMMA)'}, 0)
+            _sat_save_image(s, 'insar', open_.period_from, open_.period_to, bb, png)
+            d['status'] = 'DONE'
+            big = max(abs(m['p05_mm']), abs(m['p95_mm']))
+            recent = [_tbt_json(o.data, {}).get('median_mm') or 0 for o in
+                      SatObs.query.filter_by(site_id=s.id, kind='insar').order_by(SatObs.period_to.desc()).limit(5).all()]
+            cum = sum(recent)
+            if big >= INSAR_AMBER_MM or abs(cum) >= INSAR_CUM_MM:
+                _sat_alert(s, 'ground_movement', f'insar:{s.id}:{open_.period_to.isoformat()}', 'red' if big >= INSAR_RED_MM else 'amber',
+                           f'{s.name}: ground movement up to {big:g} mm in {(open_.period_to - open_.period_from).days} days'
+                           + (f' ({cum:+.0f} mm over the last {len(recent)} pairs)' if abs(cum) >= INSAR_CUM_MM else ''),
+                           {**m, 'cumulative_mm': round(cum, 1), 'pairs': len(recent), 'rule': INSAR_RULE,
+                            'check': 'Check survey prisms, piezometers and the embankment on the ground with the Engineer of Record; apply the TARP.'},
+                           lat=s.centroid_lat, lon=s.centroid_lon, observed=datetime.combine(open_.period_to, datetime.min.time()))
+        elif info['status'] == 'FAILED':
+            d['status'] = 'FAILED'
+        elif open_.created_at < datetime.utcnow() - timedelta(days=4):
+            d['status'] = 'STALE'
+        open_.data = json.dumps(d)
+        db.session.commit()
+        return
+    last = jobs[0].period_to if jobs else None
+    scenes = _sat.asf_scenes(s.centroid_lon, s.centroid_lat, (datetime.utcnow() - timedelta(days=40)).strftime('%Y-%m-%dT00:00:00Z'))
+    pair = _sat.insar_pair(scenes, after_iso=(last.isoformat() + 'T23:59:59Z') if last else None)
+    if not pair:
+        return
+    ref, sec = pair['reference'], pair['secondary']
+    job_id = _sat.hyp3_submit(ref['granule'], sec['granule'], f'safetrack-s{s.id}-{sec["time"][:10]}')
+    _sat_save_obs(s, 'insar_job', datetime.strptime(ref['time'][:10], '%Y-%m-%d').date(), datetime.strptime(sec['time'][:10], '%Y-%m-%d').date(),
+                  {'job_id': job_id, 'status': 'SUBMITTED', 'reference': ref['granule'], 'secondary': sec['granule'], 'track': pair['track']}, 0)
+    db.session.commit()
 
 
 # ---------------------------------------------------------------------------------------------- helpers
@@ -186170,8 +186257,9 @@ def _sat_run(site_id, what='all'):
     cfg = _sat.configured()
     errs = []
     for step, need, fn in (('land', 'sentinel', lambda: _sat_land(s)), ('water', 'sentinel', lambda: _sat_water(s, force=what == 'water')),
-                           ('fires', 'firms', lambda: _sat_fires(s))):
-        if what not in ('all', step) or not cfg[need]:
+                           ('fires', 'firms', lambda: _sat_fires(s)), ('insar', 'insar', lambda: _sat_insar(s))):
+        runs = what in ('all', step) or (step == 'insar' and what == 'fires')    # the 3-hourly watcher run also polls radar jobs
+        if not runs or not cfg[need]:
             continue
         try:
             fn()
@@ -186373,8 +186461,11 @@ def sat_site_route(sid):
     changes = [_sat_obs_dict(o) for o in obs if o.kind == 'change']
     water = [_sat_obs_dict(o) for o in obs if o.kind == 'water'][-12:]
     tsf = _tsf_dict(db.session.get(SatTsf, s.id)) if s.kind == 'tailings' else None
+    insar = [_sat_obs_dict(o) for o in obs if o.kind == 'insar'][-30:] if s.kind == 'tailings' else None
+    insar_jobs = [{'from': o['from'], 'to': o['to'], 'status': o['data'].get('status')} for o in [_sat_obs_dict(x) for x in obs if x.kind == 'insar_job']][-5:] \
+        if s.kind == 'tailings' else None
     pond = [{'to': o['to'], 'pond_ha': (o['data'].get('now') or {}).get('inside', {}).get('water')} for o in water] if s.kind == 'tailings' else None
-    return jsonify({'success': True, 'data': {'tsf': tsf, 'pond': pond, 'tsf_options': {'consequence': TSF_CONSEQUENCE, 'raise': TSF_RAISE, 'status': TSF_STATUS},
+    return jsonify({'success': True, 'data': {'tsf': tsf, 'pond': pond, 'insar': insar, 'insar_jobs': insar_jobs, 'insar_rule': INSAR_RULE, 'tsf_options': {'consequence': TSF_CONSEQUENCE, 'raise': TSF_RAISE, 'status': TSF_STATUS},
                                               'site': _sat_site_dict(s), 'land': land, 'change': changes[-1] if changes else None, 'changes': changes[-5:],
                                               'water': water, 'images': imgs, 'alerts': [_sat_alert_dict(a) for a in alerts],
                                               'esg': _sat_esg_suggest(s, _rc_int(request.args.get('esg_year') or datetime.utcnow().year - 1, 2000,
@@ -186418,6 +186509,8 @@ def sat_tsf_route(sid):
             raise ValueError('The next review must be after the last one.')
         t.pond_alert_pct = _gx_num(d.get('pond_alert_pct', 20), 'the pond alert threshold (%)', 5, 200)
         t.notes = _rc_text(d.get('notes'), 1000) or None
+        if 'insar' in d:
+            t.insar = bool(d.get('insar'))
     except ValueError as ex:
         db.session.rollback()
         return jsonify({'success': False, 'error': str(ex)}), 400
@@ -186440,7 +186533,7 @@ def sat_refresh_route(sid):
     if not s:
         return jsonify({'success': False, 'error': 'Site not found.'}), 404
     what = _in_body().get('what') or 'all'
-    if what not in ('all', 'land', 'water', 'fires'):
+    if what not in ('all', 'land', 'water', 'fires', 'insar'):
         return jsonify({'success': False, 'error': 'Choose what to refresh.'}), 400
     cfg = _sat.configured()
     if not (cfg['sentinel'] or cfg['firms']):

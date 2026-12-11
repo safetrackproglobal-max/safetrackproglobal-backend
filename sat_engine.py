@@ -41,7 +41,8 @@ class SatError(Exception):
 def configured():
     return {'sentinel': bool(os.environ.get('SENTINELHUB_CLIENT_ID') and os.environ.get('SENTINELHUB_CLIENT_SECRET')),
             'planet': bool(os.environ.get('PLANET_API_KEY')), 'firms': bool(os.environ.get('FIRMS_MAP_KEY')),
-            'planet_previews': os.environ.get('PLANET_SHOW_PREVIEWS', '0') == '1'}
+            'planet_previews': os.environ.get('PLANET_SHOW_PREVIEWS', '0') == '1',
+            'insar': bool(os.environ.get('EARTHDATA_TOKEN') or (os.environ.get('EARTHDATA_USERNAME') and os.environ.get('EARTHDATA_PASSWORD')))}
 
 
 def _hide(text):
@@ -513,3 +514,221 @@ def planet_thumbnail(item_id, width=512):
     if r.status_code != 200 or 'image' not in (r.headers.get('content-type') or ''):
         raise SatError(f'Planet preview not available ({r.status_code}).')
     return r.content
+
+
+# ------------------------------------------------------------------------------------------ InSAR ground movement
+# Sentinel-1 interferometry processed on demand by ASF HyP3 (NASA, free with an Earthdata login): one pair of radar
+# passes from the same orbit track 6-12 days apart gives the line-of-sight (LOS) movement of the ground between them.
+# The movement inside the facility boundary is measured against the stable ground around it (the median of the ring),
+# which removes most of the orbit and atmosphere signal; pixels with poor coherence are ignored.
+ASF_SEARCH = 'https://api.daac.asf.alaska.edu/services/search/param'
+HYP3 = 'https://hyp3-api.asf.alaska.edu'
+EDL_TOKEN_URL = 'https://urs.earthdata.nasa.gov/api/users/find_or_create_token'
+INSAR_MIN_COH = 0.3
+_EDL = {'v': None, 'exp': 0}
+
+
+def insar_configured():
+    return bool(os.environ.get('EARTHDATA_TOKEN') or (os.environ.get('EARTHDATA_USERNAME') and os.environ.get('EARTHDATA_PASSWORD')))
+
+
+def _hide_edl(t):
+    t = _hide(t)
+    for k in ('EARTHDATA_PASSWORD', 'EARTHDATA_TOKEN', 'EARTHDATA_USERNAME'):
+        v = os.environ.get(k)
+        if v:
+            t = t.replace(v, '[key]')
+    return t
+
+
+def _edl_token():
+    if os.environ.get('EARTHDATA_TOKEN'):
+        return os.environ['EARTHDATA_TOKEN']
+    with _TLOCK:
+        if _EDL['v'] and _EDL['exp'] > time.time() + 3600:
+            return _EDL['v']
+        try:
+            r = requests.post(EDL_TOKEN_URL, auth=(os.environ.get('EARTHDATA_USERNAME', ''), os.environ.get('EARTHDATA_PASSWORD', '')), timeout=30)
+        except requests.RequestException as e:
+            raise SatError('NASA Earthdata cannot be reached: ' + _hide_edl(e))
+        if r.status_code != 200:
+            raise SatError(f'NASA Earthdata sign-in failed ({r.status_code}): check EARTHDATA_USERNAME / EARTHDATA_PASSWORD.')
+        j = r.json()
+        _EDL['v'] = j.get('access_token')
+        _EDL['exp'] = time.time() + 20 * 86400
+        if not _EDL['v']:
+            raise SatError('NASA Earthdata returned no token.')
+        return _EDL['v']
+
+
+def asf_scenes(lon, lat, since_iso, until_iso=None):
+    """Sentinel-1 IW SLC scenes covering a point (public search, no login)."""
+    p = {'platform': 'SENTINEL-1', 'processingLevel': 'SLC', 'beamMode': 'IW', 'intersectsWith': f'POINT({lon:.5f} {lat:.5f})',
+         'start': since_iso, 'output': 'jsonlite', 'maxResults': 250}
+    if until_iso:
+        p['end'] = until_iso
+    try:
+        r = requests.get(ASF_SEARCH, params=p, timeout=90)
+    except requests.RequestException as e:
+        raise SatError('ASF search cannot be reached: ' + _hide(e))
+    if r.status_code != 200:
+        raise SatError(f'ASF search failed ({r.status_code}).')
+    out = []
+    for x in (r.json().get('results') or []):
+        out.append({'granule': x.get('granuleName'), 'time': x.get('startTime'), 'path': x.get('path'), 'frame': x.get('frame'),
+                    'direction': x.get('flightDirection'), 'can_insar': x.get('canInSAR', True)})
+    return [s for s in out if s['granule'] and s['time'] and s['can_insar']]
+
+
+def insar_pair(scenes, after_iso=None):
+    """Newest pair on the track with the most passes: (reference = earlier, secondary = later). Only pairs whose later
+    pass is after after_iso (the last pair processed)."""
+    groups = {}
+    for s in scenes:
+        groups.setdefault((s['path'], s['direction']), []).append(s)
+    if not groups:
+        return None
+    track = max(groups.values(), key=len)
+    track.sort(key=lambda s: s['time'])
+    if len(track) < 2:
+        return None
+    sec, ref = track[-1], track[-2]
+    if after_iso and sec['time'] <= after_iso:
+        return None
+    return {'reference': ref, 'secondary': sec, 'track': {'path': sec['path'], 'direction': sec['direction'], 'passes': len(track)}}
+
+
+def _hyp3(method, path, **kw):
+    try:
+        r = requests.request(method, HYP3 + path, headers={'Authorization': 'Bearer ' + _edl_token()}, timeout=90, **kw)
+    except requests.RequestException as e:
+        raise SatError('ASF HyP3 cannot be reached: ' + _hide_edl(e))
+    if r.status_code == 401:
+        _EDL['v'] = None
+        raise SatError('ASF HyP3 refused the login: check the Earthdata account and that HyP3 access is approved.')
+    if r.status_code >= 400:
+        raise SatError(f'ASF HyP3 refused the request ({r.status_code}): {_hide_edl(r.text[:200])}')
+    return r.json()
+
+
+def hyp3_submit(ref, sec, name):
+    j = _hyp3('POST', '/jobs', json={'jobs': [{'job_type': 'INSAR_GAMMA', 'name': name[:100],
+                                               'job_parameters': {'granules': [ref, sec], 'looks': '10x2', 'include_displacement_maps': True,
+                                                                  'include_look_vectors': False, 'apply_water_mask': False}}]})
+    jobs = j.get('jobs') or []
+    if not jobs or not jobs[0].get('job_id'):
+        raise SatError('ASF HyP3 did not accept the job.')
+    return jobs[0]['job_id']
+
+
+def hyp3_job(job_id):
+    if not re.fullmatch(r'[0-9a-f-]{36}', job_id or ''):
+        raise SatError('Bad job id.')
+    j = _hyp3('GET', f'/jobs/{job_id}')
+    return {'status': j.get('status_code'), 'files': [{'url': f.get('url'), 'name': f.get('filename'), 'size': f.get('size')} for f in (j.get('files') or [])],
+            'expires': j.get('expiration_time'), 'credits': j.get('credit_cost')}
+
+
+def hyp3_user():
+    j = _hyp3('GET', '/user')
+    return {'user_id': j.get('user_id'), 'remaining_credits': j.get('remaining_credits'), 'application_status': j.get('application_status')}
+
+
+# --- UTM (WGS84) without pyproj: Krueger series, mm-level accuracy within a zone
+_A, _F = 6378137.0, 1 / 298.257223563
+_K0 = 0.9996
+
+
+def _utm_consts():
+    n = _F / (2 - _F)
+    A = _A / (1 + n) * (1 + n ** 2 / 4 + n ** 4 / 64)
+    alpha = (n / 2 - 2 * n ** 2 / 3 + 5 * n ** 3 / 16, 13 * n ** 2 / 48 - 3 * n ** 3 / 5, 61 * n ** 3 / 240)
+    beta = (n / 2 - 2 * n ** 2 / 3 + 37 * n ** 3 / 96, n ** 2 / 48 + n ** 3 / 15, 17 * n ** 3 / 480)
+    delta = (2 * n - 2 * n ** 2 / 3 - 2 * n ** 3, 7 * n ** 2 / 3 - 8 * n ** 3 / 5, 56 * n ** 3 / 15)
+    return n, A, alpha, beta, delta
+
+
+def utm_forward(lat, lon, zone, south):
+    n, A, alpha, _b, _d = _utm_consts()
+    lam0 = math.radians(zone * 6 - 183)
+    phi, lam = math.radians(lat), math.radians(lon)
+    t = math.sinh(math.atanh(math.sin(phi)) - 2 * math.sqrt(n) / (1 + n) * math.atanh(2 * math.sqrt(n) / (1 + n) * math.sin(phi)))
+    xi = math.atan2(t, math.cos(lam - lam0))
+    eta = math.atanh(math.sin(lam - lam0) / math.sqrt(1 + t * t))
+    E = 500000 + _K0 * A * (eta + sum(alpha[j] * math.cos(2 * (j + 1) * xi) * math.sinh(2 * (j + 1) * eta) for j in range(3)))
+    N = _K0 * A * (xi + sum(alpha[j] * math.sin(2 * (j + 1) * xi) * math.cosh(2 * (j + 1) * eta) for j in range(3)))
+    return E, N + (10000000 if south else 0)
+
+
+def read_geotiff(path):
+    """Float GeoTIFF in UTM (HyP3 products) -> (Pillow 'F' image, (x0, y0, sx, sy), zone, south)."""
+    im = Image.open(path)
+    tags = im.tag_v2
+    scale, tie, keys = tags.get(33550), tags.get(33922), tags.get(34735)
+    if not scale or not tie or not keys:
+        raise SatError('The radar product has no georeferencing.')
+    epsg = None
+    k = list(keys)
+    for i in range(4, len(k), 4):
+        if k[i] == 3072:                       # ProjectedCSTypeGeoKey
+            epsg = k[i + 3]
+    if not epsg or not (32601 <= epsg <= 32660 or 32701 <= epsg <= 32760):
+        raise SatError(f'Unsupported projection (EPSG {epsg}).')
+    x0 = tie[3] - tie[0] * scale[0]
+    y0 = tie[4] + tie[1] * scale[1]
+    return im.convert('F') if im.mode != 'F' else im, (x0, y0, scale[0], scale[1]), epsg % 100, epsg >= 32701
+
+
+def insar_measure(disp_path, coh_path, geom, watch_bb, out_px=400):
+    """Movement inside the boundary relative to the surrounding ring, in mm, plus an RGBA overlay PNG on the watch bbox."""
+    disp, (x0, y0, sx, sy), zone, south = read_geotiff(disp_path)
+    coh = read_geotiff(coh_path)[0] if coh_path else None
+    W, H = disp.size
+    dp = disp.load()
+    cp = coh.load() if coh is not None else None
+    lat_c = (watch_bb[1] + watch_bb[3]) / 2
+    ratio = (watch_bb[3] - watch_bb[1]) * 110574 / max(1e-9, (watch_bb[2] - watch_bb[0]) * 111320 * math.cos(math.radians(lat_c)))
+    ow = out_px
+    oh = max(1, round(out_px * ratio))
+    msk = mask(geom, watch_bb, ow, oh).load()
+    vals_in, vals_out, pix = [], [], []
+    inside_total = 0
+    for j in range(oh):
+        lat = watch_bb[3] - (j + 0.5) * (watch_bb[3] - watch_bb[1]) / oh
+        for i in range(ow):
+            lon = watch_bb[0] + (i + 0.5) * (watch_bb[2] - watch_bb[0]) / ow
+            E, N = utm_forward(lat, lon, zone, south)
+            c, r = int((E - x0) / sx), int((y0 - N) / sy)
+            if not (0 <= c < W and 0 <= r < H):
+                continue
+            inside_total += 1 if msk[i, j] else 0
+            v = dp[c, r]
+            if v is None or v != v or v == 0.0:
+                continue
+            if cp is not None:
+                q = cp[c, r]
+                if q is None or q != q or q < INSAR_MIN_COH:
+                    continue
+            (vals_in if msk[i, j] else vals_out).append(v)
+            pix.append((i, j, v, bool(msk[i, j])))
+    if len(vals_out) < 30 or len(vals_in) < 10:
+        raise SatError('Too few reliable radar pixels (low coherence: vegetation, water or big changes between the passes).')
+    vals_out.sort()
+    ref = vals_out[len(vals_out) // 2]
+    rel = sorted((v - ref) * 1000 for v in vals_in)
+    q = lambda a, p: a[min(len(a) - 1, max(0, int(p * (len(a) - 1))))]
+    px_ha = ((watch_bb[2] - watch_bb[0]) * 111320 * math.cos(math.radians(lat_c)) / ow) * ((watch_bb[3] - watch_bb[1]) * 110574 / oh) / 1e4
+    over = Image.new('RGBA', (ow, oh), (0, 0, 0, 0))
+    op = over.load()
+    for i, j, v, _ins in pix:
+        mm = max(-30.0, min(30.0, (v - ref) * 1000))
+        if abs(mm) < 3:
+            continue
+        a = int(90 + 140 * abs(mm) / 30)
+        op[i, j] = (178, 24, 43, a) if mm > 0 else (33, 102, 172, a)   # red: towards the satellite, blue: away
+    buf = io.BytesIO()
+    over.save(buf, 'PNG', optimize=True)
+    return {'median_mm': round(q(rel, 0.5), 1), 'p05_mm': round(q(rel, 0.05), 1), 'p95_mm': round(q(rel, 0.95), 1),
+            'max_abs_mm': round(max(abs(rel[0]), abs(rel[-1])), 1),
+            'moving_ha': round(sum(1 for v in rel if abs(v) >= 10) * px_ha, 2), 'reliable_pct': round(100 * len(vals_in) / max(1, inside_total), 1),
+            'ring_pixels': len(vals_out), 'inside_pixels': len(vals_in), 'utm_zone': f'{zone}{"S" if south else "N"}'}, buf.getvalue()

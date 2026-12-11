@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS sat_tsf (
 	last_dsr DATE, 
 	next_dsr_due DATE, 
 	pond_alert_pct FLOAT NOT NULL, 
+	insar BOOLEAN NOT NULL, 
 	notes VARCHAR(1000), 
 	updated_by INTEGER, 
 	updated_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
