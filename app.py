@@ -179832,7 +179832,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -183185,6 +183185,24 @@ def _td_build(user, tz_min=0):
     if sif_open:
         item(site, 'red', 'Potential SIF events with no action', f'{sif_open} high-energy event{"s" if sif_open != 1 else ""} without a working direct control and no corrective action yet',
              '/sif', None, 'sif')
+    try:   # oil & gas major accident hazards, safety-critical elements, PHA revalidation, late leak repairs
+        for m in _og_mahs(cid):
+            if m['state'] == 'impaired':
+                item(site, 'red', f'Major accident hazard with an impaired barrier: {m["name"]}', f'{m["impaired"]} of {m["barriers"]} barriers impaired', '/hse-management/industry/oil_gas?tab=mah', None, 'mah')
+        if OgSce.query.filter_by(company_id=cid).first() is not None:
+            byp = _og_bypassed_tags(cid)
+            over = [s_ for s_ in OgSce.query.filter_by(company_id=cid, retired=False).limit(5000).all() if _og_sce_state(s_, byp)[0] == 'degraded']
+            if over:
+                item(site, 'amber', f'{len(over)} safety-critical element test(s) overdue or never done', ', '.join(s_.tag for s_ in over[:6]), '/hse-management/industry/oil_gas?tab=sce', None, 'sce')
+        late_pha = OgHazop.query.filter(OgHazop.company_id == cid, OgHazop.status == 'open', OgHazop.revalidate_by < day).count()
+        if late_pha:
+            item(site, 'amber', f'{late_pha} process hazard analysis revalidation(s) overdue', 'OSHA 1910.119(e)(6): at least every 5 years', '/hse-management/industry/oil_gas?tab=hazop', None, 'hazop')
+        st_ = _og_methane_settings(cid)
+        late = [l for l in OgLeak.query.filter(OgLeak.company_id == cid, OgLeak.verified_on.is_(None)).limit(5000).all() if _og_leak_state(l, st_)[0] == 'late']
+        if late:
+            item(site, 'amber', f'{len(late)} methane leak repair(s) late', ', '.join(l.tag for l in late[:6]), '/hse-management/industry/oil_gas?tab=methane', None, 'ldar')
+    except Exception:
+        db.session.rollback()
     try:   # first aid: open requests, and nobody with in-date first aid on site while people are signed in
         for r in FaRequest.query.filter(FaRequest.company_id == cid, FaRequest.resolved_at.is_(None), FaRequest.at >= now - timedelta(hours=12)).limit(5).all():
             item(site, 'red', f'First aid requested: {r.location}', r.what or 'Send a first aider', '/first-aid', r.at, 'first_aid')
@@ -188914,6 +188932,857 @@ def fa_poster_route(sid):
         return jsonify({'success': False, 'error': 'Could not create the PDF.'}), 500
     from flask import Response
     return Response(pdf, mimetype='application/pdf', headers={'Content-Disposition': f'attachment; filename="first-aid-poster-{re.sub(r"[^A-Za-z0-9]+", "-", s.name)[:40]}.pdf"'})
+
+
+# =====================================================================================================
+# OIL & GAS PART 5 (2026-12-14): major accident hazards with live bow-ties, safety-critical elements, HAZOP / PHA
+# tracking, methane (LDAR, flaring and venting) feeding the GHG inventory.
+# - SCE: each safety-critical element (ESD valve, PSV, fire & gas detector, deluge, blowdown, HIPPS...) has a performance
+#   standard and a test interval. It is IMPAIRED when bypassed (bypass register, same tag), when its last test failed,
+#   and DEGRADED when the test is overdue or it was never tested.
+# - MAH bow-tie: threats -> prevention barriers -> top event -> mitigation barriers -> consequences. Hardware barriers take
+#   the worst state of their SCEs; human / procedural barriers carry a reviewed status. A hazard with an impaired barrier
+#   goes red on the Today board.
+# - HAZOP / PHA: studies with revalidation due (OSHA 1910.119(e)(6): at least every 5 years), deviation rows with risk
+#   (company 5x5), recommendations raised as CAPA; safeguards can be linked to bow-tie barriers.
+# - Methane: LDAR surveys and leaks with repair deadlines set by the company from its own regulation (no default is
+#   assumed), flaring / venting log with methane and CO2 calculated from volume, methane fraction and combustion
+#   efficiency, sent to the GHG inventory (scope 1) with the assumptions written on the entry. OGMP 2.0 level per source.
+# DB: sql/2026-12-14_og_part5.sql (auto migration)
+# =====================================================================================================
+OG_SCE_GROUPS = {'esd': 'Emergency shutdown (ESD) valves', 'psv': 'Pressure relief / safety valves', 'fg': 'Fire and gas detection', 'deluge': 'Deluge / firewater',
+                 'blowdown': 'Blowdown / depressurisation', 'hipps': 'HIPPS / high-integrity trips', 'power': 'Emergency power and lighting',
+                 'structure': 'Structural / containment', 'other': 'Other'}
+OG_BOWTIE_SIDES = ('threat', 'prevent', 'mitigate', 'consequence')
+OG_BARRIER_KINDS = {'hardware': 'Hardware (equipment)', 'human': 'Human action', 'procedure': 'Procedure / organisational'}
+OG_PHA_METHODS = {'hazop': 'HAZOP', 'hazid': 'HAZID', 'whatif': 'What-if', 'lopa': 'LOPA', 'checklist': 'Checklist', 'other': 'Other'}
+OG_LEAK_COMPONENTS = {'valve': 'Valve', 'connector': 'Connector / fitting', 'flange': 'Flange', 'compressor_seal': 'Compressor seal', 'pump_seal': 'Pump seal',
+                      'prv': 'Pressure relief device', 'oel': 'Open-ended line', 'tank': 'Tank / hatch', 'pneumatic': 'Pneumatic device', 'other': 'Other'}
+OG_LDAR_METHODS = {'ogi': 'Optical gas imaging (OGI) camera', 'm21': 'Method 21 (TVA / sniffer)', 'avo': 'Audio, visual, olfactory (AVO)', 'other': 'Other'}
+OG_OGMP_LEVELS = {1: 'Level 1: emissions for the asset as a whole', 2: 'Level 2: by emission category, generic factors',
+                  3: 'Level 3: by source type, generic factors', 4: 'Level 4: by source, specific factors or measurement',
+                  5: 'Level 5: level 4 reconciled with site-level measurement'}
+OG_CH4_KG_PER_SM3 = 0.6785     # methane at 15 C, 101.325 kPa (42.29 mol/m3 x 16.04 g/mol)
+OG_CO2_KG_PER_SM3_CH4 = 1.861  # CO2 from burning 1 Sm3 of methane (42.29 mol/m3 x 44.01 g/mol)
+OG_CH4_GWP = 28.0              # IPCC AR5 100-year GWP, as used with the DESNZ factors in the GHG inventory
+OG_METHANE_DEFAULTS = {'first_attempt_days': None, 'repair_days': None, 'deadline_source': '', 'leak_threshold_ppm': None, 'flare_efficiency_pct': 98.0,
+                       'flare_efficiency_source': 'Company assumption; replace with the measured or design combustion efficiency'}
+
+
+class OgSce(db.Model):
+    __tablename__ = 'og_sces'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    tag = db.Column(db.String(80), nullable=False)
+    name = db.Column(db.String(200), nullable=False)
+    sce_group = db.Column(db.String(12), nullable=False, default='other')
+    location = db.Column(db.String(200))
+    performance_standard = db.Column(db.String(1000), nullable=False)
+    test_interval_days = db.Column(db.Integer, nullable=False)
+    last_test_at = db.Column(db.DateTime)
+    last_result = db.Column(db.String(4))                    # pass | fail
+    retired = db.Column(db.Boolean, nullable=False, default=False)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class OgSceTest(db.Model):
+    __tablename__ = 'og_sce_tests'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    sce_id = db.Column(db.Integer, db.ForeignKey('og_sces.id', ondelete='CASCADE'), nullable=False, index=True)
+    tested_at = db.Column(db.DateTime, nullable=False)
+    result = db.Column(db.String(4), nullable=False)
+    measured = db.Column(db.String(300))                     # e.g. "closed in 8 s (standard <= 10 s)"
+    note = db.Column(db.String(1000))
+    capa_id = db.Column(db.Integer)
+    by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class OgMah(db.Model):
+    __tablename__ = 'og_mahs'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    name = db.Column(db.String(200), nullable=False)          # e.g. "Loss of containment, HP separator"
+    area = db.Column(db.String(200))
+    hazard = db.Column(db.String(300), nullable=False)        # e.g. "Hydrocarbons under pressure"
+    top_event = db.Column(db.String(300), nullable=False)     # e.g. "Gas release from the separator"
+    severity = db.Column(db.Integer, nullable=False, default=5)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class OgMahItem(db.Model):
+    __tablename__ = 'og_mah_items'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    mah_id = db.Column(db.Integer, db.ForeignKey('og_mahs.id', ondelete='CASCADE'), nullable=False, index=True)
+    side = db.Column(db.String(12), nullable=False)
+    text = db.Column(db.String(300), nullable=False)
+    kind = db.Column(db.String(10))                          # barriers only
+    sce_ids = db.Column(db.Text)                             # JSON [sce ids] for hardware barriers
+    manual_status = db.Column(db.String(10))                 # effective | degraded | impaired (human / procedural)
+    reviewed_on = db.Column(db.Date)
+    position = db.Column(db.Integer, nullable=False, default=0)
+
+
+class OgHazop(db.Model):
+    __tablename__ = 'og_hazops'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    title = db.Column(db.String(200), nullable=False)
+    method = db.Column(db.String(10), nullable=False, default='hazop')
+    unit = db.Column(db.String(200))
+    study_date = db.Column(db.Date, nullable=False)
+    revalidate_by = db.Column(db.Date, nullable=False)
+    leader = db.Column(db.String(160))
+    team = db.Column(db.String(1000))
+    status = db.Column(db.String(10), nullable=False, default='open')   # open | closed
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class OgHazopRow(db.Model):
+    __tablename__ = 'og_hazop_rows'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    hazop_id = db.Column(db.Integer, db.ForeignKey('og_hazops.id', ondelete='CASCADE'), nullable=False, index=True)
+    node = db.Column(db.String(200), nullable=False)
+    deviation = db.Column(db.String(200), nullable=False)    # guideword + parameter, e.g. "More pressure"
+    causes = db.Column(db.String(1000))
+    consequences = db.Column(db.String(1000))
+    safeguards = db.Column(db.String(1000))
+    severity = db.Column(db.Integer, nullable=False)
+    likelihood = db.Column(db.Integer, nullable=False)
+    recommendation = db.Column(db.String(1000))
+    mah_item_id = db.Column(db.Integer, db.ForeignKey('og_mah_items.id', ondelete='SET NULL'), nullable=True)
+    capa_id = db.Column(db.Integer)
+    rec_status = db.Column(db.String(10))                    # open | closed | rejected (with reason)
+    rec_note = db.Column(db.String(500))
+
+
+class OgLdarSurvey(db.Model):
+    __tablename__ = 'og_ldar_surveys'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    surveyed_on = db.Column(db.Date, nullable=False)
+    area = db.Column(db.String(200), nullable=False)
+    method = db.Column(db.String(6), nullable=False)
+    components = db.Column(db.Integer, nullable=False)
+    surveyor = db.Column(db.String(160))
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+
+
+class OgLeak(db.Model):
+    __tablename__ = 'og_leaks'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    survey_id = db.Column(db.Integer, db.ForeignKey('og_ldar_surveys.id', ondelete='CASCADE'), nullable=False, index=True)
+    tag = db.Column(db.String(80), nullable=False)
+    component = db.Column(db.String(16), nullable=False)
+    detected_on = db.Column(db.Date, nullable=False)
+    reading_ppm = db.Column(db.Float)
+    rate_kg_h = db.Column(db.Float)                          # measured or estimated methane leak rate
+    first_attempt_on = db.Column(db.Date)
+    repaired_on = db.Column(db.Date)
+    verified_on = db.Column(db.Date)                         # re-survey shows no leak
+    delay_reason = db.Column(db.String(500))                 # delay of repair (e.g. needs shutdown), with a planned date
+    delay_until = db.Column(db.Date)
+    note = db.Column(db.String(500))
+
+
+class OgFlareLog(db.Model):
+    __tablename__ = 'og_flare_logs'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    period = db.Column(db.Date, nullable=False)              # first day of the month
+    site = db.Column(db.String(160), nullable=False)
+    kind = db.Column(db.String(6), nullable=False)           # flare | vent
+    volume_sm3 = db.Column(db.Float, nullable=False)
+    ch4_pct = db.Column(db.Float, nullable=False)            # methane mol % of the gas
+    efficiency_pct = db.Column(db.Float)                     # flares only
+    quant_level = db.Column(db.Integer)                      # OGMP 2.0 level
+    basis = db.Column(db.String(300), nullable=False)        # meter / estimate / composition source
+    ghg_entry_ids = db.Column(db.Text)                       # JSON ids once sent to the GHG inventory
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _og5_user(staff=False):
+    user = request.user
+    if not getattr(user, 'company_id', None):
+        return None, (jsonify({'success': False, 'error': 'Available to company accounts.'}), 403)
+    if staff and not _rc_staff(user):
+        return None, (jsonify({'success': False, 'error': 'Only safety staff, supervisors and admins can change this.'}), 403)
+    return user, None
+
+
+# ---------------------------------------------------------------------------------------------- SCE
+def _og_sce_state(s, bypassed_tags, today=None):
+    today = today or datetime.utcnow().date()
+    if s.retired:
+        return 'retired', 'Retired'
+    if _og_norm_loc(s.tag) in bypassed_tags:
+        return 'impaired', 'Bypassed (see bypass register)'
+    if s.last_result == 'fail':
+        return 'impaired', 'Last test failed'
+    if not s.last_test_at:
+        return 'degraded', 'Never tested'
+    due = s.last_test_at.date() + timedelta(days=s.test_interval_days)
+    if due < today:
+        return 'degraded', f'Test overdue since {due.isoformat()}'
+    return 'ok', f'Tested {s.last_test_at.date().isoformat()}, next by {due.isoformat()}'
+
+
+def _og_bypassed_tags(cid):
+    return {_og_norm_loc(b.device_tag) for b in OgBypass.query.filter(OgBypass.company_id == cid, OgBypass.status == 'active').limit(5000).all()}
+
+
+def _og_sce_dict(s, byp):
+    st, txt = _og_sce_state(s, byp)
+    due = (s.last_test_at.date() + timedelta(days=s.test_interval_days)) if s.last_test_at else None
+    return {'id': s.id, 'tag': s.tag, 'name': s.name, 'group': s.sce_group, 'group_text': OG_SCE_GROUPS.get(s.sce_group), 'location': s.location,
+            'performance_standard': s.performance_standard, 'test_interval_days': s.test_interval_days, 'last_test_at': _in_iso(s.last_test_at),
+            'last_result': s.last_result, 'next_due': due.isoformat() if due else None, 'state': st, 'state_text': txt, 'retired': s.retired}
+
+
+@app.route('/api/og/sce', methods=['GET', 'POST'])
+@jwt_required
+@limiter.limit('120 per minute')
+def og_sce_route():
+    user, err = _og5_user(staff=request.method == 'POST')
+    if err:
+        return err
+    cid = user.company_id
+    if request.method == 'GET':
+        byp = _og_bypassed_tags(cid)
+        rows = [_og_sce_dict(s, byp) for s in OgSce.query.filter(OgSce.company_id == cid).order_by(OgSce.sce_group, OgSce.tag).limit(5000).all()]
+        live = [r for r in rows if r['state'] != 'retired']
+        return jsonify({'success': True, 'data': {'sces': rows, 'groups': OG_SCE_GROUPS,
+                                                  'stats': {'total': len(live), 'impaired': sum(1 for r in live if r['state'] == 'impaired'),
+                                                            'degraded': sum(1 for r in live if r['state'] == 'degraded'),
+                                                            'ok_pct': round(100 * sum(1 for r in live if r['state'] == 'ok') / len(live)) if live else None},
+                                                  'rule': 'A safety-critical element is impaired when it is bypassed or its last test failed, and degraded when its '
+                                                          'test is overdue or it was never tested. Each element is tested against its performance standard '
+                                                          '(what it must do, how reliably, and whether it survives the event).'}}), 200
+    b = _in_body()
+    sid = b.get('id')
+    s = db.session.get(OgSce, int(sid)) if sid else OgSce(company_id=cid, created_by=user.id)
+    if sid and (not s or s.company_id != cid):
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    try:
+        s.tag = _rc_text(b.get('tag'), 80)
+        s.name = _rc_text(b.get('name'), 200)
+        if len(s.tag) < 2 or len(s.name) < 2:
+            raise ValueError('Give the tag and name.')
+        if not sid and OgSce.query.filter(OgSce.company_id == cid, db.func.lower(OgSce.tag) == s.tag.lower()).first():
+            raise ValueError('That tag is already in the register.')
+        s.sce_group = b.get('group') if b.get('group') in OG_SCE_GROUPS else 'other'
+        s.location = _rc_text(b.get('location'), 200) or None
+        s.performance_standard = _rc_text(b.get('performance_standard'), 1000)
+        if len(s.performance_standard) < 5:
+            raise ValueError('Write the performance standard (for example: closes in 10 s or less on demand).')
+        s.test_interval_days = int(_gx_num(b.get('test_interval_days'), 'the test interval (days)', 1, 3650))
+        if 'retired' in b:
+            s.retired = bool(b.get('retired'))
+    except ValueError as ex:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    db.session.add(s)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _og_sce_dict(s, _og_bypassed_tags(cid))}), 200 if sid else 201
+
+
+@app.route('/api/og/sce/<int:sid>/test', methods=['POST'])
+@jwt_required
+@limiter.limit('120 per minute')
+def og_sce_test_route(sid):
+    user, err = _og5_user()
+    if err:
+        return err
+    s = db.session.get(OgSce, sid)
+    if not s or s.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    b = _in_body()
+    if b.get('result') not in ('pass', 'fail'):
+        return jsonify({'success': False, 'error': 'Pass or fail?'}), 400
+    try:
+        at = datetime.strptime(str(b.get('tested_at'))[:16], '%Y-%m-%dT%H:%M') if b.get('tested_at') else datetime.utcnow()
+    except ValueError:
+        return jsonify({'success': False, 'error': 'Bad test time.'}), 400
+    if at > datetime.utcnow() + timedelta(minutes=5):
+        return jsonify({'success': False, 'error': 'The test time cannot be in the future.'}), 400
+    measured = _rc_text(b.get('measured'), 300) or None
+    note = _rc_text(b.get('note'), 1000) or None
+    if b['result'] == 'fail' and not note:
+        return jsonify({'success': False, 'error': 'Say what failed and what is in place meanwhile (compensating measures).'}), 400
+    t = OgSceTest(company_id=user.company_id, sce_id=s.id, tested_at=at, result=b['result'], measured=measured, note=note, by=user.id)
+    db.session.add(t)
+    if not s.last_test_at or at >= s.last_test_at:
+        s.last_test_at, s.last_result = at, b['result']
+    db.session.commit()
+    if b['result'] == 'fail':
+        try:
+            _cm_alert([(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(user.company_id)], f'Safety-critical element failed: {s.tag}',
+                      f'{s.name} failed its test. {note}', 'high')
+        except Exception as ex:
+            logger.warning(f'sce alert: {ex}')
+    return jsonify({'success': True, 'data': _og_sce_dict(s, _og_bypassed_tags(user.company_id))}), 201
+
+
+@app.route('/api/og/sce/<int:sid>/tests', methods=['GET'])
+@jwt_required
+def og_sce_tests_route(sid):
+    user, err = _og5_user()
+    if err:
+        return err
+    s = db.session.get(OgSce, sid)
+    if not s or s.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    rows = OgSceTest.query.filter_by(sce_id=s.id).order_by(OgSceTest.tested_at.desc()).limit(200).all()
+    return jsonify({'success': True, 'data': [{'id': t.id, 'tested_at': _in_iso(t.tested_at), 'result': t.result, 'measured': t.measured, 'note': t.note,
+                                               'by': _esgx_name(t.by)} for t in rows]}), 200
+
+
+# ---------------------------------------------------------------------------------------------- MAH bow-ties
+OG_STATE_RANK = {'ok': 0, 'effective': 0, 'degraded': 1, 'impaired': 2}
+
+
+def _og_mah_build(cid, mah, items, sces, byp):
+    smap = {s.id: s for s in sces}
+    out_items = []
+    worst = 'ok'
+    for it in sorted(items, key=lambda x: (OG_BOWTIE_SIDES.index(x.side) if x.side in OG_BOWTIE_SIDES else 9, x.position, x.id)):
+        d = {'id': it.id, 'side': it.side, 'text': it.text, 'kind': it.kind, 'kind_text': OG_BARRIER_KINDS.get(it.kind), 'position': it.position}
+        if it.side in ('prevent', 'mitigate'):
+            if it.kind == 'hardware':
+                els = []
+                for sid in _tbt_json(it.sce_ids, []):
+                    s = smap.get(sid)
+                    if s and not s.retired:
+                        st, txt = _og_sce_state(s, byp)
+                        els.append({'id': s.id, 'tag': s.tag, 'state': st, 'state_text': txt})
+                state = max((e['state'] for e in els), key=lambda x: OG_STATE_RANK.get(x, 0)) if els else 'degraded'
+                d.update({'sces': els, 'state': state, 'state_text': 'No safety-critical element linked' if not els else
+                          {'ok': 'All linked elements tested and in service', 'degraded': 'A linked element is overdue for test', 'impaired': 'A linked element is bypassed or failed'}[state]})
+            else:
+                state = it.manual_status or 'degraded'
+                stale = not it.reviewed_on or (datetime.utcnow().date() - it.reviewed_on).days > 365
+                if stale and state == 'effective':
+                    state = 'degraded'
+                d.update({'state': 'ok' if state == 'effective' else state, 'reviewed_on': it.reviewed_on.isoformat() if it.reviewed_on else None,
+                          'state_text': ('Reviewed ' + it.reviewed_on.isoformat()) if not stale and it.manual_status == 'effective' else
+                          ('Review older than a year or never reviewed' if stale else f'Marked {it.manual_status}')})
+            if OG_STATE_RANK.get(d['state'], 0) > OG_STATE_RANK.get(worst, 0):
+                worst = d['state']
+        out_items.append(d)
+    bars = [i for i in out_items if i['side'] in ('prevent', 'mitigate')]
+    return {'id': mah.id, 'name': mah.name, 'area': mah.area, 'hazard': mah.hazard, 'top_event': mah.top_event, 'severity': mah.severity, 'items': out_items,
+            'state': worst if bars else 'degraded', 'barriers': len(bars),
+            'impaired': sum(1 for i in bars if i['state'] == 'impaired'), 'degraded': sum(1 for i in bars if i['state'] == 'degraded'),
+            'prevent': sum(1 for i in bars if i['side'] == 'prevent'), 'mitigate': sum(1 for i in bars if i['side'] == 'mitigate')}
+
+
+def _og_mahs(cid):
+    mahs = OgMah.query.filter(OgMah.company_id == cid).order_by(OgMah.severity.desc(), OgMah.name).limit(500).all()
+    items = OgMahItem.query.filter(OgMahItem.company_id == cid).limit(20000).all()
+    sces = OgSce.query.filter(OgSce.company_id == cid).limit(5000).all()
+    byp = _og_bypassed_tags(cid)
+    by = {}
+    for it in items:
+        by.setdefault(it.mah_id, []).append(it)
+    return [_og_mah_build(cid, m, by.get(m.id, []), sces, byp) for m in mahs]
+
+
+@app.route('/api/og/mah', methods=['GET', 'POST'])
+@jwt_required
+@limiter.limit('120 per minute')
+def og_mah_route():
+    user, err = _og5_user(staff=request.method == 'POST')
+    if err:
+        return err
+    cid = user.company_id
+    if request.method == 'GET':
+        rows = _og_mahs(cid)
+        return jsonify({'success': True, 'data': {'mahs': rows, 'kinds': OG_BARRIER_KINDS,
+                                                  'sces': [{'id': s.id, 'tag': s.tag, 'name': s.name} for s in OgSce.query.filter_by(company_id=cid, retired=False).order_by(OgSce.tag).all()],
+                                                  'stats': {'total': len(rows), 'red': sum(1 for r in rows if r['state'] == 'impaired'),
+                                                            'amber': sum(1 for r in rows if r['state'] == 'degraded')},
+                                                  'rule': 'Bow-tie: threats are stopped by prevention barriers before the top event; mitigation barriers limit '
+                                                          'the consequences after it. Hardware barriers take the worst state of their safety-critical elements; '
+                                                          'human and procedural barriers need a review at least once a year.'}}), 200
+    b = _in_body()
+    mid = b.get('id')
+    m = db.session.get(OgMah, int(mid)) if mid else OgMah(company_id=cid, created_by=user.id)
+    if mid and (not m or m.company_id != cid):
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    try:
+        m.name = _rc_text(b.get('name'), 200)
+        m.hazard = _rc_text(b.get('hazard'), 300)
+        m.top_event = _rc_text(b.get('top_event'), 300)
+        if len(m.name) < 3 or len(m.hazard) < 3 or len(m.top_event) < 3:
+            raise ValueError('Name the major accident, the hazard and the top event.')
+        m.area = _rc_text(b.get('area'), 200) or None
+        m.severity = int(_gx_num(b.get('severity') or 5, 'the severity (1-5)', 1, 5))
+        if 'items' in b:
+            items = b.get('items') or []
+            if not isinstance(items, list) or len(items) > 80:
+                raise ValueError('Up to 80 bow-tie items.')
+            valid_sces = {s.id for s in OgSce.query.filter_by(company_id=cid).all()}
+            db.session.add(m)
+            db.session.flush()
+            keep = []
+            for n, x in enumerate(items):
+                if not isinstance(x, dict) or x.get('side') not in OG_BOWTIE_SIDES:
+                    raise ValueError('Each item needs a side: threat, prevent, mitigate or consequence.')
+                text = _rc_text(x.get('text'), 300)
+                if len(text) < 2:
+                    raise ValueError('Every item needs a text.')
+                it = db.session.get(OgMahItem, int(x['id'])) if x.get('id') else None
+                if it and (it.mah_id != m.id or it.company_id != cid):
+                    raise ValueError('Bad item.')
+                it = it or OgMahItem(company_id=cid, mah_id=m.id)
+                it.side, it.text, it.position = x['side'], text, n
+                if x['side'] in ('prevent', 'mitigate'):
+                    it.kind = x.get('kind') if x.get('kind') in OG_BARRIER_KINDS else 'hardware'
+                    ids = [int(i) for i in (x.get('sce_ids') or []) if str(i).isdigit() and int(i) in valid_sces][:20]
+                    it.sce_ids = json.dumps(ids) if it.kind == 'hardware' else None
+                    it.manual_status = x.get('manual_status') if it.kind != 'hardware' and x.get('manual_status') in ('effective', 'degraded', 'impaired') else None
+                    it.reviewed_on = _gx_date(x.get('reviewed_on'), 'review date') if it.kind != 'hardware' else None
+                else:
+                    it.kind = it.sce_ids = it.manual_status = None
+                    it.reviewed_on = None
+                db.session.add(it)
+                db.session.flush()
+                keep.append(it.id)
+            OgMahItem.query.filter(OgMahItem.mah_id == m.id, ~OgMahItem.id.in_(keep or [0])).delete(synchronize_session=False)
+    except ValueError as ex:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    db.session.add(m)
+    db.session.commit()
+    row = next(r for r in _og_mahs(cid) if r['id'] == m.id)
+    return jsonify({'success': True, 'data': row}), 200 if mid else 201
+
+
+# ---------------------------------------------------------------------------------------------- HAZOP / PHA
+def _og_hazop_dict(h, rows=None, today=None):
+    today = today or datetime.utcnow().date()
+    d = {'id': h.id, 'title': h.title, 'method': h.method, 'method_text': OG_PHA_METHODS.get(h.method), 'unit': h.unit, 'study_date': h.study_date.isoformat(),
+         'revalidate_by': h.revalidate_by.isoformat(), 'revalidation': 'overdue' if h.revalidate_by < today else 'due_soon' if (h.revalidate_by - today).days <= 180 else 'ok',
+         'leader': h.leader, 'team': h.team, 'status': h.status}
+    if rows is not None:
+        capas = {c.id: c for c in _CapaCA.query.filter(_CapaCA.id.in_([r.capa_id for r in rows if r.capa_id] or [0])).all()}
+        d['rows'] = [{'id': r.id, 'node': r.node, 'deviation': r.deviation, 'causes': r.causes, 'consequences': r.consequences, 'safeguards': r.safeguards,
+                      'severity': r.severity, 'likelihood': r.likelihood, 'risk': r.severity * r.likelihood,
+                      'risk_band': 'high' if r.severity * r.likelihood >= 15 else 'medium' if r.severity * r.likelihood >= 8 else 'low',
+                      'recommendation': r.recommendation, 'mah_item_id': r.mah_item_id, 'capa_id': r.capa_id,
+                      'capa_status': capas[r.capa_id].status if r.capa_id in capas else None, 'rec_status': r.rec_status, 'rec_note': r.rec_note} for r in rows]
+        d['open_recs'] = sum(1 for r in d['rows'] if r['recommendation'] and r['rec_status'] not in ('closed', 'rejected') and r['capa_status'] not in ('verified', 'completed', 'closed'))
+        d['high_without_rec'] = sum(1 for r in d['rows'] if r['risk_band'] == 'high' and not r['recommendation'])
+    return d
+
+
+@app.route('/api/og/hazop', methods=['GET', 'POST'])
+@jwt_required
+@limiter.limit('120 per minute')
+def og_hazop_route():
+    user, err = _og5_user(staff=request.method == 'POST')
+    if err:
+        return err
+    cid = user.company_id
+    if request.method == 'GET':
+        hs = OgHazop.query.filter(OgHazop.company_id == cid).order_by(OgHazop.study_date.desc()).limit(500).all()
+        rows = OgHazopRow.query.filter(OgHazopRow.company_id == cid).limit(20000).all()
+        by = {}
+        for r in rows:
+            by.setdefault(r.hazop_id, []).append(r)
+        out = [_og_hazop_dict(h, by.get(h.id, [])) for h in hs]
+        items = [{'id': i.id, 'label': f'{m.name}: {i.text}'} for i, m in db.session.query(OgMahItem, OgMah).join(OgMah, OgMah.id == OgMahItem.mah_id)
+                 .filter(OgMahItem.company_id == cid, OgMahItem.side.in_(('prevent', 'mitigate'))).limit(2000).all()]
+        return jsonify({'success': True, 'data': {'studies': out, 'methods': OG_PHA_METHODS, 'barriers': items,
+                                                  'stats': {'studies': len(out), 'revalidation_overdue': sum(1 for h in out if h['revalidation'] == 'overdue'),
+                                                            'open_recs': sum(h['open_recs'] for h in out), 'high_without_rec': sum(h['high_without_rec'] for h in out)},
+                                                  'rule': 'Process hazard analyses are revalidated at least every 5 years (OSHA 1910.119(e)(6)); recommendations '
+                                                          'are resolved promptly and documented (1910.119(e)(5)). Risk = severity x likelihood on the '
+                                                          'company 5x5 matrix: 15 and above high, 8 to 14 medium.'}}), 200
+    b = _in_body()
+    hid = b.get('id')
+    h = db.session.get(OgHazop, int(hid)) if hid else OgHazop(company_id=cid, created_by=user.id)
+    if hid and (not h or h.company_id != cid):
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    try:
+        h.title = _rc_text(b.get('title'), 200)
+        if len(h.title) < 3:
+            raise ValueError('Name the study.')
+        h.method = b.get('method') if b.get('method') in OG_PHA_METHODS else 'hazop'
+        h.unit = _rc_text(b.get('unit'), 200) or None
+        h.study_date = _gx_date(b.get('study_date'), 'study date') or datetime.utcnow().date()
+        rv = _gx_date(b.get('revalidate_by'), 'revalidation date')
+        five = h.study_date.replace(year=h.study_date.year + 5) if not (h.study_date.month == 2 and h.study_date.day == 29) else h.study_date + timedelta(days=1826)
+        if rv and rv > five:
+            raise ValueError('Revalidation cannot be more than 5 years after the study (OSHA 1910.119(e)(6)).')
+        h.revalidate_by = rv or five
+        h.leader = _rc_text(b.get('leader'), 160) or None
+        h.team = _rc_text(b.get('team'), 1000) or None
+        if b.get('status') in ('open', 'closed'):
+            h.status = b['status']
+    except ValueError as ex:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    db.session.add(h)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _og_hazop_dict(h, [])}), 200 if hid else 201
+
+
+@app.route('/api/og/hazop/<int:hid>/rows', methods=['POST'])
+@app.route('/api/og/hazop/<int:hid>/rows/<int:rid>', methods=['PUT'])
+@jwt_required
+@limiter.limit('120 per minute')
+def og_hazop_row_route(hid, rid=None):
+    user, err = _og5_user(staff=True)
+    if err:
+        return err
+    h = db.session.get(OgHazop, hid)
+    if not h or h.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Study not found.'}), 404
+    r = db.session.get(OgHazopRow, rid) if rid else OgHazopRow(company_id=user.company_id, hazop_id=h.id)
+    if rid and (not r or r.hazop_id != h.id):
+        return jsonify({'success': False, 'error': 'Row not found.'}), 404
+    b = _in_body()
+    try:
+        r.node = _rc_text(b.get('node'), 200)
+        r.deviation = _rc_text(b.get('deviation'), 200)
+        if len(r.node) < 2 or len(r.deviation) < 2:
+            raise ValueError('Give the node and the deviation.')
+        for f in ('causes', 'consequences', 'safeguards', 'recommendation'):
+            setattr(r, f, _rc_text(b.get(f), 1000) or None)
+        r.severity = int(_gx_num(b.get('severity'), 'the severity (1-5)', 1, 5))
+        r.likelihood = int(_gx_num(b.get('likelihood'), 'the likelihood (1-5)', 1, 5))
+        if b.get('mah_item_id'):
+            it = db.session.get(OgMahItem, int(b['mah_item_id']))
+            if not it or it.company_id != user.company_id or it.side not in ('prevent', 'mitigate'):
+                raise ValueError('Unknown bow-tie barrier.')
+            r.mah_item_id = it.id
+        else:
+            r.mah_item_id = None
+        if r.recommendation and not r.rec_status:
+            r.rec_status = 'open'
+        if b.get('rec_status') in ('open', 'closed', 'rejected'):
+            note = _rc_text(b.get('rec_note'), 500)
+            if b['rec_status'] == 'rejected' and len(note) < 10:
+                raise ValueError('Give the documented reason for rejecting the recommendation.')
+            r.rec_status, r.rec_note = b['rec_status'], note or r.rec_note
+    except ValueError as ex:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    db.session.add(r)
+    db.session.commit()
+    rows = OgHazopRow.query.filter_by(hazop_id=h.id).all()
+    return jsonify({'success': True, 'data': _og_hazop_dict(h, rows)}), 200 if rid else 201
+
+
+@app.route('/api/og/hazop/rows/<int:rid>/action', methods=['POST'])
+@jwt_required
+@limiter.limit('30 per minute')
+def og_hazop_action_route(rid):
+    user, err = _og5_user(staff=True)
+    if err:
+        return err
+    r = db.session.get(OgHazopRow, rid)
+    if not r or r.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Row not found.'}), 404
+    if not r.recommendation:
+        return jsonify({'success': False, 'error': 'Write the recommendation first.'}), 400
+    if r.capa_id and db.session.get(_TdCAPA, r.capa_id):
+        return jsonify({'success': False, 'error': 'An action is already raised.', 'capa_id': r.capa_id}), 409
+    h = db.session.get(OgHazop, r.hazop_id)
+    d = _in_body()
+    try:
+        ca = _gx_capa(user, d, _rc_text(d.get('title'), 255) or f'{OG_PHA_METHODS.get(h.method, "PHA")} {h.title}: {r.recommendation}'[:255], 'pha', r.id,
+                      f'{r.node} / {r.deviation}. Causes: {r.causes or "-"}. Consequences: {r.consequences or "-"}. Recommendation: {r.recommendation}',
+                      priority='high' if r.severity * r.likelihood >= 15 else 'medium')
+    except ValueError as ex:
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    r.capa_id, r.rec_status = ca.id, 'open'
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'capa_id': ca.id, 'number': ca.action_number}}), 201
+
+
+# ---------------------------------------------------------------------------------------------- methane: LDAR + flaring / venting
+def _og_methane_settings(cid):
+    return _dm_setting_get('og_methane', cid, OG_METHANE_DEFAULTS)
+
+
+def _og_leak_state(l, st, today=None):
+    today = today or datetime.utcnow().date()
+    if l.verified_on:
+        return 'closed', 'Repaired and re-surveyed'
+    if l.repaired_on:
+        return 'repaired', 'Repaired: re-survey to confirm'
+    if l.delay_until and l.delay_reason:
+        return ('late' if l.delay_until < today else 'delayed'), f'Delay of repair until {l.delay_until.isoformat()}: {l.delay_reason}'
+    fa, rp = st.get('first_attempt_days'), st.get('repair_days')
+    if rp is not None and l.detected_on + timedelta(days=int(rp)) < today:
+        return 'late', f'Repair deadline passed ({(l.detected_on + timedelta(days=int(rp))).isoformat()})'
+    if fa is not None and not l.first_attempt_on and l.detected_on + timedelta(days=int(fa)) < today:
+        return 'late', f'First repair attempt overdue (due {(l.detected_on + timedelta(days=int(fa))).isoformat()})'
+    if rp is None:
+        return 'open', 'Open: set the repair deadlines from your regulation in the methane settings'
+    return 'open', f'Repair by {(l.detected_on + timedelta(days=int(rp))).isoformat()}'
+
+
+def _og_leak_dict(l, st):
+    s, txt = _og_leak_state(l, st)
+    end = l.repaired_on or datetime.utcnow().date()
+    hours = max(0, (end - l.detected_on).days) * 24
+    return {'id': l.id, 'survey_id': l.survey_id, 'tag': l.tag, 'component': l.component, 'component_text': OG_LEAK_COMPONENTS.get(l.component),
+            'detected_on': l.detected_on.isoformat(), 'reading_ppm': l.reading_ppm, 'rate_kg_h': l.rate_kg_h,
+            'first_attempt_on': l.first_attempt_on.isoformat() if l.first_attempt_on else None, 'repaired_on': l.repaired_on.isoformat() if l.repaired_on else None,
+            'verified_on': l.verified_on.isoformat() if l.verified_on else None, 'delay_reason': l.delay_reason, 'delay_until': l.delay_until.isoformat() if l.delay_until else None,
+            'state': s, 'state_text': txt, 'est_kg_ch4': round(l.rate_kg_h * hours, 1) if l.rate_kg_h else None, 'note': l.note}
+
+
+def _og_flare_calc(f, st):
+    x = f.ch4_pct / 100
+    if f.kind == 'vent':
+        ch4 = f.volume_sm3 * x * OG_CH4_KG_PER_SM3
+        co2 = 0.0
+    else:
+        eff = (f.efficiency_pct if f.efficiency_pct is not None else st.get('flare_efficiency_pct') or 98.0) / 100
+        ch4 = f.volume_sm3 * x * (1 - eff) * OG_CH4_KG_PER_SM3
+        co2 = f.volume_sm3 * x * eff * OG_CO2_KG_PER_SM3_CH4
+    return round(ch4, 2), round(co2, 2), round(ch4 * OG_CH4_GWP + co2, 2)
+
+
+def _og_flare_dict(f, st):
+    ch4, co2, co2e = _og_flare_calc(f, st)
+    return {'id': f.id, 'period': f.period.isoformat()[:7], 'site': f.site, 'kind': f.kind, 'volume_sm3': f.volume_sm3, 'ch4_pct': f.ch4_pct,
+            'efficiency_pct': f.efficiency_pct if f.kind == 'flare' else None, 'quant_level': f.quant_level, 'quant_text': OG_OGMP_LEVELS.get(f.quant_level),
+            'basis': f.basis, 'ch4_kg': ch4, 'co2_kg': co2, 'co2e_t': round(co2e / 1000, 3), 'in_ghg': bool(_tbt_json(f.ghg_entry_ids, []))}
+
+
+@app.route('/api/og/methane', methods=['GET'])
+@jwt_required
+@limiter.limit('60 per minute')
+def og_methane_route():
+    user, err = _og5_user()
+    if err:
+        return err
+    cid = user.company_id
+    st = _og_methane_settings(cid)
+    surveys = OgLdarSurvey.query.filter_by(company_id=cid).order_by(OgLdarSurvey.surveyed_on.desc()).limit(500).all()
+    leaks = [_og_leak_dict(l, st) for l in OgLeak.query.filter_by(company_id=cid).order_by(OgLeak.detected_on.desc()).limit(5000).all()]
+    flares = [_og_flare_dict(f, st) for f in OgFlareLog.query.filter_by(company_id=cid).order_by(OgFlareLog.period.desc()).limit(2000).all()]
+    y = datetime.utcnow().year
+    yr = [f for f in flares if f['period'].startswith(str(y))]
+    return jsonify({'success': True, 'data': {
+        'settings': st, 'components': OG_LEAK_COMPONENTS, 'methods': OG_LDAR_METHODS, 'ogmp_levels': OG_OGMP_LEVELS,
+        'surveys': [{'id': s.id, 'surveyed_on': s.surveyed_on.isoformat(), 'area': s.area, 'method': s.method, 'method_text': OG_LDAR_METHODS.get(s.method),
+                     'components': s.components, 'surveyor': s.surveyor, 'leaks': sum(1 for l in leaks if l['survey_id'] == s.id),
+                     'leak_rate_pct': round(100 * sum(1 for l in leaks if l['survey_id'] == s.id) / s.components, 2) if s.components else None} for s in surveys],
+        'leaks': leaks, 'flares': flares,
+        'stats': {'open_leaks': sum(1 for l in leaks if l['state'] in ('open', 'delayed', 'late', 'repaired')), 'late': sum(1 for l in leaks if l['state'] == 'late'),
+                  'year_ch4_t': round(sum(f['ch4_kg'] for f in yr) / 1000, 3), 'year_co2e_t': round(sum(f['co2e_t'] for f in yr), 3),
+                  'leak_ch4_t_est': round(sum(l['est_kg_ch4'] or 0 for l in leaks if l['detected_on'].startswith(str(y))) / 1000, 3)},
+        'rule': f'Methane from venting = volume x methane fraction x {OG_CH4_KG_PER_SM3} kg/Sm3 (15 C, 1 atm). Flaring: CO2 = volume x methane fraction x '
+                f'efficiency x {OG_CO2_KG_PER_SM3_CH4} kg/Sm3, unburnt methane = volume x methane fraction x (1 - efficiency) x {OG_CH4_KG_PER_SM3}. '
+                f'CO2e uses GWP {OG_CH4_GWP:g} for methane (IPCC AR5, the basis of the GHG inventory). Ethane and heavier hydrocarbons are not counted: '
+                'add them from your gas analysis as a custom GHG source for complete reporting. Leak repair deadlines come from your regulation '
+                '(methane settings); without them, leaks are not timed.'}}), 200
+
+
+@app.route('/api/og/methane/settings', methods=['PUT'])
+@jwt_required
+@limiter.limit('30 per minute')
+def og_methane_settings_route():
+    user, err = _og5_user(staff=True)
+    if err:
+        return err
+    b = _in_body()
+    st = _og_methane_settings(user.company_id)
+    try:
+        for k, lo, hi in (('first_attempt_days', 1, 365), ('repair_days', 1, 730)):
+            if k in b:
+                st[k] = int(_gx_num(b.get(k), k.replace('_', ' '), lo, hi)) if b.get(k) not in (None, '') else None
+        if st.get('first_attempt_days') and st.get('repair_days') and st['first_attempt_days'] > st['repair_days']:
+            raise ValueError('The first attempt must be due before the final repair.')
+        if 'deadline_source' in b:
+            st['deadline_source'] = _rc_text(b.get('deadline_source'), 300)
+        if (st.get('first_attempt_days') or st.get('repair_days')) and len(st.get('deadline_source') or '') < 4:
+            raise ValueError('Say which regulation or permit sets these deadlines.')
+        if 'leak_threshold_ppm' in b:
+            st['leak_threshold_ppm'] = _gx_num(b.get('leak_threshold_ppm'), 'the leak threshold (ppm)', 1, 1e6, allow_none=True)
+        if 'flare_efficiency_pct' in b:
+            st['flare_efficiency_pct'] = _gx_num(b.get('flare_efficiency_pct'), 'the flare efficiency (%)', 50, 100)
+        if 'flare_efficiency_source' in b:
+            st['flare_efficiency_source'] = _rc_text(b.get('flare_efficiency_source'), 300)
+    except ValueError as ex:
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    _dm_setting_put('og_methane', user.company_id, st, user.id)
+    db.session.commit()
+    return jsonify({'success': True, 'data': st}), 200
+
+
+@app.route('/api/og/ldar', methods=['POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def og_ldar_survey_route():
+    user, err = _og5_user()
+    if err:
+        return err
+    b = _in_body()
+    try:
+        d = _gx_date(b.get('surveyed_on'), 'survey date') or datetime.utcnow().date()
+        if d > datetime.utcnow().date():
+            raise ValueError('The survey date cannot be in the future.')
+        area = _rc_text(b.get('area'), 200)
+        if len(area) < 2:
+            raise ValueError('Name the area surveyed.')
+        if b.get('method') not in OG_LDAR_METHODS:
+            raise ValueError('Choose the survey method.')
+        comps = int(_gx_num(b.get('components'), 'the number of components surveyed', 1, 1e6))
+        leaks = b.get('leaks') or []
+        if not isinstance(leaks, list) or len(leaks) > 500:
+            raise ValueError('Up to 500 leaks per survey.')
+        s = OgLdarSurvey(company_id=user.company_id, surveyed_on=d, area=area, method=b['method'], components=comps,
+                         surveyor=_rc_text(b.get('surveyor'), 160) or None, created_by=user.id)
+        db.session.add(s)
+        db.session.flush()
+        for x in leaks:
+            tag = _rc_text((x or {}).get('tag'), 80)
+            if len(tag) < 1:
+                raise ValueError('Each leak needs the component tag.')
+            db.session.add(OgLeak(company_id=user.company_id, survey_id=s.id, tag=tag, component=x.get('component') if x.get('component') in OG_LEAK_COMPONENTS else 'other',
+                                  detected_on=d, reading_ppm=_gx_num(x.get('reading_ppm'), 'the reading (ppm)', 0, 1e7, allow_none=True),
+                                  rate_kg_h=_gx_num(x.get('rate_kg_h'), 'the leak rate (kg/h)', 0, 1e5, allow_none=True), note=_rc_text(x.get('note'), 500) or None))
+    except ValueError as ex:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'id': s.id}}), 201
+
+
+@app.route('/api/og/leaks/<int:lid>', methods=['PUT'])
+@jwt_required
+@limiter.limit('120 per minute')
+def og_leak_update_route(lid):
+    user, err = _og5_user()
+    if err:
+        return err
+    l = db.session.get(OgLeak, lid)
+    if not l or l.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Leak not found.'}), 404
+    b = _in_body()
+    today = datetime.utcnow().date()
+    try:
+        for f, label in (('first_attempt_on', 'first attempt date'), ('repaired_on', 'repair date'), ('verified_on', 're-survey date')):
+            if f in b:
+                v = _gx_date(b.get(f), label)
+                if v and (v > today or v < l.detected_on):
+                    raise ValueError(f'The {label} must be between detection and today.')
+                setattr(l, f, v)
+        if l.verified_on and not l.repaired_on:
+            raise ValueError('Record the repair before the re-survey.')
+        if l.repaired_on and l.verified_on and l.verified_on < l.repaired_on:
+            raise ValueError('The re-survey comes after the repair.')
+        if 'delay_until' in b or 'delay_reason' in b:
+            if not _rc_staff(user):
+                raise ValueError('Only supervisors record a delay of repair.')
+            reason = _rc_text(b.get('delay_reason'), 500)
+            until = _gx_date(b.get('delay_until'), 'planned repair date')
+            if reason or until:
+                if len(reason) < 10 or not until:
+                    raise ValueError('A delay of repair needs the reason (for example: needs a unit shutdown) and the planned repair date.')
+            l.delay_reason, l.delay_until = reason or None, until
+        if 'rate_kg_h' in b:
+            l.rate_kg_h = _gx_num(b.get('rate_kg_h'), 'the leak rate (kg/h)', 0, 1e5, allow_none=True)
+    except ValueError as ex:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    db.session.commit()
+    return jsonify({'success': True, 'data': _og_leak_dict(l, _og_methane_settings(user.company_id))}), 200
+
+
+@app.route('/api/og/flare', methods=['POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def og_flare_route():
+    user, err = _og5_user(staff=True)
+    if err:
+        return err
+    b = _in_body()
+    try:
+        p = _ghg_month(b.get('period'))
+        if p > datetime.utcnow().date():
+            raise ValueError('The month cannot be in the future.')
+        site = _rc_text(b.get('site'), 160)
+        if len(site) < 2:
+            raise ValueError('Name the site.')
+        if b.get('kind') not in ('flare', 'vent'):
+            raise ValueError('Flare or vent?')
+        vol = _gx_num(b.get('volume_sm3'), 'the gas volume (Sm3)', 0, 1e12)
+        ch4 = _gx_num(b.get('ch4_pct'), 'the methane content (mol %)', 0, 100)
+        eff = _gx_num(b.get('efficiency_pct'), 'the flare efficiency (%)', 50, 100, allow_none=True) if b['kind'] == 'flare' else None
+        lvl = int(b['quant_level']) if str(b.get('quant_level') or '') in ('1', '2', '3', '4', '5') else None
+        basis = _rc_text(b.get('basis'), 300)
+        if len(basis) < 4:
+            raise ValueError('Say where the volume and gas composition come from (meter, estimate, lab analysis).')
+    except ValueError as ex:
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    if _esgx_year_locked(user.company_id, p.year):
+        return jsonify({'success': False, 'error': _esgx_lock_msg(p.year)}), 409
+    f = OgFlareLog(company_id=user.company_id, period=p, site=site, kind=b['kind'], volume_sm3=vol, ch4_pct=ch4, efficiency_pct=eff, quant_level=lvl, basis=basis,
+                   created_by=user.id)
+    db.session.add(f)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _og_flare_dict(f, _og_methane_settings(user.company_id))}), 201
+
+
+@app.route('/api/og/flare/<int:fid>/to-ghg', methods=['POST'])
+@jwt_required
+@limiter.limit('30 per minute')
+def og_flare_to_ghg_route(fid):
+    """Write the flare / vent month into the GHG inventory (scope 1) as custom sources with the calculation on the entry."""
+    user, err = _og5_user(staff=True)
+    if err:
+        return err
+    f = db.session.get(OgFlareLog, fid)
+    if not f or f.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    if _tbt_json(f.ghg_entry_ids, []):
+        return jsonify({'success': False, 'error': 'Already in the GHG inventory.'}), 409
+    if _esgx_year_locked(user.company_id, f.period.year):
+        return jsonify({'success': False, 'error': _esgx_lock_msg(f.period.year)}), 409
+    st = _og_methane_settings(user.company_id)
+    ch4, co2, _co2e = _og_flare_calc(f, st)
+    ids = []
+    eff_txt = f'{f.efficiency_pct if f.efficiency_pct is not None else st.get("flare_efficiency_pct")}% combustion efficiency' if f.kind == 'flare' else ''
+    for desc, qty, unit, factor, src in (
+            (f'{"Flaring" if f.kind == "flare" else "Venting"}: methane ({f.site})', ch4, 'kg CH4', OG_CH4_GWP, f'IPCC AR5 GWP {OG_CH4_GWP:g}; {f.volume_sm3:g} Sm3 at {f.ch4_pct:g}% CH4 {eff_txt}; {f.basis}'),
+            (f'Flaring: CO2 from combustion ({f.site})', co2, 'kg CO2', 1.0, f'{f.volume_sm3:g} Sm3 at {f.ch4_pct:g}% CH4, {eff_txt}; methane only; {f.basis}')):
+        if qty <= 0:
+            continue
+        e = GhgEntry(company_id=user.company_id, created_by=user.id, period=f.period, scope=1, source_key='custom', description=desc[:200], quantity=qty, unit=unit[:20],
+                     factor=factor, factor_source=src[:200], co2e_kg=round(qty * factor, 3), site=f.site[:160],
+                     notes=f'From the oil & gas flaring / venting log #{f.id}' + (f'; OGMP 2.0 level {f.quant_level}' if f.quant_level else ''))
+        db.session.add(e)
+        db.session.flush()
+        _esgx_log(user, 'ghg_entry', e.id, 'create', f'{e.description} {e.period:%Y-%m}: {qty:g} {unit} (from flare log #{f.id})', None, _ghg_audit_dict(e))
+        ids.append(e.id)
+    f.ghg_entry_ids = json.dumps(ids)
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'ghg_entry_ids': ids}}), 201
 
 
 # =====================================================================================================
