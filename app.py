@@ -164816,6 +164816,8 @@ class EquipmentItem(db.Model):
     last_result = db.Column(db.String(10))                                   # pass | fail | critical
     notes = db.Column(db.Text)
     notified_on = db.Column(db.Date)
+    vibration_ms2 = db.Column(db.Float)                                      # hand-arm vibration magnitude (construction exposure)
+    vibration_source = db.Column(db.String(200))
     created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -182439,7 +182441,7 @@ from models import CorrectiveAction as _TdCAPA, WorkPermit as _TdPermit
 CM_CATALOGUE = {
     'site_induction': ('Site induction', 'General'), 'first_aid': ('First aid at work', 'General'),
     'fire_warden': ('Fire warden / marshal', 'General'), 'medical_fitness': ('Medical fitness', 'General'),
-    'defensive_driving': ('Defensive driving', 'General'),
+    'defensive_driving': ('Defensive driving', 'General'), 'respirator_fit': ('Respirator fit test', 'General'),
     'working_at_height': ('Working at height and rescue', 'High-risk work'), 'confined_space': ('Confined space entry', 'High-risk work'),
     'confined_attendant': ('Confined space attendant / rescue', 'High-risk work'), 'gas_testing': ('Gas testing', 'High-risk work'),
     'hot_work': ('Hot work / fire watch', 'High-risk work'), 'isolation': ('Isolation / lockout authorised person', 'High-risk work'),
@@ -187381,6 +187383,30 @@ def cn_diary_pdf_route(did):
     from html import escape as esc
     x = _cn_diary_dict(d)
     comp = db.session.get(Company, user.company_id)
+    import fitz
+    arch = fitz.Archive()
+    cells = []
+    base = os.path.realpath(os.path.join(os.environ.get('RAILWAY_VOLUME_MOUNT_PATH', '/app/data'), 'site_diary', f'c{int(user.company_id)}'))
+    for p in CnDiaryPhoto.query.filter_by(diary_id=d.id).order_by(CnDiaryPhoto.id).limit(30).all():
+        if not os.path.realpath(p.path).startswith(base + os.sep) or not os.path.exists(p.path):
+            continue
+        nm = f'p{p.id}.{"jpg" if p.mime == "image/jpeg" else "png"}'
+        try:
+            raw = open(p.path, 'rb').read()
+            pix = fitz.Pixmap(raw)                       # validates the image; shrink big photos to keep the PDF small
+            if pix.width > 1200:
+                from PIL import Image as _PI
+                import io as _io
+                im = _PI.open(_io.BytesIO(raw)).convert('RGB')
+                im.thumbnail((1200, 1200))
+                b_ = _io.BytesIO(); im.save(b_, 'JPEG', quality=80); raw = b_.getvalue(); nm = f'p{p.id}.jpg'
+            arch.add(raw, nm)
+        except Exception as ex:
+            logger.warning(f'diary pdf photo {p.id}: {ex}')
+            continue
+        cells.append(f"<td style='padding:4px;vertical-align:top;width:50%'><img src='{nm}' width='240'/><br/>"
+                     f"<span style='font-size:10px'>{esc(p.caption or '')}{' (added after signing)' if p.after_sign else ''}</span></td>")
+    photo_html = ('<h3>Photos</h3><table style="width:100%">' + ''.join('<tr>' + ''.join(cells[i:i + 2]) + '</tr>' for i in range(0, len(cells), 2)) + '</table>') if cells else '<p>No photos.</p>'
     w = x['weather'] or {}
     rows = lambda items, cols: ''.join('<tr>' + ''.join(f"<td style='border:1px solid #ccc;padding:3px'>{esc(str(i.get(c) if i.get(c) is not None else ''))}</td>" for c in cols) + '</tr>' for i in items)
     para = lambda t: esc(t or '-').replace('\n', '<br/>')
@@ -187397,12 +187423,23 @@ def cn_diary_pdf_route(did):
       <h3>Deliveries</h3><p>{para(x['deliveries'])}</p><h3>Instructions and variations received</h3><p>{para(x['instructions'])}</p>
       <h3>Safety</h3><p>{para(x['safety'])}</p>
       <h3>Visitors</h3><table style="border-collapse:collapse;width:100%">{rows(x['visitors'], ('name', 'org', 'purpose'))}</table>
-      <p>{len(x['photos'])} photo(s) attached in SafeTrackPro.</p>
+      {photo_html}
       {'<h3>Addenda (after signing)</h3>' + ''.join(f"<p><b>{esc(a['at'])} UTC, {esc(a['by'])}:</b> {para(a['text'])}<br/><span style='color:#888;font-size:10px'>hash {esc(a['hash'])}</span></p>" for a in x['addenda']) if x['addenda'] else ''}
       </body></html>"""
-    import pdf_edit_engine
     try:
-        pdf = pdf_edit_engine.html_to_pdf(html_)
+        import io as _io2
+        story = fitz.Story(html=html_, archive=arch, user_css='body { font-family: sans-serif; font-size: 10pt; } td, th { border: 1px solid #ccc; padding: 3px; }')
+        buf = _io2.BytesIO()
+        wr = fitz.DocumentWriter(buf)
+        box = fitz.paper_rect('a4')
+        more = True
+        while more:
+            dev = wr.begin_page(box)
+            more, _f = story.place(box + (36, 36, -36, -36))
+            story.draw(dev)
+            wr.end_page()
+        wr.close()
+        pdf = buf.getvalue()
     except Exception as e:
         logger.error(f'diary pdf: {e}')
         return jsonify({'success': False, 'error': 'Could not create the PDF.'}), 500
@@ -187961,6 +187998,8 @@ class CnSilicaLog(db.Model):
     day = db.Column(db.Date, nullable=False, index=True)
     worker = db.Column(db.String(160), nullable=False)
     user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    worker_id = db.Column(db.Integer, db.ForeignKey('contractor_workers.id', ondelete='SET NULL'), nullable=True)
+    assessment_ref = db.Column(db.String(300))   # exposure assessment covering a task done outside Table 1
     task = db.Column(db.String(6), nullable=False)
     control = db.Column(db.String(10))           # Table 1 control key, or None = not following Table 1
     environment = db.Column(db.String(8), nullable=False)   # indoors | outdoors
@@ -187971,17 +188010,6 @@ class CnSilicaLog(db.Model):
     at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
 
 
-class CnVibTool(db.Model):
-    __tablename__ = 'cn_vib_tools'
-    __table_args__ = {'extend_existing': True}
-    id = db.Column(db.Integer, primary_key=True)
-    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
-    name = db.Column(db.String(160), nullable=False)
-    magnitude = db.Column(db.Float, nullable=False)      # m/s2 (vibration total value used for the risk assessment)
-    source = db.Column(db.String(200), nullable=False)   # manufacturer declared + uncertainty / measured in use
-    active = db.Column(db.Boolean, nullable=False, default=True)
-
-
 class CnVibUse(db.Model):
     __tablename__ = 'cn_vib_uses'
     __table_args__ = {'extend_existing': True}
@@ -187989,10 +188017,45 @@ class CnVibUse(db.Model):
     company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
     day = db.Column(db.Date, nullable=False, index=True)
     worker = db.Column(db.String(160), nullable=False)
-    tool_id = db.Column(db.Integer, db.ForeignKey('cn_vib_tools.id', ondelete='CASCADE'), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    worker_id = db.Column(db.Integer, db.ForeignKey('contractor_workers.id', ondelete='SET NULL'), nullable=True)
+    equipment_id = db.Column(db.Integer, db.ForeignKey('equipment_items.id', ondelete='CASCADE'), nullable=False)
+    magnitude = db.Column(db.Float, nullable=False)      # copied when logged, so later changes do not alter past exposure
     minutes = db.Column(db.Float, nullable=False)        # trigger time
     by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
     at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _cn_people(cid):
+    """People a supervisor can pick: active employees and active contractor workers."""
+    out = [{'key': f'u{u.id}', 'name': getattr(u, 'name', None) or u.email, 'kind': 'employee'}
+           for u in _TbtUser.query.filter(_TbtUser.company_id == cid).order_by(_TbtUser.name).limit(2000).all() if getattr(u, 'is_active', True) is not False]
+    out += [{'key': f'w{w.id}', 'name': w.name, 'kind': 'contractor'}
+            for w in ContractorWorker.query.filter(ContractorWorker.company_id == cid, ContractorWorker.status == 'active').order_by(ContractorWorker.name).limit(2000).all()]
+    return out
+
+
+def _cn_person(cid, b):
+    """(name, user_id, worker_id) from {person: 'u12' | 'w5'} or a typed name."""
+    key = str(b.get('person') or '')
+    if re.fullmatch(r'[uw]\d+', key):
+        if key[0] == 'u':
+            u = db.session.get(_TbtUser, int(key[1:]))
+            if not u or u.company_id != cid:
+                raise ValueError('That person is not in your company.')
+            return (getattr(u, 'name', None) or u.email)[:160], u.id, None
+        w = db.session.get(ContractorWorker, int(key[1:]))
+        if not w or w.company_id != cid:
+            raise ValueError('That person is not in your company.')
+        return w.name[:160], None, w.id
+    name = _rc_text(b.get('worker'), 160)
+    if len(name) < 2:
+        raise ValueError('Choose the worker (or type the name of someone not in the lists).')
+    return name, None, None
+
+
+def _cn_pkey(r):
+    return f'u{r.user_id}' if r.user_id else f'w{r.worker_id}' if r.worker_id else 'n:' + re.sub(r'\s+', ' ', (r.worker or '').strip().lower())
 
 
 def _silica_required(task, control, env, total_hours):
@@ -188008,21 +188071,58 @@ def _silica_required(task, control, env, total_hours):
 
 
 def _silica_rows(cid, d_from, d_to):
-    rows = CnSilicaLog.query.filter(CnSilicaLog.company_id == cid, CnSilicaLog.day >= d_from, CnSilicaLog.day <= d_to).order_by(CnSilicaLog.day.desc()).limit(5000).all()
+    rows = CnSilicaLog.query.filter(CnSilicaLog.company_id == cid, CnSilicaLog.day >= d_from, CnSilicaLog.day <= d_to).order_by(CnSilicaLog.day.desc(), CnSilicaLog.id.desc()).limit(5000).all()
     tot = {}
     for r in rows:
-        tot[(r.worker.lower(), r.day)] = tot.get((r.worker.lower(), r.day), 0) + r.hours
+        tot[(_cn_pkey(r), r.day)] = tot.get((_cn_pkey(r), r.day), 0) + r.hours
+    held = _cm_holdings(cid, datetime.utcnow().date())
     out = []
     for r in rows:
-        apf, ok, ctrl = _silica_required(r.task, r.control, r.environment, tot[(r.worker.lower(), r.day)])
-        out.append({'id': r.id, 'day': r.day.isoformat(), 'worker': r.worker, 'task': r.task, 'task_text': SILICA_T1.get(r.task, ('?',))[0],
-                    'control': r.control, 'control_text': ctrl, 'environment': r.environment, 'hours': r.hours, 'day_total_hours': round(tot[(r.worker.lower(), r.day)], 2),
-                    'follows_table1': ok, 'required_apf': apf, 'respirator_apf': r.respirator_apf,
-                    'compliant': ok and r.respirator_apf >= (apf or 0),
-                    'issue': None if ok and r.respirator_apf >= (apf or 0) else
-                    ('Not following Table 1 for this task and setting: assess the exposure (1926.1153(d)) or use a Table 1 control.' if not ok else
-                     f'Respirator with APF {apf} or more required; APF {r.respirator_apf} used.')})
+        k = _cn_pkey(r)
+        apf, ok, ctrl = _silica_required(r.task, r.control, r.environment, tot[(k, r.day)])
+        fit = None
+        if (apf or 0) > 0 or r.respirator_apf > 0:
+            if k.startswith('n:'):
+                fit = 'unknown'
+            else:
+                cell = held.get(k, {}).get('respirator_fit')
+                fit = 'ok' if cell and cell['state'] != 'expired' else 'missing'
+        if ok:
+            compliant, issue = r.respirator_apf >= (apf or 0), None
+            if not compliant:
+                issue = f'Respirator with APF {apf} or more required (all Table 1 tasks today: {tot[(k, r.day)]:g} h); APF {r.respirator_apf or "none"} used.'
+            state = 'ok' if compliant else 'respirator'
+        elif r.assessment_ref:
+            compliant, issue, state = True, f'Outside Table 1, covered by exposure assessment: {r.assessment_ref}', 'assessed'
+        else:
+            compliant, issue, state = False, 'Not a Table 1 control for this task and setting: assess the exposure (1926.1153(d)) and record the assessment, or use a Table 1 control.', 'not_table1'
+        if fit == 'missing':
+            issue = (issue + ' ' if issue else '') + 'No in-date respirator fit test in the competence matrix.'
+        elif fit == 'unknown':
+            issue = (issue + ' ' if issue else '') + 'Pick the worker from the list to check the fit test.'
+        out.append({'id': r.id, 'day': r.day.isoformat(), 'worker': r.worker, 'person': k, 'task': r.task, 'task_text': SILICA_T1.get(r.task, ('?',))[0],
+                    'control': r.control, 'control_text': ctrl, 'environment': r.environment, 'hours': r.hours, 'day_total_hours': round(tot[(k, r.day)], 2),
+                    'follows_table1': ok, 'required_apf': apf, 'respirator_apf': r.respirator_apf, 'assessment_ref': r.assessment_ref,
+                    'compliant': compliant, 'state': state, 'fit_test': fit, 'issue': issue})
     return out
+
+
+def _hav_rows(cid, d_from, d_to):
+    return CnVibUse.query.filter(CnVibUse.company_id == cid, CnVibUse.day >= d_from, CnVibUse.day <= d_to).order_by(CnVibUse.day).limit(20000).all()
+
+
+def _hav_day(uses):
+    """{(person key, day): {'worker', 'sum' (sum a^2 t in hours), 'uses': [...]}}"""
+    out = {}
+    for u in uses:
+        g = out.setdefault((_cn_pkey(u), u.day), {'worker': u.worker, 'person': _cn_pkey(u), 'sum': 0.0, 'uses': []})
+        g['sum'] += u.magnitude ** 2 * u.minutes / 60
+        g['uses'].append({'id': u.id, 'equipment_id': u.equipment_id, 'magnitude': u.magnitude, 'minutes': u.minutes})
+    return out
+
+
+def _hav_state(a8):
+    return 'above_elv' if a8 > HAV_ELV else 'above_eav' if a8 > HAV_EAV else 'ok'
 
 
 @app.route('/api/cn/health', methods=['GET'])
@@ -188039,41 +188139,61 @@ def cn_health_route():
     resp_days = {}
     for r in sil:
         if (r['required_apf'] or 0) > 0:
-            resp_days.setdefault(r['worker'].lower(), {'worker': r['worker'], 'days': set()})['days'].add(r['day'])
-    med = [{'worker': v['worker'], 'days': len(v['days'])} for v in resp_days.values() if len(v['days']) >= SILICA_MED_DAYS]
-    tools = CnVibTool.query.filter_by(company_id=cid).order_by(CnVibTool.name).all()
-    tmap = {t.id: t for t in tools}
-    d_from = _gx_date(request.args.get('day'), 'day') if request.args.get('day') else today
-    uses = CnVibUse.query.filter(CnVibUse.company_id == cid, CnVibUse.day == d_from).all()
-    per = {}
-    for u in uses:
-        t = tmap.get(u.tool_id)
-        if not t:
-            continue
-        w = per.setdefault(u.worker.lower(), {'worker': u.worker, 'sum': 0.0, 'points': 0.0, 'uses': []})
-        hrs = u.minutes / 60
-        w['sum'] += t.magnitude ** 2 * hrs
-        w['points'] += 2 * t.magnitude ** 2 * hrs
-        w['uses'].append({'id': u.id, 'tool': t.name, 'magnitude': t.magnitude, 'minutes': u.minutes})
-    hav = []
-    for w in per.values():
-        a8 = math.sqrt(w['sum'] / 8)
-        hav.append({'worker': w['worker'], 'a8': round(a8, 2), 'points': round(w['points']), 'uses': w['uses'],
-                    'state': 'above_elv' if a8 > HAV_ELV else 'above_eav' if a8 > HAV_EAV else 'ok'})
-    hav.sort(key=lambda x: -x['a8'])
+            resp_days.setdefault(r['person'], {'worker': r['worker'], 'days': set()})['days'].add(r['day'])
+    med = sorted(({'worker': v['worker'], 'days': len(v['days'])} for v in resp_days.values() if len(v['days']) >= SILICA_MED_DAYS), key=lambda x: -x['days'])
+    try:
+        d_view = _gx_date(request.args.get('day'), 'day') or today
+    except ValueError as ex:
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    eq = EquipmentItem.query.filter(EquipmentItem.company_id == cid).order_by(EquipmentItem.name).limit(1000).all()
+    names = {e.id: f'{e.tag_no} {e.name}' for e in eq}
+    tools = [{'id': e.id, 'name': f'{e.tag_no} {e.name}', 'magnitude': e.vibration_ms2, 'source': e.vibration_source,
+              'minutes_to_eav': round(60 * 8 * (HAV_EAV / e.vibration_ms2) ** 2), 'minutes_to_elv': round(60 * 8 * (HAV_ELV / e.vibration_ms2) ** 2)}
+             for e in eq if e.vibration_ms2]
+    days = _hav_day(_hav_rows(cid, today - timedelta(days=90), today))
+    workers, hist = [], {}
+    for (pk, day), g in days.items():
+        a8 = math.sqrt(g['sum'] / 8)
+        h = hist.setdefault(pk, {'worker': g['worker'], 'person': pk, 'days': 0, 'above_eav': 0, 'above_elv': 0, 'max_a8': 0.0, 'last_day': None})
+        h['days'] += 1
+        h['above_eav'] += 1 if a8 > HAV_EAV else 0
+        h['above_elv'] += 1 if a8 > HAV_ELV else 0
+        h['max_a8'] = round(max(h['max_a8'], a8), 2)
+        h['last_day'] = max(h['last_day'] or '', day.isoformat())
+        if day == d_view:
+            workers.append({'worker': g['worker'], 'person': pk, 'a8': round(a8, 2), 'points': round(2 * g['sum']), 'sum': round(g['sum'], 4), 'state': _hav_state(a8),
+                            'uses': [dict(u, tool=names.get(u['equipment_id'], '?')) for u in g['uses']]})
+    workers.sort(key=lambda x: -x['a8'])
+    history = sorted(hist.values(), key=lambda x: (-x['above_eav'], -x['max_a8']))
     return jsonify({'success': True, 'data': {
+        'people': _cn_people(cid),
         'silica': {'tasks': [{'key': k, 'name': v[0], 'controls': [{'key': c[0], 'text': c[1], 'env': c[2], 'apf_4h_or_less': c[3], 'apf_over_4h': c[4]} for c in v[1]]}
                              for k, v in SILICA_T1.items()],
                    'log': sil[:500], 'medical_surveillance': med, 'issues': sum(1 for r in sil if not r['compliant']),
+                   'fit_missing': sum(1 for r in sil if r['fit_test'] == 'missing'),
                    'rule': 'OSHA 29 CFR 1926.1153 Table 1 (construction). When a worker does Table 1 tasks for more than 4 hours in total in a shift, '
                            'the ">4 hours" respirator applies to each task. A worker required to wear a respirator on 30 or more days a year needs '
-                           'medical surveillance (1926.1153(h)). Check the full Table 1 conditions in the standard.'},
-        'vibration': {'tools': [{'id': t.id, 'name': t.name, 'magnitude': t.magnitude, 'source': t.source, 'active': t.active,
-                                 'minutes_to_eav': round(60 * 8 * (HAV_EAV / t.magnitude) ** 2), 'minutes_to_elv': round(60 * 8 * (HAV_ELV / t.magnitude) ** 2)} for t in tools],
-                      'day': d_from.isoformat(), 'workers': hav,
+                           'medical surveillance (1926.1153(h)). Respirators need a fit test before use and at least every year (1910.134). Tasks outside '
+                           'Table 1 need an exposure assessment (1926.1153(d)): sample with the exposure tools and record the reference. Check the full '
+                           'Table 1 conditions in the standard.'},
+        'vibration': {'tools': tools, 'equipment': [{'id': e.id, 'name': f'{e.tag_no} {e.name}', 'has_value': bool(e.vibration_ms2)} for e in eq],
+                      'day': d_view.isoformat(), 'workers': workers, 'history': history,
+                      'surveillance': [h for h in history if h['above_eav']],
+                      'eav': HAV_EAV, 'elv': HAV_ELV,
                       'rule': f'Daily exposure A(8) = square root of (sum of magnitude squared x hours) / 8. Exposure action value {HAV_EAV} m/s2 '
-                              f'(100 HSE points), exposure limit value {HAV_ELV} m/s2 (400 points), Directive 2002/44/EC. Use the vibration '
-                              'magnitude from the manufacturer (with its uncertainty) or measured in use.'}}}), 200
+                              f'(100 HSE points), exposure limit value {HAV_ELV} m/s2 (400 points), Directive 2002/44/EC. People regularly exposed above '
+                              'the action value need health surveillance for hand-arm vibration. Use the vibration magnitude from the manufacturer (with '
+                              'its uncertainty) or measured in use; it is set on the tool in the equipment register.'}}}), 200
+
+
+@app.route('/api/cn/people', methods=['GET'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_people_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    return jsonify({'success': True, 'data': _cn_people(user.company_id)}), 200
 
 
 @app.route('/api/cn/silica', methods=['POST'])
@@ -188088,9 +188208,7 @@ def cn_silica_add_route():
         day = _gx_date(b.get('day'), 'date') or datetime.utcnow().date()
         if day > datetime.utcnow().date():
             raise ValueError('The day cannot be in the future.')
-        worker = _rc_text(b.get('worker'), 160)
-        if len(worker) < 2:
-            raise ValueError('Name the worker.')
+        worker, uid, wid = _cn_person(user.company_id, b)
         if b.get('task') not in SILICA_T1:
             raise ValueError('Choose the Table 1 task.')
         env = b.get('environment') if b.get('environment') in ('indoors', 'outdoors') else None
@@ -188105,18 +188223,41 @@ def cn_silica_add_route():
             raise ValueError('Respirator APF: 0 (none), 10, 25, 50, 1000 or 10000.')
     except ValueError as ex:
         return jsonify({'success': False, 'error': str(ex)}), 400
-    r = CnSilicaLog(company_id=user.company_id, day=day, worker=worker, task=b['task'], control=ctrl, environment=env, hours=hours, respirator_apf=apf,
-                    note=_rc_text(b.get('note'), 300) or None, by=user.id)
+    r = CnSilicaLog(company_id=user.company_id, day=day, worker=worker, user_id=uid, worker_id=wid, task=b['task'], control=ctrl, environment=env, hours=hours,
+                    respirator_apf=apf, assessment_ref=_rc_text(b.get('assessment_ref'), 300) or None, note=_rc_text(b.get('note'), 300) or None, by=user.id)
     db.session.add(r)
     db.session.commit()
     row = next(x for x in _silica_rows(user.company_id, day, day) if x['id'] == r.id)
     return jsonify({'success': True, 'data': row}), 201
 
 
+@app.route('/api/cn/silica/<int:lid>', methods=['PUT'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_silica_assess_route(lid):
+    """Record the exposure assessment for a task done outside Table 1."""
+    user, err = _cn_user()
+    if err:
+        return err
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    r = db.session.get(CnSilicaLog, lid)
+    if not r or r.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    ref = _rc_text(_in_body().get('assessment_ref'), 300)
+    if len(ref) < 4:
+        return jsonify({'success': False, 'error': 'Give the assessment reference (sample number, report, objective data).'}), 400
+    r.assessment_ref = ref
+    db.session.commit()
+    return jsonify({'success': True, 'data': next(x for x in _silica_rows(user.company_id, r.day, r.day) if x['id'] == r.id)}), 200
+
+
 @app.route('/api/cn/vibration/tools', methods=['POST'])
 @jwt_required
 @limiter.limit('60 per minute')
 def cn_vib_tool_route():
+    """Set the vibration value of a tool in the equipment register."""
     user, err = _cn_user()
     if err:
         return err
@@ -188124,18 +188265,20 @@ def cn_vib_tool_route():
     if deny:
         return deny
     b = _in_body()
+    e = db.session.get(EquipmentItem, int(b.get('equipment_id') or 0))
+    if not e or e.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Choose the tool from the equipment register.'}), 400
     try:
-        name = _rc_text(b.get('name'), 160)
         src = _rc_text(b.get('source'), 200)
-        if len(name) < 2 or len(src) < 3:
-            raise ValueError('Name the tool and where the vibration value comes from (manufacturer data with uncertainty, or measured).')
-        mag = _gx_num(b.get('magnitude'), 'the vibration magnitude (m/s2)', 0.1, 50)
+        if len(src) < 3:
+            raise ValueError('Say where the vibration value comes from (manufacturer data with uncertainty, or measured).')
+        e.vibration_ms2 = _gx_num(b.get('magnitude'), 'the vibration magnitude (m/s2)', 0.1, 50)
+        e.vibration_source = src
     except ValueError as ex:
+        db.session.rollback()
         return jsonify({'success': False, 'error': str(ex)}), 400
-    t = CnVibTool(company_id=user.company_id, name=name, magnitude=mag, source=src)
-    db.session.add(t)
     db.session.commit()
-    return jsonify({'success': True, 'data': {'id': t.id}}), 201
+    return jsonify({'success': True, 'data': {'id': e.id}}), 200
 
 
 @app.route('/api/cn/vibration/uses', methods=['POST'])
@@ -188150,30 +188293,29 @@ def cn_vib_use_route():
         day = _gx_date(b.get('day'), 'date') or datetime.utcnow().date()
         if day > datetime.utcnow().date():
             raise ValueError('The day cannot be in the future.')
-        worker = _rc_text(b.get('worker'), 160)
-        if len(worker) < 2:
-            raise ValueError('Name the worker.')
-        t = db.session.get(CnVibTool, int(b.get('tool_id') or 0))
-        if not t or t.company_id != user.company_id:
+        worker, uid, wid = _cn_person(user.company_id, b)
+        e = db.session.get(EquipmentItem, int(b.get('equipment_id') or b.get('tool_id') or 0))
+        if not e or e.company_id != user.company_id:
             raise ValueError('Choose the tool.')
+        if not e.vibration_ms2:
+            raise ValueError('Set the vibration value of this tool first.')
         mins = _gx_num(b.get('minutes'), 'the trigger time (minutes)', 1, 960)
     except (ValueError, TypeError) as ex:
         return jsonify({'success': False, 'error': str(ex)}), 400
-    u = CnVibUse(company_id=user.company_id, day=day, worker=worker, tool_id=t.id, minutes=mins, by=user.id)
+    u = CnVibUse(company_id=user.company_id, day=day, worker=worker, user_id=uid, worker_id=wid, equipment_id=e.id, magnitude=e.vibration_ms2, minutes=mins, by=user.id)
     db.session.add(u)
     db.session.commit()
-    tot = 0.0
-    for x in CnVibUse.query.filter(CnVibUse.company_id == user.company_id, CnVibUse.day == day, db.func.lower(CnVibUse.worker) == worker.lower()).all():
-        tt = db.session.get(CnVibTool, x.tool_id)
-        tot += (tt.magnitude ** 2) * x.minutes / 60 if tt else 0
-    a8 = math.sqrt(tot / 8)
+    g = _hav_day(_hav_rows(user.company_id, day, day)).get((_cn_pkey(u), day))
+    a8 = math.sqrt(g['sum'] / 8)
     if a8 > HAV_ELV:
         try:
-            _cm_alert([(s.id, getattr(s, 'email', None)) for s in _rc_staff_users(user.company_id)], f'Vibration limit exceeded: {worker}',
+            _cm_alert([(s_.id, getattr(s_, 'email', None)) for s_ in _rc_staff_users(user.company_id)], f'Vibration limit exceeded: {worker}',
                       f'A(8) {a8:.1f} m/s2 on {day} is above the exposure limit value {HAV_ELV} m/s2. Stop vibrating work for {worker} today.', 'high')
-        except Exception as e:
-            logger.warning(f'hav alert: {e}')
-    return jsonify({'success': True, 'data': {'a8': round(a8, 2), 'points': round(2 * tot), 'state': 'above_elv' if a8 > HAV_ELV else 'above_eav' if a8 > HAV_EAV else 'ok'}}), 201
+        except Exception as ex:
+            logger.warning(f'hav alert: {ex}')
+    left = lambda lim: max(0, round((lim ** 2 * 8 - g['sum']) / e.vibration_ms2 ** 2 * 60))
+    return jsonify({'success': True, 'data': {'a8': round(a8, 2), 'points': round(2 * g['sum']), 'state': _hav_state(a8),
+                                              'minutes_left_eav': left(HAV_EAV), 'minutes_left_elv': left(HAV_ELV)}}), 201
 
 
 # ============================================================================ 6. SUBCONTRACTOR SCORECARD

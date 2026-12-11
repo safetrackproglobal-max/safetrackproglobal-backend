@@ -30,8 +30,8 @@ CREATE TABLE IF NOT EXISTS cn_diaries (
 	FOREIGN KEY(signed_by) REFERENCES users (id) ON DELETE SET NULL, 
 	FOREIGN KEY(created_by) REFERENCES users (id) ON DELETE SET NULL
 );
-CREATE INDEX IF NOT EXISTS ix_cn_diaries_day ON cn_diaries (day);
 CREATE INDEX IF NOT EXISTS ix_cn_diaries_project_id ON cn_diaries (project_id);
+CREATE INDEX IF NOT EXISTS ix_cn_diaries_day ON cn_diaries (day);
 CREATE INDEX IF NOT EXISTS ix_cn_diaries_company_id ON cn_diaries (company_id);
 CREATE TABLE IF NOT EXISTS cn_diary_photos (
 	id SERIAL NOT NULL, 
@@ -184,6 +184,8 @@ CREATE TABLE IF NOT EXISTS cn_silica_logs (
 	day DATE NOT NULL, 
 	worker VARCHAR(160) NOT NULL, 
 	user_id INTEGER, 
+	worker_id INTEGER, 
+	assessment_ref VARCHAR(300), 
 	task VARCHAR(6) NOT NULL, 
 	control VARCHAR(10), 
 	environment VARCHAR(8) NOT NULL, 
@@ -195,33 +197,28 @@ CREATE TABLE IF NOT EXISTS cn_silica_logs (
 	PRIMARY KEY (id), 
 	FOREIGN KEY(company_id) REFERENCES companies (id) ON DELETE CASCADE, 
 	FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE SET NULL, 
+	FOREIGN KEY(worker_id) REFERENCES contractor_workers (id) ON DELETE SET NULL, 
 	FOREIGN KEY(by) REFERENCES users (id) ON DELETE SET NULL
 );
-CREATE INDEX IF NOT EXISTS ix_cn_silica_logs_company_id ON cn_silica_logs (company_id);
 CREATE INDEX IF NOT EXISTS ix_cn_silica_logs_day ON cn_silica_logs (day);
-CREATE TABLE IF NOT EXISTS cn_vib_tools (
-	id SERIAL NOT NULL, 
-	company_id INTEGER NOT NULL, 
-	name VARCHAR(160) NOT NULL, 
-	magnitude FLOAT NOT NULL, 
-	source VARCHAR(200) NOT NULL, 
-	active BOOLEAN NOT NULL, 
-	PRIMARY KEY (id), 
-	FOREIGN KEY(company_id) REFERENCES companies (id) ON DELETE CASCADE
-);
-CREATE INDEX IF NOT EXISTS ix_cn_vib_tools_company_id ON cn_vib_tools (company_id);
+CREATE INDEX IF NOT EXISTS ix_cn_silica_logs_company_id ON cn_silica_logs (company_id);
 CREATE TABLE IF NOT EXISTS cn_vib_uses (
 	id SERIAL NOT NULL, 
 	company_id INTEGER NOT NULL, 
 	day DATE NOT NULL, 
 	worker VARCHAR(160) NOT NULL, 
-	tool_id INTEGER NOT NULL, 
+	user_id INTEGER, 
+	worker_id INTEGER, 
+	equipment_id INTEGER NOT NULL, 
+	magnitude FLOAT NOT NULL, 
 	minutes FLOAT NOT NULL, 
 	by INTEGER, 
 	at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
 	PRIMARY KEY (id), 
 	FOREIGN KEY(company_id) REFERENCES companies (id) ON DELETE CASCADE, 
-	FOREIGN KEY(tool_id) REFERENCES cn_vib_tools (id) ON DELETE CASCADE, 
+	FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE SET NULL, 
+	FOREIGN KEY(worker_id) REFERENCES contractor_workers (id) ON DELETE SET NULL, 
+	FOREIGN KEY(equipment_id) REFERENCES equipment_items (id) ON DELETE CASCADE, 
 	FOREIGN KEY(by) REFERENCES users (id) ON DELETE SET NULL
 );
 CREATE INDEX IF NOT EXISTS ix_cn_vib_uses_company_id ON cn_vib_uses (company_id);
@@ -240,5 +237,7 @@ CREATE TABLE IF NOT EXISTS cn_sub_events (
 	FOREIGN KEY(firm_id) REFERENCES contractor_firms (id) ON DELETE CASCADE, 
 	FOREIGN KEY(by) REFERENCES users (id) ON DELETE SET NULL
 );
-CREATE INDEX IF NOT EXISTS ix_cn_sub_events_firm_id ON cn_sub_events (firm_id);
 CREATE INDEX IF NOT EXISTS ix_cn_sub_events_company_id ON cn_sub_events (company_id);
+CREATE INDEX IF NOT EXISTS ix_cn_sub_events_firm_id ON cn_sub_events (firm_id);
+ALTER TABLE equipment_items ADD COLUMN IF NOT EXISTS vibration_ms2 FLOAT;
+ALTER TABLE equipment_items ADD COLUMN IF NOT EXISTS vibration_source VARCHAR(200);
