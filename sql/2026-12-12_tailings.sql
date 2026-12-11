@@ -10,7 +10,6 @@ CREATE TABLE IF NOT EXISTS sat_tsf (
 	last_dsr DATE, 
 	next_dsr_due DATE, 
 	pond_alert_pct FLOAT NOT NULL, 
-	insar BOOLEAN NOT NULL, 
 	notes VARCHAR(1000), 
 	updated_by INTEGER, 
 	updated_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
@@ -20,3 +19,4 @@ CREATE TABLE IF NOT EXISTS sat_tsf (
 	FOREIGN KEY(updated_by) REFERENCES users (id) ON DELETE SET NULL
 );
 CREATE INDEX IF NOT EXISTS ix_sat_tsf_company_id ON sat_tsf (company_id);
+ALTER TABLE sat_sites ADD COLUMN IF NOT EXISTS insar BOOLEAN;

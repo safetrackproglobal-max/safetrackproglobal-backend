@@ -63,20 +63,44 @@ def _close(ring):
     return pts
 
 
+def _blocks(text, tag):
+    """Contents of <tag ...>...</tag> blocks, found with one linear scan (no backtracking regex on user files)."""
+    low = text.lower()
+    open_, close = '<' + tag.lower(), '</' + tag.lower() + '>'
+    out, i = [], 0
+    while len(out) < 1000:
+        a = low.find(open_, i)
+        if a < 0:
+            break
+        nxt = low[a + len(open_): a + len(open_) + 1]
+        if nxt not in ('>', ' ', '\n', '\t', '\r', '/'):
+            i = a + 1
+            continue
+        gt = low.find('>', a)
+        b = low.find(close, gt) if gt >= 0 else -1
+        if b < 0:
+            break
+        out.append(text[gt + 1:b])
+        i = b + len(close)
+    return out
+
+
 def _kml_polygons(text):
     polys = []
-    for poly in re.findall(r'<Polygon\b.*?</Polygon>', text, flags=re.S | re.I):
+    for poly in _blocks(text, 'Polygon'):
         rings = []
-        for tag in ('outerBoundaryIs', 'innerBoundaryIs'):
-            for block in re.findall(rf'<{tag}\b.*?</{tag}>', poly, flags=re.S | re.I):
-                m = re.search(r'<coordinates>(.*?)</coordinates>', block, flags=re.S | re.I)
-                if m:
+        for tag, outer in (('outerBoundaryIs', True), ('innerBoundaryIs', False)):
+            for block in _blocks(poly, tag):
+                for coords in _blocks(block, 'coordinates')[:1]:
                     pts = []
-                    for tok in m.group(1).split():
+                    for tok in coords.split():
                         parts = tok.split(',')
                         if len(parts) >= 2:
-                            pts.append((float(parts[0]), float(parts[1])))
-                    if tag == 'outerBoundaryIs':
+                            try:
+                                pts.append((float(parts[0]), float(parts[1])))
+                            except ValueError:
+                                raise SatError('The KML has a bad coordinate.')
+                    if outer:
                         rings.insert(0, pts)
                     else:
                         rings.append(pts)
@@ -87,6 +111,13 @@ def _kml_polygons(text):
 
 def parse_geometry(src):
     """GeoJSON (Polygon, MultiPolygon, Feature, FeatureCollection) or KML text -> normalised MultiPolygon dict."""
+    try:
+        return _parse_geometry(src)
+    except RecursionError:
+        raise SatError('The boundary file is nested too deeply.')
+
+
+def _parse_geometry(src):
     polys = []
     if isinstance(src, str):
         s = src.strip()

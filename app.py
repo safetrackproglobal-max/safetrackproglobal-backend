@@ -185830,6 +185830,7 @@ class SatSite(db.Model):
     buffer_m = db.Column(db.Integer, nullable=False, default=1000)        # surroundings watched for disturbance / water
     fire_km = db.Column(db.Float, nullable=False, default=5.0)            # fire alert radius
     permitted_ha = db.Column(db.Float)                                    # licensed / permitted footprint, if known
+    insar = db.Column(db.Boolean)                                          # ground movement by radar; None = on for tailings, off otherwise
     active = db.Column(db.Boolean, nullable=False, default=True)
     running_since = db.Column(db.DateTime)
     last_error = db.Column(db.String(300))
@@ -185911,7 +185912,6 @@ class SatTsf(db.Model):
     last_dsr = db.Column(db.Date)                                            # last independent Dam Safety Review
     next_dsr_due = db.Column(db.Date)
     pond_alert_pct = db.Column(db.Float, nullable=False, default=20.0)       # pond growth that raises an alert
-    insar = db.Column(db.Boolean, nullable=False, default=True)              # ground movement from Sentinel-1 interferometry
     notes = db.Column(db.String(1000))
     updated_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
     updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -185925,7 +185925,7 @@ def _tsf_dict(t):
     return {'consequence': t.consequence, 'raise_method': t.raise_method, 'raise_text': TSF_RAISE.get(t.raise_method), 'height_m': t.height_m, 'status': t.status,
             'eor_name': t.eor_name, 'last_dsr': t.last_dsr.isoformat() if t.last_dsr else None, 'next_dsr_due': t.next_dsr_due.isoformat() if t.next_dsr_due else None,
             'dsr_days': due, 'dsr_state': None if due is None else 'overdue' if due < 0 else 'due_soon' if due <= 90 else 'ok',
-            'pond_alert_pct': t.pond_alert_pct, 'insar': bool(t.insar), 'notes': t.notes, 'updated_at': _in_iso(t.updated_at)}
+            'pond_alert_pct': t.pond_alert_pct, 'notes': t.notes, 'updated_at': _in_iso(t.updated_at)}
 
 
 def _tsf_pond_check(s, now_ha, n_to):
@@ -185957,12 +185957,18 @@ INSAR_RULE = (f'Line-of-sight movement between two Sentinel-1 passes, inside the
               'tells you where to look, to be confirmed with survey prisms, piezometers and inspection.')
 
 
+INSAR_KINDS = ('tailings', 'mine')
+
+
+def _sat_insar_on(s):
+    if s.kind not in INSAR_KINDS:
+        return False
+    return bool(s.insar) if s.insar is not None else s.kind == 'tailings'
+
+
 def _sat_insar(s):
     """One step per run: poll the open HyP3 job (and measure it when ready), or submit the newest new pair."""
-    if s.kind != 'tailings' or not _sat.insar_configured():
-        return
-    t = db.session.get(SatTsf, s.id)
-    if t is not None and not t.insar:
+    if not _sat_insar_on(s) or not _sat.insar_configured():
         return
     jobs = SatObs.query.filter_by(site_id=s.id, kind='insar_job').order_by(SatObs.period_to.desc()).all()
     open_ = next((j for j in jobs if _tbt_json(j.data, {}).get('status') in ('SUBMITTED', 'PENDING', 'RUNNING')), None)
@@ -186015,7 +186021,8 @@ def _sat_insar(s):
                            f'{s.name}: ground movement up to {big:g} mm in {(open_.period_to - open_.period_from).days} days'
                            + (f' ({cum:+.0f} mm over the last {len(recent)} pairs)' if abs(cum) >= INSAR_CUM_MM else ''),
                            {**m, 'cumulative_mm': round(cum, 1), 'pairs': len(recent), 'rule': INSAR_RULE,
-                            'check': 'Check survey prisms, piezometers and the embankment on the ground with the Engineer of Record; apply the TARP.'},
+                            'check': ('Check survey prisms, piezometers and the embankment on the ground with the Engineer of Record; apply the TARP.' if s.kind == 'tailings' else
+                              'Check slope monitoring (prisms, radar, extensometers) and the pit walls on the ground with the geotechnical engineer; apply the ground TARP.')},
                            lat=s.centroid_lat, lon=s.centroid_lon, observed=datetime.combine(open_.period_to, datetime.min.time()))
         elif info['status'] == 'FAILED':
             d['status'] = 'FAILED'
@@ -186066,7 +186073,7 @@ def _sat_site_dict(s, brief=False):
     g, bb = _sat_area_box(s)
     out = {'id': s.id, 'name': s.name, 'kind': s.kind, 'kind_text': SAT_KINDS.get(s.kind, s.kind), 'area_ha': s.area_ha,
            'centroid': [s.centroid_lat, s.centroid_lon], 'bbox': _sat.bbox(g), 'watch_bbox': bb, 'buffer_m': s.buffer_m, 'fire_km': s.fire_km,
-           'permitted_ha': s.permitted_ha, 'active': bool(s.active),
+           'permitted_ha': s.permitted_ha, 'active': bool(s.active), 'insar': _sat_insar_on(s), 'insar_possible': s.kind in INSAR_KINDS,
            'running': bool(s.running_since and s.running_since > datetime.utcnow() - SAT_STALE_RUN), 'last_error': s.last_error,
            'last_land_at': _in_iso(s.last_land_at), 'last_water_at': _in_iso(s.last_water_at), 'last_fire_at': _in_iso(s.last_fire_at)}
     if not brief:
@@ -186340,6 +186347,8 @@ def _sat_apply(s, d, cid, new=False):
     s.permitted_ha = _gx_num(d.get('permitted_ha'), 'the permitted area (ha)', 0, 1e7, allow_none=True)
     if 'active' in d:
         s.active = bool(d.get('active'))
+    if 'insar' in d and d.get('insar') is not None:
+        s.insar = bool(d.get('insar'))
     src = d.get('geometry') if d.get('geometry') is not None else (d.get('kml') or d.get('geojson'))
     if new or src:
         if src is None:
@@ -186461,9 +186470,9 @@ def sat_site_route(sid):
     changes = [_sat_obs_dict(o) for o in obs if o.kind == 'change']
     water = [_sat_obs_dict(o) for o in obs if o.kind == 'water'][-12:]
     tsf = _tsf_dict(db.session.get(SatTsf, s.id)) if s.kind == 'tailings' else None
-    insar = [_sat_obs_dict(o) for o in obs if o.kind == 'insar'][-30:] if s.kind == 'tailings' else None
+    insar = [_sat_obs_dict(o) for o in obs if o.kind == 'insar'][-30:] if s.kind in INSAR_KINDS else None
     insar_jobs = [{'from': o['from'], 'to': o['to'], 'status': o['data'].get('status')} for o in [_sat_obs_dict(x) for x in obs if x.kind == 'insar_job']][-5:] \
-        if s.kind == 'tailings' else None
+        if s.kind in INSAR_KINDS else None
     pond = [{'to': o['to'], 'pond_ha': (o['data'].get('now') or {}).get('inside', {}).get('water')} for o in water] if s.kind == 'tailings' else None
     return jsonify({'success': True, 'data': {'tsf': tsf, 'pond': pond, 'insar': insar, 'insar_jobs': insar_jobs, 'insar_rule': INSAR_RULE, 'tsf_options': {'consequence': TSF_CONSEQUENCE, 'raise': TSF_RAISE, 'status': TSF_STATUS},
                                               'site': _sat_site_dict(s), 'land': land, 'change': changes[-1] if changes else None, 'changes': changes[-5:],
@@ -186509,8 +186518,6 @@ def sat_tsf_route(sid):
             raise ValueError('The next review must be after the last one.')
         t.pond_alert_pct = _gx_num(d.get('pond_alert_pct', 20), 'the pond alert threshold (%)', 5, 200)
         t.notes = _rc_text(d.get('notes'), 1000) or None
-        if 'insar' in d:
-            t.insar = bool(d.get('insar'))
     except ValueError as ex:
         db.session.rollback()
         return jsonify({'success': False, 'error': str(ex)}), 400
