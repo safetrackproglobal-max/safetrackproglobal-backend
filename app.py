@@ -159367,6 +159367,22 @@ def _mu_event_dict(e, full=False):
             if not m.user_id:
                 people.append({'user_id': None, 'mark_id': m.id, 'name': m.person_name, 'status': m.status, 'note': m.note,
                                'marked_at': _mu_iso(m.marked_at), 'visitor': True, 'self_marked': False})
+        if e.status == 'open':      # people signed in at the gates (site sign-in): visitors not yet marked count as missing
+            try:
+                on = _sv_on_site(e.company_id)
+            except Exception:
+                db.session.rollback()
+                on = []
+            user_on = {v.user_id for v in on if v.user_id}
+            for p_ in people:
+                if p_.get('user_id') in user_on:
+                    p_['on_site'] = True
+            marked = {_cm_norm(m.person_name) for m in marks if not m.user_id}
+            for v in on:
+                if not v.user_id and _cm_norm(v.name) not in marked:
+                    marked.add(_cm_norm(v.name))
+                    people.append({'user_id': None, 'name': v.name, 'status': 'missing', 'note': ' · '.join(x for x in (SV_KINDS.get(v.kind), v.org, f'visiting {v.host}' if v.host else '') if x),
+                                   'marked_at': None, 'visitor': True, 'from_signin': True, 'on_site': True, 'self_marked': False})
         order = {'help': 0, 'missing': 1, 'safe': 2, 'away': 3}
         people.sort(key=lambda p: (order.get(p['status'], 9), (p['name'] or '').lower()))
         counts = {k: sum(1 for p in people if p['status'] == k) for k in ('safe', 'help', 'away', 'missing')}
@@ -179798,7 +179814,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -183096,6 +183112,21 @@ def _td_build(user, tz_min=0):
     mu = MusterEvent.query.filter(MusterEvent.company_id == cid, MusterEvent.status == 'open').first()
     if mu:
         item(act, 'red', f'Roll call open: {mu.reason or mu.kind}', ' · '.join(x for x in (mu.site, f'assembly point {mu.assembly_point}' if mu.assembly_point else '') if x) or 'Everyone to the assembly point', '/roll-call', mu.started_at, 'roll_call')
+    # people signed in on site (site sign-in)
+    try:
+        on = _sv_on_site(cid)
+    except Exception:
+        db.session.rollback()
+        on = []
+    if on:
+        kinds = ', '.join(f'{n} {SV_KINDS[k].lower()}{"s" if n != 1 else ""}' for k in SV_KINDS for n in [sum(1 for v in on if v.kind == k)] if n)
+        item(people, 'info', f'{len(on)} signed in on site now', kinds, '/site-sign-in', None, 'on_site')
+        ws = {w.id: w for w in ContractorWorker.query.filter(ContractorWorker.company_id == cid, ContractorWorker.id.in_([v.worker_id for v in on if v.worker_id] or [0])).all()}
+        for v in [v for v in on if v.kind == 'contractor'][:200]:
+            ind = _sv_induction(v, ws, day)
+            if ind and ind['state'] != 'ok':
+                item(people, 'red' if ind['state'] in ('expired', 'missing') else 'amber', f'Contractor on site: {v.name}', ind['text'] + (f' · {v.org}' if v.org else ''),
+                     '/site-sign-in', v.signed_in_at, 'induction')
     # equipment, CAPA, incidents
     eq = EquipmentItem.query.filter(EquipmentItem.company_id == cid, EquipmentItem.status != 'retired').limit(5000).all()
     states = [_eq_state(e, day)[0] for e in eq]
@@ -183464,6 +183495,425 @@ def sif_action_route(iid):
     r.capa_id = ca.id
     db.session.commit()
     return jsonify({'success': True, 'data': {'capa_id': ca.id, 'number': ca.action_number}}), 201
+
+
+# =====================================================================================================
+# SITE SIGN-IN (2026-12-11)
+# A QR code at each gate. Visitors, contractors and drivers sign in on their own phone without an account (name,
+# organisation, who they visit, site rules accepted) and sign out with one tap from the same phone (a pass kept on
+# the phone; only its hash is stored). Employees sign in from the app with their account. Supervisors see who is on
+# site now, the day's log, contractors whose induction is missing or expired, print the gate poster and export.
+# People on site feed the roll call (visitors are listed as not accounted for) and the Today board.
+# Someone who never signs out drops off "on site" after SV_STALE_H hours and shows as "no sign-out" in the log.
+# =====================================================================================================
+SV_STALE_H = 18
+SV_KINDS = {'visitor': 'Visitor', 'contractor': 'Contractor', 'driver': 'Delivery driver', 'employee': 'Employee'}
+SV_DAY_CAP = 3000          # sign-ins per gate per day (abuse cap)
+
+
+class SitePoint(db.Model):
+    __tablename__ = 'site_points'
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    name = db.Column(db.String(160), nullable=False)                       # e.g. Main gate
+    site = db.Column(db.String(200))
+    token = db.Column(db.String(32), nullable=False, unique=True)
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    rules = db.Column(db.Text)                                             # site rules shown before signing in
+    ask_phone = db.Column(db.Boolean, nullable=False, default=False)
+    ask_host = db.Column(db.Boolean, nullable=False, default=True)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class SiteVisit(db.Model):
+    __tablename__ = 'site_visits'
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    point_id = db.Column(db.Integer, db.ForeignKey('site_points.id', ondelete='CASCADE'), nullable=False, index=True)
+    kind = db.Column(db.String(12), nullable=False)
+    name = db.Column(db.String(160), nullable=False)
+    org = db.Column(db.String(160))
+    phone = db.Column(db.String(40))
+    host = db.Column(db.String(160))
+    purpose = db.Column(db.String(200))
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True, index=True)
+    worker_id = db.Column(db.Integer, nullable=True)                       # matched contractor worker
+    pass_hash = db.Column(db.String(64), index=True)
+    rules_ack = db.Column(db.Boolean, nullable=False, default=False)
+    signed_in_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+    signed_out_at = db.Column(db.DateTime)
+    out_by = db.Column(db.String(8))                                       # self | staff
+    out_user = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    added_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)   # signed in by a supervisor
+
+
+def _sv_hash(p):
+    return hashlib.sha256(('sv:' + str(p or '')).encode()).hexdigest()
+
+
+def _sv_point_by_token(token):
+    if not re.fullmatch(r'[A-Za-z0-9_-]{16,32}', str(token or '')):
+        return None
+    p = SitePoint.query.filter_by(token=str(token)).first()
+    return p if p and p.active else None
+
+
+def _sv_on_site_q(cid, now=None):
+    now = now or datetime.utcnow()
+    return SiteVisit.query.filter(SiteVisit.company_id == cid, SiteVisit.signed_out_at.is_(None),
+                                  SiteVisit.signed_in_at >= now - timedelta(hours=SV_STALE_H))
+
+
+def _sv_on_site(cid, now=None):
+    """Latest open visit per person (by user, else by normalised name)."""
+    seen, out = set(), []
+    for v in _sv_on_site_q(cid, now).order_by(SiteVisit.signed_in_at.desc()).limit(5000).all():
+        k = f'u{v.user_id}' if v.user_id else 'n' + _cm_norm(v.name)
+        if k in seen:
+            continue
+        seen.add(k)
+        out.append(v)
+    return out
+
+
+def _sv_worker_match(cid, name):
+    n = _cm_norm(name)
+    if not n:
+        return None
+    for w in ContractorWorker.query.filter(ContractorWorker.company_id == cid, ContractorWorker.status == 'active').limit(5000).all():
+        if _cm_norm(w.name) == n:
+            return w
+    return None
+
+
+def _sv_induction(v, workers, today):
+    """Staff-only flag for contractors: inducted / induction expired / not inducted / not on the contractor list."""
+    if v.kind != 'contractor':
+        return None
+    w = workers.get(v.worker_id)
+    if not w:
+        return {'state': 'unknown', 'text': 'Not on the contractor list'}
+    if not w.inducted_on:
+        return {'state': 'missing', 'text': 'No site induction recorded'}
+    if w.induction_valid_until and w.induction_valid_until < today:
+        return {'state': 'expired', 'text': f'Induction expired {w.induction_valid_until.isoformat()}'}
+    return {'state': 'ok', 'text': 'Inducted' + (f' until {w.induction_valid_until.isoformat()}' if w.induction_valid_until else '')}
+
+
+def _sv_dict(v, points, workers, today, names=None):
+    names = names or {}
+    stale = v.signed_out_at is None and v.signed_in_at < datetime.utcnow() - timedelta(hours=SV_STALE_H)
+    p = points.get(v.point_id)
+    return {'id': v.id, 'kind': v.kind, 'kind_name': SV_KINDS.get(v.kind, v.kind), 'name': v.name, 'org': v.org, 'phone': v.phone,
+            'host': v.host, 'purpose': v.purpose, 'point': p.name if p else None, 'site': p.site if p else None,
+            'in': _in_iso(v.signed_in_at), 'out': _in_iso(v.signed_out_at), 'out_by': v.out_by, 'no_signout': stale,
+            'rules_ack': bool(v.rules_ack), 'induction': _sv_induction(v, workers, today), 'employee': bool(v.user_id),
+            'added_by': names.get(v.added_by)}
+
+
+def _sv_public_point(p):
+    comp = db.session.get(_TbtCompany, p.company_id)
+    return {'name': p.name, 'site': p.site, 'company': getattr(comp, 'name', None), 'rules': p.rules, 'ask_phone': bool(p.ask_phone),
+            'ask_host': bool(p.ask_host), 'kinds': {k: v for k, v in SV_KINDS.items() if k != 'employee'}}
+
+
+def _sv_new_visit(p, data, user=None, staff=None):
+    """Validate and add a visit. Raises ValueError. Returns (visit, pass or None)."""
+    if user is not None:
+        name, kind, org = (getattr(user, 'name', None) or user.email)[:160], 'employee', None
+    else:
+        name = _rc_text(data.get('name'), 160)
+        if len(name) < 2:
+            raise ValueError('Type your full name.')
+        kind = data.get('kind') if data.get('kind') in ('visitor', 'contractor', 'driver') else 'visitor'
+        org = _rc_text(data.get('org'), 160) or None
+    if p.rules and user is None and staff is None and data.get('rules_ack') not in (True, 'true', 1, '1'):
+        raise ValueError('Read the site rules and tick the box to confirm.')
+    d0 = datetime.utcnow() - timedelta(hours=24)
+    if SiteVisit.query.filter(SiteVisit.point_id == p.id, SiteVisit.signed_in_at >= d0).count() >= SV_DAY_CAP:
+        raise ValueError('This gate has reached its daily sign-in limit. Please sign in at the gate office.')
+    phone = _rc_text(data.get('phone'), 40) or None if p.ask_phone and user is None else None
+    if phone and not re.fullmatch(r'[0-9 +()./-]{5,40}', phone):
+        raise ValueError('Check the phone number.')
+    pw = None
+    v = SiteVisit(company_id=p.company_id, point_id=p.id, kind=kind, name=name, org=org, phone=phone,
+                  host=(_rc_text(data.get('host'), 160) or None) if (p.ask_host or staff) and user is None else None,
+                  purpose=_rc_text(data.get('purpose'), 200) or None, user_id=user.id if user is not None else None,
+                  rules_ack=bool(p.rules) and (user is not None or staff is not None or data.get('rules_ack') in (True, 'true', 1, '1')),
+                  added_by=staff.id if staff is not None else None)
+    if kind == 'contractor':
+        w = _sv_worker_match(p.company_id, name)
+        v.worker_id = w.id if w else None
+    if staff is None:
+        pw = secrets.token_urlsafe(18)
+        v.pass_hash = _sv_hash(pw)
+    db.session.add(v)
+    db.session.commit()
+    return v, pw
+
+
+_HARDEN_RULES = (
+    ('POST', 'prefix', '/api/public/signin/', 30, 600),
+    ('GET', 'prefix', '/api/public/signin/', 120, 600),
+) + globals().get('_HARDEN_RULES', ())
+
+
+@app.route('/api/public/signin/<token>', methods=['GET', 'POST'])
+@limiter.limit('30 per minute')
+def sv_public_route(token):
+    p = _sv_point_by_token(token)
+    if not p:
+        return jsonify({'success': False, 'error': 'This sign-in code is not in use. Please sign in at the gate office.'}), 404
+    if request.method == 'GET':
+        resp = jsonify({'success': True, 'data': _sv_public_point(p)})
+        resp.headers['Cache-Control'] = 'no-store'
+        return resp, 200
+    try:
+        v, pw = _sv_new_visit(p, _in_body())
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    return jsonify({'success': True, 'data': {'pass': pw, 'name': v.name, 'in': _in_iso(v.signed_in_at), 'point': p.name}}), 201
+
+
+@app.route('/api/public/signin/<token>/pass', methods=['POST'])
+@limiter.limit('30 per minute')
+def sv_public_pass_route(token):
+    """{pass, out: bool}: the phone's pass -> still signed in? With out=true, sign out."""
+    p = _sv_point_by_token(token)
+    data = _in_body()
+    pw = str(data.get('pass') or '')
+    if not p or not re.fullmatch(r'[A-Za-z0-9_-]{20,40}', pw):
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    v = SiteVisit.query.filter(SiteVisit.pass_hash == _sv_hash(pw), SiteVisit.company_id == p.company_id).first()
+    if not v:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    open_ = v.signed_out_at is None and v.signed_in_at >= datetime.utcnow() - timedelta(hours=SV_STALE_H)
+    if data.get('out') in (True, 'true', 1, '1') and open_:
+        v.signed_out_at, v.out_by = datetime.utcnow(), 'self'
+        db.session.commit()
+        open_ = False
+    return jsonify({'success': True, 'data': {'signed_in': open_, 'name': v.name, 'in': _in_iso(v.signed_in_at), 'out': _in_iso(v.signed_out_at)}}), 200
+
+
+@app.route('/api/site-signin/<token>/me', methods=['GET', 'POST'])
+@jwt_required
+@limiter.limit('30 per minute')
+def sv_me_route(token):
+    """An employee with an account signs in / out at this gate (POST {out: bool})."""
+    user = request.user
+    p = _sv_point_by_token(token)
+    if not p or p.company_id != getattr(user, 'company_id', None):
+        return jsonify({'success': False, 'error': 'This gate belongs to another company. Sign in as a visitor.', 'other_company': True}), 404
+    cur = _sv_on_site_q(p.company_id).filter(SiteVisit.user_id == user.id).order_by(SiteVisit.signed_in_at.desc()).first()
+    if request.method == 'POST':
+        if _in_body().get('out') in (True, 'true', 1, '1'):
+            if cur:
+                cur.signed_out_at, cur.out_by = datetime.utcnow(), 'self'
+                db.session.commit()
+            cur = None
+        elif not cur:
+            try:
+                cur, _pw = _sv_new_visit(p, {}, user=user)
+            except ValueError as e:
+                return jsonify({'success': False, 'error': str(e)}), 400
+    return jsonify({'success': True, 'data': {'point': _sv_public_point(p), 'name': getattr(user, 'name', None),
+                                              'signed_in': bool(cur), 'in': _in_iso(cur.signed_in_at) if cur else None}}), 200
+
+
+def _sv_staff_403(user):
+    if not getattr(user, 'company_id', None):
+        return jsonify({'success': False, 'error': 'Site sign-in is for company accounts.'}), 403
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Only supervisors, managers and admins can see the site register.'}), 403
+    return None
+
+
+def _sv_point_dict(p):
+    return {'id': p.id, 'name': p.name, 'site': p.site, 'active': bool(p.active), 'rules': p.rules, 'ask_phone': bool(p.ask_phone),
+            'ask_host': bool(p.ask_host), 'url': f'{_wf_frontend_url()}/signin/{p.token}', 'token': p.token}
+
+
+@app.route('/api/site-signin', methods=['GET'])
+@jwt_required
+@limiter.limit('60 per minute')
+def sv_register_route():
+    user = request.user
+    deny = _sv_staff_403(user)
+    if deny:
+        return deny
+    cid = user.company_id
+    tz = _rc_int(request.args.get('tz') or 0, -840, 840) or 0
+    d0, d1, day = _td_bounds(tz)
+    points = {p.id: p for p in SitePoint.query.filter(SitePoint.company_id == cid).order_by(SitePoint.name).all()}
+    on = _sv_on_site(cid)
+    log = (SiteVisit.query.filter(SiteVisit.company_id == cid, SiteVisit.signed_in_at >= d0, SiteVisit.signed_in_at < d1)
+           .order_by(SiteVisit.signed_in_at.desc()).limit(2000).all())
+    stale = (SiteVisit.query.filter(SiteVisit.company_id == cid, SiteVisit.signed_out_at.is_(None),
+                                    SiteVisit.signed_in_at < datetime.utcnow() - timedelta(hours=SV_STALE_H),
+                                    SiteVisit.signed_in_at >= datetime.utcnow() - timedelta(days=7)).order_by(SiteVisit.signed_in_at.desc()).limit(200).all())
+    wids = {v.worker_id for v in on + log if v.worker_id}
+    workers = {w.id: w for w in ContractorWorker.query.filter(ContractorWorker.company_id == cid, ContractorWorker.id.in_(wids or [0])).all()}
+    names = _in_names([v.added_by for v in on + log])
+    on_d = [_sv_dict(v, points, workers, day, names) for v in on]
+    by_kind = {k: sum(1 for v in on if v.kind == k) for k in SV_KINDS}
+    return jsonify({'success': True, 'data': {
+        'points': [_sv_point_dict(p) for p in points.values()], 'on_site': on_d,
+        'log': [_sv_dict(v, points, workers, day, names) for v in log], 'no_signout': [_sv_dict(v, points, workers, day) for v in stale],
+        'stats': {'on_site': len(on), 'by_kind': by_kind, 'today': len(log),
+                  'induction_problems': sum(1 for x in on_d if x['induction'] and x['induction']['state'] != 'ok')},
+        'kinds': SV_KINDS, 'stale_hours': SV_STALE_H, 'date': day.isoformat()}}), 200
+
+
+@app.route('/api/site-signin/points', methods=['POST'])
+@app.route('/api/site-signin/points/<int:pid>', methods=['POST'])
+@jwt_required
+@limiter.limit('30 per minute')
+def sv_point_save_route(pid=None):
+    user = request.user
+    deny = _sv_staff_403(user)
+    if deny:
+        return deny
+    data = _in_body()
+    if pid:
+        p = db.session.get(SitePoint, pid)
+        if not p or p.company_id != user.company_id:
+            return jsonify({'success': False, 'error': 'Gate not found.'}), 404
+    else:
+        if SitePoint.query.filter(SitePoint.company_id == user.company_id).count() >= 100:
+            return jsonify({'success': False, 'error': 'Limit of 100 gates reached.'}), 400
+        p = SitePoint(company_id=user.company_id, token=secrets.token_urlsafe(18)[:24], created_by=user.id, active=True)
+        db.session.add(p)
+    if not pid or 'name' in data:
+        name = _rc_text(data.get('name'), 160)
+        if len(name) < 2:
+            db.session.rollback()
+            return jsonify({'success': False, 'error': 'Name the gate (for example Main gate).'}), 400
+        p.name = name
+    if 'site' in data or not pid:
+        p.site = _rc_text(data.get('site'), 200) or None
+    if 'rules' in data or not pid:
+        raw = str(data.get('rules') or '')[:3000]
+        p.rules = '\n'.join(_rc_text(line, 300) for line in raw.splitlines() if _rc_text(line, 300))[:2000] or None
+    for k in ('ask_phone', 'ask_host', 'active'):
+        if k in data:
+            setattr(p, k, bool(data.get(k)))
+    if pid and data.get('new_code'):
+        p.token = secrets.token_urlsafe(18)[:24]                          # the old poster stops working
+    db.session.commit()
+    return jsonify({'success': True, 'data': _sv_point_dict(p)}), 200 if pid else 201
+
+
+@app.route('/api/site-signin/visits', methods=['POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def sv_staff_add_route():
+    """A supervisor signs someone in at the gate office: {point_id, name, kind, org, host, purpose}."""
+    user = request.user
+    deny = _sv_staff_403(user)
+    if deny:
+        return deny
+    data = _in_body()
+    p = db.session.get(SitePoint, _rc_int(data.get('point_id'), 1, 2 ** 31) or 0)
+    if not p or p.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Choose the gate.'}), 400
+    try:
+        v, _pw = _sv_new_visit(p, data, staff=user)
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    return jsonify({'success': True, 'data': {'id': v.id}}), 201
+
+
+@app.route('/api/site-signin/visits/<int:vid>/out', methods=['POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def sv_staff_out_route(vid):
+    user = request.user
+    deny = _sv_staff_403(user)
+    if deny:
+        return deny
+    v = db.session.get(SiteVisit, vid)
+    if not v or v.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    if v.signed_out_at is None:
+        v.signed_out_at, v.out_by, v.out_user = datetime.utcnow(), 'staff', user.id
+        db.session.commit()
+    return jsonify({'success': True}), 200
+
+
+@app.route('/api/site-signin/points/<int:pid>/poster.pdf', methods=['GET'])
+@jwt_required
+@limiter.limit('20 per minute')
+def sv_poster_route(pid):
+    user = request.user
+    deny = _sv_staff_403(user)
+    if deny:
+        return deny
+    p = db.session.get(SitePoint, pid)
+    if not p or p.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Gate not found.'}), 404
+    import fitz as _fz
+    comp = db.session.get(_TbtCompany, p.company_id)
+    doc = _fz.open()
+    page = doc.new_page(width=595, height=842)
+    page.draw_rect(_fz.Rect(0, 0, 595, 120), color=(0.05, 0.35, 0.6), fill=(0.05, 0.35, 0.6))
+    page.insert_textbox(_fz.Rect(30, 28, 565, 70), 'SIGN IN HERE', fontsize=34, fontname='hebo', color=(1, 1, 1), align=1)
+    page.insert_textbox(_fz.Rect(30, 74, 565, 110), 'Everyone entering this site must sign in and sign out', fontsize=14, fontname='helv', color=(1, 1, 1), align=1)
+    page.insert_image(_fz.Rect(147, 150, 447, 450), stream=_dcp_qr_png(f'{_wf_frontend_url()}/signin/{p.token}', 10))
+    y = 470
+    for text, size, font in ((p.name, 22, 'hebo'), (p.site or '', 14, 'helv'), (getattr(comp, 'name', '') or '', 12, 'helv')):
+        if text:
+            page.insert_textbox(_fz.Rect(30, y, 565, y + size * 1.6), text[:80], fontsize=size, fontname=font, align=1)
+            y += size * 1.7
+    steps = ['1. Open your phone camera and point it at the code.', '2. Type your name and who you are visiting, and accept the site rules.',
+             '3. When you leave, open the same page and press Sign out.', 'In an emergency, go to the assembly point: the site team uses this list for the roll call.']
+    y += 16
+    for s in steps:
+        page.insert_textbox(_fz.Rect(70, y, 525, y + 34), s, fontsize=12, fontname='helv')
+        y += 30
+    buf = doc.tobytes()
+    doc.close()
+    resp = send_file(io.BytesIO(buf), mimetype='application/pdf', as_attachment=True, download_name=f'sign-in-poster-{p.id}.pdf')
+    resp.headers['Cache-Control'] = 'private, no-store'
+    return resp
+
+
+@app.route('/api/site-signin/export.xlsx', methods=['GET'])
+@jwt_required
+@limiter.limit('10 per minute')
+def sv_export_route():
+    """?from=YYYY-MM-DD&to=YYYY-MM-DD (UTC days, at most 366 days)."""
+    user = request.user
+    deny = _sv_staff_403(user)
+    if deny:
+        return deny
+    try:
+        d_to = _cm_date(request.args.get('to'), 'end date') or datetime.utcnow().date()
+        d_from = _cm_date(request.args.get('from'), 'start date') or (d_to - timedelta(days=30))
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    if d_from > d_to or (d_to - d_from).days > 366:
+        return jsonify({'success': False, 'error': 'Choose up to one year.'}), 400
+    from openpyxl import Workbook
+    from flask import Response
+    points = {p.id: p for p in SitePoint.query.filter(SitePoint.company_id == user.company_id).all()}
+    rows = (SiteVisit.query.filter(SiteVisit.company_id == user.company_id, SiteVisit.signed_in_at >= datetime.combine(d_from, datetime.min.time()),
+                                   SiteVisit.signed_in_at < datetime.combine(d_to + timedelta(days=1), datetime.min.time()))
+            .order_by(SiteVisit.signed_in_at).limit(50000).all())
+    safe = lambda v: ("'" + v) if isinstance(v, str) and v[:1] in ('=', '+', '-', '@', '\t', '\r') else v
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'Site sign-in'
+    ws.append(['Signed in (UTC)', 'Signed out (UTC)', 'Name', 'Type', 'Organisation', 'Visiting', 'Purpose', 'Phone', 'Gate', 'Site', 'Rules accepted', 'Signed out by'])
+    for v in rows:
+        p = points.get(v.point_id)
+        ws.append([v.signed_in_at.strftime('%Y-%m-%d %H:%M'), v.signed_out_at.strftime('%Y-%m-%d %H:%M') if v.signed_out_at else '',
+                   safe(v.name), SV_KINDS.get(v.kind, v.kind), safe(v.org or ''), safe(v.host or ''), safe(v.purpose or ''), safe(v.phone or ''),
+                   safe(p.name if p else ''), safe((p.site if p else '') or ''), 'yes' if v.rules_ack else '', v.out_by or 'no sign-out'])
+    buf = io.BytesIO()
+    wb.save(buf)
+    return Response(buf.getvalue(), mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    headers={'Content-Disposition': f'attachment; filename="site-sign-in-{d_from}-{d_to}.xlsx"'})
 
 
 # =====================================================================================================
