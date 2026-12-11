@@ -179798,7 +179798,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -182702,6 +182702,7 @@ def _cm_save_file(r, cid):
 
 @app.route('/api/competence/records', methods=['POST'])
 @jwt_required
+@limiter.limit('60 per minute')
 def cm_record_add_route():
     user = request.user
     deny = _cm_staff_or_403(user)
@@ -182728,6 +182729,7 @@ def cm_record_add_route():
 
 @app.route('/api/competence/records/<int:rid>', methods=['POST', 'DELETE'])
 @jwt_required
+@limiter.limit('60 per minute')
 def cm_record_route(rid):
     """POST (multipart or JSON) edits the record / replaces the evidence; DELETE archives it."""
     user = request.user
@@ -182872,6 +182874,7 @@ def cm_who_route():
 
 @app.route('/api/competence/export.xlsx', methods=['GET'])
 @jwt_required
+@limiter.limit('10 per minute')
 def cm_export_route():
     user = request.user
     deny = _cm_staff_or_403(user)
@@ -182884,8 +182887,8 @@ def cm_export_route():
     wb = Workbook()
     ws = wb.active
     ws.title = 'Competence matrix'
-    safe = lambda v: ("'" + v) if isinstance(v, str) and v[:1] in ('=', '+', '-', '@') else v
-    ws.append(['Person', 'Role', 'Contractor'] + [c['name'] for c in d['columns']] + ['Gaps'])
+    safe = lambda v: ("'" + v) if isinstance(v, str) and v[:1] in ('=', '+', '-', '@', '\t', '\r') else v
+    ws.append(['Person', 'Role', 'Contractor'] + [safe(c['name']) for c in d['columns']] + ['Gaps'])
     for c in ws[1]:
         c.font = Font(bold=True)
     fills = {'valid': 'C6EFCE', 'expiring': 'FFEB9C', 'expired': 'FFC7CE', 'missing': 'FFC7CE'}
@@ -182952,6 +182955,8 @@ def _cm_expiry_alerts(today=None):
             continue
         who = db.session.get(_TbtUser, r.user_id) if r.user_id else None
         name = who.name if who else (getattr(db.session.get(ContractorWorker, r.worker_id), 'name', None) if r.worker_id else None) or 'Someone'
+        if who and (who.company_id != r.company_id or getattr(who, 'is_active', True) is False):
+            who = None                                         # left the company: no personal e-mail, supervisors still told
         tname = _cm_types(r.company_id, all_=True).get(r.type_key, (r.type_key,))[0]
         line = f'{name}: {tname} ' + ('has expired' if days < 0 else f'expires in {days} days')
         by_company.setdefault(r.company_id, []).append(line)
@@ -183107,6 +183112,15 @@ def _td_build(user, tz_min=0):
         sev = (i.severity or '').lower()
         item(site, 'red' if sev in ('critical', 'high', 'major', 'fatal') else 'amber', f'Reported today: {i.title or i.incident_type or "incident"}',
              ' · '.join(x for x in (i.severity, i.location, i.status) if x), '/incidents', i.date_reported, 'incident')
+    try:   # potential SIF / SIF reviewed in the last 30 days with no corrective action raised
+        sif_open = SifReview.query.filter(SifReview.company_id == cid, SifReview.classification.in_(('sif', 'psif')),
+                                          SifReview.capa_id.is_(None), SifReview.reviewed_at >= now - timedelta(days=30)).count()
+    except Exception:
+        db.session.rollback()
+        sif_open = 0
+    if sif_open:
+        item(site, 'red', 'Potential SIF events with no action', f'{sif_open} high-energy event{"s" if sif_open != 1 else ""} without a working direct control and no corrective action yet',
+             '/sif', None, 'sif')
     tb = ToolboxTalk.query.filter(ToolboxTalk.company_id == cid, ToolboxTalk.talk_date == day).order_by(ToolboxTalk.id.desc()).first()
     talk = {'title': tb.title, 'status': tb.status, 'delivered': bool(tb.delivered_at), 'attendees': tb.attendee_count or 0} if tb else None
     order = {'red': 0, 'amber': 1, 'green': 2, 'info': 3}
@@ -183131,6 +183145,325 @@ def td_route():
         return jsonify({'success': False, 'error': 'The site board is for supervisors, managers and admins.'}), 403
     tz = _rc_int(request.args.get('tz') or 0, -840, 840) or 0
     return jsonify({'success': True, 'data': _td_build(user, tz)}), 200
+
+
+# =====================================================================================================
+# SIF POTENTIAL REVIEW (2026-12-11)
+# Energy-based classification of every incident and near miss: was a high-energy source involved, was a direct
+# control in place, was there a serious (life-threatening or life-altering) injury. Five classes:
+#   sif       high energy + serious injury
+#   psif      high energy + no serious injury + no working direct control   (the near misses that matter)
+#   control   high energy + no serious injury + a direct control did its job
+#   low_sif   low energy + serious injury (rare: check health factors and the energy estimate)
+#   low       low energy, no serious injury
+# The serious-injury answer is pre-filled from linked injury cases (death, amputation, loss of an eye, in-patient
+# admission). Energy and controls are suggested from the incident words; a supervisor confirms every review.
+# Missing direct controls become a CAPA (source incident, key sif:<incident id>).
+# =====================================================================================================
+SIF_ENERGY = {
+    'gravity': 'Gravity (falls, falling objects)', 'motion': 'Motion (vehicles, mobile plant)', 'mechanical': 'Mechanical (rotating, moving parts)',
+    'electrical': 'Electrical', 'pressure': 'Pressure (gas, liquid, steam lines)', 'temperature': 'Temperature (heat, cold, fire)',
+    'chemical': 'Chemical (toxic, corrosive, flammable)', 'biological': 'Biological', 'radiation': 'Radiation', 'sound': 'Sound',
+    'soil': 'Ground / excavation collapse',
+}
+# common high-energy situations used in energy-based classification (a guide, the reviewer decides)
+SIF_HIGH = {
+    'suspended_load': ('Suspended load (heavy load lifted off the ground)', 'gravity'),
+    'fall_height': ('Fall from height (more than about 1.2 m / 4 ft)', 'gravity'),
+    'falling_object': ('Object falling from height that could kill or seriously injure', 'gravity'),
+    'mobile_equipment': ('Mobile plant or traffic near people on foot', 'motion'),
+    'vehicle_occupant': ('Vehicle crash with people inside', 'motion'),
+    'rotating': ('Heavy rotating or moving machinery', 'mechanical'),
+    'electrical_50v': ('Electrical contact with a source above 50 V, or arc flash', 'electrical'),
+    'stored_pressure': ('Stored pressure that can burst, whip or throw parts', 'pressure'),
+    'steam_hot': ('Steam, or surfaces / liquids hot enough for serious burns', 'temperature'),
+    'fire_explosion': ('Fire with a fuel source, or explosion', 'temperature'),
+    'toxic_dose': ('High dose of a toxic chemical, gas or radiation', 'chemical'),
+    'excavation': ('Unsupported trench or excavation deeper than about 1.5 m / 5 ft', 'soil'),
+}
+SIF_CONTROL = {'present': 'A direct control was in place and worked', 'absent': 'No direct control was in place', 'failed': 'A direct control was in place but failed or was bypassed'}
+SIF_CLASSES = {
+    'sif': 'SIF: serious injury from high energy', 'psif': 'Potential SIF: high energy, no direct control',
+    'control': 'High energy, the direct control worked', 'low_sif': 'Serious injury from low energy', 'low': 'Low energy',
+}
+SIF_SERIOUS_CASE = 'A linked injury case records'
+SIF_JOULES = 1500   # energy-based safety research uses about 1,500 J as the level where serious injury becomes likely
+SIF_WORDS = (       # (pattern, high-energy key, energy type) for the suggestion
+    (r'\b(crane|hoist|rigging|sling|suspended|lifting|lift plan|load (fell|dropped|swung))', 'suspended_load', 'gravity'),
+    (r'\b(fell|fall|falling) (from|off)|\b(scaffold|ladder|roof|height|harness|edge|mezzanine)', 'fall_height', 'gravity'),
+    (r'\b(dropped object|fell from above|struck by falling|tool fell|object fell)', 'falling_object', 'gravity'),
+    (r'\b(forklift|truck|vehicle|reversing|excavator|loader|dumper|telehandler|traffic|pedestrian|run over)', 'mobile_equipment', 'motion'),
+    (r'\b(car crash|vehicle collision|rollover|road traffic)', 'vehicle_occupant', 'motion'),
+    (r'\b(conveyor|rotating|caught in|entangle|nip point|press|guard (removed|missing)|machine)', 'rotating', 'mechanical'),
+    (r'\b(electric|shock|live (wire|cable|conductor)|arc flash|electrocut|overhead line|volt)', 'electrical_50v', 'electrical'),
+    (r'\b(pressure|hose (burst|whip)|line burst|cylinder|compressed|hydraulic|blowout)', 'stored_pressure', 'pressure'),
+    (r'\b(steam|scald|molten|hot (oil|water|surface))', 'steam_hot', 'temperature'),
+    (r'\b(fire|explosion|flash fire|ignit|blast)', 'fire_explosion', 'temperature'),
+    (r'\b(h2s|hydrogen sulfide|toxic|gas release|chemical (exposure|splash)|ammonia|chlorine|radiation|confined space)', 'toxic_dose', 'chemical'),
+    (r'\b(trench|excavation|cave[- ]in|collapse of (soil|ground))', 'excavation', 'soil'),
+)
+
+
+class SifReview(db.Model):
+    __tablename__ = 'sif_reviews'
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    incident_id = db.Column(db.Integer, db.ForeignKey('incidents.id', ondelete='CASCADE'), nullable=False, unique=True)
+    energy_level = db.Column(db.String(8), nullable=False)                 # high | low
+    energy_types = db.Column(db.Text)                                      # JSON list of SIF_ENERGY keys
+    high_key = db.Column(db.String(32))                                    # SIF_HIGH key when high
+    joules = db.Column(db.Float)                                           # optional estimate
+    serious = db.Column(db.Boolean, nullable=False, default=False)
+    serious_basis = db.Column(db.String(300))
+    direct_control = db.Column(db.String(8))                               # present | absent | failed (high energy only)
+    control_notes = db.Column(db.Text)                                     # which control, what happened to it
+    missing_control = db.Column(db.String(300))                            # the direct control that would have stopped it
+    classification = db.Column(db.String(10), nullable=False, index=True)
+    capa_id = db.Column(db.Integer, nullable=True)
+    reviewed_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    reviewed_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _sif_classify(level, serious, control):
+    if level == 'high':
+        if serious:
+            return 'sif'
+        return 'control' if control == 'present' else 'psif'
+    return 'low_sif' if serious else 'low'
+
+
+def _sif_cases(incident_ids):
+    """{incident_id: [injury cases]} for the serious-injury pre-fill."""
+    out = {}
+    ids = [i for i in incident_ids if i]
+    for k in range(0, len(ids), 500):
+        for c in InjuryCase.query.filter(InjuryCase.incident_id.in_(ids[k:k + 500])).all():
+            out.setdefault(c.incident_id, []).append(c)
+    return out
+
+
+def _sif_serious_from_cases(cases):
+    why = []
+    for c in cases or []:
+        if c.outcome == 'fatality':
+            why.append('a death')
+        if c.amputation:
+            why.append('an amputation')
+        if c.eye_loss:
+            why.append('loss of an eye')
+        if c.hospitalized:
+            why.append('in-patient hospital admission')
+    why = list(dict.fromkeys(why))
+    return (True, f'{SIF_SERIOUS_CASE} {", ".join(why)}.') if why else (False, None)
+
+
+def _sif_suggest(inc, cases=None):
+    text = ' '.join(str(x or '') for x in (inc.title, inc.description, inc.incident_type,
+                                           *(c.object_substance for c in (cases or [])), *(c.description for c in (cases or [])))).lower()
+    hits = [(k, e) for pat, k, e in SIF_WORDS if re.search(pat, text)]
+    serious, basis = _sif_serious_from_cases(cases)
+    return {'high_key': hits[0][0] if hits else None, 'energy_types': list(dict.fromkeys(e for _, e in hits)),
+            'energy_level': 'high' if hits else None, 'serious': serious, 'serious_basis': basis,
+            'note': 'Suggested from the words in the report and any linked injury case. Check it: the reviewer decides.'}
+
+
+def _sif_inc_brief(inc):
+    return {'id': inc.id, 'number': inc.incident_number, 'title': inc.title, 'type': inc.incident_type, 'severity': inc.severity,
+            'status': inc.status, 'location': inc.location, 'occurred': _in_iso(inc.date_occurred), 'url': f'/investigation-workspace/{inc.id}'}
+
+
+def _sif_review_dict(r, names=None):
+    if not r:
+        return None
+    names = names or {}
+    return {'energy_level': r.energy_level, 'energy_types': _tbt_json(r.energy_types, []), 'high_key': r.high_key, 'joules': r.joules,
+            'serious': bool(r.serious), 'serious_basis': r.serious_basis, 'direct_control': r.direct_control, 'control_notes': r.control_notes,
+            'missing_control': r.missing_control, 'classification': r.classification, 'class_name': SIF_CLASSES.get(r.classification),
+            'capa_id': r.capa_id, 'reviewed_by': names.get(r.reviewed_by), 'reviewed_at': _in_iso(r.reviewed_at)}
+
+
+def _sif_staff_403(user):
+    if not getattr(user, 'company_id', None):
+        return jsonify({'success': False, 'error': 'SIF review is for company accounts.'}), 403
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'SIF review is for supervisors, managers and admins.'}), 403
+    return None
+
+
+def _sif_incident(user, iid):
+    inc = db.session.get(Incident, iid)
+    return inc if inc and inc.company_id == user.company_id else None
+
+
+def _sif_capa_state(capa_ids):
+    ids = [i for i in capa_ids if i]
+    if not ids:
+        return {}
+    return {c.id: c.status for c in _TdCAPA.query.filter(_TdCAPA.id.in_(ids)).all()}
+
+
+@app.route('/api/sif', methods=['GET'])
+@jwt_required
+@limiter.limit('60 per minute')
+def sif_dashboard_route():
+    user = request.user
+    deny = _sif_staff_403(user)
+    if deny:
+        return deny
+    months = _rc_int(request.args.get('months') or 12, 1, 36) or 12
+    since = datetime.utcnow() - timedelta(days=round(30.44 * months))
+    cid = user.company_id
+    incs = (Incident.query.filter(Incident.company_id == cid, Incident.date_occurred >= since)
+            .order_by(Incident.date_occurred.desc()).limit(5000).all())
+    reviews = {r.incident_id: r for r in SifReview.query.filter(SifReview.company_id == cid,
+                                                                SifReview.incident_id.in_([i.id for i in incs] or [0])).all()}
+    cases = _sif_cases([i.id for i in incs if i.id not in reviews])
+    capa = _sif_capa_state([r.capa_id for r in reviews.values()])
+    names = _in_names([r.reviewed_by for r in reviews.values()])
+    counts = {k: 0 for k in SIF_CLASSES}
+    energy = {}
+    months_out = {}
+    queue, precursors = [], []
+    for inc in incs:
+        r = reviews.get(inc.id)
+        if not r:
+            queue.append({**_sif_inc_brief(inc), 'suggest': _sif_suggest(inc, cases.get(inc.id))})
+            continue
+        counts[r.classification] = counts.get(r.classification, 0) + 1
+        if r.energy_level == 'high':
+            for e in (_tbt_json(r.energy_types, []) or ['unspecified']):
+                row = energy.setdefault(e, {'key': e, 'name': SIF_ENERGY.get(e, 'Not given'), 'high': 0, 'controlled': 0, 'uncontrolled': 0})
+                row['high'] += 1
+                row['controlled' if r.direct_control == 'present' else 'uncontrolled'] += 1
+        mk = (inc.date_occurred or inc.date_reported).strftime('%Y-%m')
+        m = months_out.setdefault(mk, {'month': mk, 'sif': 0, 'psif': 0, 'control': 0, 'low_sif': 0, 'low': 0})
+        m[r.classification] += 1
+        if r.classification in ('sif', 'psif', 'low_sif'):
+            st = capa.get(r.capa_id)
+            precursors.append({**_sif_inc_brief(inc), 'review': _sif_review_dict(r, names), 'capa_status': st,
+                               'needs_action': not r.capa_id or st is None})
+    high = counts['sif'] + counts['psif'] + counts['control']
+    reviewed = sum(counts.values())
+    # fill empty months so the trend has no gaps
+    trend, d = [], datetime.utcnow().replace(day=1)
+    for _ in range(months):
+        k = d.strftime('%Y-%m')
+        trend.append(months_out.get(k, {'month': k, 'sif': 0, 'psif': 0, 'control': 0, 'low_sif': 0, 'low': 0}))
+        d = (d - timedelta(days=1)).replace(day=1)
+    trend.reverse()
+    missing = {}
+    for r in reviews.values():
+        if r.classification in ('sif', 'psif') and r.missing_control:
+            k = _cm_norm(r.missing_control)
+            row = missing.setdefault(k, {'control': r.missing_control, 'count': 0})
+            row['count'] += 1
+    return jsonify({'success': True, 'data': {
+        'months': months, 'since': since.date().isoformat(),
+        'stats': {'incidents': len(incs), 'reviewed': reviewed, 'to_review': len(queue), 'high_energy': high,
+                  'sif': counts['sif'], 'psif': counts['psif'], 'control_worked': counts['control'], 'low_sif': counts['low_sif'], 'low': counts['low'],
+                  'control_rate_pct': round(100 * counts['control'] / high) if high else None,
+                  'precursors_without_action': sum(1 for p in precursors if p['needs_action'])},
+        'classes': [{'key': k, 'name': v, 'count': counts.get(k, 0)} for k, v in SIF_CLASSES.items()],
+        'energy': sorted(energy.values(), key=lambda e: (-e['uncontrolled'], -e['high'])),
+        'trend': trend, 'precursors': precursors[:300], 'queue': queue[:300],
+        'missing_controls': sorted(missing.values(), key=lambda m: -m['count'])[:15],
+        'guide': {'energy': SIF_ENERGY, 'high': {k: v[0] for k, v in SIF_HIGH.items()}, 'high_energy_type': {k: v[1] for k, v in SIF_HIGH.items()},
+                  'control': SIF_CONTROL, 'classes': SIF_CLASSES, 'joules': SIF_JOULES},
+    }}), 200
+
+
+@app.route('/api/sif/incident/<int:iid>', methods=['GET', 'POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def sif_incident_route(iid):
+    user = request.user
+    deny = _sif_staff_403(user)
+    if deny:
+        return deny
+    inc = _sif_incident(user, iid)
+    if not inc:
+        return jsonify({'success': False, 'error': 'Incident not found.'}), 404
+    r = SifReview.query.filter_by(incident_id=inc.id).first()
+    if r and r.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Incident not found.'}), 404
+    cases = _sif_cases([inc.id]).get(inc.id, [])
+    if request.method == 'GET':
+        return jsonify({'success': True, 'data': {
+            'incident': {**_sif_inc_brief(inc), 'description': (inc.description or '')[:3000]},
+            'review': _sif_review_dict(r, _in_names([r.reviewed_by] if r else [])), 'suggest': _sif_suggest(inc, cases),
+            'cases': [{'id': c.id, 'outcome': IC_OUTCOMES.get(c.outcome, c.outcome), 'nature': c.nature, 'body_part': c.body_part} for c in cases]}}), 200
+    data = _in_body()
+    level = data.get('energy_level')
+    if level not in ('high', 'low'):
+        return jsonify({'success': False, 'error': 'Was a high-energy source involved? Choose high or low.'}), 400
+    types = [k for k in dict.fromkeys(data.get('energy_types') or []) if isinstance(k, str) and k in SIF_ENERGY]
+    high_key = data.get('high_key') if data.get('high_key') in SIF_HIGH else None
+    control = data.get('direct_control') if data.get('direct_control') in SIF_CONTROL else None
+    if level == 'high' and not control:
+        return jsonify({'success': False, 'error': 'For a high-energy event, say whether a direct control was in place.'}), 400
+    if level == 'high' and not types:
+        types = [SIF_HIGH[high_key][1]] if high_key else []
+    if level == 'high' and not types:
+        return jsonify({'success': False, 'error': 'Choose the energy source.'}), 400
+    joules = None
+    if data.get('joules') not in (None, ''):
+        try:
+            joules = float(data.get('joules'))
+        except (TypeError, ValueError):
+            return jsonify({'success': False, 'error': 'The energy estimate must be a number (joules).'}), 400
+        if not (0 <= joules <= 1e9):
+            return jsonify({'success': False, 'error': 'The energy estimate is out of range.'}), 400
+    serious = data.get('serious') in (True, 'true', '1', 1)
+    case_serious, case_basis = _sif_serious_from_cases(cases)
+    if case_serious and not serious:
+        return jsonify({'success': False, 'error': case_basis + ' That is a serious injury: it cannot be classed as not serious.'}), 400
+    if not r:
+        r = SifReview(company_id=user.company_id, incident_id=inc.id)
+        db.session.add(r)
+    r.energy_level, r.energy_types, r.high_key, r.joules = level, json.dumps(types), high_key if level == 'high' else None, joules
+    r.serious = serious
+    r.serious_basis = case_basis if case_serious else (_rc_text(data.get('serious_basis'), 300) or None)
+    r.direct_control = control if level == 'high' else None
+    r.control_notes = _rc_text(data.get('control_notes'), 2000) or None
+    r.missing_control = _rc_text(data.get('missing_control'), 300) or None if level == 'high' and control != 'present' else None
+    r.classification = _sif_classify(level, serious, r.direct_control)
+    r.reviewed_by, r.reviewed_at = user.id, datetime.utcnow()
+    db.session.commit()
+    return jsonify({'success': True, 'data': _sif_review_dict(r, _in_names([user.id]))}), 200
+
+
+@app.route('/api/sif/incident/<int:iid>/action', methods=['POST'])
+@jwt_required
+@limiter.limit('30 per minute')
+def sif_action_route(iid):
+    """Raise the corrective action for the missing direct control (one per incident)."""
+    user = request.user
+    deny = _sif_staff_403(user)
+    if deny:
+        return deny
+    inc = _sif_incident(user, iid)
+    r = SifReview.query.filter_by(incident_id=iid).first() if inc else None
+    if not inc or not r or r.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Review the incident first.'}), 404
+    if r.classification not in ('sif', 'psif', 'low_sif'):
+        return jsonify({'success': False, 'error': 'Only SIF and potential SIF events need this action.'}), 400
+    if r.capa_id and db.session.get(_TdCAPA, r.capa_id):
+        return jsonify({'success': False, 'error': 'An action is already raised for this event.', 'capa_id': r.capa_id}), 409
+    data = _in_body()
+    if not data.get('title') and r.missing_control:
+        data['title'] = f'Put a direct control in place: {r.missing_control}'
+    try:
+        title, owner, due, priority = _capa_parse_new(user, data)
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    problem = (f'{SIF_CLASSES[r.classification]} - incident {inc.incident_number}: {inc.title}. '
+               + (f'Missing direct control: {r.missing_control}. ' if r.missing_control else '')
+               + (f'Notes: {r.control_notes}' if r.control_notes else ''))
+    ca, _d = _capa_new(user, title, owner, due, priority if data.get('priority') else 'high', 'incident', inc.id, problem=problem, source_key=f'sif:{inc.id}')
+    r.capa_id = ca.id
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'capa_id': ca.id, 'number': ca.action_number}}), 201
 
 
 # =====================================================================================================
