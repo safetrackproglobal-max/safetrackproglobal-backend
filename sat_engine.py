@@ -615,8 +615,8 @@ def insar_pair(scenes, after_iso=None):
     """Newest pair on the track with the most passes: (reference = earlier, secondary = later). Only pairs whose later
     pass is after after_iso (the last pair processed)."""
     groups = {}
-    for s in scenes:
-        groups.setdefault((s['path'], s['direction']), []).append(s)
+    for s in scenes:      # same satellite, track and frame: frames of different satellites are offset along the orbit and do not co-register
+        groups.setdefault((s['granule'][:3], s['path'], s['direction'], s['frame']), []).append(s)
     if not groups:
         return None
     track = max(groups.values(), key=len)

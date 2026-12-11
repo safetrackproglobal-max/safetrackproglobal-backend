@@ -179830,7 +179830,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -183183,6 +183183,40 @@ def _td_build(user, tz_min=0):
     if sif_open:
         item(site, 'red', 'Potential SIF events with no action', f'{sif_open} high-energy event{"s" if sif_open != 1 else ""} without a working direct control and no corrective action yet',
              '/sif', None, 'sif')
+    try:   # first aid: open requests, and nobody with in-date first aid on site while people are signed in
+        for r in FaRequest.query.filter(FaRequest.company_id == cid, FaRequest.resolved_at.is_(None), FaRequest.at >= now - timedelta(hours=12)).limit(5).all():
+            item(site, 'red', f'First aid requested: {r.location}', r.what or 'Send a first aider', '/first-aid', r.at, 'first_aid')
+        if SiteVisit.query.filter(SiteVisit.company_id == cid).first() is not None:
+            on, n_on = _fa_on_site(cid, _fa_first_aiders(cid))
+            if n_on and not on:
+                item(people, 'red', f'No trained first aider signed in on site ({n_on} people on site)', 'Arrange first aid cover now.', '/first-aid', None, 'first_aid')
+    except Exception:
+        db.session.rollback()
+    try:   # construction: falls, digging, traffic, vibration
+        lastc = _cn_last_checks(cid)
+        bad = [(o, _cn_opening_state(o, lastc.get(o.id))) for o in CnOpening.query.filter_by(company_id=cid, status='open').limit(500).all()]
+        reds = [o for o, (st, _t) in bad if st == 'red']
+        dues = [o for o, (st, _t) in bad if st == 'amber']
+        if reds:
+            item(site, 'red', f'{len(reds)} opening(s) / edge(s) unprotected or failed their check', ', '.join(f'{o.ref} {o.location}' for o in reds[:4]), '/hse-management/industry/construction?tab=falls', None, 'falls')
+        if dues:
+            item(site, 'amber', f'{len(dues)} opening(s) / edge(s) to check this shift', ', '.join(o.ref for o in dues[:6]), '/hse-management/industry/construction?tab=falls', None, 'falls')
+        wah = _TdPermit.query.filter(_TdPermit.company_id == cid, _TdPermit.permit_type == 'work_at_height', _TdPermit.status.in_(('approved', 'active')),
+                                     db.or_(_TdPermit.end_at.is_(None), _TdPermit.end_at >= now)).count()
+        if wah and not CnRescuePlan.query.filter_by(company_id=cid, active=True).count():
+            item(site, 'red', f'{wah} work-at-height permit(s) live with no rescue plan', 'Write a rescue plan before anyone works in a harness.', '/hse-management/industry/construction?tab=falls', None, 'falls')
+        nodig = [x for x in CnExcavation.query.filter_by(company_id=cid, status='open').limit(300).all() if not _cn_dig_valid_for(cid, x.id)]
+        if nodig and CnDigPermit.query.filter_by(company_id=cid).count():
+            item(site, 'amber', f'{len(nodig)} open excavation(s) without a live permit to dig', ', '.join(x.ref for x in nodig[:5]), '/hse-management/industry/construction?tab=dig', None, 'dig')
+        tdy = datetime.combine(day, datetime.min.time())
+        for tp in CnTrafficPlan.query.filter_by(company_id=cid, active=True).limit(20).all():
+            lc = CnTrafficCheck.query.filter(CnTrafficCheck.plan_id == tp.id, CnTrafficCheck.at >= tdy).order_by(CnTrafficCheck.at.desc()).first()
+            if lc and lc.result == 'fail':
+                item(site, 'red', f'Traffic check failed: {tp.site}', lc.note or '', '/hse-management/industry/construction?tab=traffic', lc.at, 'traffic')
+            elif not lc:
+                item(site, 'amber', f'Traffic routes not checked today: {tp.site}', 'Daily check of routes, barriers, banksman and crossings.', '/hse-management/industry/construction?tab=traffic', None, 'traffic')
+    except Exception:
+        db.session.rollback()
     try:   # tailings facilities: independent dam safety review overdue or due within 30 days
         for t, sname in (db.session.query(SatTsf, SatSite.name).join(SatSite, SatSite.id == SatTsf.site_id)
                          .filter(SatTsf.company_id == cid, SatTsf.next_dsr_due.isnot(None), SatTsf.next_dsr_due <= day + timedelta(days=30),
@@ -186844,6 +186878,1898 @@ def _esgx_track_rollback(session, previous_transaction=None):
 
 
 _sa_event.listen(db.session, 'after_soft_rollback', _esgx_track_rollback)
+
+
+# =====================================================================================================
+# CONSTRUCTION PART 2 (2026-12-13): the daily site record and the controls for the "focus four" killers.
+# 1. Site diary: one signed record per site per day (weather, workforce by company from site sign-in, visitors,
+#    work done, delays, deliveries, plant, instructions, photos). Signing freezes it with a SHA-256 hash; later
+#    corrections are append-only addenda, each hashed onto the previous one. PDF for claims and disputes.
+# 2. Falls: openings and edges register checked each shift (covers secured, marked, strong enough; guardrails),
+#    rescue plans for work in harnesses (a person hanging in a harness needs rescue fast).
+# 3. Permit to dig: drawings, cable locator scan, services marked, hand-dig zone, overhead power line clearance
+#    (OSHA 29 CFR 1926.1408 Table A minimums for cranes and derricks; local rules may be stricter).
+# 4. Traffic: site traffic plan and a daily check of routes, barriers, banksman and crossings.
+# 5. Health: OSHA 29 CFR 1926.1153 Table 1 (respirable crystalline silica, construction) task log with the required
+#    respirator by shift duration and the 30-day medical surveillance trigger; hand-arm vibration daily exposure
+#    A(8) with the EU 2002/44/EC action value 2.5 m/s2 and limit value 5 m/s2 (HSE exposure points: 100 / 400).
+# 6. Subcontractor scorecard from inductions, documents, sign-out discipline and the safety events recorded
+#    against each firm. 7. Project safety KPIs from the records that carry a project.
+# DB: sql/2026-12-13_construction2.sql (auto migration)
+# =====================================================================================================
+import math as _cn_math  # noqa
+CN_DELAY_CAUSES = {'weather': 'Weather', 'access': 'No access / area not ready', 'materials': 'Materials late', 'plant': 'Plant breakdown',
+                   'design': 'Design / information missing', 'client': 'Client instruction / change', 'safety': 'Safety stop', 'labour': 'Labour shortage',
+                   'utilities': 'Utilities / services', 'other': 'Other'}
+CN_OPENING_KINDS = {'hole': 'Hole / floor opening', 'leading_edge': 'Leading edge', 'roof_edge': 'Roof edge', 'floor_edge': 'Slab / floor edge',
+                    'shaft': 'Lift shaft / riser', 'stair_void': 'Stair void', 'skylight': 'Fragile roof / skylight', 'other': 'Other'}
+CN_OPENING_PROTECTION = {'cover': 'Fixed cover', 'guardrail': 'Guardrail with toe board', 'netting': 'Safety net', 'barrier': 'Solid barrier / hoarding',
+                         'none': 'Not protected'}
+CN_OPENING_CHECK = {
+    'cover': [('secured', 'Cover is fixed so it cannot be moved or kicked off'), ('marked', 'Cover is marked "HOLE" or "COVER"'),
+              ('strength', 'Cover can take at least twice the load it may carry (people, materials, plant)'), ('overlap', 'Cover overlaps the opening on all sides')],
+    'guardrail': [('complete', 'Top rail, mid rail and toe board complete, no gaps'), ('height', 'Top rail at the required height'),
+                  ('fixed', 'Posts and clamps tight; rail does not move when pushed'), ('access', 'Gates / access points closed or self-closing')],
+    'netting': [('tensioned', 'Net is tensioned and attached at every point'), ('clear', 'Net is clear of debris'), ('inspected', 'Net inspection tag in date')],
+    'barrier': [('continuous', 'Barrier is continuous and fixed'), ('height', 'Barrier is high enough to stop a fall'), ('signs', 'Warning signs in place')],
+    'none': [],
+}
+CN_OPENING_CHECK_HOURS = 12
+CN_RESCUE_METHODS = {'self': 'Self-rescue (worker climbs back)', 'descent': 'Rescue / descent device', 'mewp': 'MEWP or cherry picker', 'ladder': 'Ladder',
+                     'team': 'Trained rescue team / fire service', 'other': 'Other'}
+# OSHA 29 CFR 1926.1408 Table A: minimum clearance distances (cranes and derricks), up to the voltage, in metres
+CN_OHL_TABLE_A = [(50, 3.05, '10 ft'), (200, 4.6, '15 ft'), (350, 6.1, '20 ft'), (500, 7.6, '25 ft'), (750, 10.7, '35 ft'), (1000, 13.7, '45 ft')]
+CN_SERVICES = {'electric': 'Electricity', 'gas': 'Gas', 'water': 'Water', 'sewer': 'Sewer / drainage', 'telecom': 'Telecom / fibre', 'fuel': 'Fuel / oil pipeline',
+               'other': 'Other'}
+CN_TRAFFIC_CHECK = [('routes', 'Pedestrian and vehicle routes marked, separated and clear'), ('barriers', 'Barriers and fencing in place between people and plant'),
+                    ('banksman', 'Banksman / signaller present for reversing and lifting near people'), ('speed', 'Speed limit signs in place and kept to'),
+                    ('crossings', 'Crossing points marked and visible'), ('lighting', 'Routes lit well enough for the conditions'),
+                    ('prestart', 'Plant pre-start checks done (lights, horn, reversing alarm, camera)'), ('hivis', 'Everyone in the area wears high-visibility clothing')]
+# OSHA 29 CFR 1926.1153 Table 1. (task, [(control key, control text, environment: 'any'|'outdoors'|'indoors', apf <=4 h, apf >4 h)])
+# APF 0 = no respirator required. Read the full table conditions in the standard before relying on it.
+SILICA_T1 = {
+    'i': ('Stationary masonry saw', [('water', 'Integrated water delivery feeding water continuously to the blade', 'any', 0, 0)]),
+    'ii': ('Handheld power saw (any blade diameter)', [('water', 'Integrated water delivery feeding water continuously to the blade', 'outdoors', 0, 10),
+                                                       ('water_in', 'Integrated water delivery, indoors or in an enclosed area', 'indoors', 10, 10)]),
+    'iii': ('Handheld power saw for fiber-cement board (blade 8 in / 203 mm or less)', [('dust', 'Commercially available dust collection system with filter efficiency of 99% or more; outdoors only', 'outdoors', 0, 0)]),
+    'iv': ('Walk-behind saw', [('water', 'Integrated water delivery feeding water continuously to the blade', 'outdoors', 0, 0),
+                               ('water_in', 'Integrated water delivery, indoors or in an enclosed area', 'indoors', 10, 10)]),
+    'v': ('Drivable saw (outdoors only)', [('water', 'Integrated water delivery feeding water continuously to the blade', 'outdoors', 0, 0)]),
+    'vi': ('Rig-mounted core saw or drill', [('water', 'Integrated water delivery feeding water to the cutting surface', 'any', 0, 0)]),
+    'vii': ('Handheld or stand-mounted drill (incl. impact and rotary hammer)', [('dust', 'Shroud or cowling with dust collection system with HEPA filter and filter-cleaning mechanism', 'any', 0, 0)]),
+    'viii': ('Dowel drilling rig for concrete (outdoors only)', [('dust', 'Shroud around drill bit with dust collection system, HEPA filter and filter-cleaning mechanism', 'outdoors', 10, 10)]),
+    'ix': ('Vehicle-mounted drilling rig for rock and concrete', [('dust', 'Dust collection system with close capture hood or shroud around drill bit', 'any', 0, 0),
+                                                                  ('water', 'Water for dust suppression on the drill bit', 'any', 0, 0)]),
+    'x': ('Jackhammer or handheld powered chipping tool', [('water', 'Continuous stream or spray of water at the point of impact', 'outdoors', 0, 10),
+                                                          ('water_in', 'Water at the point of impact, indoors or in an enclosed area', 'indoors', 10, 10),
+                                                          ('dust', 'Shroud with dust collection system and HEPA filter', 'outdoors', 0, 10),
+                                                          ('dust_in', 'Shroud with dust collection and HEPA filter, indoors or enclosed', 'indoors', 10, 10)]),
+    'xi': ('Handheld grinder for mortar removal (tuckpointing)', [('dust', 'Shroud with dust collection system (25 cfm per inch of wheel) and filter-cleaning mechanism', 'any', 10, 25)]),
+    'xii': ('Handheld grinder for uses other than mortar removal', [('water', 'Integrated water delivery feeding water continuously to the grinding surface', 'any', 0, 0),
+                                                                  ('dust', 'Shroud with dust collection system (25 cfm per inch of wheel), outdoors', 'outdoors', 0, 0),
+                                                                  ('dust_in', 'Shroud with dust collection system, indoors or enclosed', 'indoors', 0, 10)]),
+    'xiii': ('Walk-behind milling machine or floor grinder', [('water', 'Integrated water delivery', 'any', 0, 0),
+                                                            ('dust', 'Dust collection system with filter-cleaning mechanism', 'any', 0, 0)]),
+    'xiv': ('Small drivable milling machine (less than half-lane)', [('water', 'Water spray with surfactant at the cutter drum', 'any', 0, 0)]),
+    'xv': ('Large drivable milling machine (half-lane and larger)', [('water', 'Water spray at the cutter drum and conveyor', 'any', 0, 0)]),
+    'xvi': ('Crushing machine', [('water', 'Water spray or mist at feed, transfer and discharge points; operator in a ventilated booth', 'any', 0, 0)]),
+    'xvii': ('Heavy equipment abrading or fracturing silica material (hoe-ramming, rock ripping, demolition)', [('cab', 'Operator in an enclosed cab, or water to minimise dust', 'any', 0, 0)]),
+    'xviii': ('Heavy equipment for grading and excavating (not abrading)', [('cab', 'Operator in an enclosed cab, or water to minimise dust', 'any', 0, 0)]),
+}
+SILICA_MED_DAYS = 30          # 1926.1153(h): medical surveillance when a respirator is required for 30 or more days a year
+HAV_EAV, HAV_ELV = 2.5, 5.0   # m/s2 A(8), Directive 2002/44/EC
+
+
+def _cn_user():
+    user = request.user
+    if not getattr(user, 'company_id', None):
+        return None, (jsonify({'success': False, 'error': 'Available to company accounts.'}), 403)
+    return user, None
+
+
+def _cn_staff_or_403(user):
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Only safety staff, supervisors and admins can do this.'}), 403
+    return None
+
+
+def _cn_project(cid, v):
+    if v in (None, '', 0):
+        return None
+    try:
+        p = db.session.get(_WvProject, int(v))
+    except (TypeError, ValueError):
+        raise ValueError('Unknown project.')
+    if not p or p.company_id != cid:
+        raise ValueError('That project is not in your company.')
+    return p.id
+
+
+def _cn_list(v, allowed, limit=50):
+    out = []
+    for x in (v or [])[:limit]:
+        if isinstance(x, dict):
+            out.append(x)
+    return out
+
+
+# ============================================================================ 1. SITE DIARY
+class CnDiary(db.Model):
+    __tablename__ = 'cn_diaries'
+    __table_args__ = (db.UniqueConstraint('company_id', 'site', 'day', name='uq_cn_diary_day'), {'extend_existing': True})
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    project_id = db.Column(db.Integer, db.ForeignKey('projects.id', ondelete='SET NULL'), nullable=True, index=True)
+    site = db.Column(db.String(120), nullable=False)
+    day = db.Column(db.Date, nullable=False, index=True)
+    weather = db.Column(db.Text)              # JSON snapshot / typed
+    workforce = db.Column(db.Text)            # JSON [{who, trade, count, hours}]
+    visitors = db.Column(db.Text)             # JSON [{name, org, purpose}]
+    work_done = db.Column(db.Text)
+    delays = db.Column(db.Text)               # JSON [{cause, hours, note}]
+    deliveries = db.Column(db.Text)
+    plant = db.Column(db.Text)                # JSON [{item, hours, note}]
+    instructions = db.Column(db.Text)         # instructions / variations received
+    safety = db.Column(db.Text)
+    status = db.Column(db.String(8), nullable=False, default='draft')   # draft | signed
+    content_hash = db.Column(db.String(64))
+    signed_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    signed_by_name = db.Column(db.String(160))
+    signed_at = db.Column(db.DateTime)
+    addenda = db.Column(db.Text)              # JSON [{at, by, text, prev, hash}]
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class CnDiaryPhoto(db.Model):
+    __tablename__ = 'cn_diary_photos'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    diary_id = db.Column(db.Integer, db.ForeignKey('cn_diaries.id', ondelete='CASCADE'), nullable=False, index=True)
+    path = db.Column(db.String(300), nullable=False)
+    mime = db.Column(db.String(20), nullable=False)
+    caption = db.Column(db.String(200))
+    sha256 = db.Column(db.String(64), nullable=False)
+    after_sign = db.Column(db.Boolean, nullable=False, default=False)
+    by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+CN_DIARY_FIELDS = ('weather', 'workforce', 'visitors', 'work_done', 'delays', 'deliveries', 'plant', 'instructions', 'safety')
+
+
+def _cn_diary_content(d):
+    return {'site': d.site, 'day': d.day.isoformat(), 'project_id': d.project_id, 'weather': _tbt_json(d.weather, None), 'workforce': _tbt_json(d.workforce, []),
+            'visitors': _tbt_json(d.visitors, []), 'work_done': d.work_done, 'delays': _tbt_json(d.delays, []), 'deliveries': d.deliveries,
+            'plant': _tbt_json(d.plant, []), 'instructions': d.instructions, 'safety': d.safety}
+
+
+def _cn_diary_dict(d, full=True):
+    out = {'id': d.id, 'site': d.site, 'day': d.day.isoformat(), 'project_id': d.project_id, 'status': d.status, 'content_hash': d.content_hash,
+           'signed_by': d.signed_by_name, 'signed_at': _in_iso(d.signed_at), 'addenda': _tbt_json(d.addenda, [])}
+    if full:
+        out.update(_cn_diary_content(d))
+        ph = CnDiaryPhoto.query.filter_by(diary_id=d.id).order_by(CnDiaryPhoto.id).all()
+        out['photos'] = [{'id': p.id, 'caption': p.caption, 'after_sign': p.after_sign, 'at': _in_iso(p.at)} for p in ph]
+        wf = out['workforce'] or []
+        out['totals'] = {'people': sum(int(x.get('count') or 0) for x in wf), 'person_hours': round(sum(float(x.get('hours') or 0) for x in wf), 1),
+                         'delay_hours': round(sum(float(x.get('hours') or 0) for x in (out['delays'] or [])), 1)}
+    return out
+
+
+def _cn_diary_apply(d, b, cid):
+    d.project_id = _cn_project(cid, b.get('project_id')) if 'project_id' in b else d.project_id
+    if 'weather' in b:
+        w = b.get('weather') or {}
+        d.weather = json.dumps({k: (_rc_text(w.get(k), 200) if isinstance(w.get(k), str) else w.get(k)) for k in ('summary', 'temp_c', 'wind_ms', 'rain_mm', 'source')
+                                if w.get(k) not in (None, '')}) if isinstance(w, dict) else None
+    if 'workforce' in b:
+        rows = []
+        for x in _cn_list(b.get('workforce'), None, 100):
+            who = _rc_text(x.get('who'), 160)
+            if not who:
+                continue
+            rows.append({'who': who, 'trade': _rc_text(x.get('trade'), 80) or None, 'count': int(_gx_num(x.get('count') or 0, 'the head count', 0, 5000)),
+                         'hours': round(_gx_num(x.get('hours') or 0, 'the hours', 0, 100000), 1), 'source': 'sign-in' if x.get('source') == 'sign-in' else 'typed'})
+        d.workforce = json.dumps(rows)
+    if 'visitors' in b:
+        d.visitors = json.dumps([{'name': _rc_text(x.get('name'), 160), 'org': _rc_text(x.get('org'), 160) or None, 'purpose': _rc_text(x.get('purpose'), 200) or None}
+                                 for x in _cn_list(b.get('visitors'), None, 200) if _rc_text(x.get('name'), 160)])
+    if 'delays' in b:
+        rows = []
+        for x in _cn_list(b.get('delays'), None, 50):
+            c = x.get('cause') if x.get('cause') in CN_DELAY_CAUSES else 'other'
+            rows.append({'cause': c, 'hours': round(_gx_num(x.get('hours') or 0, 'the delay hours', 0, 24), 2), 'note': _rc_text(x.get('note'), 300) or None})
+        d.delays = json.dumps(rows)
+    if 'plant' in b:
+        d.plant = json.dumps([{'item': _rc_text(x.get('item'), 160), 'hours': round(_gx_num(x.get('hours') or 0, 'the plant hours', 0, 24), 1),
+                               'note': _rc_text(x.get('note'), 200) or None} for x in _cn_list(b.get('plant'), None, 100) if _rc_text(x.get('item'), 160)])
+    for f in ('work_done', 'deliveries', 'instructions', 'safety'):
+        if f in b:
+            v = str(b.get(f) or '').strip()[:8000]
+            setattr(d, f, re.sub(r'<[^>]*>', '', v) or None)
+
+
+def _cn_diary_prefill(cid, site, day, location=None):
+    """Facts for the day from the records: sign-ins (workforce by company, visitors), incidents, toolbox talk, permits,
+    excavation checks and (for today only) the weather."""
+    start = datetime(day.year, day.month, day.day)
+    end = start + timedelta(days=1)
+    out = {'workforce': [], 'visitors': [], 'facts': [], 'weather': None}
+    try:
+        visits = SiteVisit.query.filter(SiteVisit.company_id == cid, SiteVisit.signed_in_at >= start, SiteVisit.signed_in_at < end).limit(5000).all()
+        groups = {}
+        for v in visits:
+            if v.kind == 'visitor':
+                out['visitors'].append({'name': v.name, 'org': v.org, 'purpose': v.purpose})
+                continue
+            who = (v.org or ('Own staff' if v.kind == 'employee' else 'Unknown company')).strip()
+            g = groups.setdefault(who.lower(), {'who': who, 'trade': {'employee': 'Own staff', 'driver': 'Drivers / deliveries'}.get(v.kind), 'count': 0, 'hours': 0.0,
+                                                 'source': 'sign-in', 'names': set()})
+            key = (v.name or '').strip().lower()
+            if key not in g['names']:
+                g['names'].add(key)
+                g['count'] += 1
+            out_at = v.signed_out_at or min(end, datetime.utcnow())
+            g['hours'] += max(0.0, min(16.0, (out_at - v.signed_in_at).total_seconds() / 3600))
+        out['workforce'] = [{k: (round(v, 1) if k == 'hours' else v) for k, v in g.items() if k != 'names'} for g in sorted(groups.values(), key=lambda g: -g['count'])]
+    except Exception as e:
+        db.session.rollback(); logger.warning(f'diary prefill sign-in: {e}')
+    try:
+        I = _CapaIncident
+        for i in I.query.filter(I.company_id == cid, I.date_occurred >= start, I.date_occurred < end).limit(50).all():
+            out['facts'].append({'kind': 'incident', 'text': f'Incident: {i.title or i.incident_type} ({i.severity or "-"})'})
+    except Exception as e:
+        db.session.rollback(); logger.warning(f'diary prefill incidents: {e}')
+    try:
+        tb = ToolboxTalk.query.filter(ToolboxTalk.company_id == cid, ToolboxTalk.talk_date == day).first()
+        if tb:
+            out['facts'].append({'kind': 'toolbox', 'text': f'Toolbox talk: {tb.title} ({tb.attendee_count or 0} attended)'})
+    except Exception as e:
+        db.session.rollback(); logger.warning(f'diary prefill toolbox: {e}')
+    try:
+        n = _TdPermit.query.filter(_TdPermit.company_id == cid, _TdPermit.start_at < end, db.or_(_TdPermit.end_at.is_(None), _TdPermit.end_at >= start),
+                                   _TdPermit.status.in_(('approved', 'active', 'closed'))).all()
+        if n:
+            by = {}
+            for p in n:
+                by[p.permit_type] = by.get(p.permit_type, 0) + 1
+            out['facts'].append({'kind': 'permits', 'text': 'Permits: ' + ', '.join(f'{v} {k.replace("_", " ")}' for k, v in sorted(by.items()))})
+    except Exception as e:
+        db.session.rollback(); logger.warning(f'diary prefill permits: {e}')
+    try:
+        c = CnExcavationCheck.query.filter(CnExcavationCheck.company_id == cid, CnExcavationCheck.checked_at >= start, CnExcavationCheck.checked_at < end).count()
+        if c:
+            out['facts'].append({'kind': 'excavation', 'text': f'{c} excavation checks before entry'})
+    except Exception as e:
+        db.session.rollback(); logger.warning(f'diary prefill excavation: {e}')
+    if location and day == datetime.utcnow().date():
+        try:
+            raw = _ws_fetch_raw(location)
+            if raw and raw.get('current'):
+                c = raw['current']
+                out['weather'] = {'summary': (c.get('condition') or {}).get('text'), 'temp_c': c.get('temp_c'),
+                                  'wind_ms': round((c.get('wind_kph') or 0) / 3.6, 1), 'rain_mm': c.get('precip_mm'), 'source': 'WeatherAPI at the time of filling in'}
+        except Exception as e:
+            logger.warning(f'diary prefill weather: {e}')
+    return out
+
+
+@app.route('/api/cn/diary', methods=['GET', 'POST'])
+@jwt_required
+@limiter.limit('120 per minute')
+def cn_diary_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    cid = user.company_id
+    if request.method == 'GET':
+        today = datetime.utcnow().date()
+        d_to = _gx_date(request.args.get('to'), 'date') or today
+        d_from = _gx_date(request.args.get('from'), 'date') or (d_to - timedelta(days=31))
+        q = CnDiary.query.filter(CnDiary.company_id == cid, CnDiary.day >= d_from, CnDiary.day <= d_to)
+        if request.args.get('site'):
+            q = q.filter(CnDiary.site == _rc_text(request.args.get('site'), 120))
+        rows = q.order_by(CnDiary.day.desc(), CnDiary.site).limit(400).all()
+        sites = [s for (s,) in db.session.query(CnDiary.site).filter(CnDiary.company_id == cid).distinct().limit(100).all()]
+        return jsonify({'success': True, 'data': {'diaries': [_cn_diary_dict(d, full=False) | {'people': sum(int(x.get('count') or 0) for x in _tbt_json(d.workforce, []))}
+                                                              for d in rows], 'sites': sites, 'delay_causes': CN_DELAY_CAUSES,
+                                                  'can_sign': bool(_rc_staff(user))}}), 200
+    b = _in_body()
+    try:
+        day = _gx_date(b.get('day'), 'date') or datetime.utcnow().date()
+        if day > datetime.utcnow().date() + timedelta(days=1):
+            raise ValueError('A diary cannot be written for a future day.')
+        site = _rc_text(b.get('site'), 120)
+        if len(site) < 2:
+            raise ValueError('Name the site.')
+        if CnDiary.query.filter_by(company_id=cid, site=site, day=day).first():
+            return jsonify({'success': False, 'error': f'There is already a diary for {site} on {day}.'}), 409
+        d = CnDiary(company_id=cid, site=site, day=day, created_by=user.id)
+        _cn_diary_apply(d, b, cid)
+    except ValueError as ex:
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    db.session.add(d)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _cn_diary_dict(d)}), 201
+
+
+@app.route('/api/cn/diary/prefill', methods=['GET'])
+@jwt_required
+@limiter.limit('30 per minute')
+def cn_diary_prefill_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    try:
+        day = _gx_date(request.args.get('day'), 'date') or datetime.utcnow().date()
+    except ValueError as ex:
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    return jsonify({'success': True, 'data': _cn_diary_prefill(user.company_id, _rc_text(request.args.get('site'), 120), day,
+                                                               _rc_text(request.args.get('location'), 120) or None)}), 200
+
+
+@app.route('/api/cn/diary/<int:did>', methods=['GET', 'PUT', 'DELETE'])
+@jwt_required
+@limiter.limit('120 per minute')
+def cn_diary_one_route(did):
+    user, err = _cn_user()
+    if err:
+        return err
+    d = db.session.get(CnDiary, did)
+    if not d or d.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Diary not found.'}), 404
+    if request.method == 'GET':
+        return jsonify({'success': True, 'data': _cn_diary_dict(d)}), 200
+    if d.status == 'signed':
+        return jsonify({'success': False, 'error': 'The diary is signed. Add an addendum instead of changing it.'}), 409
+    if request.method == 'DELETE':
+        if d.created_by != user.id and not _rc_staff(user):
+            return jsonify({'success': False, 'error': 'Only the author or a supervisor can delete a draft.'}), 403
+        for p in CnDiaryPhoto.query.filter_by(diary_id=d.id).all():
+            try:
+                os.remove(p.path)
+            except OSError:
+                pass
+        CnDiaryPhoto.query.filter_by(diary_id=d.id).delete()
+        db.session.delete(d)
+        db.session.commit()
+        return jsonify({'success': True}), 200
+    try:
+        _cn_diary_apply(d, _in_body(), user.company_id)
+    except ValueError as ex:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    db.session.commit()
+    return jsonify({'success': True, 'data': _cn_diary_dict(d)}), 200
+
+
+def _cn_photo_hashes(d):
+    return [p.sha256 for p in CnDiaryPhoto.query.filter_by(diary_id=d.id).order_by(CnDiaryPhoto.id).all() if not p.after_sign]
+
+
+@app.route('/api/cn/diary/<int:did>/sign', methods=['POST'])
+@jwt_required
+@limiter.limit('30 per minute')
+def cn_diary_sign_route(did):
+    user, err = _cn_user()
+    if err:
+        return err
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    d = db.session.get(CnDiary, did)
+    if not d or d.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Diary not found.'}), 404
+    if d.status == 'signed':
+        return jsonify({'success': False, 'error': 'Already signed.'}), 409
+    if not (d.work_done or '').strip():
+        return jsonify({'success': False, 'error': 'Write what work was done before signing.'}), 400
+    d.status, d.signed_by, d.signed_at = 'signed', user.id, datetime.utcnow().replace(microsecond=0)
+    d.signed_by_name = _rc_text(getattr(user, 'name', None) or user.email, 160)
+    d.content_hash = _esgx_sha(_esgx_canon(_cn_diary_content(d)), _esgx_canon(_cn_photo_hashes(d)), d.signed_by_name, d.signed_at.isoformat())
+    _esgx_log(user, 'site_diary', d.id, 'sign', f'Site diary {d.site} {d.day} signed (hash {d.content_hash[:12]})')
+    db.session.commit()
+    return jsonify({'success': True, 'data': _cn_diary_dict(d)}), 200
+
+
+@app.route('/api/cn/diary/<int:did>/addendum', methods=['POST'])
+@jwt_required
+@limiter.limit('30 per minute')
+def cn_diary_addendum_route(did):
+    user, err = _cn_user()
+    if err:
+        return err
+    d = db.session.get(CnDiary, did)
+    if not d or d.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Diary not found.'}), 404
+    if d.status != 'signed':
+        return jsonify({'success': False, 'error': 'Edit the draft directly; addenda are for signed diaries.'}), 400
+    text = re.sub(r'<[^>]*>', '', str(_in_body().get('text') or '')).strip()[:3000]
+    if len(text) < 5:
+        return jsonify({'success': False, 'error': 'Write the correction or addition.'}), 400
+    ad = _tbt_json(d.addenda, [])
+    prev = ad[-1]['hash'] if ad else d.content_hash
+    at = datetime.utcnow().replace(microsecond=0).isoformat()
+    by = _rc_text(getattr(user, 'name', None) or user.email, 160)
+    ad.append({'at': at, 'by': by, 'text': text, 'prev': prev, 'hash': _esgx_sha(prev, at, by, text)})
+    d.addenda = json.dumps(ad)
+    _esgx_log(user, 'site_diary', d.id, 'addendum', f'Addendum to site diary {d.site} {d.day}')
+    db.session.commit()
+    return jsonify({'success': True, 'data': _cn_diary_dict(d)}), 201
+
+
+@app.route('/api/cn/diary/<int:did>/verify', methods=['GET'])
+@jwt_required
+def cn_diary_verify_route(did):
+    user, err = _cn_user()
+    if err:
+        return err
+    d = db.session.get(CnDiary, did)
+    if not d or d.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Diary not found.'}), 404
+    if d.status != 'signed':
+        return jsonify({'success': True, 'data': {'ok': None, 'note': 'Not signed yet.'}}), 200
+    ok = d.content_hash == _esgx_sha(_esgx_canon(_cn_diary_content(d)), _esgx_canon(_cn_photo_hashes(d)), d.signed_by_name, d.signed_at.replace(microsecond=0).isoformat())
+    prev, chain = d.content_hash, True
+    for a in _tbt_json(d.addenda, []):
+        chain = chain and a.get('prev') == prev and a.get('hash') == _esgx_sha(prev, a.get('at'), a.get('by'), a.get('text'))
+        prev = a.get('hash')
+    return jsonify({'success': True, 'data': {'ok': bool(ok and chain), 'content': ok, 'addenda': chain}}), 200
+
+
+@app.route('/api/cn/diary/<int:did>/photos', methods=['POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_diary_photo_route(did):
+    user, err = _cn_user()
+    if err:
+        return err
+    d = db.session.get(CnDiary, did)
+    if not d or d.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Diary not found.'}), 404
+    if CnDiaryPhoto.query.filter_by(diary_id=d.id).count() >= 30:
+        return jsonify({'success': False, 'error': 'Up to 30 photos per diary.'}), 400
+    f = request.files.get('file')
+    if not f:
+        return jsonify({'success': False, 'error': 'Choose a photo.'}), 400
+    raw = f.read(8 * 1024 * 1024 + 1)
+    if len(raw) > 8 * 1024 * 1024:
+        return jsonify({'success': False, 'error': 'Photos up to 8 MB.'}), 400
+    mime = 'image/jpeg' if raw[:3] == b'\xff\xd8\xff' else 'image/png' if raw[:8] == b'\x89PNG\r\n\x1a\n' else None
+    if not mime:
+        return jsonify({'success': False, 'error': 'JPEG or PNG photos only.'}), 400
+    folder = os.path.join(os.environ.get('RAILWAY_VOLUME_MOUNT_PATH', '/app/data'), 'site_diary', f'c{int(user.company_id)}')
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, f'd{d.id}_{secrets.token_hex(8)}.{"jpg" if mime == "image/jpeg" else "png"}')
+    with open(path, 'wb') as fh:
+        fh.write(raw)
+    p = CnDiaryPhoto(company_id=user.company_id, diary_id=d.id, path=path, mime=mime, caption=_rc_text(request.form.get('caption'), 200) or None,
+                     sha256=hashlib.sha256(raw).hexdigest(), after_sign=d.status == 'signed', by=user.id)
+    db.session.add(p)
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'id': p.id, 'after_sign': p.after_sign}}), 201
+
+
+@app.route('/api/cn/diary/photos/<int:pid>', methods=['GET'])
+@jwt_required
+@limiter.limit('240 per minute')
+def cn_diary_photo_get_route(pid):
+    user, err = _cn_user()
+    if err:
+        return err
+    p = db.session.get(CnDiaryPhoto, pid)
+    base = os.path.realpath(os.path.join(os.environ.get('RAILWAY_VOLUME_MOUNT_PATH', '/app/data'), 'site_diary', f'c{int(user.company_id)}'))
+    if not p or p.company_id != user.company_id or not os.path.realpath(p.path).startswith(base + os.sep) or not os.path.exists(p.path):
+        return jsonify({'success': False, 'error': 'Photo not found.'}), 404
+    from flask import send_file
+    return send_file(p.path, mimetype=p.mime, max_age=0)
+
+
+@app.route('/api/cn/diary/<int:did>/pdf', methods=['GET'])
+@jwt_required
+@limiter.limit('20 per minute')
+def cn_diary_pdf_route(did):
+    user, err = _cn_user()
+    if err:
+        return err
+    d = db.session.get(CnDiary, did)
+    if not d or d.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Diary not found.'}), 404
+    from html import escape as esc
+    x = _cn_diary_dict(d)
+    comp = db.session.get(Company, user.company_id)
+    w = x['weather'] or {}
+    rows = lambda items, cols: ''.join('<tr>' + ''.join(f"<td style='border:1px solid #ccc;padding:3px'>{esc(str(i.get(c) if i.get(c) is not None else ''))}</td>" for c in cols) + '</tr>' for i in items)
+    para = lambda t: esc(t or '-').replace('\n', '<br/>')
+    html_ = f"""<html><body style="margin:22px;font-family:Segoe UI,Arial,sans-serif;color:#17324d;font-size:12px">
+      <div style="background:#0d2c4f;color:#fff;padding:12px 16px;border-radius:8px"><div style="font-size:11px;opacity:.8">{esc(getattr(comp, 'name', '') or '')}</div>
+      <div style="font-size:19px;font-weight:700">Site diary · {esc(d.site)} · {d.day:%A %d %B %Y}</div>
+      <div style="font-size:11px">{'SIGNED by ' + esc(x['signed_by'] or '') + ' at ' + esc(x['signed_at'] or '') + ' UTC · hash ' + esc(x['content_hash'] or '') if d.status == 'signed' else 'DRAFT: not signed'}</div></div>
+      <h3>Weather</h3><p>{esc(str(w.get('summary') or '-'))}{f", {w.get('temp_c')} C" if w.get('temp_c') is not None else ''}{f", wind {w.get('wind_ms')} m/s" if w.get('wind_ms') is not None else ''}{f", rain {w.get('rain_mm')} mm" if w.get('rain_mm') is not None else ''}</p>
+      <h3>Workforce ({x['totals']['people']} people, {x['totals']['person_hours']} person-hours)</h3>
+      <table style="border-collapse:collapse;width:100%"><tr><th align=left>Company</th><th align=left>Trade</th><th align=left>People</th><th align=left>Hours</th><th align=left>Source</th></tr>{rows(x['workforce'], ('who', 'trade', 'count', 'hours', 'source'))}</table>
+      <h3>Work done</h3><p>{para(x['work_done'])}</p>
+      <h3>Delays ({x['totals']['delay_hours']} h)</h3><table style="border-collapse:collapse;width:100%">{rows([dict(i, cause=CN_DELAY_CAUSES.get(i.get('cause'), i.get('cause'))) for i in x['delays']], ('cause', 'hours', 'note'))}</table>
+      <h3>Plant</h3><table style="border-collapse:collapse;width:100%">{rows(x['plant'], ('item', 'hours', 'note'))}</table>
+      <h3>Deliveries</h3><p>{para(x['deliveries'])}</p><h3>Instructions and variations received</h3><p>{para(x['instructions'])}</p>
+      <h3>Safety</h3><p>{para(x['safety'])}</p>
+      <h3>Visitors</h3><table style="border-collapse:collapse;width:100%">{rows(x['visitors'], ('name', 'org', 'purpose'))}</table>
+      <p>{len(x['photos'])} photo(s) attached in SafeTrackPro.</p>
+      {'<h3>Addenda (after signing)</h3>' + ''.join(f"<p><b>{esc(a['at'])} UTC, {esc(a['by'])}:</b> {para(a['text'])}<br/><span style='color:#888;font-size:10px'>hash {esc(a['hash'])}</span></p>" for a in x['addenda']) if x['addenda'] else ''}
+      </body></html>"""
+    import pdf_edit_engine
+    try:
+        pdf = pdf_edit_engine.html_to_pdf(html_)
+    except Exception as e:
+        logger.error(f'diary pdf: {e}')
+        return jsonify({'success': False, 'error': 'Could not create the PDF.'}), 500
+    from flask import Response
+    return Response(pdf, mimetype='application/pdf', headers={'Content-Disposition': f'attachment; filename="site-diary-{d.day}-{re.sub(r"[^A-Za-z0-9]+", "-", d.site)[:40]}.pdf"'})
+
+
+# ============================================================================ 2. FALLS: OPENINGS / EDGES + RESCUE PLANS
+class CnOpening(db.Model):
+    __tablename__ = 'cn_openings'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    project_id = db.Column(db.Integer, db.ForeignKey('projects.id', ondelete='SET NULL'), nullable=True)
+    ref = db.Column(db.String(40), nullable=False)
+    location = db.Column(db.String(200), nullable=False)
+    kind = db.Column(db.String(14), nullable=False, default='hole')
+    size = db.Column(db.String(60))
+    protection = db.Column(db.String(10), nullable=False, default='none')
+    status = db.Column(db.String(8), nullable=False, default='open')       # open | closed (made good / removed)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    closed_at = db.Column(db.DateTime)
+
+
+class CnOpeningCheck(db.Model):
+    __tablename__ = 'cn_opening_checks'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    opening_id = db.Column(db.Integer, db.ForeignKey('cn_openings.id', ondelete='CASCADE'), nullable=False, index=True)
+    answers = db.Column(db.Text, nullable=False)
+    result = db.Column(db.String(4), nullable=False)                        # ok | fail
+    note = db.Column(db.String(500))
+    by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class CnRescuePlan(db.Model):
+    __tablename__ = 'cn_rescue_plans'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    title = db.Column(db.String(160), nullable=False)
+    area = db.Column(db.String(200), nullable=False)
+    method = db.Column(db.String(10), nullable=False)
+    equipment = db.Column(db.String(500), nullable=False)
+    rescuers = db.Column(db.String(500), nullable=False)
+    target_minutes = db.Column(db.Integer, nullable=False)
+    last_drill = db.Column(db.Date)
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+def _cn_opening_state(o, last):
+    if o.status == 'closed':
+        return 'closed', 'Closed'
+    if o.protection == 'none':
+        return 'red', 'Not protected: fall risk now'
+    if not last:
+        return 'amber', 'Never checked'
+    if last.result == 'fail':
+        return 'red', 'Last check failed'
+    if last.at < datetime.utcnow() - timedelta(hours=CN_OPENING_CHECK_HOURS):
+        return 'amber', 'Check due this shift'
+    return 'green', 'Protected and checked'
+
+
+def _cn_opening_dict(o, last=None):
+    st, txt = _cn_opening_state(o, last)
+    return {'id': o.id, 'ref': o.ref, 'location': o.location, 'kind': o.kind, 'kind_text': CN_OPENING_KINDS.get(o.kind), 'size': o.size, 'protection': o.protection,
+            'protection_text': CN_OPENING_PROTECTION.get(o.protection), 'status': o.status, 'state': st, 'state_text': txt, 'project_id': o.project_id,
+            'last_check': {'at': _in_iso(last.at), 'result': last.result, 'note': last.note, 'by': _esgx_name(last.by)} if last else None,
+            'questions': [{'key': k, 'text': t} for k, t in CN_OPENING_CHECK.get(o.protection, [])]}
+
+
+def _cn_last_checks(cid):
+    out = {}
+    for c in CnOpeningCheck.query.filter(CnOpeningCheck.company_id == cid).order_by(CnOpeningCheck.at).all():
+        out[c.opening_id] = c
+    return out
+
+
+@app.route('/api/cn/falls', methods=['GET'])
+@jwt_required
+@limiter.limit('120 per minute')
+def cn_falls_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    cid = user.company_id
+    last = _cn_last_checks(cid)
+    ops = [_cn_opening_dict(o, last.get(o.id)) for o in CnOpening.query.filter(CnOpening.company_id == cid).order_by(CnOpening.status, CnOpening.ref).limit(1000).all()]
+    plans = CnRescuePlan.query.filter(CnRescuePlan.company_id == cid).order_by(CnRescuePlan.active.desc(), CnRescuePlan.title).all()
+    today = datetime.utcnow().date()
+    pl = [{'id': p.id, 'title': p.title, 'area': p.area, 'method': p.method, 'method_text': CN_RESCUE_METHODS.get(p.method), 'equipment': p.equipment,
+           'rescuers': p.rescuers, 'target_minutes': p.target_minutes, 'last_drill': p.last_drill.isoformat() if p.last_drill else None,
+           'drill_due': (not p.last_drill) or (today - p.last_drill).days > 180, 'active': p.active} for p in plans]
+    wah = 0
+    try:
+        now = datetime.utcnow()
+        wah = _TdPermit.query.filter(_TdPermit.company_id == cid, _TdPermit.permit_type == 'work_at_height', _TdPermit.status.in_(('approved', 'active')),
+                                     db.or_(_TdPermit.end_at.is_(None), _TdPermit.end_at >= now)).count()
+    except Exception:
+        db.session.rollback()
+    open_ = [o for o in ops if o['status'] == 'open']
+    return jsonify({'success': True, 'data': {
+        'openings': ops, 'rescue_plans': pl, 'kinds': CN_OPENING_KINDS, 'protections': CN_OPENING_PROTECTION, 'methods': CN_RESCUE_METHODS,
+        'stats': {'open': len(open_), 'red': sum(1 for o in open_ if o['state'] == 'red'), 'due': sum(1 for o in open_ if o['state'] == 'amber'),
+                  'active_plans': sum(1 for p in pl if p['active']), 'work_at_height_permits': wah,
+                  'no_rescue_plan': wah > 0 and not any(p['active'] for p in pl)},
+        'rule': f'Each open opening or edge is checked every shift ({CN_OPENING_CHECK_HOURS} h). Covers: fixed, marked, at least twice the load '
+                '(OSHA 1926.502(i)); guardrails complete. Work in a harness needs a rescue plan: a person hanging in a harness can lose '
+                'consciousness within minutes, so rescue must be prompt (OSHA 1926.502(d)(20)). Drill rescue plans at least every 6 months.'}}), 200
+
+
+@app.route('/api/cn/openings', methods=['POST'])
+@app.route('/api/cn/openings/<int:oid>', methods=['PUT'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_opening_save_route(oid=None):
+    user, err = _cn_user()
+    if err:
+        return err
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    b = _in_body()
+    if oid:
+        o = db.session.get(CnOpening, oid)
+        if not o or o.company_id != user.company_id:
+            return jsonify({'success': False, 'error': 'Not found.'}), 404
+    else:
+        o = CnOpening(company_id=user.company_id, created_by=user.id,
+                      ref=f'OP-{CnOpening.query.filter_by(company_id=user.company_id).count() + 1:03d}')
+    try:
+        o.location = _rc_text(b.get('location'), 200)
+        if len(o.location) < 3:
+            raise ValueError('Say where the opening or edge is.')
+        o.kind = b.get('kind') if b.get('kind') in CN_OPENING_KINDS else 'other'
+        o.protection = b.get('protection') if b.get('protection') in CN_OPENING_PROTECTION else 'none'
+        o.size = _rc_text(b.get('size'), 60) or None
+        o.project_id = _cn_project(user.company_id, b.get('project_id'))
+        if b.get('status') in ('open', 'closed'):
+            if b['status'] == 'closed' and o.status != 'closed':
+                o.closed_at = datetime.utcnow()
+            o.status = b['status']
+    except ValueError as ex:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    db.session.add(o)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _cn_opening_dict(o, _cn_last_checks(user.company_id).get(o.id))}), 200 if oid else 201
+
+
+@app.route('/api/cn/openings/<int:oid>/check', methods=['POST'])
+@jwt_required
+@limiter.limit('120 per minute')
+def cn_opening_check_route(oid):
+    user, err = _cn_user()
+    if err:
+        return err
+    o = db.session.get(CnOpening, oid)
+    if not o or o.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    if o.status != 'open':
+        return jsonify({'success': False, 'error': 'This opening is closed.'}), 400
+    if o.protection == 'none':
+        return jsonify({'success': False, 'error': 'It is not protected: protect it first (cover, guardrail, net or barrier), then check it.'}), 400
+    b = _in_body()
+    ans = b.get('answers') or {}
+    qs = [k for k, _t in CN_OPENING_CHECK.get(o.protection, [])]
+    if any(ans.get(k) not in ('yes', 'no') for k in qs):
+        return jsonify({'success': False, 'error': 'Answer every question.'}), 400
+    fail = any(ans[k] == 'no' for k in qs)
+    note = _rc_text(b.get('note'), 500) or None
+    if fail and not note:
+        return jsonify({'success': False, 'error': 'Say what is wrong and what was done (area closed off, cover fixed...).'}), 400
+    c = CnOpeningCheck(company_id=user.company_id, opening_id=o.id, answers=json.dumps({k: ans[k] for k in qs}), result='fail' if fail else 'ok', note=note, by=user.id)
+    db.session.add(c)
+    db.session.commit()
+    if fail:
+        try:
+            _cm_alert([(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(user.company_id)], f'Fall risk: {o.ref} {o.location} failed its check',
+                      note or '', 'high')
+        except Exception as e:
+            logger.warning(f'opening alert: {e}')
+    return jsonify({'success': True, 'data': _cn_opening_dict(o, c)}), 201
+
+
+@app.route('/api/cn/rescue-plans', methods=['POST'])
+@app.route('/api/cn/rescue-plans/<int:pid>', methods=['PUT'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_rescue_save_route(pid=None):
+    user, err = _cn_user()
+    if err:
+        return err
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    b = _in_body()
+    if pid:
+        p = db.session.get(CnRescuePlan, pid)
+        if not p or p.company_id != user.company_id:
+            return jsonify({'success': False, 'error': 'Not found.'}), 404
+    else:
+        p = CnRescuePlan(company_id=user.company_id, created_by=user.id)
+    try:
+        p.title = _rc_text(b.get('title'), 160)
+        p.area = _rc_text(b.get('area'), 200)
+        p.equipment = _rc_text(b.get('equipment'), 500)
+        p.rescuers = _rc_text(b.get('rescuers'), 500)
+        if len(p.title) < 3 or len(p.area) < 3:
+            raise ValueError('Give the plan a title and the area or task it covers.')
+        if b.get('method') not in CN_RESCUE_METHODS:
+            raise ValueError('Choose the rescue method.')
+        p.method = b['method']
+        if len(p.equipment) < 3 or len(p.rescuers) < 3:
+            raise ValueError('List the rescue equipment and the trained rescuers.')
+        p.target_minutes = int(_gx_num(b.get('target_minutes'), 'the time to reach the person (minutes)', 1, 60))
+        p.last_drill = _gx_date(b.get('last_drill'), 'drill date')
+        if 'active' in b:
+            p.active = bool(b.get('active'))
+    except ValueError as ex:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    db.session.add(p)
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'id': p.id}}), 200 if pid else 201
+
+
+# ============================================================================ 3. PERMIT TO DIG + OVERHEAD LINES
+class CnDigPermit(db.Model):
+    __tablename__ = 'cn_dig_permits'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    excavation_id = db.Column(db.Integer, db.ForeignKey('cn_excavations.id', ondelete='SET NULL'), nullable=True, index=True)
+    project_id = db.Column(db.Integer, db.ForeignKey('projects.id', ondelete='SET NULL'), nullable=True)
+    ref = db.Column(db.String(40), nullable=False)
+    location = db.Column(db.String(200), nullable=False)
+    work = db.Column(db.String(300), nullable=False)
+    depth_m = db.Column(db.Float)
+    drawings_checked = db.Column(db.Boolean, nullable=False, default=False)
+    drawings_ref = db.Column(db.String(200))
+    scan_done = db.Column(db.Boolean, nullable=False, default=False)
+    scan_by = db.Column(db.String(160))
+    scan_on = db.Column(db.Date)
+    services = db.Column(db.Text)              # JSON [{type, marked, depth_m, note}]
+    hand_dig_m = db.Column(db.Float, nullable=False, default=0.5)
+    overhead = db.Column(db.Boolean, nullable=False, default=False)
+    ohl_kv = db.Column(db.Float)
+    ohl_clear_m = db.Column(db.Float)
+    ohl_barriers = db.Column(db.Boolean, nullable=False, default=False)
+    status = db.Column(db.String(9), nullable=False, default='draft')      # draft | issued | closed | cancelled
+    valid_from = db.Column(db.DateTime)
+    valid_to = db.Column(db.DateTime)
+    receiver = db.Column(db.String(160))
+    issued_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    issued_at = db.Column(db.DateTime)
+    closed_at = db.Column(db.DateTime)
+    notes = db.Column(db.String(1000))
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _cn_ohl_min(kv):
+    """OSHA 1926.1408 Table A minimum clearance (m) for a voltage; None above 1000 kV (utility to decide)."""
+    if kv is None:
+        return None, None
+    for top, m, ft in CN_OHL_TABLE_A:
+        if kv <= top:
+            return m, ft
+    return None, 'set by the utility owner'
+
+
+def _cn_dig_problems(p):
+    probs = []
+    if not p.drawings_checked:
+        probs.append('Service drawings not checked.')
+    if not p.scan_done or not p.scan_on:
+        probs.append('Area not scanned with a cable / pipe locator (with date).')
+    elif p.scan_on > datetime.utcnow().date():
+        probs.append('The scan date is in the future.')
+    svc = _tbt_json(p.services, [])
+    if any(not s.get('marked') for s in svc):
+        probs.append('Some services found are not marked on the ground.')
+    if p.overhead:
+        need, _ft = _cn_ohl_min(p.ohl_kv)
+        if p.ohl_kv is None:
+            probs.append('Give the overhead line voltage (ask the network owner).')
+        elif need is None:
+            probs.append('Above 1000 kV: the clearance must come from the utility owner in writing; record it in the notes.')
+        if p.ohl_clear_m is None or (need and p.ohl_clear_m < need):
+            probs.append(f'Overhead line clearance must be at least {need} m for {p.ohl_kv:g} kV (OSHA 1926.1408 Table A).' if need else 'Set the clearance distance.')
+        if not p.ohl_barriers:
+            probs.append('Put up barriers / goal posts so plant cannot reach the overhead line.')
+    return probs
+
+
+def _cn_dig_dict(p):
+    need, ft = _cn_ohl_min(p.ohl_kv) if p.overhead else (None, None)
+    now = datetime.utcnow()
+    live = p.status == 'issued' and (not p.valid_to or p.valid_to >= now)
+    return {'id': p.id, 'ref': p.ref, 'location': p.location, 'work': p.work, 'depth_m': p.depth_m, 'excavation_id': p.excavation_id, 'project_id': p.project_id,
+            'drawings_checked': p.drawings_checked, 'drawings_ref': p.drawings_ref, 'scan_done': p.scan_done, 'scan_by': p.scan_by,
+            'scan_on': p.scan_on.isoformat() if p.scan_on else None, 'services': _tbt_json(p.services, []), 'hand_dig_m': p.hand_dig_m,
+            'overhead': p.overhead, 'ohl_kv': p.ohl_kv, 'ohl_clear_m': p.ohl_clear_m, 'ohl_min_m': need, 'ohl_min_ft': ft, 'ohl_barriers': p.ohl_barriers,
+            'status': 'expired' if p.status == 'issued' and not live else p.status, 'valid_from': _in_iso(p.valid_from), 'valid_to': _in_iso(p.valid_to),
+            'receiver': p.receiver, 'issued_by': _esgx_name(p.issued_by), 'issued_at': _in_iso(p.issued_at), 'notes': p.notes,
+            'problems': _cn_dig_problems(p) if p.status == 'draft' else []}
+
+
+def _cn_dig_valid_for(cid, excavation_id):
+    now = datetime.utcnow()
+    return CnDigPermit.query.filter(CnDigPermit.company_id == cid, CnDigPermit.excavation_id == excavation_id, CnDigPermit.status == 'issued',
+                                    db.or_(CnDigPermit.valid_to.is_(None), CnDigPermit.valid_to >= now)).first()
+
+
+@app.route('/api/cn/dig-permits', methods=['GET', 'POST'])
+@jwt_required
+@limiter.limit('120 per minute')
+def cn_dig_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    cid = user.company_id
+    if request.method == 'GET':
+        rows = CnDigPermit.query.filter(CnDigPermit.company_id == cid).order_by(CnDigPermit.created_at.desc()).limit(500).all()
+        exc = [{'id': x.id, 'ref': x.ref, 'location': x.location, 'has_permit': bool(_cn_dig_valid_for(cid, x.id))}
+               for x in CnExcavation.query.filter(CnExcavation.company_id == cid, CnExcavation.status == 'open').all()]
+        return jsonify({'success': True, 'data': {'permits': [_cn_dig_dict(p) for p in rows], 'excavations': exc, 'services': CN_SERVICES,
+                                                  'table_a': [{'up_to_kv': t, 'min_m': m, 'min_ft': ft} for t, m, ft in CN_OHL_TABLE_A],
+                                                  'rule': 'No digging until the permit is issued: drawings checked, area scanned with a locator, '
+                                                          'services marked, hand digging within the stated distance of any service. Near overhead '
+                                                          'lines, keep plant at least the Table A distance away (OSHA 1926.1408; your country or the '
+                                                          'network owner may require more) behind barriers or goal posts.'}}), 200
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    p = CnDigPermit(company_id=cid, created_by=user.id, ref=f'PTD-{CnDigPermit.query.filter_by(company_id=cid).count() + 1:04d}')
+    try:
+        _cn_dig_apply(p, _in_body(), cid)
+    except ValueError as ex:
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    db.session.add(p)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _cn_dig_dict(p)}), 201
+
+
+def _cn_dig_apply(p, b, cid):
+    p.location = _rc_text(b.get('location'), 200)
+    p.work = _rc_text(b.get('work'), 300)
+    if len(p.location) < 3 or len(p.work) < 3:
+        raise ValueError('Say where and what the digging is.')
+    if b.get('excavation_id'):
+        x = db.session.get(CnExcavation, int(b['excavation_id']))
+        if not x or x.company_id != cid:
+            raise ValueError('Unknown excavation.')
+        p.excavation_id = x.id
+    else:
+        p.excavation_id = None
+    p.project_id = _cn_project(cid, b.get('project_id'))
+    p.depth_m = _gx_num(b.get('depth_m'), 'the depth (m)', 0, 100, allow_none=True)
+    p.drawings_checked = bool(b.get('drawings_checked'))
+    p.drawings_ref = _rc_text(b.get('drawings_ref'), 200) or None
+    p.scan_done = bool(b.get('scan_done'))
+    p.scan_by = _rc_text(b.get('scan_by'), 160) or None
+    p.scan_on = _gx_date(b.get('scan_on'), 'scan date')
+    svc = []
+    for s in (b.get('services') or [])[:30]:
+        if isinstance(s, dict) and s.get('type') in CN_SERVICES:
+            svc.append({'type': s['type'], 'marked': bool(s.get('marked')), 'depth_m': _gx_num(s.get('depth_m'), 'the service depth', 0, 50, allow_none=True),
+                        'note': _rc_text(s.get('note'), 200) or None})
+    p.services = json.dumps(svc)
+    p.hand_dig_m = _gx_num(b.get('hand_dig_m') if b.get('hand_dig_m') not in (None, '') else 0.5, 'the hand-dig distance (m)', 0.3, 10)
+    p.overhead = bool(b.get('overhead'))
+    p.ohl_kv = _gx_num(b.get('ohl_kv'), 'the line voltage (kV)', 0, 2000, allow_none=True) if p.overhead else None
+    p.ohl_clear_m = _gx_num(b.get('ohl_clear_m'), 'the clearance (m)', 0, 100, allow_none=True) if p.overhead else None
+    p.ohl_barriers = bool(b.get('ohl_barriers')) if p.overhead else False
+    p.receiver = _rc_text(b.get('receiver'), 160) or None
+    p.notes = _rc_text(b.get('notes'), 1000) or None
+
+
+@app.route('/api/cn/dig-permits/<int:pid>', methods=['PUT'])
+@app.route('/api/cn/dig-permits/<int:pid>/<action>', methods=['POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_dig_one_route(pid, action=None):
+    user, err = _cn_user()
+    if err:
+        return err
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    p = db.session.get(CnDigPermit, pid)
+    if not p or p.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Permit not found.'}), 404
+    if request.method == 'PUT':
+        if p.status != 'draft':
+            return jsonify({'success': False, 'error': 'An issued permit cannot be changed: close it and raise a new one.'}), 409
+        try:
+            _cn_dig_apply(p, _in_body(), user.company_id)
+        except ValueError as ex:
+            db.session.rollback()
+            return jsonify({'success': False, 'error': str(ex)}), 400
+    elif action == 'issue':
+        if p.status != 'draft':
+            return jsonify({'success': False, 'error': 'Only a draft can be issued.'}), 409
+        probs = _cn_dig_problems(p)
+        if probs:
+            return jsonify({'success': False, 'error': 'Not ready to issue.', 'problems': probs}), 400
+        b = _in_body()
+        hours = int(_gx_num(b.get('hours') or 24, 'the validity (hours)', 1, 168))
+        if not p.receiver:
+            return jsonify({'success': False, 'error': 'Name the person in charge of the digging (permit receiver).'}), 400
+        p.status, p.issued_by, p.issued_at = 'issued', user.id, datetime.utcnow()
+        p.valid_from, p.valid_to = p.issued_at, p.issued_at + timedelta(hours=hours)
+        _esgx_log(user, 'dig_permit', p.id, 'issue', f'Permit to dig {p.ref} issued for {hours} h')
+    elif action == 'close':
+        if p.status not in ('issued',):
+            return jsonify({'success': False, 'error': 'Only an issued permit can be closed.'}), 409
+        p.status, p.closed_at = 'closed', datetime.utcnow()
+    elif action == 'cancel':
+        if p.status != 'draft':
+            return jsonify({'success': False, 'error': 'Only a draft can be cancelled.'}), 409
+        p.status = 'cancelled'
+    else:
+        return jsonify({'success': False, 'error': 'Unknown action.'}), 404
+    db.session.commit()
+    return jsonify({'success': True, 'data': _cn_dig_dict(p)}), 200
+
+
+# ============================================================================ 4. TRAFFIC MANAGEMENT
+class CnTrafficPlan(db.Model):
+    __tablename__ = 'cn_traffic_plans'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    site = db.Column(db.String(120), nullable=False)
+    speed_kmh = db.Column(db.Integer, nullable=False)
+    one_way = db.Column(db.Boolean, nullable=False, default=False)
+    segregated = db.Column(db.Boolean, nullable=False, default=False)
+    reversing = db.Column(db.String(200), nullable=False)      # banksman, cameras, sensors ...
+    crossings = db.Column(db.String(500))
+    exclusion_zones = db.Column(db.String(1000))
+    deliveries = db.Column(db.String(1000))
+    reviewed_on = db.Column(db.Date, nullable=False)
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+
+
+class CnTrafficCheck(db.Model):
+    __tablename__ = 'cn_traffic_checks'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    plan_id = db.Column(db.Integer, db.ForeignKey('cn_traffic_plans.id', ondelete='CASCADE'), nullable=False, index=True)
+    answers = db.Column(db.Text, nullable=False)
+    result = db.Column(db.String(4), nullable=False)
+    note = db.Column(db.String(500))
+    by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _cn_traffic_dict(p, last):
+    today = datetime.utcnow().date()
+    st = 'none' if not last else ('fail' if last.result == 'fail' else 'ok' if last.at.date() == today else 'due')
+    return {'id': p.id, 'site': p.site, 'speed_kmh': p.speed_kmh, 'one_way': p.one_way, 'segregated': p.segregated, 'reversing': p.reversing,
+            'crossings': p.crossings, 'exclusion_zones': p.exclusion_zones, 'deliveries': p.deliveries, 'reviewed_on': p.reviewed_on.isoformat(),
+            'review_due': (today - p.reviewed_on).days > 90, 'active': p.active, 'today': st,
+            'last_check': {'at': _in_iso(last.at), 'result': last.result, 'note': last.note, 'answers': _tbt_json(last.answers, {})} if last else None}
+
+
+@app.route('/api/cn/traffic', methods=['GET', 'POST'])
+@jwt_required
+@limiter.limit('120 per minute')
+def cn_traffic_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    cid = user.company_id
+    if request.method == 'GET':
+        last = {}
+        for c in CnTrafficCheck.query.filter_by(company_id=cid).order_by(CnTrafficCheck.at).all():
+            last[c.plan_id] = c
+        return jsonify({'success': True, 'data': {'plans': [_cn_traffic_dict(p, last.get(p.id)) for p in CnTrafficPlan.query.filter_by(company_id=cid).order_by(CnTrafficPlan.site).all()],
+                                                  'questions': [{'key': k, 'text': t} for k, t in CN_TRAFFIC_CHECK],
+                                                  'rule': 'Keep people and plant apart: separate routes, barriers, a banksman when reversing near people, '
+                                                          'marked crossings. Check the routes every day and review the plan at least every 3 months or '
+                                                          'when the site layout changes.'}}), 200
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    b = _in_body()
+    pid = b.get('id')
+    p = db.session.get(CnTrafficPlan, int(pid)) if pid else CnTrafficPlan(company_id=cid, created_by=user.id)
+    if pid and (not p or p.company_id != cid):
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    try:
+        p.site = _rc_text(b.get('site'), 120)
+        if len(p.site) < 2:
+            raise ValueError('Name the site.')
+        p.speed_kmh = int(_gx_num(b.get('speed_kmh'), 'the speed limit (km/h)', 1, 80))
+        p.one_way, p.segregated = bool(b.get('one_way')), bool(b.get('segregated'))
+        p.reversing = _rc_text(b.get('reversing'), 200)
+        if len(p.reversing) < 3:
+            raise ValueError('Say how reversing is controlled (banksman, cameras, sensors, no-reverse layout).')
+        p.crossings = _rc_text(b.get('crossings'), 500) or None
+        p.exclusion_zones = _rc_text(b.get('exclusion_zones'), 1000) or None
+        p.deliveries = _rc_text(b.get('deliveries'), 1000) or None
+        p.reviewed_on = _gx_date(b.get('reviewed_on'), 'review date') or datetime.utcnow().date()
+        if 'active' in b:
+            p.active = bool(b.get('active'))
+    except ValueError as ex:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    db.session.add(p)
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'id': p.id}}), 200 if pid else 201
+
+
+@app.route('/api/cn/traffic/<int:pid>/check', methods=['POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_traffic_check_route(pid):
+    user, err = _cn_user()
+    if err:
+        return err
+    p = db.session.get(CnTrafficPlan, pid)
+    if not p or p.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    b = _in_body()
+    ans = b.get('answers') or {}
+    if any(ans.get(k) not in ('yes', 'no', 'na') for k, _t in CN_TRAFFIC_CHECK):
+        return jsonify({'success': False, 'error': 'Answer every question (yes, no or not applicable).'}), 400
+    fail = any(ans[k] == 'no' for k, _t in CN_TRAFFIC_CHECK)
+    note = _rc_text(b.get('note'), 500) or None
+    if fail and not note:
+        return jsonify({'success': False, 'error': 'Say what is wrong and what was done about it.'}), 400
+    c = CnTrafficCheck(company_id=user.company_id, plan_id=p.id, answers=json.dumps({k: ans[k] for k, _t in CN_TRAFFIC_CHECK}), result='fail' if fail else 'ok',
+                       note=note, by=user.id)
+    db.session.add(c)
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'result': c.result}}), 201
+
+
+# ============================================================================ 5. HEALTH: SILICA TABLE 1 + HAND-ARM VIBRATION
+class CnSilicaLog(db.Model):
+    __tablename__ = 'cn_silica_logs'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    day = db.Column(db.Date, nullable=False, index=True)
+    worker = db.Column(db.String(160), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    task = db.Column(db.String(6), nullable=False)
+    control = db.Column(db.String(10))           # Table 1 control key, or None = not following Table 1
+    environment = db.Column(db.String(8), nullable=False)   # indoors | outdoors
+    hours = db.Column(db.Float, nullable=False)
+    respirator_apf = db.Column(db.Integer, nullable=False, default=0)
+    note = db.Column(db.String(300))
+    by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class CnVibTool(db.Model):
+    __tablename__ = 'cn_vib_tools'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    name = db.Column(db.String(160), nullable=False)
+    magnitude = db.Column(db.Float, nullable=False)      # m/s2 (vibration total value used for the risk assessment)
+    source = db.Column(db.String(200), nullable=False)   # manufacturer declared + uncertainty / measured in use
+    active = db.Column(db.Boolean, nullable=False, default=True)
+
+
+class CnVibUse(db.Model):
+    __tablename__ = 'cn_vib_uses'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    day = db.Column(db.Date, nullable=False, index=True)
+    worker = db.Column(db.String(160), nullable=False)
+    tool_id = db.Column(db.Integer, db.ForeignKey('cn_vib_tools.id', ondelete='CASCADE'), nullable=False)
+    minutes = db.Column(db.Float, nullable=False)        # trigger time
+    by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _silica_required(task, control, env, total_hours):
+    """(required APF, follows Table 1, control text). total_hours = all Table 1 tasks of the worker that day."""
+    t = SILICA_T1.get(task)
+    if not t:
+        return None, False, None
+    opts = [o for o in t[1] if o[0] == control and (o[2] == 'any' or o[2] == env)]
+    if not opts:
+        return None, False, None
+    o = opts[0]
+    return (o[4] if total_hours > 4 else o[3]), True, o[1]
+
+
+def _silica_rows(cid, d_from, d_to):
+    rows = CnSilicaLog.query.filter(CnSilicaLog.company_id == cid, CnSilicaLog.day >= d_from, CnSilicaLog.day <= d_to).order_by(CnSilicaLog.day.desc()).limit(5000).all()
+    tot = {}
+    for r in rows:
+        tot[(r.worker.lower(), r.day)] = tot.get((r.worker.lower(), r.day), 0) + r.hours
+    out = []
+    for r in rows:
+        apf, ok, ctrl = _silica_required(r.task, r.control, r.environment, tot[(r.worker.lower(), r.day)])
+        out.append({'id': r.id, 'day': r.day.isoformat(), 'worker': r.worker, 'task': r.task, 'task_text': SILICA_T1.get(r.task, ('?',))[0],
+                    'control': r.control, 'control_text': ctrl, 'environment': r.environment, 'hours': r.hours, 'day_total_hours': round(tot[(r.worker.lower(), r.day)], 2),
+                    'follows_table1': ok, 'required_apf': apf, 'respirator_apf': r.respirator_apf,
+                    'compliant': ok and r.respirator_apf >= (apf or 0),
+                    'issue': None if ok and r.respirator_apf >= (apf or 0) else
+                    ('Not following Table 1 for this task and setting: assess the exposure (1926.1153(d)) or use a Table 1 control.' if not ok else
+                     f'Respirator with APF {apf} or more required; APF {r.respirator_apf} used.')})
+    return out
+
+
+@app.route('/api/cn/health', methods=['GET'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_health_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    cid = user.company_id
+    today = datetime.utcnow().date()
+    y0 = _xdate(today.year, 1, 1)
+    sil = _silica_rows(cid, y0, today)
+    resp_days = {}
+    for r in sil:
+        if (r['required_apf'] or 0) > 0:
+            resp_days.setdefault(r['worker'].lower(), {'worker': r['worker'], 'days': set()})['days'].add(r['day'])
+    med = [{'worker': v['worker'], 'days': len(v['days'])} for v in resp_days.values() if len(v['days']) >= SILICA_MED_DAYS]
+    tools = CnVibTool.query.filter_by(company_id=cid).order_by(CnVibTool.name).all()
+    tmap = {t.id: t for t in tools}
+    d_from = _gx_date(request.args.get('day'), 'day') if request.args.get('day') else today
+    uses = CnVibUse.query.filter(CnVibUse.company_id == cid, CnVibUse.day == d_from).all()
+    per = {}
+    for u in uses:
+        t = tmap.get(u.tool_id)
+        if not t:
+            continue
+        w = per.setdefault(u.worker.lower(), {'worker': u.worker, 'sum': 0.0, 'points': 0.0, 'uses': []})
+        hrs = u.minutes / 60
+        w['sum'] += t.magnitude ** 2 * hrs
+        w['points'] += 2 * t.magnitude ** 2 * hrs
+        w['uses'].append({'id': u.id, 'tool': t.name, 'magnitude': t.magnitude, 'minutes': u.minutes})
+    hav = []
+    for w in per.values():
+        a8 = math.sqrt(w['sum'] / 8)
+        hav.append({'worker': w['worker'], 'a8': round(a8, 2), 'points': round(w['points']), 'uses': w['uses'],
+                    'state': 'above_elv' if a8 > HAV_ELV else 'above_eav' if a8 > HAV_EAV else 'ok'})
+    hav.sort(key=lambda x: -x['a8'])
+    return jsonify({'success': True, 'data': {
+        'silica': {'tasks': [{'key': k, 'name': v[0], 'controls': [{'key': c[0], 'text': c[1], 'env': c[2], 'apf_4h_or_less': c[3], 'apf_over_4h': c[4]} for c in v[1]]}
+                             for k, v in SILICA_T1.items()],
+                   'log': sil[:500], 'medical_surveillance': med, 'issues': sum(1 for r in sil if not r['compliant']),
+                   'rule': 'OSHA 29 CFR 1926.1153 Table 1 (construction). When a worker does Table 1 tasks for more than 4 hours in total in a shift, '
+                           'the ">4 hours" respirator applies to each task. A worker required to wear a respirator on 30 or more days a year needs '
+                           'medical surveillance (1926.1153(h)). Check the full Table 1 conditions in the standard.'},
+        'vibration': {'tools': [{'id': t.id, 'name': t.name, 'magnitude': t.magnitude, 'source': t.source, 'active': t.active,
+                                 'minutes_to_eav': round(60 * 8 * (HAV_EAV / t.magnitude) ** 2), 'minutes_to_elv': round(60 * 8 * (HAV_ELV / t.magnitude) ** 2)} for t in tools],
+                      'day': d_from.isoformat(), 'workers': hav,
+                      'rule': f'Daily exposure A(8) = square root of (sum of magnitude squared x hours) / 8. Exposure action value {HAV_EAV} m/s2 '
+                              f'(100 HSE points), exposure limit value {HAV_ELV} m/s2 (400 points), Directive 2002/44/EC. Use the vibration '
+                              'magnitude from the manufacturer (with its uncertainty) or measured in use.'}}}), 200
+
+
+@app.route('/api/cn/silica', methods=['POST'])
+@jwt_required
+@limiter.limit('120 per minute')
+def cn_silica_add_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    b = _in_body()
+    try:
+        day = _gx_date(b.get('day'), 'date') or datetime.utcnow().date()
+        if day > datetime.utcnow().date():
+            raise ValueError('The day cannot be in the future.')
+        worker = _rc_text(b.get('worker'), 160)
+        if len(worker) < 2:
+            raise ValueError('Name the worker.')
+        if b.get('task') not in SILICA_T1:
+            raise ValueError('Choose the Table 1 task.')
+        env = b.get('environment') if b.get('environment') in ('indoors', 'outdoors') else None
+        if not env:
+            raise ValueError('Indoors / enclosed or outdoors?')
+        ctrl = b.get('control') or None
+        if ctrl and ctrl not in [c[0] for c in SILICA_T1[b['task']][1]]:
+            raise ValueError('Unknown control for this task.')
+        hours = _gx_num(b.get('hours'), 'the hours on the task', 0.1, 16)
+        apf = int(_gx_num(b.get('respirator_apf') or 0, 'the respirator APF', 0, 10000))
+        if apf not in (0, 10, 25, 50, 1000, 10000):
+            raise ValueError('Respirator APF: 0 (none), 10, 25, 50, 1000 or 10000.')
+    except ValueError as ex:
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    r = CnSilicaLog(company_id=user.company_id, day=day, worker=worker, task=b['task'], control=ctrl, environment=env, hours=hours, respirator_apf=apf,
+                    note=_rc_text(b.get('note'), 300) or None, by=user.id)
+    db.session.add(r)
+    db.session.commit()
+    row = next(x for x in _silica_rows(user.company_id, day, day) if x['id'] == r.id)
+    return jsonify({'success': True, 'data': row}), 201
+
+
+@app.route('/api/cn/vibration/tools', methods=['POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_vib_tool_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    b = _in_body()
+    try:
+        name = _rc_text(b.get('name'), 160)
+        src = _rc_text(b.get('source'), 200)
+        if len(name) < 2 or len(src) < 3:
+            raise ValueError('Name the tool and where the vibration value comes from (manufacturer data with uncertainty, or measured).')
+        mag = _gx_num(b.get('magnitude'), 'the vibration magnitude (m/s2)', 0.1, 50)
+    except ValueError as ex:
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    t = CnVibTool(company_id=user.company_id, name=name, magnitude=mag, source=src)
+    db.session.add(t)
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'id': t.id}}), 201
+
+
+@app.route('/api/cn/vibration/uses', methods=['POST'])
+@jwt_required
+@limiter.limit('120 per minute')
+def cn_vib_use_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    b = _in_body()
+    try:
+        day = _gx_date(b.get('day'), 'date') or datetime.utcnow().date()
+        if day > datetime.utcnow().date():
+            raise ValueError('The day cannot be in the future.')
+        worker = _rc_text(b.get('worker'), 160)
+        if len(worker) < 2:
+            raise ValueError('Name the worker.')
+        t = db.session.get(CnVibTool, int(b.get('tool_id') or 0))
+        if not t or t.company_id != user.company_id:
+            raise ValueError('Choose the tool.')
+        mins = _gx_num(b.get('minutes'), 'the trigger time (minutes)', 1, 960)
+    except (ValueError, TypeError) as ex:
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    u = CnVibUse(company_id=user.company_id, day=day, worker=worker, tool_id=t.id, minutes=mins, by=user.id)
+    db.session.add(u)
+    db.session.commit()
+    tot = 0.0
+    for x in CnVibUse.query.filter(CnVibUse.company_id == user.company_id, CnVibUse.day == day, db.func.lower(CnVibUse.worker) == worker.lower()).all():
+        tt = db.session.get(CnVibTool, x.tool_id)
+        tot += (tt.magnitude ** 2) * x.minutes / 60 if tt else 0
+    a8 = math.sqrt(tot / 8)
+    if a8 > HAV_ELV:
+        try:
+            _cm_alert([(s.id, getattr(s, 'email', None)) for s in _rc_staff_users(user.company_id)], f'Vibration limit exceeded: {worker}',
+                      f'A(8) {a8:.1f} m/s2 on {day} is above the exposure limit value {HAV_ELV} m/s2. Stop vibrating work for {worker} today.', 'high')
+        except Exception as e:
+            logger.warning(f'hav alert: {e}')
+    return jsonify({'success': True, 'data': {'a8': round(a8, 2), 'points': round(2 * tot), 'state': 'above_elv' if a8 > HAV_ELV else 'above_eav' if a8 > HAV_EAV else 'ok'}}), 201
+
+
+# ============================================================================ 6. SUBCONTRACTOR SCORECARD
+CN_SUB_EVENTS = {'incident': ('Incident caused / involved', -12), 'near_miss': ('Near miss reported by the firm', 2), 'unsafe_act': ('Unsafe act / condition', -4),
+                 'permit_breach': ('Permit to work breach', -10), 'stop_work': ('Stop-work used correctly', 3), 'good_practice': ('Good practice seen', 2),
+                 'housekeeping': ('Poor housekeeping', -2)}
+
+
+class CnSubEvent(db.Model):
+    __tablename__ = 'cn_sub_events'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    firm_id = db.Column(db.Integer, db.ForeignKey('contractor_firms.id', ondelete='CASCADE'), nullable=False, index=True)
+    kind = db.Column(db.String(14), nullable=False)
+    day = db.Column(db.Date, nullable=False)
+    note = db.Column(db.String(500), nullable=False)
+    by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _cn_scorecard(cid, days=90):
+    today = datetime.utcnow().date()
+    since = today - timedelta(days=days)
+    firms = ContractorFirm.query.filter(ContractorFirm.company_id == cid).order_by(ContractorFirm.name).all()
+    workers = ContractorWorker.query.filter(ContractorWorker.company_id == cid, ContractorWorker.status == 'active').all()
+    docs = ContractorDoc.query.filter(ContractorDoc.company_id == cid, ContractorDoc.expires_on.isnot(None)).all()
+    events = CnSubEvent.query.filter(CnSubEvent.company_id == cid, CnSubEvent.day >= since).all()
+    by_w = {}
+    for w in workers:
+        by_w.setdefault(w.firm_id, []).append(w)
+    wfirm = {w.id: w.firm_id for w in workers}
+    visits = SiteVisit.query.filter(SiteVisit.company_id == cid, SiteVisit.worker_id.isnot(None), SiteVisit.signed_in_at >= datetime.combine(since, datetime.min.time())).all()
+    out = []
+    for f in firms:
+        ws = by_w.get(f.id, [])
+        ind_ok = sum(1 for w in ws if w.induction_valid_until and w.induction_valid_until >= today)
+        dd = [d for d in docs if d.firm_id == f.id]
+        doc_ok = sum(1 for d in dd if d.expires_on >= today)
+        vs = [v for v in visits if wfirm.get(v.worker_id) == f.id]
+        hours = sum(max(0.0, min(16.0, ((v.signed_out_at or v.signed_in_at) - v.signed_in_at).total_seconds() / 3600)) for v in vs)
+        unsigned = sum(1 for v in vs if not v.signed_out_at and v.signed_in_at < datetime.utcnow() - timedelta(hours=SV_STALE_H))
+        ev = [e for e in events if e.firm_id == f.id]
+        ev_pts = sum(CN_SUB_EVENTS.get(e.kind, ('', 0))[1] for e in ev)
+        parts = {
+            'inductions': round(30 * ind_ok / len(ws)) if ws else 0,
+            'documents': round(20 * doc_ok / len(dd)) if dd else 0,
+            'sign_out': round(10 * (1 - unsigned / len(vs))) if vs else 10,
+            'approved': 10 if f.status == 'approved' else 0,
+            'events': max(-30, min(30, ev_pts)) + 30,
+        }
+        score = max(0, min(100, sum(parts.values())))
+        out.append({'firm_id': f.id, 'name': f.name, 'trade': f.trade, 'status': f.status, 'score': score, 'parts': parts, 'workers': len(ws),
+                    'inductions_valid': ind_ok, 'documents_valid': doc_ok, 'documents': len(dd), 'site_hours': round(hours, 1), 'visits': len(vs),
+                    'not_signed_out': unsigned, 'events': {k: sum(1 for e in ev if e.kind == k) for k in CN_SUB_EVENTS if any(e.kind == k for e in ev)},
+                    'band': 'green' if score >= 75 else 'amber' if score >= 50 else 'red'})
+    out.sort(key=lambda x: -x['score'])
+    return out
+
+
+@app.route('/api/cn/subcontractors', methods=['GET'])
+@jwt_required
+@limiter.limit('30 per minute')
+def cn_subs_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    days = _rc_int(request.args.get('days') or 90, 7, 730) or 90
+    ev = CnSubEvent.query.filter(CnSubEvent.company_id == user.company_id).order_by(CnSubEvent.day.desc()).limit(200).all()
+    names = {f.id: f.name for f in ContractorFirm.query.filter_by(company_id=user.company_id).all()}
+    return jsonify({'success': True, 'data': {'days': days, 'scorecard': _cn_scorecard(user.company_id, days), 'event_kinds': {k: v[0] for k, v in CN_SUB_EVENTS.items()},
+                                              'events': [{'id': e.id, 'firm': names.get(e.firm_id), 'kind': e.kind, 'kind_text': CN_SUB_EVENTS.get(e.kind, ('',))[0],
+                                                          'day': e.day.isoformat(), 'note': e.note, 'by': _esgx_name(e.by)} for e in ev],
+                                              'rule': 'Score out of 100 over the period: valid inductions 30, valid documents 20, signing out 10, approved '
+                                                      'status 10, safety events 30 (starts at 30; incidents -12, permit breaches -10, unsafe acts -4, '
+                                                      'poor housekeeping -2; near misses reported +2, good practice +2, stop-work used +3; capped at 0-60).'}}), 200
+
+
+@app.route('/api/cn/subcontractors/events', methods=['POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_sub_event_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    b = _in_body()
+    f = db.session.get(ContractorFirm, int(b.get('firm_id') or 0))
+    if not f or f.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Choose the subcontractor.'}), 400
+    if b.get('kind') not in CN_SUB_EVENTS:
+        return jsonify({'success': False, 'error': 'Choose what happened.'}), 400
+    note = _rc_text(b.get('note'), 500)
+    if len(note) < 5:
+        return jsonify({'success': False, 'error': 'Describe what happened.'}), 400
+    try:
+        day = _gx_date(b.get('day'), 'date') or datetime.utcnow().date()
+    except ValueError as ex:
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    e = CnSubEvent(company_id=user.company_id, firm_id=f.id, kind=b['kind'], day=day, note=note, by=user.id)
+    db.session.add(e)
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'id': e.id}}), 201
+
+
+# ============================================================================ 7. PROJECT SAFETY KPIs
+@app.route('/api/cn/projects/kpis', methods=['GET'])
+@jwt_required
+@limiter.limit('30 per minute')
+def cn_project_kpis_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    cid = user.company_id
+    now = datetime.utcnow()
+    try:
+        d_from = _gx_date(request.args.get('from'), 'from date') or (now.date() - timedelta(days=365))
+        d_to = _gx_date(request.args.get('to'), 'to date') or now.date()
+    except ValueError as ex:
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    start, end = datetime.combine(d_from, datetime.min.time()), datetime.combine(d_to, datetime.max.time())
+    projects = _WvProject.query.filter(_WvProject.company_id == cid).order_by(_WvProject.name).limit(300).all()
+    I = _CapaIncident
+    incs = I.query.filter(I.company_id == cid, I.date_occurred >= start, I.date_occurred <= end).all()
+    outs = {o.incident_id: o for o in IncidentOutcome.query.filter(IncidentOutcome.incident_id.in_([i.id for i in incs] or [0])).all()}
+    hrs = {}
+    for pid, h in (db.session.query(ManHours.project_id, func.coalesce(func.sum(ManHours.hours), 0)).filter(ManHours.company_id == cid, ManHours.date >= start,
+                                                                                                         ManHours.date <= end).group_by(ManHours.project_id).all()):
+        hrs[pid] = float(h or 0)
+    trn = {}
+    try:
+        for pid, n in db.session.query(TrainingRecord.project_id, func.count(TrainingRecord.id)).filter(
+                TrainingRecord.company_id == cid, TrainingRecord.completion_date >= start, TrainingRecord.completion_date <= end).group_by(TrainingRecord.project_id).all():
+            trn[pid] = n
+    except Exception:
+        db.session.rollback()
+    obs = {}
+    try:
+        from models import Observation as _CnObs
+        for pid, n in db.session.query(_CnObs.project_id, func.coalesce(func.sum(_CnObs.count), 0)).filter(_CnObs.company_id == cid, _CnObs.date >= start,
+                                                                                                         _CnObs.date <= end).group_by(_CnObs.project_id).all():
+            obs[pid] = int(n or 0)
+    except Exception:
+        db.session.rollback()
+    diaries = {}
+    for pid, n in db.session.query(CnDiary.project_id, func.count(CnDiary.id)).filter(CnDiary.company_id == cid, CnDiary.day >= d_from, CnDiary.day <= d_to,
+                                                                                    CnDiary.status == 'signed').group_by(CnDiary.project_id).all():
+        diaries[pid] = n
+    rows = []
+    for p in list(projects) + [None]:
+        pid = p.id if p else None
+        pi = [i for i in incs if i.project_id == pid]
+        rec = sum(1 for i in pi if outs.get(i.id) and outs[i.id].outcome in KPI_RECORDABLE)
+        lti = sum(1 for i in pi if outs.get(i.id) and outs[i.id].outcome in ('lost_time', 'fatality'))
+        unclassified = sum(1 for i in pi if i.id not in outs)
+        near = sum(1 for i in pi if _kpi_is_near_miss(i))
+        h = hrs.get(pid, 0.0)
+        if p is None and not (pi or h or trn.get(None) or obs.get(None)):
+            continue
+        rows.append({'project_id': pid, 'name': p.name if p else 'No project set', 'number': getattr(p, 'project_number', None) if p else None,
+                     'status': p.status if p else None, 'hours': round(h, 1), 'incidents': len(pi), 'recordable': rec, 'lost_time': lti,
+                     'near_misses': near, 'unclassified': unclassified, 'trir': round(rec * 200000 / h, 2) if h else None,
+                     'ltifr': round(lti * 1e6 / h, 2) if h else None, 'near_miss_ratio': round(near / rec, 1) if rec else None,
+                     'training': trn.get(pid, 0), 'observations': obs.get(pid, 0), 'diary_days': diaries.get(pid, 0)})
+    return jsonify({'success': True, 'data': {'from': d_from.isoformat(), 'to': d_to.isoformat(), 'projects': rows,
+                                              'rule': 'TRIR = recordable injuries x 200,000 / hours (OSHA basis); LTIFR = lost-time injuries x 1,000,000 / hours. '
+                                                      'Only records that carry a project are counted for it; "No project set" collects the rest. '
+                                                      'Unclassified incidents have no injury outcome yet and are not counted as recordable.'}}), 200
+
+
+# =====================================================================================================
+# FIRST AID (2026-12-13): cover, kit, help and records.
+# - Needs per site from the UK HSE first-aid guidance (L74 suggested numbers by hazard and head count, per shift) and
+#   the OSHA 1910.151(b) rule (a trained first aider on site when a clinic / hospital is not in near proximity;
+#   OSHA reads that as about 3-4 minutes for life-threatening injuries).
+# - First aiders = people with an in-date "first_aid" competence (competence matrix, employees and contractor workers);
+#   who of them is on site NOW comes from site sign-in.
+# - Kits and AEDs live in the equipment register (monthly checks, pads / battery / contents expiry); eyewash already does.
+# - "I need first aid": alerts the first aiders and supervisors, shows who is on site with phone numbers and the hospital.
+# - Treatment log (private: staff and first aiders): treatments outside the OSHA 1904.7(b)(5)(ii) first-aid list, or a
+#   referral to a doctor / ambulance, are flagged "check if recordable" and can be turned into an incident.
+# DB: sql/2026-12-13_first_aid.sql (auto migration)
+# =====================================================================================================
+FA_HAZARD = {'low': 'Lower hazard (offices, shops, libraries)', 'higher': 'Higher hazard (construction, mining, manufacturing, chemicals, machinery)'}
+# OSHA 29 CFR 1904.7(b)(5)(ii): the complete list of first-aid treatments
+FA_FIRST_AID = {
+    'otc_med': 'Non-prescription medicine at non-prescription strength', 'tetanus': 'Tetanus immunisation',
+    'clean_wound': 'Cleaning, flushing or soaking a surface wound', 'dressing': 'Wound covering: plaster, gauze, butterfly / adhesive strips',
+    'hot_cold': 'Hot or cold therapy', 'soft_support': 'Non-rigid support: elastic bandage, wrap, non-rigid back belt',
+    'transport_splint': 'Temporary immobilisation for transport: splint, sling, neck collar, back board',
+    'nail_blister': 'Drilling a nail to relieve pressure, or draining a blister', 'eye_patch': 'Eye patch',
+    'eye_flush': 'Foreign body removed from the eye by irrigation or cotton swab only', 'splinter': 'Splinter / foreign body removed (not the eye) by irrigation, tweezers or swab',
+    'finger_guard': 'Finger guard', 'massage': 'Massage', 'fluids_heat': 'Drinking fluids for heat stress',
+}
+FA_OTHER_TREATMENTS = {'cpr': 'CPR', 'aed': 'AED used', 'tourniquet': 'Tourniquet / haemostatic dressing', 'oxygen': 'Oxygen given', 'other': 'Other (describe)'}
+FA_OUTCOMES = {'back_to_work': 'Returned to work', 'went_home': 'Went home', 'doctor': 'Referred to a doctor / clinic', 'ambulance': 'Ambulance / hospital'}
+FA_INJURIES = {'cut': 'Cut / laceration', 'bruise': 'Bruise / strike', 'sprain': 'Sprain / strain', 'burn': 'Burn', 'eye': 'Eye injury', 'fracture': 'Suspected fracture',
+               'head': 'Head injury', 'heat': 'Heat illness', 'faint': 'Fainting / collapse', 'chemical': 'Chemical contact', 'electric': 'Electric shock',
+               'bite': 'Bite / sting', 'illness': 'Illness', 'other': 'Other'}
+
+EQ_CATEGORIES.update({
+    'first_aid_kit': ('First aid kit', 'lib:first_aid_kit', 30, None, None),
+    'aed': ('AED (defibrillator)', 'lib:aed', 30, None, None),
+})
+IN_LIBRARY.update({
+    'first_aid_kit': _in_lib('First aid kit monthly check', 'First aid', 'Check every month and after each use. Restock to the kit list (for example ANSI/ISEA Z308.1 '
+                             'class A or B, or BS 8599-1).', [
+        ('Kit', [('Kit is where the sign says and can be reached quickly', 'c'), 'Seal / box intact, clean and dry',
+                 ('Contents complete against the kit list', 'c'), ('Nothing past its expiry date (dressings, eyewash pods, gloves)', 'c'),
+                 'Gloves, face shield for CPR and a foil blanket are in the kit', ('Earliest expiry date in the kit', 't'), ('Items used / restocked', 't')]),
+    ]),
+    'aed': _in_lib('AED monthly check', 'First aid', 'Monthly, and after each use. Follow the maker\'s instructions for the self-test indicator.', [
+        ('Device', [('Status indicator shows ready (no warning light or beep)', 'c'), ('Pads sealed and in date', 'c'), ('Battery in date / not low', 'c'),
+                    'Spare set of pads (adult; child pads or key if children may be present)', 'Rescue kit: gloves, razor, scissors, towel, face shield',
+                    'Cabinet / sign visible and alarm (if fitted) works', ('Pad expiry date', 't'), ('Battery expiry date', 't')]),
+    ]),
+})
+
+
+class FaSite(db.Model):
+    __tablename__ = 'fa_sites'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    name = db.Column(db.String(120), nullable=False)
+    hazard = db.Column(db.String(8), nullable=False, default='higher')
+    headcount = db.Column(db.Integer, nullable=False, default=0)        # most people on site in one shift
+    shifts = db.Column(db.Integer, nullable=False, default=1)
+    hospital_name = db.Column(db.String(160))
+    hospital_address = db.Column(db.String(300))
+    hospital_phone = db.Column(db.String(40))
+    travel_minutes = db.Column(db.Integer)
+    emergency_number = db.Column(db.String(40))
+    kit_locations = db.Column(db.String(1000))
+    aed_locations = db.Column(db.String(1000))
+    notes = db.Column(db.String(1000))
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class FaTreatment(db.Model):
+    __tablename__ = 'fa_treatments'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    site = db.Column(db.String(120))
+    at = db.Column(db.DateTime, nullable=False, index=True)
+    patient = db.Column(db.String(160), nullable=False)
+    injury = db.Column(db.String(10), nullable=False)
+    body_part = db.Column(db.String(80))
+    what_happened = db.Column(db.String(1000), nullable=False)
+    treatments = db.Column(db.Text, nullable=False)          # JSON [keys]
+    other_text = db.Column(db.String(500))
+    outcome = db.Column(db.String(12), nullable=False)
+    check_recordable = db.Column(db.Boolean, nullable=False, default=False)
+    incident_id = db.Column(db.Integer, db.ForeignKey('incidents.id', ondelete='SET NULL'), nullable=True)
+    given_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class FaRequest(db.Model):
+    __tablename__ = 'fa_requests'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    site = db.Column(db.String(120))
+    location = db.Column(db.String(200), nullable=False)
+    what = db.Column(db.String(300))
+    by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+    resolved_at = db.Column(db.DateTime)
+    resolved_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    note = db.Column(db.String(300))
+
+
+def _fa_needed(hazard, headcount):
+    """UK HSE L74 suggested minimum per shift: (appointed persons, first aiders, level, text)."""
+    n = max(0, int(headcount or 0))
+    if hazard == 'low':
+        if n < 25:
+            return 1, 0, 'appointed person', 'Fewer than 25 people, lower hazard: at least one appointed person.'
+        if n <= 50:
+            return 0, 1, 'EFAW', '25-50 people, lower hazard: at least one first aider trained in emergency first aid at work (EFAW).'
+        return 0, math.ceil(n / 100), 'FAW', 'More than 50 people, lower hazard: one first aider trained in first aid at work (FAW) for every 100 people.'
+    if n < 5:
+        return 1, 0, 'appointed person', 'Fewer than 5 people, higher hazard: at least one appointed person.'
+    if n <= 50:
+        return 0, 1, 'EFAW or FAW', '5-50 people, higher hazard: at least one first aider (EFAW or FAW, depending on the injuries that could happen).'
+    return 0, math.ceil(n / 50), 'FAW', 'More than 50 people, higher hazard: one first aider trained in FAW for every 50 people.'
+
+
+def _fa_first_aiders(cid):
+    """People with an in-date first_aid competence: [{key, name, phone, kind, expires_on, state}]."""
+    today = datetime.utcnow().date()
+    held = _cm_holdings(cid, today)
+    out = []
+    uids = [int(k[1:]) for k, v in held.items() if k.startswith('u') and v.get('first_aid')]
+    wids = [int(k[1:]) for k, v in held.items() if k.startswith('w') and v.get('first_aid')]
+    users = {u.id: u for u in _TbtUser.query.filter(_TbtUser.id.in_(uids or [0]), _TbtUser.company_id == cid).all()}
+    workers = {w.id: w for w in ContractorWorker.query.filter(ContractorWorker.id.in_(wids or [0]), ContractorWorker.company_id == cid).all()}
+    for k, v in held.items():
+        cell = v.get('first_aid')
+        if not cell:
+            continue
+        p = users.get(int(k[1:])) if k.startswith('u') else workers.get(int(k[1:]))
+        if not p or (k.startswith('u') and getattr(p, 'is_active', True) is False):
+            continue
+        out.append({'key': k, 'name': getattr(p, 'name', None) or getattr(p, 'email', ''), 'phone': getattr(p, 'phone', None),
+                    'kind': 'employee' if k.startswith('u') else 'contractor', 'expires_on': cell.get('expires_on'), 'state': cell['state'],
+                    'user_id': p.id if k.startswith('u') else None, 'worker_id': p.id if k.startswith('w') else None})
+    out.sort(key=lambda x: (x['state'] == 'expired', x['name'].lower()))
+    return out
+
+
+def _fa_on_site(cid, aiders):
+    """Which first aiders are signed in at a gate now (site sign-in, not signed out, within the stale window)."""
+    since = datetime.utcnow() - timedelta(hours=SV_STALE_H)
+    rows = SiteVisit.query.filter(SiteVisit.company_id == cid, SiteVisit.signed_out_at.is_(None), SiteVisit.signed_in_at >= since).limit(5000).all()
+    users = {r.user_id for r in rows if r.user_id}
+    workers = {r.worker_id for r in rows if r.worker_id}
+    names = {(r.name or '').strip().lower() for r in rows}
+    on = [a for a in aiders if a['state'] != 'expired' and ((a['user_id'] and a['user_id'] in users) or (a['worker_id'] and a['worker_id'] in workers)
+                                                          or a['name'].strip().lower() in names)]
+    return on, len(rows)
+
+
+def _fa_site_dict(s):
+    ap, fa, lvl, txt = _fa_needed(s.hazard, s.headcount)
+    osha = s.travel_minutes is not None and s.travel_minutes > 4
+    return {'id': s.id, 'name': s.name, 'hazard': s.hazard, 'hazard_text': FA_HAZARD.get(s.hazard), 'headcount': s.headcount, 'shifts': s.shifts,
+            'hospital_name': s.hospital_name, 'hospital_address': s.hospital_address, 'hospital_phone': s.hospital_phone, 'travel_minutes': s.travel_minutes,
+            'emergency_number': s.emergency_number, 'kit_locations': s.kit_locations, 'aed_locations': s.aed_locations, 'notes': s.notes,
+            'need': {'appointed_persons_per_shift': ap, 'first_aiders_per_shift': fa, 'level': lvl, 'total_first_aiders': fa * max(1, s.shifts),
+                     'rule': txt + (f' With {s.shifts} shifts, cover every shift; add cover for leave and absence.' if s.shifts > 1 else ' Add cover for leave and absence.'),
+                     'osha_onsite_required': osha,
+                     'osha_text': (f'Hospital {s.travel_minutes} min away: OSHA 1910.151(b) expects a trained first aider on site (near proximity is read as 3-4 minutes '
+                                   'for life-threatening injuries). An AED on site is strongly advised.') if osha else None}}
+
+
+@app.route('/api/first-aid', methods=['GET'])
+@jwt_required
+@limiter.limit('60 per minute')
+def fa_home_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    cid = user.company_id
+    staff = bool(_rc_staff(user))
+    aiders = _fa_first_aiders(cid)
+    on, on_site = _fa_on_site(cid, aiders)
+    sites = [_fa_site_dict(s) for s in FaSite.query.filter_by(company_id=cid).order_by(FaSite.name).all()]
+    kits = []
+    try:
+        for e in EquipmentItem.query.filter(EquipmentItem.company_id == cid, EquipmentItem.category.in_(('first_aid_kit', 'aed', 'eyewash'))).limit(500).all():
+            d_ = _eq_dict(e)
+            kits.append({k: d_[k] for k in ('id', 'tag_no', 'name', 'category', 'category_name', 'location', 'state_label', 'state_level', 'next_due', 'status')})
+    except Exception as ex:
+        db.session.rollback()
+        logger.warning(f'first aid kits: {ex}')
+    me_aider = any(a['user_id'] == user.id and a['state'] != 'expired' for a in aiders)
+    reqs = FaRequest.query.filter(FaRequest.company_id == cid, FaRequest.resolved_at.is_(None), FaRequest.at >= datetime.utcnow() - timedelta(hours=12)).order_by(FaRequest.at.desc()).all()
+    valid = [a for a in aiders if a['state'] != 'expired']
+    return jsonify({'success': True, 'data': {
+        'sites': sites, 'first_aiders': aiders if staff else [{k: a[k] for k in ('name', 'phone', 'kind', 'state')} for a in valid],
+        'on_site_now': [{k: a[k] for k in ('name', 'phone', 'kind')} for a in on], 'people_on_site': on_site,
+        'stats': {'valid': len(valid), 'expiring': sum(1 for a in aiders if a['state'] == 'expiring'), 'expired': sum(1 for a in aiders if a['state'] == 'expired'),
+                  'on_site_now': len(on), 'needed_total': sum(s['need']['total_first_aiders'] for s in sites)},
+        'kits': kits, 'open_requests': [{'id': r.id, 'site': r.site, 'where': r.location, 'what': r.what, 'at': _in_iso(r.at), 'by': _esgx_name(r.by)} for r in reqs],
+        'can_manage': staff, 'can_log': staff or me_aider, 'hazards': FA_HAZARD, 'first_aid_list': FA_FIRST_AID, 'other_treatments': FA_OTHER_TREATMENTS,
+        'outcomes': FA_OUTCOMES, 'injuries': FA_INJURIES,
+        'sources': 'Numbers suggested by UK HSE L74 (First aid at work) and OSHA 29 CFR 1910.151; first-aid list from OSHA 29 CFR 1904.7(b)(5)(ii). '
+                   'Check the rules of your country: they may ask for more.'}}), 200
+
+
+@app.route('/api/first-aid/sites', methods=['POST'])
+@app.route('/api/first-aid/sites/<int:sid>', methods=['PUT', 'DELETE'])
+@jwt_required
+@limiter.limit('60 per minute')
+def fa_site_route(sid=None):
+    user, err = _cn_user()
+    if err:
+        return err
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    if sid:
+        s = db.session.get(FaSite, sid)
+        if not s or s.company_id != user.company_id:
+            return jsonify({'success': False, 'error': 'Not found.'}), 404
+        if request.method == 'DELETE':
+            db.session.delete(s)
+            db.session.commit()
+            return jsonify({'success': True}), 200
+    else:
+        s = FaSite(company_id=user.company_id)
+    b = _in_body()
+    try:
+        s.name = _rc_text(b.get('name'), 120)
+        if len(s.name) < 2:
+            raise ValueError('Name the site.')
+        s.hazard = b.get('hazard') if b.get('hazard') in FA_HAZARD else 'higher'
+        s.headcount = int(_gx_num(b.get('headcount') or 0, 'the head count', 0, 100000))
+        s.shifts = int(_gx_num(b.get('shifts') or 1, 'the number of shifts', 1, 4))
+        s.hospital_name = _rc_text(b.get('hospital_name'), 160) or None
+        s.hospital_address = _rc_text(b.get('hospital_address'), 300) or None
+        s.hospital_phone = _rc_text(b.get('hospital_phone'), 40) or None
+        s.travel_minutes = int(_gx_num(b.get('travel_minutes'), 'the travel time (minutes)', 0, 600, allow_none=True)) if b.get('travel_minutes') not in (None, '') else None
+        s.emergency_number = _rc_text(b.get('emergency_number'), 40) or None
+        for f in ('hospital_phone', 'emergency_number'):
+            v = getattr(s, f)
+            if v and not re.fullmatch(r'[0-9+()\-\s/]{2,40}', v):
+                raise ValueError('Phone numbers: digits, spaces, + ( ) - only.')
+        s.kit_locations = _rc_text(b.get('kit_locations'), 1000) or None
+        s.aed_locations = _rc_text(b.get('aed_locations'), 1000) or None
+        s.notes = _rc_text(b.get('notes'), 1000) or None
+    except ValueError as ex:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    db.session.add(s)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _fa_site_dict(s)}), 200 if sid else 201
+
+
+@app.route('/api/first-aid/request', methods=['POST'])
+@jwt_required
+@limiter.limit('10 per minute')
+def fa_request_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    b = _in_body()
+    where = _rc_text(b.get('where'), 200)
+    if len(where) < 2:
+        return jsonify({'success': False, 'error': 'Say where the casualty is.'}), 400
+    r = FaRequest(company_id=user.company_id, site=_rc_text(b.get('site'), 120) or None, location=where, what=_rc_text(b.get('what'), 300) or None, by=user.id)
+    db.session.add(r)
+    db.session.commit()
+    aiders = _fa_first_aiders(user.company_id)
+    on, _n = _fa_on_site(user.company_id, aiders)
+    targets = {(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(user.company_id)}
+    for a in aiders:
+        if a['user_id'] and a['state'] != 'expired':
+            u = db.session.get(_TbtUser, a['user_id'])
+            if u:
+                targets.add((u.id, getattr(u, 'email', None)))
+    who = getattr(user, 'name', None) or user.email
+    _cm_alert(list(targets), f'FIRST AID NEEDED: {where}', f'{who} asked for a first aider at {where}' + (f' ({r.site})' if r.site else '') + (f': {r.what}' if r.what else '')
+              + '. If it is serious, call the emergency number now.', 'critical')
+    site = FaSite.query.filter_by(company_id=user.company_id, name=r.site).first() if r.site else None
+    return jsonify({'success': True, 'data': {'id': r.id, 'notified': len(targets), 'on_site_now': [{k: a[k] for k in ('name', 'phone', 'kind')} for a in on],
+                                              'site': _fa_site_dict(site) if site else None}}), 201
+
+
+@app.route('/api/first-aid/request/<int:rid>/resolve', methods=['POST'])
+@jwt_required
+@limiter.limit('30 per minute')
+def fa_request_resolve_route(rid):
+    user, err = _cn_user()
+    if err:
+        return err
+    r = db.session.get(FaRequest, rid)
+    if not r or r.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    r.resolved_at, r.resolved_by, r.note = datetime.utcnow(), user.id, _rc_text(_in_body().get('note'), 300) or None
+    db.session.commit()
+    return jsonify({'success': True}), 200
+
+
+def _fa_can_log(user):
+    if _rc_staff(user):
+        return True
+    return any(a['user_id'] == user.id and a['state'] != 'expired' for a in _fa_first_aiders(user.company_id))
+
+
+def _fa_treat_dict(t):
+    tr = _tbt_json(t.treatments, [])
+    return {'id': t.id, 'site': t.site, 'at': _in_iso(t.at), 'patient': t.patient, 'injury': t.injury, 'injury_text': FA_INJURIES.get(t.injury), 'body_part': t.body_part,
+            'what_happened': t.what_happened, 'treatments': tr, 'treatments_text': [FA_FIRST_AID.get(k) or FA_OTHER_TREATMENTS.get(k) or k for k in tr],
+            'other_text': t.other_text, 'outcome': t.outcome, 'outcome_text': FA_OUTCOMES.get(t.outcome), 'check_recordable': t.check_recordable,
+            'incident_id': t.incident_id, 'given_by': _esgx_name(t.given_by)}
+
+
+@app.route('/api/first-aid/treatments', methods=['GET', 'POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def fa_treat_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    if not _fa_can_log(user):
+        return jsonify({'success': False, 'error': 'The first aid log is for first aiders and supervisors (it holds health information).'}), 403
+    cid = user.company_id
+    if request.method == 'GET':
+        rows = FaTreatment.query.filter(FaTreatment.company_id == cid).order_by(FaTreatment.at.desc()).limit(500).all()
+        y0 = datetime(datetime.utcnow().year, 1, 1)
+        yr = [t for t in rows if t.at >= y0]
+        return jsonify({'success': True, 'data': {'treatments': [_fa_treat_dict(t) for t in rows],
+                                                  'stats': {'this_year': len(yr), 'check_recordable': sum(1 for t in yr if t.check_recordable and not t.incident_id),
+                                                            'by_injury': {k: sum(1 for t in yr if t.injury == k) for k in FA_INJURIES if any(t.injury == k for t in yr)}}}}), 200
+    b = _in_body()
+    try:
+        at = datetime.strptime(str(b.get('at'))[:16], '%Y-%m-%dT%H:%M') if b.get('at') else datetime.utcnow()
+        if at > datetime.utcnow() + timedelta(minutes=5):
+            raise ValueError('The time cannot be in the future.')
+        patient = _rc_text(b.get('patient'), 160)
+        what = _rc_text(b.get('what_happened'), 1000)
+        if len(patient) < 2 or len(what) < 5:
+            raise ValueError('Give the person\'s name and what happened.')
+        if b.get('injury') not in FA_INJURIES or b.get('outcome') not in FA_OUTCOMES:
+            raise ValueError('Choose the injury type and what happened next.')
+        tr = [k for k in (b.get('treatments') or []) if k in FA_FIRST_AID or k in FA_OTHER_TREATMENTS][:20]
+        if not tr:
+            raise ValueError('Tick the treatment given.')
+        other = _rc_text(b.get('other_text'), 500) or None
+        if 'other' in tr and not other:
+            raise ValueError('Describe the other treatment.')
+    except ValueError as ex:
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    beyond = any(k in FA_OTHER_TREATMENTS for k in tr) or b['outcome'] in ('doctor', 'ambulance')
+    t = FaTreatment(company_id=cid, site=_rc_text(b.get('site'), 120) or None, at=at, patient=patient, injury=b['injury'], body_part=_rc_text(b.get('body_part'), 80) or None,
+                    what_happened=what, treatments=json.dumps(tr), other_text=other, outcome=b['outcome'], check_recordable=beyond, given_by=user.id)
+    db.session.add(t)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _fa_treat_dict(t)}), 201
+
+
+@app.route('/api/first-aid/treatments/<int:tid>/incident', methods=['POST'])
+@jwt_required
+@limiter.limit('20 per minute')
+def fa_treat_incident_route(tid):
+    """Raise an incident from a treatment that may be more than first aid."""
+    user, err = _cn_user()
+    if err:
+        return err
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    t = db.session.get(FaTreatment, tid)
+    if not t or t.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    if t.incident_id:
+        return jsonify({'success': False, 'error': 'An incident already exists for this treatment.', 'incident_id': t.incident_id}), 409
+    I = _CapaIncident
+    inc = I(incident_number=f'INC-FA-{datetime.utcnow():%y%m%d}-{secrets.token_hex(2).upper()}', title=f'{FA_INJURIES.get(t.injury, "Injury")}: {t.patient}'[:255],
+            description=f'{t.what_happened}\nTreatment: {", ".join(_fa_treat_dict(t)["treatments_text"])}. Outcome: {FA_OUTCOMES.get(t.outcome)}.'
+                        + (f'\n{t.other_text}' if t.other_text else ''),
+            incident_type='injury', severity='medium', status='reported', location=t.site, reported_by=user.id, company_id=user.company_id, date_occurred=t.at,
+            date_reported=datetime.utcnow())
+    db.session.add(inc)
+    db.session.flush()
+    t.incident_id = inc.id
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'incident_id': inc.id, 'number': inc.incident_number}}), 201
+
+
+@app.route('/api/first-aid/sites/<int:sid>/poster.pdf', methods=['GET'])
+@jwt_required
+@limiter.limit('20 per minute')
+def fa_poster_route(sid):
+    user, err = _cn_user()
+    if err:
+        return err
+    s = db.session.get(FaSite, sid)
+    if not s or s.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    from html import escape as esc
+    aiders = [a for a in _fa_first_aiders(user.company_id) if a['state'] != 'expired']
+    comp = db.session.get(Company, user.company_id)
+    rows = ''.join(f"<tr><td style='padding:6px;border-bottom:1px solid #ddd;font-size:16px'>{esc(a['name'])}</td><td style='padding:6px;border-bottom:1px solid #ddd;font-size:16px'>"
+                   f"{esc(a['phone'] or '')}</td></tr>" for a in aiders[:20]) or "<tr><td>No trained first aider recorded.</td></tr>"
+    html_ = f"""<html><body style="margin:24px;font-family:Arial,sans-serif;color:#111">
+      <div style="background:#0a7a32;color:#fff;padding:16px;border-radius:10px;text-align:center"><div style="font-size:34px;font-weight:700">FIRST AID</div>
+      <div style="font-size:16px">{esc(getattr(comp, 'name', '') or '')} · {esc(s.name)}</div></div>
+      <div style="background:#c00;color:#fff;padding:14px;border-radius:10px;margin-top:12px;text-align:center;font-size:24px;font-weight:700">
+      EMERGENCY: {esc(s.emergency_number or 'local emergency number')}</div>
+      <h2>First aiders</h2><table style="width:100%;border-collapse:collapse">{rows}</table>
+      <h2>First aid kits</h2><p style="font-size:16px">{esc(s.kit_locations or '-')}</p>
+      <h2>Defibrillator (AED)</h2><p style="font-size:16px">{esc(s.aed_locations or 'None on site')}</p>
+      <h2>Nearest hospital</h2><p style="font-size:16px">{esc(s.hospital_name or '-')}<br/>{esc(s.hospital_address or '')}<br/>{esc(s.hospital_phone or '')}
+      {f'<br/>About {s.travel_minutes} minutes by road' if s.travel_minutes is not None else ''}</p>
+      <p style="font-size:12px;color:#555">Printed {datetime.utcnow():%d %b %Y}. Keep this poster up to date: first aiders change.</p></body></html>"""
+    import pdf_edit_engine
+    try:
+        pdf = pdf_edit_engine.html_to_pdf(html_)
+    except Exception as e:
+        logger.error(f'first aid poster: {e}')
+        return jsonify({'success': False, 'error': 'Could not create the PDF.'}), 500
+    from flask import Response
+    return Response(pdf, mimetype='application/pdf', headers={'Content-Disposition': f'attachment; filename="first-aid-poster-{re.sub(r"[^A-Za-z0-9]+", "-", s.name)[:40]}.pdf"'})
 
 
 # =====================================================================================================
