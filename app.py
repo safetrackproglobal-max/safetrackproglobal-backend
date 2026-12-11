@@ -179830,7 +179830,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -183183,6 +183183,15 @@ def _td_build(user, tz_min=0):
     if sif_open:
         item(site, 'red', 'Potential SIF events with no action', f'{sif_open} high-energy event{"s" if sif_open != 1 else ""} without a working direct control and no corrective action yet',
              '/sif', None, 'sif')
+    try:   # tailings facilities: independent dam safety review overdue or due within 30 days
+        for t, sname in (db.session.query(SatTsf, SatSite.name).join(SatSite, SatSite.id == SatTsf.site_id)
+                         .filter(SatTsf.company_id == cid, SatTsf.next_dsr_due.isnot(None), SatTsf.next_dsr_due <= day + timedelta(days=30),
+                                 SatTsf.status.in_(('active', 'inactive'))).limit(5).all()):
+            late = t.next_dsr_due < day
+            item(site, 'red' if late else 'amber', f'{sname}: dam safety review {"overdue" if late else "due"} {t.next_dsr_due:%d %b %Y}',
+                 'Tailings facility · independent Dam Safety Review', '/satellite', None, 'tsf')
+    except Exception:
+        db.session.rollback()
     try:   # satellite alerts (fire near a site, flooding, land disturbed outside the boundary) still open, last 72 h
         for a in SatAlert.query.filter(SatAlert.company_id == cid, SatAlert.status == 'open',
                                        SatAlert.detected_at >= now - timedelta(hours=72)).order_by(SatAlert.detected_at.desc()).limit(8).all():
@@ -184063,6 +184072,10 @@ ESGX_DATA = {
     'water_stress_m3': ('E', 'Water withdrawn in areas of high water stress', 'm3', 'sum', [
         _X('GRI', 'GRI 303-3', 'partial'), _X('ESRS', 'ESRS E3-4 consumption in areas at water risk', 'partial'),
         _X('SASB', 'EM-MM-140a.1', 'partial', None, 'mining')]),
+    'energy_fossil_mwh': ('E', 'Energy from fossil sources', 'MWh', 'sum', [
+        _X('GRI', 'GRI 302-1'), _X('ESRS', 'ESRS E1-5 fossil sources')]),
+    'hazardous_waste_t': ('E', 'Hazardous waste generated', 't', 'sum', [
+        _X('GRI', 'GRI 306-3', 'partial', 'Add non-hazardous waste for the GRI 306-3 total.'), _X('ESRS', 'ESRS E5-5 hazardous waste')]),
     'general_waste_t': ('E', 'Non-hazardous waste generated', 't', 'sum', [
         _X('GRI', 'GRI 306-3', 'partial', 'Add hazardous waste for the GRI 306-3 total.'), _X('ESRS', 'ESRS E5-5 total waste', 'partial')]),
     'waste_diverted_t': ('E', 'Waste diverted from disposal (reuse, recycling)', 't', 'sum', [
@@ -184077,6 +184090,12 @@ ESGX_DATA = {
         _X('GRI', 'GRI 405-1', 'partial'), _X('ESRS', 'ESRS S1-6 by gender')]),
     'non_employee_workers': ('S', 'Workers who are not employees (end of year)', 'people', 'latest', [
         _X('GRI', 'GRI 2-8'), _X('ESRS', 'ESRS S1-7')]),
+    'hs_coverage_pct': ('S', 'Share of own workforce covered by the health and safety management system', '%', 'latest', [
+        _X('GRI', 'GRI 403-8'), _X('ESRS', 'ESRS S1-14 coverage by the H&S management system')]),
+    'ill_health_cases': ('S', 'Recordable work-related ill health cases', 'cases', 'sum', [
+        _X('GRI', 'GRI 403-10'), _X('ESRS', 'ESRS S1-14 recordable work-related ill health')]),
+    'other_worker_fatalities': ('S', 'Fatalities of other workers on your sites (contractors)', 'people', 'sum', [
+        _X('GRI', 'GRI 403-9 b(i)'), _X('ESRS', 'ESRS S1-14 fatalities of other workers on sites')]),
     'training_hours': ('S', 'Training hours delivered to employees', 'hours', 'sum', [
         _X('GRI', 'GRI 404-1', 'partial', 'GRI asks the average per employee: also enter the headcount.'), _X('ESRS', 'ESRS S1-13', 'partial'),
         _X('SASB', 'EM-MM-320a.1', 'partial', 'SASB asks average safety training hours.', 'mining'),
@@ -184115,6 +184134,8 @@ class EsgSetting(db.Model):
     carbon_liable_pct = db.Column(db.Float, nullable=False, default=100.0)    # share of the covered emissions that is taxed
     sasb_industry = db.Column(db.String(20))                                  # '' auto | mining | construction | oil_gas | none
     climate_sites = db.Column(db.Text)                                        # JSON [{name, lat, lon}]
+    lei = db.Column(db.String(20))                                            # Legal Entity Identifier for XBRL
+    esrs_taxonomy = db.Column(db.String(30))                                  # set1_2024 | revised_2026_draft
     updated_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
     updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
 
@@ -184373,6 +184394,9 @@ def _esgx_extra_metrics(cid, year, metric):
     if vals.get('energy_total_mwh') and vals.get('energy_renewable_mwh') is not None:
         metric('E', 'GRI 302-1', 'Renewable share of energy', round(100 * vals['energy_renewable_mwh'] / vals['energy_total_mwh'], 1), '%',
                'ESG data entry', 'Renewable energy / total energy consumed.')
+    if vals.get('hazardous_waste_t') is not None and vals.get('general_waste_t') is not None:
+        metric('E', 'GRI 306-3', 'Total waste generated', round(vals['hazardous_waste_t'] + vals['general_waste_t'], 3), 't', 'ESG data entry',
+               'Hazardous + non-hazardous waste generated.')
     if vals.get('training_hours') is not None and vals.get('employees_headcount'):
         metric('S', 'GRI 404-1', 'Average training hours per employee', round(vals['training_hours'] / vals['employees_headcount'], 1), 'hours',
                'ESG data entry', 'Training hours / headcount at the end of the year.')
@@ -184380,6 +184404,7 @@ def _esgx_extra_metrics(cid, year, metric):
 
 ESGX_XWALK['Renewable share of energy'] = [_X('GRI', 'GRI 302-1'), _X('ESRS', 'ESRS E1-5 share of renewable sources'),
                                           _X('SASB', 'EM-MM-130a.1', 'partial', 'SASB asks the renewable percentage of energy consumed.', 'mining')]
+ESGX_XWALK['Total waste generated'] = [_X('GRI', 'GRI 306-3'), _X('ESRS', 'ESRS E5-5 total waste generated')]
 ESGX_XWALK['Average training hours per employee'] = [_X('GRI', 'GRI 404-1'), _X('ESRS', 'ESRS S1-13'),
                                                      _X('SASB', 'EM-MM-320a.1', 'partial', 'SASB asks safety training hours only.', 'mining')]
 for _k, _v in ESGX_DATA.items():
@@ -184495,7 +184520,8 @@ def _esgx_settings_dict(s, cid):
             'bau_growth_pct': s.bau_growth_pct or 0.0, 'materiality_threshold': s.materiality_threshold or 3.0,
             'carbon_prices': _tbt_json(s.carbon_prices, []), 'carbon_price_source': s.carbon_price_source,
             'carbon_scopes': s.carbon_scopes or '1', 'carbon_liable_pct': s.carbon_liable_pct if s.carbon_liable_pct is not None else 100.0,
-            'sasb_industry': s.sasb_industry or '', 'sasb_detected': _esgx_sasb_industry(cid), 'climate_sites': _tbt_json(s.climate_sites, [])}
+            'sasb_industry': s.sasb_industry or '', 'sasb_detected': _esgx_sasb_industry(cid), 'climate_sites': _tbt_json(s.climate_sites, []),
+            'lei': s.lei or '', 'lei_valid': _esrsx.lei_ok(s.lei) if s.lei else None, 'esrs_taxonomy': s.esrs_taxonomy or 'set1_2024'}
 
 
 @app.route('/api/esg/settings', methods=['GET', 'PUT'])
@@ -184545,6 +184571,15 @@ def esgx_settings_route():
             if v not in ('', 'none') and v not in ESGX_SASB:
                 raise ValueError('Unknown SASB industry.')
             s.sasb_industry = v or None
+        if 'lei' in d:
+            v = str(d.get('lei') or '').strip().upper()
+            if v and not _esrsx.lei_ok(v):
+                raise ValueError('That LEI is not valid (20 characters with correct check digits). Find yours at gleif.org.')
+            s.lei = v or None
+        if 'esrs_taxonomy' in d:
+            if d.get('esrs_taxonomy') not in _esrsx.TAXONOMIES:
+                raise ValueError('Unknown ESRS taxonomy.')
+            s.esrs_taxonomy = d.get('esrs_taxonomy')
         if 'climate_sites' in d:
             sites = d.get('climate_sites') or []
             if not isinstance(sites, list) or len(sites) > 10:
@@ -184651,6 +184686,7 @@ def _esgx_trace(cid, year, label):
     else:
         key = next((k for k, v in ESGX_DATA.items() if v[1] == label), None)
         keys = [key] if key else (['energy_total_mwh', 'energy_renewable_mwh'] if label == 'Renewable share of energy' else
+                                  ['hazardous_waste_t', 'general_waste_t'] if label == 'Total waste generated' else
                                   ['training_hours', 'employees_headcount'] if label == 'Average training hours per employee' else [])
         if keys:
             cols = ['Figure', 'Month', 'Site', 'Value', 'Unit', 'Evidence', 'Entered by']
@@ -185043,6 +185079,58 @@ def esgx_assurance_route():
     from flask import Response
     return Response(buf.getvalue(), mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                     headers={'Content-Disposition': f'attachment; filename="esg-assurance-pack-{y}{"-v" + str(rep.version) if rep else ""}.xlsx"'})
+
+
+# ---------------------------------------------------------------------------------------------- ESRS Inline XBRL
+import esrs_xbrl as _esrsx
+
+
+def _esrsx_inputs(user):
+    """(figures dict, year, stamp, report or None) from ?version= (frozen) or ?year= (live)."""
+    rep = None
+    if request.args.get('version'):
+        rep = db.session.get(EsgReport, _rc_int(request.args.get('version'), 1, 2 ** 31) or 0)
+        if not rep or rep.company_id != user.company_id or not rep.snapshot:
+            return None, None, None, None
+        snap = _tbt_json(rep.snapshot, {})
+        ms, y = snap.get('metrics') or [], rep.year
+        stamp = (f"Version {rep.version} ({ESGX_STATUS.get(rep.status, rep.status)})" + (f", approved by {rep.approved_by_name} on {rep.approved_at:%d %b %Y}" if rep.approved_at else '')
+                 + f". Figures hash (SHA-256) {rep.snapshot_hash}.")
+    else:
+        y = _esg_year()
+        if y is None:
+            return None, None, None, None
+        ms = _esg_build(user.company_id, y)['metrics']
+        stamp = 'DRAFT: live figures, not an approved version.'
+    return {m['label']: (m['value'] if m['measured'] else None) for m in ms}, y, stamp, rep
+
+
+@app.route('/api/esg/esrs-xbrl', methods=['GET'])
+@jwt_required
+@limiter.limit('30 per minute')
+def esrsx_route():
+    user, err = _esgx_user()
+    if err:
+        return err
+    figs, y, stamp, rep = _esrsx_inputs(user)
+    if figs is None:
+        return jsonify({'success': False, 'error': 'Report version not found, or choose a year up to this year.'}), 404 if request.args.get('version') else 400
+    st = _esgx_settings(user.company_id) or EsgSetting()
+    tax = request.args.get('taxonomy') or st.esrs_taxonomy or 'set1_2024'
+    if tax not in _esrsx.TAXONOMIES:
+        return jsonify({'success': False, 'error': 'Unknown ESRS taxonomy.'}), 400
+    comp = db.session.get(Company, user.company_id)
+    html_, tagged, untagged = _esrsx.build(getattr(comp, 'name', ''), st.lei, y, figs, tax, stamp, company_ref=user.company_id)
+    if request.args.get('download') == '1':
+        from flask import Response
+        return Response(html_.encode('utf-8'), mimetype='application/xhtml+xml',
+                        headers={'Content-Disposition': f'attachment; filename="esrs-{y}{"-v" + str(rep.version) if rep else "-draft"}-{tax}.xhtml"'})
+    return jsonify({'success': True, 'data': {
+        'year': y, 'taxonomy': tax, 'taxonomies': [{'key': k, **v} for k, v in _esrsx.TAXONOMIES.items()], 'tagged': tagged, 'untagged': untagged,
+        'lei': st.lei, 'lei_valid': bool(st.lei and _esrsx.lei_ok(st.lei)), 'version': rep.version if rep else None, 'status': rep.status if rep else 'live',
+        'note': 'Inline XBRL with the exact element names of the EFRAG ESRS taxonomy, checked with the Arelle validator. It tags the figures SafeTrackPro '
+                'measures; a complete ESEF filing also needs the full management report, the narrative ESRS disclosures and a report package, '
+                'usually prepared by your filing agent. Download it from an approved version for anything you file.'}}), 200
 
 
 # ---------------------------------------------------------------------------------------------- climate projections
@@ -185718,7 +185806,8 @@ SAT_MAX_SITES = 25
 SAT_MAX_HA = 50000
 SAT_KINDS = {'mine': 'Mine / quarry', 'construction': 'Construction site', 'plant': 'Plant / factory',
              'tailings': 'Tailings / waste facility', 'oil_gas': 'Oil and gas facility', 'other': 'Other'}
-SAT_ALERT_KINDS = {'fire': 'Fire near the site', 'flood': 'Flooding / new water', 'outside_disturbance': 'Land disturbed outside the boundary'}
+SAT_ALERT_KINDS = {'fire': 'Fire near the site', 'flood': 'Flooding / new water', 'outside_disturbance': 'Land disturbed outside the boundary',
+                   'tsf_pond': 'Tailings pond larger than usual'}
 SAT_LAND_MONTHS = 12
 SAT_WATER_DAYS = 24
 SAT_STALE_RUN = timedelta(minutes=25)
@@ -185800,6 +185889,64 @@ class SatAlert(db.Model):
     reviewed_at = db.Column(db.DateTime)
     note = db.Column(db.String(1000))
     capa_id = db.Column(db.Integer)
+
+
+TSF_CONSEQUENCE = ('low', 'significant', 'high', 'very_high', 'extreme')          # GISTM consequence classification
+TSF_RAISE = {'upstream': 'Upstream', 'centreline': 'Centreline', 'downstream': 'Downstream', 'water_retention': 'Water-retention dam',
+             'other': 'Other / unknown'}
+TSF_STATUS = ('active', 'inactive', 'closed', 'safe_closure')
+
+
+class SatTsf(db.Model):
+    """Tailings storage facility details for a satellite site of kind 'tailings' (GISTM-style register)."""
+    __tablename__ = 'sat_tsf'
+    __table_args__ = {'extend_existing': True}
+    site_id = db.Column(db.Integer, db.ForeignKey('sat_sites.id', ondelete='CASCADE'), primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    consequence = db.Column(db.String(12))
+    raise_method = db.Column(db.String(20))
+    height_m = db.Column(db.Float)
+    status = db.Column(db.String(14), nullable=False, default='active')
+    eor_name = db.Column(db.String(160))                                     # Engineer of Record
+    last_dsr = db.Column(db.Date)                                            # last independent Dam Safety Review
+    next_dsr_due = db.Column(db.Date)
+    pond_alert_pct = db.Column(db.Float, nullable=False, default=20.0)       # pond growth that raises an alert
+    notes = db.Column(db.String(1000))
+    updated_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+def _tsf_dict(t):
+    if not t:
+        return None
+    today = datetime.utcnow().date()
+    due = (t.next_dsr_due - today).days if t.next_dsr_due else None
+    return {'consequence': t.consequence, 'raise_method': t.raise_method, 'raise_text': TSF_RAISE.get(t.raise_method), 'height_m': t.height_m, 'status': t.status,
+            'eor_name': t.eor_name, 'last_dsr': t.last_dsr.isoformat() if t.last_dsr else None, 'next_dsr_due': t.next_dsr_due.isoformat() if t.next_dsr_due else None,
+            'dsr_days': due, 'dsr_state': None if due is None else 'overdue' if due < 0 else 'due_soon' if due <= 90 else 'ok',
+            'pond_alert_pct': t.pond_alert_pct, 'notes': t.notes, 'updated_at': _in_iso(t.updated_at)}
+
+
+def _tsf_pond_check(s, now_ha, n_to):
+    """Pond (radar water inside the TSF boundary) against the median of the previous six radar checks."""
+    t = db.session.get(SatTsf, s.id)
+    if not t:
+        return
+    prev = [(_tbt_json(o.data, {}).get('now') or {}).get('inside', {}).get('water') for o in
+            SatObs.query.filter(SatObs.site_id == s.id, SatObs.kind == 'water', SatObs.period_to < n_to).order_by(SatObs.period_to.desc()).limit(6).all()]
+    prev = sorted(v for v in prev if isinstance(v, (int, float)))
+    if len(prev) < 3:
+        return
+    med = prev[len(prev) // 2]
+    grow = now_ha - med
+    if med > 0 and grow >= 1.0 and now_ha >= med * (1 + (t.pond_alert_pct or 20) / 100):
+        _sat_alert(s, 'tsf_pond', f'tsfpond:{s.id}:{n_to.isoformat()}', 'red' if now_ha >= 1.5 * med else 'amber',
+                   f'{s.name}: tailings pond {round(100 * grow / med)}% larger than usual ({now_ha:g} ha)',
+                   {'pond_now_ha': now_ha, 'pond_median_ha': med, 'previous_checks': len(prev),
+                    'rule': f'Radar water inside the facility boundary against the median of the previous {len(prev)} checks; alert from +{t.pond_alert_pct:g}% and 1 ha, red from +50%.',
+                    'check': 'A larger pond can mean less beach and freeboard. Check pond level, beach width, decant and spillway capacity with the Engineer of Record; '
+                             'review piezometers and the TARP.'},
+                   lat=s.centroid_lat, lon=s.centroid_lon, observed=datetime.combine(n_to, datetime.min.time()))
 
 
 # ---------------------------------------------------------------------------------------------- helpers
@@ -185968,6 +186115,8 @@ def _sat_water(s, today=None, force=False):
     _sat_save_obs(s, 'water', n_from, n_to, {'now': now, 'baseline': base, 'baseline_period': [b_from.isoformat(), b_to.isoformat()],
                                             'res_m': res, 'satellite': 'Sentinel-1 GRD', 'rule': rule}, pu1 + pu2)
     _sat_save_image(s, 'water', n_from, n_to, bb, _sat.water_overlay(base_img, now_img))
+    if s.kind == 'tailings':
+        _tsf_pond_check(s, now['inside']['water'], n_to)
     grow = tot_now - tot_base
     if grow >= max(2.0, 0.01 * box_ha) and tot_now >= 1.5 * max(tot_base, 0.01):
         inside_gain = now['inside']['water'] - base['inside']['water']
@@ -186194,7 +186343,7 @@ def sat_site_route(sid):
             except OSError:
                 pass
         _esgx_log(user, 'sat_site', s.id, 'delete', f'Satellite site "{s.name}" deleted', {'name': s.name, 'area_ha': s.area_ha}, None)
-        for M_ in (SatAlert, SatImage, SatObs):
+        for M_ in (SatAlert, SatImage, SatObs, SatTsf):
             M_.query.filter_by(site_id=s.id).delete()
         db.session.delete(s)
         db.session.commit()
@@ -186223,11 +186372,61 @@ def sat_site_route(sid):
     land = [_sat_obs_dict(o) for o in obs if o.kind == 'land'][-SAT_LAND_MONTHS:]
     changes = [_sat_obs_dict(o) for o in obs if o.kind == 'change']
     water = [_sat_obs_dict(o) for o in obs if o.kind == 'water'][-12:]
-    return jsonify({'success': True, 'data': {'site': _sat_site_dict(s), 'land': land, 'change': changes[-1] if changes else None, 'changes': changes[-5:],
+    tsf = _tsf_dict(db.session.get(SatTsf, s.id)) if s.kind == 'tailings' else None
+    pond = [{'to': o['to'], 'pond_ha': (o['data'].get('now') or {}).get('inside', {}).get('water')} for o in water] if s.kind == 'tailings' else None
+    return jsonify({'success': True, 'data': {'tsf': tsf, 'pond': pond, 'tsf_options': {'consequence': TSF_CONSEQUENCE, 'raise': TSF_RAISE, 'status': TSF_STATUS},
+                                              'site': _sat_site_dict(s), 'land': land, 'change': changes[-1] if changes else None, 'changes': changes[-5:],
                                               'water': water, 'images': imgs, 'alerts': [_sat_alert_dict(a) for a in alerts],
                                               'esg': _sat_esg_suggest(s, _rc_int(request.args.get('esg_year') or datetime.utcnow().year - 1, 2000,
                                                                                   datetime.utcnow().year) or datetime.utcnow().year - 1) if land else None,
                                               'configured': _sat.configured(), 'attribution': SAT_ATTRIB}}), 200
+
+
+@app.route('/api/satellite/sites/<int:sid>/tsf', methods=['PUT'])
+@jwt_required
+@limiter.limit('30 per minute')
+def sat_tsf_route(sid):
+    user, err = _esgx_user()
+    if err:
+        return err
+    s = _sat_get_site(user, sid)
+    if not s:
+        return jsonify({'success': False, 'error': 'Site not found.'}), 404
+    if s.kind != 'tailings':
+        return jsonify({'success': False, 'error': 'Set the site type to "Tailings / waste facility" first.'}), 400
+    d = _in_body()
+    t = db.session.get(SatTsf, s.id)
+    before = _tsf_dict(t)
+    if not t:
+        t = SatTsf(site_id=s.id, company_id=s.company_id)
+        db.session.add(t)
+    try:
+        if d.get('consequence') not in (None, '') and d.get('consequence') not in TSF_CONSEQUENCE:
+            raise ValueError('Choose a GISTM consequence class.')
+        if d.get('raise_method') not in (None, '') and d.get('raise_method') not in TSF_RAISE:
+            raise ValueError('Choose how the dam is raised.')
+        if d.get('status') and d.get('status') not in TSF_STATUS:
+            raise ValueError('Unknown status.')
+        t.consequence = d.get('consequence') or None
+        t.raise_method = d.get('raise_method') or None
+        t.status = d.get('status') or t.status or 'active'
+        t.height_m = _gx_num(d.get('height_m'), 'the dam height (m)', 0, 400, allow_none=True)
+        t.eor_name = _rc_text(d.get('eor_name'), 160) or None
+        t.last_dsr = _gx_date(d.get('last_dsr'), 'last dam safety review date')
+        t.next_dsr_due = _gx_date(d.get('next_dsr_due'), 'next dam safety review date')
+        if t.last_dsr and t.next_dsr_due and t.next_dsr_due <= t.last_dsr:
+            raise ValueError('The next review must be after the last one.')
+        t.pond_alert_pct = _gx_num(d.get('pond_alert_pct', 20), 'the pond alert threshold (%)', 5, 200)
+        t.notes = _rc_text(d.get('notes'), 1000) or None
+    except ValueError as ex:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    t.updated_by = user.id
+    db.session.flush()
+    _esgx_log(user, 'tsf', s.id, 'update' if before else 'create', f'Tailings facility "{s.name}": consequence {t.consequence or "-"}, '
+              f'raise {t.raise_method or "-"}, next review {t.next_dsr_due or "-"}', before, _tsf_dict(t))
+    db.session.commit()
+    return jsonify({'success': True, 'data': _tsf_dict(t)}), 200
 
 
 @app.route('/api/satellite/sites/<int:sid>/refresh', methods=['POST'])
@@ -186434,6 +186633,117 @@ def sat_to_esg_route(sid):
     if not made:
         return jsonify({'success': False, 'error': 'These satellite figures are already in the ESG data.'}), 409
     return jsonify({'success': True, 'data': made}), 201
+
+
+# =====================================================================================================
+# ESG CHANGE HISTORY FOR SAFETY DATA (2026-12-12): every create / change / delete of incidents, injury outcomes and
+# hours worked goes into the hash-chained ESG change log, whatever screen or import made it (SQLAlchemy before_flush
+# hook, so no route can skip it). These records drive the injury rates of the ESG report (GRI 403-9, ESRS S1-14).
+# Changes after a year is published show in "figures changed since publication"; this log shows who and what.
+# =====================================================================================================
+ESGX_TRACKED = {
+    'incidents': ('incident', ('title', 'incident_type', 'severity', 'status', 'date_occurred', 'location', 'company_id')),
+    'incident_outcomes': ('injury_outcome', ('outcome', 'days_lost', 'days_restricted')),
+    'powerbi_manhours': ('hours_worked', ('hours', 'date', 'section', 'department_name', 'project')),
+}
+
+
+def _esgx_val(v):
+    if isinstance(v, datetime):
+        return v.replace(microsecond=0).isoformat()
+    if hasattr(v, 'isoformat'):
+        return v.isoformat()
+    return v
+
+
+def _esgx_label(table, obj):
+    if table == 'incidents':
+        return f"incident {getattr(obj, 'incident_number', None) or getattr(obj, 'id', '')}: {(getattr(obj, 'title', '') or '')[:80]}"
+    if table == 'incident_outcomes':
+        return f"injury outcome of incident {getattr(obj, 'incident_id', '')}"
+    d = getattr(obj, 'date', None)
+    return f"hours worked {d:%Y-%m-%d} {getattr(obj, 'section', '') or ''}".strip() if d else 'hours worked'
+
+
+def _esgx_actor():
+    try:
+        from flask import has_request_context
+        if has_request_context():
+            return getattr(request, 'user', None)
+    except Exception:
+        pass
+    return None
+
+
+class _EsgxSystem:
+    id = None
+    name = 'system (import / background job)'
+    email = ''
+
+
+from sqlalchemy import event as _sa_event
+
+
+def _esgx_track_before(session, flush_context, instances):
+    """Capture what changed (history is only available before the flush)."""
+    if os.environ.get('ESG_TRACK_SAFETY', '1') != '1':
+        return
+    pend = session.info.setdefault('esgx_pending', [])
+    for state, objs in (('create', list(session.new)), ('update', list(session.dirty)), ('delete', list(session.deleted))):
+        for obj in objs:
+            table = getattr(getattr(obj, '__table__', None), 'name', None)
+            if table not in ESGX_TRACKED:
+                continue
+            entity, fields = ESGX_TRACKED[table]
+            if not getattr(obj, 'company_id', None):
+                continue
+            ins = db.inspect(obj)
+            before, after = {}, {}
+            if state == 'update':
+                for f in fields:
+                    if f not in ins.attrs:
+                        continue
+                    h = ins.attrs[f].history
+                    if h.has_changes():
+                        before[f] = _esgx_val(h.deleted[0]) if h.deleted else None
+                        after[f] = _esgx_val(h.added[0]) if h.added else None
+                if not after or after == before:
+                    continue
+            elif state == 'create':
+                after = {f: _esgx_val(getattr(obj, f, None)) for f in fields}
+            else:
+                before = {f: _esgx_val(getattr(obj, f, None)) for f in fields}
+            pend.append([obj, table, entity, state, before or None, after or None,
+                         getattr(obj, 'id', None) or getattr(obj, 'incident_id', None), _esgx_label(table, obj), obj.company_id])
+
+
+def _esgx_track_after(session, flush_context):
+    """Write the log rows once ids exist; they go out in the next flush of the same commit."""
+    pend = session.info.pop('esgx_pending', None)
+    if not pend:
+        return
+    actor = _esgx_actor() or _EsgxSystem()
+    with session.no_autoflush:
+        for obj, table, entity, state, before, after, eid, label, cid in pend:
+            if eid is None:
+                eid = getattr(obj, 'id', None) or getattr(obj, 'incident_id', None)
+                label = _esgx_label(table, obj)
+            what = ', '.join(f'{k} {before.get(k)} -> {after.get(k)}' for k in after)[:200] if state == 'update' else ''
+            try:
+                _esgx_log(actor, entity, eid, state, label + (f': {what}' if what else f' {state}d'), before, after, cid=cid)
+            except Exception as e:      # never block the safety record itself
+                logger.warning(f'esg change log: {e}')
+
+
+_sa_event.listen(db.session, 'before_flush', _esgx_track_before)
+_sa_event.listen(db.session, 'after_flush_postexec', _esgx_track_after)
+
+
+def _esgx_track_rollback(session, previous_transaction=None):
+    session.info.pop('esgx_pending', None)
+
+
+_sa_event.listen(db.session, 'after_soft_rollback', _esgx_track_rollback)
 
 
 # =====================================================================================================

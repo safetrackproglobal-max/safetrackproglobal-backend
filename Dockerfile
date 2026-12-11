@@ -54,6 +54,7 @@ COPY weather_safety.py .
 COPY vision_model.py .
 COPY industry_hazards.py .
 COPY sat_engine.py .
+COPY esrs_xbrl.py .
 COPY sql/ ./sql/
 COPY detector/ ./detector/
 

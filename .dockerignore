@@ -23,6 +23,7 @@
 !weather_safety.py
 !vision_model.py
 !sat_engine.py
+!esrs_xbrl.py
 !industry_hazards.py
 !sql/
 !requirements.txt
