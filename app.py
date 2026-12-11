@@ -721,15 +721,15 @@ COUNTRY_PRICING = {
     "Ghana": {
         "free": {"1_month": 0, "6_month": 0, "1_year": 0, "currency": "GHS"},
         "basic": {
-            "1_month": 100, "6_month": 500, "1_year": 900, "currency": "GHS",
+            "1_month": 120, "6_month": 648, "1_year": 1152, "currency": "GHS",
             "payment_method": "Paystack (MTN MoMo & Cards)"
         },
         "pro": {
-            "1_month": 200, "6_month": 1000, "1_year": 1800, "currency": "GHS",
+            "1_month": 240, "6_month": 1296, "1_year": 2304, "currency": "GHS",
             "payment_method": "Paystack (MTN MoMo & Cards)"
         },
         "enterprise": {
-            "1_month": 500, "6_month": 2500, "1_year": 4500, "currency": "GHS",
+            "1_month": 600, "6_month": 3240, "1_year": 5760, "currency": "GHS",
             "payment_method": "Bank Transfer / Invoice",
             "account_details": {
                 "bank_name": "GCB Bank",
@@ -742,15 +742,15 @@ COUNTRY_PRICING = {
     "Qatar": {
         "free": {"1_month": 0, "6_month": 0, "1_year": 0, "currency": "QAR"},
         "basic": {
-            "1_month": 100, "6_month": 500, "1_year": 900, "currency": "QAR",
+            "1_month": 120, "6_month": 648, "1_year": 1152, "currency": "QAR",
             "payment_method": "Paystack (Cards)"
         },
         "pro": {
-            "1_month": 300, "6_month": 1500, "1_year": 2700, "currency": "QAR",
+            "1_month": 360, "6_month": 1944, "1_year": 3456, "currency": "QAR",
             "payment_method": "Paystack (Cards)"
         },
         "enterprise": {
-            "1_month": 750, "6_month": 3750, "1_year": 6750, "currency": "QAR",
+            "1_month": 900, "6_month": 4860, "1_year": 8640, "currency": "QAR",
             "payment_method": "Bank Transfer / Invoice",
             "account_details": {
                 "instructions": "Pay the Enterprise price by card or bank transfer. For a Custom plan (special terms or volume) contact our sales team."
@@ -760,15 +760,15 @@ COUNTRY_PRICING = {
     "United States": {
         "free": {"1_month": 0, "6_month": 0, "1_year": 0, "currency": "USD"},
         "basic": {
-            "1_month": 50, "6_month": 250, "1_year": 370, "currency": "USD",
+            "1_month": 59, "6_month": 319, "1_year": 566, "currency": "USD",
             "payment_method": "Paystack (Cards)"
         },
         "pro": {
-            "1_month": 100, "6_month": 500 , "1_year": 950, "currency": "USD",
+            "1_month": 119, "6_month": 643, "1_year": 1142, "currency": "USD",
             "payment_method": "Paystack (Cards)"
         },
         "enterprise": {
-            "1_month": 250, "6_month": 1250, "1_year": 2250, "currency": "USD",
+            "1_month": 299, "6_month": 1615, "1_year": 2870, "currency": "USD",
             "payment_method": "Bank Transfer / Invoice",
             "account_details": {
                 "instructions": "Pay the Enterprise price by card or bank transfer. For a Custom plan (special terms or volume) contact our sales team."
@@ -778,15 +778,15 @@ COUNTRY_PRICING = {
     "default": {
         "free": {"1_month": 0, "6_month": 0, "1_year": 0, "currency": "USD"},
         "basic": {
-            "1_month": 50, "6_month": 250, "1_year": 370, "currency": "USD",
+            "1_month": 59, "6_month": 319, "1_year": 566, "currency": "USD",
             "payment_method": "Paystack (Cards)"
         },
         "pro": {
-            "1_month": 100, "6_month": 250, "1_year": 450, "currency": "USD",
+            "1_month": 119, "6_month": 643, "1_year": 1142, "currency": "USD",
             "payment_method": "Paystack (Cards)"
         },
         "enterprise": {
-            "1_month": 250, "6_month": 1250, "1_year": 2250, "currency": "USD",
+            "1_month": 299, "6_month": 1615, "1_year": 2870, "currency": "USD",
             "payment_method": "Bank Transfer / Invoice",
             "account_details": {
                 "instructions": "Pay the Enterprise price by card or bank transfer. For a Custom plan (special terms or volume) contact our sales team."
@@ -842,29 +842,29 @@ PLANS = {
 
     "basic": {
         "label": "Basic",
-        "price_usd": 20,
+        "price_usd": 59,
         "limits": {
-            "uploads_per_month": 100,
+            "uploads_per_month": 150,
             "api_calls_per_month": 1000,
             "team_members": 10,
             "monitoring_stations": 5,
-            "ai_requests_per_month": 100,
+            "ai_requests_per_month": 150,
             "camera_feeds": 3,
-            "video_analysis_minutes": 120,
-            "storage_mb": 500,
+            "video_analysis_minutes": 180,
+            "storage_mb": 1000,
             "hospitals": 0,
         },
         "features": [
             "All Free features",
             "PDF/Word/Excel generation",
             "Basic analytics",
-            "100 document uploads per month",
+            "150 document uploads per month",
             "1000 API calls per month",
-            "100 AI requests per month",
+            "150 AI requests per month",
             "Up to 10 team members",
             "Up to 5 monitoring stations",
             "Up to 3 camera feeds",
-            "2 hours video analysis",
+            "3 hours video analysis",
             "Fishbone root cause analysis",
             "Compliance automation (ISO 14001, OSHA)",
             "Environmental intelligence dashboard",
@@ -889,16 +889,16 @@ PLANS = {
 
     "pro": {
         "label": "Professional",
-        "price_usd": 50,
+        "price_usd": 119,
         "limits": {
-            "uploads_per_month": 500,
+            "uploads_per_month": 750,
             "api_calls_per_month": 5000,
             "team_members": 50,
             "monitoring_stations": 20,
-            "ai_requests_per_month": 500,
+            "ai_requests_per_month": 750,
             "camera_feeds": 10,
-            "video_analysis_minutes": 600,
-            "storage_mb": 2000,
+            "video_analysis_minutes": 900,
+            "storage_mb": 5000,
             "hospitals": 1,
         },
         "features": [
@@ -906,13 +906,13 @@ PLANS = {
             "ML image analysis",
             "Advanced analytics",
             "Team management",
-            "500 document uploads per month",
+            "750 document uploads per month",
             "5000 API calls per month",
-            "500 AI requests per month",
+            "750 AI requests per month",
             "Up to 50 team members",
             "Up to 20 monitoring stations",
             "Up to 10 camera feeds",
-            "10 hours video analysis",
+            "15 hours video analysis",
             "AI camera monitoring (PPE + hazards)",
             "Weather intelligence",
             "Advanced predictive analytics",
@@ -941,7 +941,7 @@ PLANS = {
 
     "enterprise": {
         "label": "Enterprise",
-        "price_usd": 250,
+        "price_usd": 299,
         "limits": {
             "uploads_per_month": "Unlimited",
             "api_calls_per_month": "Unlimited",
@@ -6996,6 +6996,52 @@ def jwt_required(f):
 
 # ==================== KEEP YOUR EXACT SAFETYPRO DECORATOR ====================
 
+# ---- COMPANY REQUIRED (2026-12-15): company tools need a registered company account. People without a company
+# keep their personal tools (own incidents, toolbox talks, AI documents, risk assessment, site check, lifting,
+# documents, camera, profile, billing, help). Applied inside jwt_required, so public QR / reporting routes are untouched.
+COMPANY_ONLY_API = ('/api/og/', '/api/cn/', '/api/construction/', '/api/mining/', '/api/esg/', '/api/ghg/', '/api/satellite/',
+                    '/api/competence/', '/api/site-signin/', '/api/ready-check/', '/api/first-aid', '/api/muster/',
+                    '/api/today', '/api/capa/', '/api/audit-pack', '/api/sif/', '/api/injury-cases', '/api/inspections/', '/api/equipment/',
+                    '/api/chem/', '/api/chemical/', '/api/mfg/', '/api/lab/', '/api/maritime/', '/api/wh/', '/api/hse/', '/api/work-permits',
+                    '/api/permits', '/api/analytics/', '/api/contractor', '/api/voice/settings', '/api/voice/routes',
+                    '/api/voice/projects', '/api/voice/reports', '/api/voice/stats', '/api/voice/rewards')
+COMPANY_REQUIRED_TEXT = ('Company account required. This tool is for registered companies. Register your company, '
+                         'or contact the SafeTrack Pro team at info@safetrackproglobal.com.')
+_COMPANY_FREE_TYPES = {'super_admin', 'safetypro', 'safety_pro', 'platform_owner'}
+_COMPANY_ONLY_BARE = {p.rstrip('/') for p in COMPANY_ONLY_API}
+
+
+def _user_has_company(u):
+    if u is None:
+        return False
+    if getattr(u, 'company_id', None):
+        return True
+    t = str(getattr(u, 'user_type', '') or getattr(u, 'role', '') or '').lower()
+    return t in _COMPANY_FREE_TYPES or bool(getattr(u, 'is_super_admin', False))
+
+
+def _company_only_path(path):
+    return path.startswith(COMPANY_ONLY_API) or path.rstrip('/') in _COMPANY_ONLY_BARE
+
+
+def _company_gate(f):
+    @wraps(f)
+    def gated(*args, **kwargs):
+        u = getattr(request, 'user', None)
+        if u is not None and request.method != 'OPTIONS' and _company_only_path(request.path) and not _user_has_company(u):
+            return jsonify({'success': False, 'error': COMPANY_REQUIRED_TEXT, 'code': 'COMPANY_REQUIRED',
+                            'contact': 'info@safetrackproglobal.com', 'register': '/signup?type=admin'}), 403
+        return f(*args, **kwargs)
+    return gated
+
+
+_jwt_required_base = jwt_required
+
+
+def jwt_required(f):  # noqa: F811  (wraps the login check above with the company gate)
+    return _jwt_required_base(_company_gate(f))
+
+
 def safetypro_required(f):
     """Platform (SafetyPro) team only. The permission check runs BEFORE the route body.
     (The old version executed the route first and only replaced the response with a 403.)"""
@@ -8682,7 +8728,7 @@ def _expected_payment_amount(payment):
         price, currency, err = _resolve_server_price(
             SimpleNamespace(country=_normalize_country_name(country)), payment.plan, payment.duration)
         if err is None and price and (currency or '').upper() == (payment.currency or '').upper():
-            expected = max(expected, float(price))
+            expected = max(expected, float(_promo_expected(payment, price)))
         # company plans: an old checkout link must not undercut the price agreed now
         company = _billing_company(User.query.get(payment.user_id)) if payment.user_id else None
         quote = _active_quote(company.id) if company is not None else None
@@ -29660,6 +29706,12 @@ def confirm_manual_payment():
 
         # 🔒 Flag (for the verifying admin) any amount below the real plan price
         expected_amount, expected_currency, _price_error = _resolve_server_price(current_user, plan, duration)
+        if str(data.get('promo_code') or '').strip():
+            p_amount, p_currency, p_info, p_err = _promo_price(current_user, plan, duration, data.get('promo_code'))
+            if p_err:
+                return p_err
+            expected_amount, expected_currency = p_amount, p_currency
+            user_notes = (f"[PROMO {p_info['code']} -{p_info['pct']}%: list price {p_currency} {p_info['list_amount']:,.2f}] " + (user_notes or '')).strip()
         if expected_amount and (amount + 0.01 < expected_amount or (expected_currency or '').upper() != currency):
             user_notes = (f"[CHECK AMOUNT] Plan price is {expected_currency} {expected_amount:,.2f}; "
                           f"customer reported {currency} {amount:,.2f}. " + (user_notes or '')).strip()
@@ -127394,8 +127446,8 @@ def get_plans_pricing():
             pricing[plan_id] = {
                 'label': config['label'],
                 '1_month': config['price_usd'],
-                '6_month': round(config['price_usd'] * 5, 2) if isinstance(config['price_usd'], (int, float)) else 'Custom',
-                '1_year': round(config['price_usd'] * 9, 2) if isinstance(config['price_usd'], (int, float)) else 'Custom',
+                '6_month': round(config['price_usd'] * 6 * 0.9) if isinstance(config['price_usd'], (int, float)) else 'Custom',
+                '1_year': round(config['price_usd'] * 12 * 0.8) if isinstance(config['price_usd'], (int, float)) else 'Custom',
                 'currency': 'USD',
                 'features': config['features'],
                 'limits': config['limits'],
@@ -127649,7 +127701,7 @@ def create_paypal_payment():
         duration = data['duration']
 
         # 🔒 Never trust the client amount — price comes from COUNTRY_PRICING
-        amount, currency, price_error = _resolve_server_price(user, plan, duration)
+        amount, currency, promo_info, price_error = _promo_price(user, plan, duration, data.get('promo_code'))
         if price_error:
             return price_error
         currency = currency.upper()
@@ -127772,7 +127824,8 @@ def create_paypal_payment():
                     'paypal_amount': paypal_amount,
                     'original_currency': original_currency,
                     'original_amount': original_amount,
-                    'metadata': data.get('metadata', {})
+                    'metadata': data.get('metadata', {}),
+                    'promo': promo_info
                 }),
                 created_at=datetime.utcnow()
             )
@@ -128301,7 +128354,7 @@ def initialize_paystack_payment():
         duration = data['duration']
 
         # 🔒 Never trust the client amount — price comes from COUNTRY_PRICING
-        amount, currency, price_error = _resolve_server_price(user, plan, duration)
+        amount, currency, promo_info, price_error = _promo_price(user, plan, duration, data.get('promo_code'))
         if price_error:
             return price_error
 
@@ -128362,6 +128415,7 @@ def initialize_paystack_payment():
                 paystack_reference=reference,
                 payment_details=json.dumps({
                     'metadata': metadata,
+                    'promo': promo_info,
                     'mock': True
                 }),
                 created_at=datetime.utcnow()
@@ -128422,6 +128476,7 @@ def initialize_paystack_payment():
                     paystack_reference=response['data']['reference'],
                     payment_details=json.dumps({
                         'metadata': metadata,
+                        'promo': promo_info,
                         'gateway_response': response['data']
                     }),
                     created_at=datetime.utcnow()
@@ -158483,6 +158538,7 @@ def _complete_gateway_payment(payment, data, method):
                                                change_type='renewal' if old == payment.plan else 'upgrade',
                                                change_reason=f'Payment completed via {method}', effective_date=datetime.utcnow()))
             logger.info(f"Payment {payment.transaction_id} completed for user {user.id}: {payment.plan} until {ends:%Y-%m-%d}")
+        _promo_redeem(payment)
         db.session.commit()
     except Exception:
         db.session.rollback()         # the payment stays unsettled, so the next webhook or check tries again
@@ -179832,7 +179888,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -189783,6 +189839,240 @@ def og_flare_to_ghg_route(fid):
     f.ghg_entry_ids = json.dumps(ids)
     db.session.commit()
     return jsonify({'success': True, 'data': {'ghg_entry_ids': ids}}), 201
+
+
+# =====================================================================================
+# PROMO CODES (2026-12-15)
+# Discount codes created by the platform team. The server is the only place a code is checked and applied:
+# - percent off the LISTED price (never on a price agreed with a company: that is already negotiated);
+# - optional limits: plans, billing periods, start / expiry date, total uses;
+# - one use per user and per company (a company cannot reuse a code through another admin);
+# - the percentage is saved on the payment by the server, and the gateway amount check expects exactly that discount;
+# - a use is counted only when the payment is confirmed.
+# =====================================================================================
+PROMO_RX = re.compile(r'^[A-Z0-9][A-Z0-9-]{2,31}$')
+PROMO_PLANS = ('basic', 'pro', 'enterprise')
+PROMO_DURATIONS = ('1_month', '6_month', '1_year')
+
+
+class PromoCode(db.Model):
+    __tablename__ = 'promo_codes'
+    id = db.Column(db.Integer, primary_key=True)
+    code = db.Column(db.String(32), nullable=False, unique=True, index=True)
+    percent_off = db.Column(db.Integer, nullable=False)
+    plans = db.Column(db.String(60), nullable=False, default='')          # '' = every paid plan
+    durations = db.Column(db.String(40), nullable=False, default='')      # '' = every billing period
+    starts_at = db.Column(db.DateTime)
+    expires_at = db.Column(db.DateTime)
+    max_uses = db.Column(db.Integer)                                      # None = no total limit
+    used_count = db.Column(db.Integer, nullable=False, default=0)
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    note = db.Column(db.String(300))
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class PromoRedemption(db.Model):
+    __tablename__ = 'promo_redemptions'
+    id = db.Column(db.Integer, primary_key=True)
+    promo_id = db.Column(db.Integer, db.ForeignKey('promo_codes.id', ondelete='CASCADE'), nullable=False, index=True)
+    payment_id = db.Column(db.Integer, nullable=False, unique=True)
+    user_id = db.Column(db.Integer, index=True)
+    company_id = db.Column(db.Integer, index=True)
+    percent_off = db.Column(db.Integer, nullable=False)
+    list_amount = db.Column(db.Float)
+    paid_amount = db.Column(db.Float)
+    currency = db.Column(db.String(8))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _promo_dict(p):
+    return {'id': p.id, 'code': p.code, 'percent_off': p.percent_off, 'plans': [x for x in (p.plans or '').split(',') if x],
+            'durations': [x for x in (p.durations or '').split(',') if x], 'starts_at': _in_iso(p.starts_at), 'expires_at': _in_iso(p.expires_at),
+            'max_uses': p.max_uses, 'used_count': p.used_count or 0, 'active': bool(p.active), 'note': p.note, 'created_at': _in_iso(p.created_at)}
+
+
+def _promo_lookup(code, plan, duration, user):
+    """(PromoCode, None) when the code may be used for this plan by this user, else (None, message)."""
+    code = re.sub(r'\s+', '', str(code or '')).upper()
+    if not PROMO_RX.match(code):
+        return None, 'This promo code is not valid.'
+    p = PromoCode.query.filter_by(code=code).first()
+    now = datetime.utcnow()
+    if not p or not p.active:
+        return None, 'This promo code is not valid.'
+    if p.starts_at and now < p.starts_at:
+        return None, 'This promo code is not active yet.'
+    if p.expires_at and now > p.expires_at:
+        return None, 'This promo code has expired.'
+    if p.max_uses is not None and (p.used_count or 0) >= p.max_uses:
+        return None, 'This promo code has been fully used.'
+    if p.plans and plan not in p.plans.split(','):
+        return None, 'This promo code is not for this plan.'
+    if p.durations and duration not in p.durations.split(','):
+        return None, 'This promo code is not for this billing period.'
+    if user is not None and getattr(user, 'id', None):
+        cid = getattr(user, 'company_id', None)
+        used = PromoRedemption.query.filter(PromoRedemption.promo_id == p.id,
+                                            db.or_(PromoRedemption.user_id == user.id,
+                                                   *( [PromoRedemption.company_id == cid] if cid else []))).first()
+        if used:
+            return None, 'This promo code has already been used on this account.'
+    return p, None
+
+
+def _promo_price(user, plan, duration, code):
+    """Server price with an optional promo code: (amount, currency, promo_info or None, error_response)."""
+    amount, currency, err = _resolve_server_price(user, plan, duration)
+    if err or not code or not str(code).strip():
+        return amount, currency, None, err
+    company = _billing_company(user)
+    if company is not None:
+        quote = _active_quote(company.id)
+        if quote and quote.amount and quote.plan == plan:
+            return None, None, None, (jsonify({'error': 'Your company already has an agreed price, so promo codes do not apply.',
+                                               'code': 'PROMO_NOT_ALLOWED'}), 400)
+    p, msg = _promo_lookup(code, plan, duration, user)
+    if not p:
+        return None, None, None, (jsonify({'error': msg, 'code': 'PROMO_INVALID'}), 400)
+    paid = round(float(amount) * (100 - int(p.percent_off)) / 100.0, 2)
+    if paid <= 0:
+        return None, None, None, (jsonify({'error': 'This promo code is not valid.', 'code': 'PROMO_INVALID'}), 400)
+    return paid, currency, {'promo_id': p.id, 'code': p.code, 'pct': int(p.percent_off), 'list_amount': float(amount)}, None
+
+
+def _promo_expected(payment, server_price):
+    """Discounted server price when the server saved a promo on this payment, else the server price."""
+    promo = _payment_details(payment).get('promo') if payment is not None else None
+    if isinstance(promo, dict) and isinstance(promo.get('pct'), int) and 0 < promo['pct'] < 100:
+        return round(float(server_price) * (100 - promo['pct']) / 100.0, 2)
+    return server_price
+
+
+def _promo_redeem(payment):
+    """Count a promo use once the payment is confirmed (called inside the completion transaction)."""
+    promo = _payment_details(payment).get('promo')
+    if not isinstance(promo, dict) or not promo.get('promo_id'):
+        return
+    if PromoRedemption.query.filter_by(payment_id=payment.id).first():
+        return
+    owner = db.session.get(User, payment.user_id) if payment.user_id else None
+    db.session.add(PromoRedemption(promo_id=promo['promo_id'], payment_id=payment.id, user_id=payment.user_id,
+                                   company_id=getattr(owner, 'company_id', None), percent_off=int(promo.get('pct') or 0),
+                                   list_amount=promo.get('list_amount'), paid_amount=payment.amount, currency=payment.currency))
+    PromoCode.query.filter_by(id=promo['promo_id']).update({'used_count': PromoCode.used_count + 1}, synchronize_session=False)
+
+
+@app.route('/api/billing/promo/check', methods=['POST'])
+@jwt_required
+@limiter.limit("20 per hour")
+def billing_promo_check():
+    """Show the discounted price before paying. Nothing is reserved."""
+    try:
+        user = _acct_db_user()
+        if not user:
+            return jsonify({'success': False, 'error': 'User not found'}), 404
+        b = request.get_json(silent=True) or {}
+        plan, duration = str(b.get('plan') or ''), str(b.get('duration') or '')
+        if plan not in PROMO_PLANS or duration not in PROMO_DURATIONS:
+            return jsonify({'success': False, 'error': 'Choose a plan and billing period first.'}), 400
+        amount, currency, info, err = _promo_price(user, plan, duration, b.get('code'))
+        if err:
+            body, status = err
+            out = body.get_json() or {}
+            return jsonify({'success': False, 'error': out.get('error') or 'This promo code is not valid.', 'code': out.get('code')}), status
+        if not info:
+            return jsonify({'success': False, 'error': 'Type a promo code.'}), 400
+        return jsonify({'success': True, 'data': {'code': info['code'], 'percent_off': info['pct'], 'list_amount': info['list_amount'],
+                                                  'amount': amount, 'currency': currency}})
+    except Exception as e:
+        logging.exception('promo check failed')
+        return jsonify({'success': False, 'error': 'Could not check the code. Please try again.'}), 500
+
+
+@app.route('/api/admin/promo-codes', methods=['GET', 'POST'])
+@safetypro_required
+def admin_promo_codes():
+    try:
+        if request.method == 'GET':
+            rows = PromoCode.query.order_by(PromoCode.created_at.desc()).limit(500).all()
+            return jsonify({'success': True, 'data': [_promo_dict(p) for p in rows]})
+        return _promo_save(None)
+    except Exception:
+        db.session.rollback()
+        logging.exception('promo codes')
+        return jsonify({'success': False, 'error': 'Could not save the promo code.'}), 500
+
+
+@app.route('/api/admin/promo-codes/<int:pid>', methods=['PUT'])
+@safetypro_required
+def admin_promo_code_edit(pid):
+    try:
+        p = db.session.get(PromoCode, pid)
+        if not p:
+            return jsonify({'success': False, 'error': 'Promo code not found'}), 404
+        return _promo_save(p)
+    except Exception:
+        db.session.rollback()
+        logging.exception('promo code edit')
+        return jsonify({'success': False, 'error': 'Could not save the promo code.'}), 500
+
+
+def _promo_save(p):
+    b = request.get_json(silent=True) or {}
+    new = p is None
+    try:
+        if new:
+            code = re.sub(r'\s+', '', str(b.get('code') or '')).upper()
+            if not PROMO_RX.match(code):
+                raise ValueError('Code: 3 to 32 letters, numbers or dashes, starting with a letter or number.')
+            if PromoCode.query.filter_by(code=code).first():
+                raise ValueError('This code already exists.')
+            p = PromoCode(code=code, used_count=0, created_by=getattr(getattr(request, 'user', None), 'id', None))
+        if new or 'percent_off' in b:
+            pct = b.get('percent_off')
+            if isinstance(pct, bool) or not isinstance(pct, (int, float)) or int(pct) != pct or not 1 <= int(pct) <= 90:
+                raise ValueError('Percent off must be a whole number from 1 to 90.')
+            p.percent_off = int(pct)
+        if new or 'plans' in b:
+            plans = b.get('plans') or []
+            if not isinstance(plans, list) or any(x not in PROMO_PLANS for x in plans):
+                raise ValueError('Plans must be basic, pro or enterprise.')
+            p.plans = ','.join(x for x in PROMO_PLANS if x in plans)
+        if new or 'durations' in b:
+            durs = b.get('durations') or []
+            if not isinstance(durs, list) or any(x not in PROMO_DURATIONS for x in durs):
+                raise ValueError('Billing periods must be 1_month, 6_month or 1_year.')
+            p.durations = ','.join(x for x in PROMO_DURATIONS if x in durs)
+        for key in ('starts_at', 'expires_at'):
+            if new or key in b:
+                v = b.get(key)
+                if v in (None, ''):
+                    setattr(p, key, None)
+                else:
+                    d = _gx_date(v, key.replace('_', ' '))
+                    setattr(p, key, datetime.combine(d, datetime.min.time()) + (timedelta(days=1) if key == 'expires_at' else timedelta(0)))
+        if p.starts_at and p.expires_at and p.expires_at <= p.starts_at:
+            raise ValueError('The expiry date must be after the start date.')
+        if new or 'max_uses' in b:
+            mu = b.get('max_uses')
+            if mu in (None, ''):
+                p.max_uses = None
+            elif isinstance(mu, bool) or not isinstance(mu, int) or not 1 <= mu <= 100000:
+                raise ValueError('Maximum uses must be a whole number from 1 to 100000, or empty for no limit.')
+            else:
+                p.max_uses = mu
+        if 'active' in b:
+            p.active = bool(b.get('active'))
+        if new or 'note' in b:
+            p.note = _rc_text(b.get('note'), 300) or None
+    except ValueError as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 400
+    if new:
+        db.session.add(p)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _promo_dict(p)}), 201 if new else 200
 
 
 # =====================================================================================================
