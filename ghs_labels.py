@@ -692,6 +692,250 @@ GHS_P = {
 "P503": "Refer to manufacturer/supplier... for information on disposal/recovery/recycling."
 }
 
+# French: official text of the UN GHS Rev. 10 (ST/SG/AC.10/30/Rev.10, French edition, Annex 3), UN Digital Library.
+# Drafting notes "(indiquer ...)" removed; codes not in Rev. 10 fall back to English.
+GHS_FR = {
+"H204": "Danger d’incendie ou de projection",
+"H206": "Danger d’incendie, d’effet de souffle ou de projection ; risque accru d’explosion en cas de diminution de l’agent flegmatisant",
+"H207": "Danger d’incendie ou de projection ; risque accru d’explosion en cas de diminution de l’agent flegmatisant",
+"H208": "Danger d’incendie ; risque accru d’explosion en cas de diminution de l’agent flegmatisant",
+"H209": "Explosif",
+"H210": "Très sensible",
+"H211": "Potentiellement sensible",
+"H220": "Gaz extrêmement inflammable",
+"H221": "Gaz inflammable",
+"H222": "Aérosol extrêmement inflammable",
+"H223": "Aérosol inflammable",
+"H224": "Liquide et vapeurs extrêmement inflammables",
+"H225": "Liquide et vapeurs très inflammables",
+"H226": "Liquide et vapeurs inflammables",
+"H227": "Liquide combustible",
+"H228": "Matière solide inflammable",
+"H229": "Récipient sous pression : peut éclater sous l’effet de la chaleur",
+"H230": "Peut exploser même en l’absence d’air",
+"H231": "Peut exploser même en l’absence d’air à une pression et/ou température élevée(s)",
+"H232": "Peut s’enflammer spontanément au contact de l’air",
+"H240": "Peut exploser sous l’effet de la chaleur",
+"H241": "Peut s’enflammer ou exploser sous l’effet de la chaleur",
+"H242": "Peut s’enflammer sous l’effet de la chaleur",
+"H250": "S’enflamme spontanément au contact de l’air",
+"H251": "Matière auto-échauffante ; peut s’enflammer",
+"H252": "Matière auto-échauffante en grandes quantités ; peut s’enflammer",
+"H260": "Dégage au contact de l’eau des gaz inflammables qui peuvent s’enflammer spontanément",
+"H261": "Dégage au contact de l’eau des gaz inflammables",
+"H270": "Peut provoquer ou aggraver un incendie ; comburant",
+"H271": "Peut provoquer un incendie ou une explosion ; comburant puissant",
+"H272": "Peut aggraver un incendie ; comburant",
+"H280": "Contient un gaz sous pression ; peut exploser sous l’effet de la chaleur",
+"H281": "Contient un gaz réfrigéré ; peut causer des brûlures ou blessures cryogéniques",
+"H282": "Produit chimique sous pression extrêmement inflammable : peut exploser sous l’effet de la chaleur",
+"H283": "Produit chimique sous pression inflammable : peut exploser sous l’effet de la chaleur",
+"H284": "Produit chimique sous pression : peut exploser sous l’effet de la chaleur",
+"H290": "Peut être corrosif pour les métaux",
+"H300": "Mortel en cas d’ingestion",
+"H301": "Toxique en cas d’ingestion",
+"H302": "Nocif en cas d’ingestion",
+"H303": "Peut être nocif en cas d’ingestion",
+"H304": "Peut être mortel en cas d’ingestion et de pénétration dans les voies respiratoires",
+"H305": "Peut être nocif en cas d’ingestion et de pénétration dans les voies respiratoires",
+"H310": "Mortel par contact cutané",
+"H311": "Toxique par contact cutané",
+"H312": "Nocif par contact cutané",
+"H313": "Peut être nocif par contact cutané",
+"H314": "Provoque de graves brûlures de la peau et de graves lésions des yeux",
+"H315": "Provoque une irritation cutanée",
+"H316": "Provoque une légère irritation cutanée",
+"H317": "Peut provoquer une allergie cutanée",
+"H318": "Provoque de graves lésions des yeux",
+"H319": "Provoque une sévère irritation des yeux",
+"H320": "Provoque une irritation des yeux",
+"H330": "Mortel par inhalation",
+"H331": "Toxique par inhalation",
+"H332": "Nocif par inhalation",
+"H333": "Peut être nocif par inhalation",
+"H334": "Peut provoquer des symptômes allergiques ou d'asthme ou des difficultés respiratoires par inhalation",
+"H335": "Peut irriter les voies respiratoires",
+"H336": "Peut provoquer somnolence ou des vertiges",
+"H340": "Peut induire des anomalies génétiques",
+"H341": "Susceptible d'induire des anomalies génétiques",
+"H350": "Peut provoquer le cancer",
+"H351": "Susceptible de provoquer le cancer",
+"H360": "Peut nuire à la fertilité ou au fœtus",
+"H361": "Susceptible de nuire à la fertilité ou au fœtus",
+"H362": "Peut être nocif pour les bébés nourris au lait maternel",
+"H370": "Risque avéré d’effets graves pour les organes (ou indiquer tous les organes affectés, s’ils sont connus)",
+"H371": "Risque présumé d’effets graves pour les organes (ou indiquer tous les organes affectés, s’ils sont connus)",
+"H372": "Risque avéré d’effets graves pour les organes à la suite d’expositions répétées ou d’une exposition prolongée",
+"H373": "Risque présumé d’effets graves pour les organes à la suite d’expositions répétées ou d’une exposition prolongée",
+"H300+H310": "Mortel par ingestion ou par contact cutané",
+"H300+H330": "Mortel par ingestion ou par inhalation",
+"H310+H330": "Mortel par contact cutané ou par inhalation",
+"H300+H310+H330": "Mortel par ingestion, par contact cutané ou par inhalation",
+"H301+H311": "Toxique par ingestion ou par contact cutané",
+"H301+H331": "Toxique par ingestion ou par inhalation",
+"H311+H331": "Toxique par contact cutané ou par inhalation",
+"H301+H311+H331": "Toxique par ingestion, par contact cutané ou par inhalation",
+"H302+H312": "Nocif en cas d’ingestion ou de contact cutané",
+"H302+H332": "Nocif en cas d’ingestion ou d’inhalation",
+"H312+H332": "Nocif en cas de contact cutané ou d’inhalation",
+"H302+H312+H332": "Nocif en cas d’ingestion, de contact cutané ou d’inhalation",
+"H303+H313": "Peut être nocif en cas d’ingestion ou de contact cutané",
+"H303+H333": "Peut être nocif en cas d’ingestion ou d’inhalation",
+"H313+H333": "Peut être nocif en cas de contact cutané ou d’inhalation",
+"H303+H313+H333": "Peut être nocif en cas d’ingestion, de contact cutané ou d’inhalation",
+"H315+H319": "Provoque une irritation de la peau et une sévère irritation des yeux a",
+"H315+H320": "Provoque une irritation de la peau et des yeux a",
+"H400": "Très toxique pour les organismes aquatiques",
+"H401": "Toxique pour les organismes aquatiques",
+"H402": "Nocif pour les organismes aquatiques",
+"H410": "Très toxique pour les organismes aquatiques, entraîne des effets à long terme",
+"H411": "Toxique pour les organismes aquatiques, entraîne des effets à long terme",
+"H412": "Nocif pour les organismes aquatiques, entraîne des effets à long terme",
+"H413": "Peut être nocif à long terme pour les organismes aquatiques",
+"H420": "Nuit à la santé publique et à l’environnement en détruisant l’ozone dans la haute atmosphère",
+"P101": "En cas de consultation d’un médecin, garder à disposition le récipient ou l’étiquette.",
+"P102": "Tenir hors de portée des enfants.",
+"P103": "Lire attentivement et appliquer toutes les instructions.",
+"P203": "Se procurer, lire et appliquer toutes les instructions de sécurité avant utilisation.",
+"P210": "Tenir à l’écart de la chaleur, des surfaces chaudes, des étincelles, des flammes nues et de toute autre source d’ignition. Ne pas fumer.",
+"P211": "Ne pas vaporiser sur une flamme nue ou sur toute autre source d'ignition.",
+"P212": "Éviter l’échauffement en milieu confiné ou la diminution de l’agent flegmatisant.",
+"P220": "Tenir à l'écart des vêtements et d’autres matières combustibles.",
+"P222": "Ne pas laisser au contact de l’air.",
+"P223": "Éviter tout contact avec l'eau.",
+"P230": "Maintenir dilué dans…",
+"P231": "Manipuler et stocker le contenu sous gaz inerte/...",
+"P232": "Protéger de l'humidité.",
+"P233": "Maintenir le récipient fermé de manière étanche.",
+"P234": "Conserver uniquement dans l’emballage d'origine.",
+"P235": "Tenir au frais.",
+"P236": "Conserver uniquement dans l’emballage d’origine ; Division … dans la configuration de transport.",
+"P240": "Mise à la terre et liaison équipotentielle du récipient et du matériel de réception.",
+"P241": "Utiliser du matériel [électrique/de ventilation/d'éclairage/…] antidéflagrant",
+"P242": "Utiliser d'outils ne produisant pas des étincelles.",
+"P243": "Prendre des mesures contre les décharges électrostatiques.",
+"P244": "Tenir les soupapes et les accessoires exempts d'huile et de graisse.",
+"P250": "Éviter les abrasions/les chocs/les frottements/....",
+"P251": "Ne pas perforer ni brûler, même après usage.",
+"P260": "Ne pas respirer les poussières/fumées/gaz/brouillards/vapeurs/ aérosols.",
+"P261": "Éviter de respirer les poussières/fumées/gaz/brouillards/ vapeurs/aérosols.",
+"P262": "Éviter tout contact avec les yeux, la peau ou les vêtements.",
+"P263": "Éviter tout contact avec la substance au cours de la grossesse et pendant l'allaitement.",
+"P264": "Se laver les mains [et ...] soigneusement après manipulation.",
+"P265": "Ne pas se toucher les yeux",
+"P270": "Ne pas manger, boire ou fumer en manipulant ce produit.",
+"P271": "Utiliser seulement en plein air avec une ventilation suffisante.",
+"P272": "Les vêtements de travail contaminés ne devraient pas sortir du lieu de travail.",
+"P273": "Éviter le rejet dans l'environnement.",
+"P280": "Porter des gants de protection/des vêtements de protection/un équipement de protection des yeux/du visage/auditive/...",
+"P282": "Porter des gants isolants contre le froid et un équipement de protection du visage ou des yeux.",
+"P283": "Porter des vêtements résistant au feu ou à retard de flamme.",
+"P284": "Lorsque la ventilation du local est insuffisante porter un équipement de protection respiratoire.",
+"P231+P232": "Manipuler et stocker le contenu sous gaz inerte/.... Protéger de l'humidité.",
+"P264+P265": "Se laver les mains [et...] soigneusement après manipulation. Ne pas se toucher les yeux.",
+"P301": "EN CAS D'INGESTION :",
+"P302": "EN CAS DE CONTACT AVEC LA PEAU :",
+"P303": "EN CAS DE CONTACT AVEC LA PEAU (ou les cheveux) :",
+"P304": "EN CAS D'INHALATION :",
+"P305": "EN CAS DE CONTACT AVEC LES YEUX :",
+"P306": "EN CAS DE CONTACT AVEC LES VÊTEMENTS :",
+"P308": "EN CAS d'exposition prouvée ou suspectée :",
+"P316": "Demander immédiatement une aide médicale d’urgence.",
+"P317": "Demander une aide médicale.",
+"P318": "EN CAS d'exposition prouvée ou suspectée, demander un avis médical.",
+"P319": "Demander une aide médicale en cas de malaise.",
+"P320": "Un traitement spécifique est urgent (voir… sur cette étiquette).",
+"P321": "Traitement spécifique (voir … sur cette étiquette).",
+"P330": "Rincer la bouche.",
+"P331": "Ne PAS faire vomir.",
+"P332": "En cas d’irritation cutanée :",
+"P333": "En cas d'irritation ou d’éruption cutanée :",
+"P334": "Rincer à l'eau fraîche[ou poser une compresse humide].",
+"P335": "Enlever avec précaution les particules déposées sur la peau.",
+"P336": "Dégeler immédiatement les parties gelées avec de l'eau tiède. Ne pas frotter les zones touchées.",
+"P337": "Si l'irritation des yeux persiste :",
+"P338": "Enlever les lentilles de contact si la victime en porte et si elles peuvent être facilement enlevées. Continuer à rincer.",
+"P340": "Transporter la personne à l'extérieur et la maintenir dans une position où elle peut confortablement respirer.",
+"P342": "En cas de symptômes respiratoires :",
+"P351": "Rincer avec précaution à l'eau pendant plusieurs minutes.",
+"P352": "Laver abondamment à l'eau/…",
+"P353": "Rincer les zones touchées à l'eau [ou se doucher].",
+"P354": "Rincer immédiatement à l’eau pendant plusieurs minutes.",
+"P360": "Rincer immédiatement et abondamment avec de l'eau les vêtements contaminés et la peau avant de les enlever.",
+"P361": "Enlever immédiatement tous les vêtements contaminés.",
+"P362": "Enlever les vêtements contaminés.",
+"P363": "Laver les vêtements contaminés avant réutilisation.",
+"P364": "Et les laver avant réutilisation",
+"P370": "En cas d'incendie :",
+"P371": "En cas d'incendie important et s'il s'agit de grandes quantités :",
+"P372": "Risque d'explosion.",
+"P373": "NE PAS combattre l'incendie lorsque le feu atteint les explosifs.",
+"P375": "Combattre l’incendie à distance à cause du risque d'explosion.",
+"P376": "Obturer la fuite si cela peut se faire sans danger.",
+"P377": "Fuite de gaz enflammé : Ne pas éteindre si la fuite ne peut pas être arrêtée sans danger.",
+"P378": "Utiliser… pour l'extinction.",
+"P380": "Évacuer la zone.",
+"P381": "En cas de fuite, éliminer toutes les sources d'ignition.",
+"P390": "Absorber toute substance répandue pour éviter qu'elle attaque les matériaux environnants.",
+"P391": "Recueillir le produit répandu.",
+"P301+P316": "EN CAS D'INGESTION : Demander immédiatement une aide médicale d’urgence.",
+"P301+P317": "EN CAS D'INGESTION : Demander une aide médicale",
+"P302+P317": "EN CAS DE CONTACT AVEC LA PEAU : Demander une aide médicale.",
+"P302+P334": "EN CAS DE CONTACT AVEC LA PEAU : Rincer à l'eau fraîche ou poser une compresse humide.",
+"P302+P352": "EN CAS DE CONTACT AVEC LA PEAU : Laver abondamment à l'eau/...",
+"P304+P317": "EN CAS D'INHALATION : Demander une aide médicale.",
+"P304+P340": "EN CAS D'INHALATION : Transporter la personne à l'extérieur et la maintenir dans une position où elle peut confortablement respirer.",
+"P306+P360": "EN CAS DE CONTACT AVEC LES VÊTEMENTS : Rincer immédiatement et abondamment avec de l'eau les vêtements contaminés et la peau avant de les enlever.",
+"P308+P316": "EN CAS d'exposition prouvée ou suspectée : Demander immédiatement une aide médicale d’urgence.",
+"P333+P317": "En cas d'irritation ou d’éruption cutanée : Demander une aide médicale.",
+"P336+P317": "Dégeler immédiatement les parties gelées avec de l’eau tiède. Ne pas frotter les zones touchées. Demander une aide médicale.",
+"P337+P317": "Si l'irritation des yeux persiste : Demander une aide médicale.",
+"P342+P316": "En cas de symptômes respiratoires : Demander immédiatement une aide médicale d’urgence.",
+"P361+P364": "Enlever immédiatement tous les vêtements contaminés et les laver avant réutilisation.",
+"P362+P364": "Enlever les vêtements contaminés et les laver avant réutilisation.",
+"P370+P376": "En cas d'incendie : Obturer la fuite si cela peut se faire sans danger.",
+"P370+P378": "En cas d'incendie : Utiliser… pour l'extinction.",
+"P301+P330+P331": "EN CAS D'INGESTION : Rincer la bouche. Ne PAS faire vomir.",
+"P302+P335+P334": "EN CAS DE CONTACT AVEC LA PEAU : Enlever avec précaution les particules déposées sur la peau et rincer à l'eau fraîche [ou poser une compresse humide].",
+"P302+P361+P354": "EN CAS DE CONTACT AVEC LA PEAU : Enlever immédiatement tous les vêtements contaminés. Rincer immédiatement à l’eau pendant plusieurs minutes",
+"P303+P361+P353": "EN CAS DE CONTACT AVEC LA PEAU (ou les cheveux) : Enlever immédiatement tous les vêtements contaminés. Rincer les zones touchées à l'eau [ou se doucher].",
+"P305+P351+P338": "EN CAS DE CONTACT AVEC LES YEUX : Rincer avec précaution à l'eau pendant plusieurs minutes. Enlever les lentilles de contact si la victime en porte et si elles peuvent être facilement enlevées. Continuer à rincer.",
+"P305+P354+P338": "EN CAS DE CONTACT AVEC LES YEUX : Rincer immédiatement à l'eau pendant plusieurs minutes. Enlever les lentilles de contact si la victime en porte et si elles peuvent être facilement enlevées. Continuer à rincer.",
+"P370+P380+P375": "En cas d'incendie : Évacuer la zone. Combattre l’incendie à distance à cause du risque d'explosion.",
+"P371+P380+P375": "En cas d'incendie important et s'il s'agit de grandes quantités : Évacuer la zone. Combattre l’incendie à distance à cause du risque d'explosion.",
+"P370+P372+P380+P373": "En cas d'incendie : Risque d’explosion. Évacuer la zone. NE PAS combattre l’incendie lorsque le feu atteint les explosifs.",
+"P401": "Stocker conformément à…",
+"P402": "Stocker dans un endroit sec.",
+"P403": "Stocker dans un endroit bien ventilé.",
+"P404": "Stocker dans un récipient fermé.",
+"P405": "Garder sous clef.",
+"P406": "Stocker dans un récipient résistant à la corrosion/… avec doublure intérieure.",
+"P407": "Maintenir un intervalle d'air entre les piles ou les palettes",
+"P410": "Protéger du rayonnement solaire.",
+"P411": "Stocker à une température ne dépassant pas … °C/…°F",
+"P412": "Ne pas exposer à une température supérieure à 50 °C/122 °F",
+"P413": "Stocker les quantités en vrac de plus de …kg/…lb à une température ne dépassant pas ...°C/…°F.",
+"P420": "Stocker séparément.",
+"P402+P404": "Stocker dans un endroit sec. Stocker dans un récipient fermé.",
+"P403+P233": "Stocker dans un endroit bien ventilé. Maintenir le récipient fermé de manière étanche.",
+"P403+P235": "Stocker dans un endroit bien ventilé. Tenir au frais.",
+"P410+P403": "Protéger du rayonnement solaire. Stocker dans un endroit bien ventilé.",
+"P410+P412": "Protéger du rayonnement solaire. Ne pas exposer à une température supérieure à 50 °C/122 °F",
+"P501": "Éliminer le contenu/récipient dans…",
+"P502": "Se reporter au fabricant ou au fournisseur pour des informations concernant la récupération ou le recyclage",
+"P503": "Se reporter au fabricant/fournisseur/… pour des informations concernant l’élimination/la récupération/le recyclage."
+}
+GHS_SIGNAL = {'fr': {'Danger': 'Danger', 'Warning': 'Attention'}}
+GHS_PICTO_NAMES = {'fr': {'GHS01': 'Explosif', 'GHS02': 'Inflammable', 'GHS03': 'Comburant', 'GHS04': 'Gaz sous pression', 'GHS05': 'Corrosif',
+                          'GHS06': 'Toxicité aiguë (grave)', 'GHS07': 'Nocif / irritant', 'GHS08': 'Danger grave pour la santé', 'GHS09': "Dangereux pour l'environnement"}}
+LANGS = {'en': 'English', 'fr': 'Français'}
+_UI = {'en': {'more_h': 'More hazards: see the SDS.', 'more_p': 'More precautions: see the SDS.', 'read': 'Read the safety data sheet before use.',
+              'supplier': 'Supplier', 'emergency': 'Emergency', 'decanted': 'Decanted on ____/____/______  by ________________',
+              'secondary': 'Secondary container label. Read the SDS.', 'scan': 'Scan for the SDS.', 'code': 'Code'},
+       'fr': {'more_h': 'Autres dangers : voir la FDS.', 'more_p': 'Autres conseils : voir la FDS.', 'read': 'Lire la fiche de données de sécurité avant utilisation.',
+              'supplier': 'Fournisseur', 'emergency': 'Urgence', 'decanted': 'Transvasé le ____/____/______  par ________________',
+              'secondary': 'Étiquette de récipient secondaire. Lire la FDS.', 'scan': 'Scanner pour la FDS.', 'code': 'Code'}}
+
 
 # ---------------------------------------------------------------- label drawing (PyMuPDF)
 import io as _io
@@ -708,8 +952,10 @@ def _pic(code):
     return _PIC_PDF[code]
 
 
-def statement(code):
+def statement(code, lang='en'):
     code = (code or '').strip().upper()
+    if lang == 'fr' and code in GHS_FR:
+        return GHS_FR[code]
     if code in GHS_H:
         return GHS_H[code]['text']
     if code in GHS_P:
@@ -717,9 +963,20 @@ def statement(code):
     return ''
 
 
+_LATIN1 = str.maketrans({'\u2019': "'", '\u2018': "'", '\u201c': '"', '\u201d': '"', '\u2026': '...', '\u2212': '-', '\u2013': '-', '\u2014': '-',
+                         '\u0153': 'oe', '\u0152': 'OE', '\u00a0': ' ', '\u202f': ' ', '\u2264': '<=', '\u2265': '>='})
+
+
+def _l1(text):
+    """The built-in label font covers Latin-1 only: map typographic characters to plain ones."""
+    t = str(text or '').translate(_LATIN1)
+    return t.encode('latin-1', 'replace').decode('latin-1')
+
+
 def _fit(page, rect, text, size, minsize, bold=False, align=0):
     """Write text in rect, shrinking down to minsize. Returns True if it fitted."""
     import pymupdf as _mu
+    text = _l1(text)
     font = 'hebo' if bold else 'helv'
     s = size
     while s >= minsize:
@@ -752,7 +1009,8 @@ def _need(lines, width, size):
     return n * size * 1.25
 
 
-def _label(page, r, d, qr_png, company):
+def _label(page, r, d, qr_png, company, lang='en'):
+    T = _UI.get(lang, _UI['en'])
     import pymupdf as _mu
     W, Hh = r.width, r.height
     pad = max(6, min(W, Hh) * 0.035)
@@ -766,7 +1024,7 @@ def _label(page, r, d, qr_png, company):
     sub = ' | '.join(x for x in [d.get('product_code') and f"Code {d['product_code']}", d.get('cas_numbers') and 'CAS ' + ', '.join(d['cas_numbers']),
                                  d.get('un_number')] if x)
     if sub:
-        _fit(page, _mu.Rect(x0, y, x1, y + max(9, 16 * k)), sub, max(6, 10 * k), 5)
+        _fit(page, _mu.Rect(x0, y, x1, y + max(9, 16 * k)), sub.replace('Code ', T['code'] + ' '), max(6, 10 * k), 5)
         y += max(9, 16 * k)
     pics = [p for p in d.get('pictograms') or [] if p in GHS_SVG]
     if pics or d.get('signal_word'):
@@ -778,13 +1036,13 @@ def _label(page, r, d, qr_png, company):
         sx = x0 + len(pics) * (ps + 4) + 6
         if d.get('signal_word'):
             _fit(page, _mu.Rect(sx, y + ps / 2 - 14 * max(k, .5), x1, y + ps / 2 + 16 * max(k, .5)) if pics else _mu.Rect(x0, y, x1, y + 24 * max(k, .6)),
-                 d['signal_word'].upper(), max(10, 30 * k), 8, bold=True)
+                 GHS_SIGNAL.get(lang, {}).get(d['signal_word'], d['signal_word']).upper(), max(10, 30 * k), 8, bold=True)
         y += (ps if pics else 24 * max(k, .6)) + 4
     qr = max(36, 90 * k) if qr_png else 0
     foot_h = max(22, 46 * k) + (0 if small else 12 * k)
     bottom = y1 - max(foot_h, qr)
-    hs = [f"{c} {statement(c)}".strip() for c in d.get('hazard_statements') or []]
-    ps_ = [f"{c} {statement(c)}".strip() for c in d.get('precautionary') or []]
+    hs = [f"{c} {statement(c, lang)}".strip() for c in d.get('hazard_statements') or []]
+    ps_ = [f"{c} {statement(c, lang)}".strip() for c in d.get('precautionary') or []]
     body_h = bottom - y - 4
     if hs:
         fs = max(6, 12 * k)
@@ -793,19 +1051,19 @@ def _label(page, r, d, qr_png, company):
         _list_fit(page, _mu.Rect(x0, y, x1, y + hh), hs, fs, 4.5, 'More hazards: see the SDS.')
         y += hh + max(4, 8 * k)
     if ps_ and not small:
-        _list_fit(page, _mu.Rect(x0, y, x1, bottom - 2), ps_, max(5.5, 10 * k), 4.5, 'More precautions: see the SDS.')
+        _list_fit(page, _mu.Rect(x0, y, x1, bottom - 2), ps_, max(5.5, 10 * k), 4.5, T['more_p'])
     elif not hs:
-        _fit(page, _mu.Rect(x0, y, x1, bottom), 'Read the safety data sheet before use.', max(6, 11 * k), 5)
+        _fit(page, _mu.Rect(x0, y, x1, bottom), T['read'], max(6, 11 * k), 5)
     if qr_png:
         page.insert_image(_mu.Rect(x1 - qr, y1 - qr, x1, y1), stream=qr_png)
     tx1 = x1 - qr - 4
-    who = ' | '.join(x for x in [d.get('supplier') and f"Supplier: {d['supplier']}", d.get('emergency_phone') and f"Emergency: {d['emergency_phone']}"] if x)
-    foot = (who + '\n' if who else '') + ('' if small else 'Decanted on ____/____/______  by ________________\n') + \
-        (f"{company} - " if company and not small else '') + 'Secondary container label. Read the SDS.' + (' Scan for the SDS.' if qr_png else '')
+    who = ' | '.join(x for x in [d.get('supplier') and f"{T['supplier']}: {d['supplier']}", d.get('emergency_phone') and f"{T['emergency']}: {d['emergency_phone']}"] if x)
+    foot = (who + '\n' if who else '') + ('' if small else T['decanted'] + '\n') + \
+        (f"{company} - " if company and not small else '') + T['secondary'] + (' ' + T['scan'] if qr_png else '')
     _fit(page, _mu.Rect(x0, y1 - foot_h, tx1, y1), foot, max(5.5, 9 * k), 4.5)
 
 
-def make_labels(sheet, size='a6', copies=1, qr_url=None, company=''):
+def make_labels(sheet, size='a6', copies=1, qr_url=None, company='', lang='en'):
     """sheet: the SDS register dict (product_name, pictograms, signal_word, hazard_statements, precautionary, ...)."""
     import pymupdf as _mu
     cols, rows = SIZES.get(size, SIZES['a6'])
@@ -830,7 +1088,7 @@ def make_labels(sheet, size='a6', copies=1, qr_url=None, company=''):
         j = i % per
         c, rw = j % cols, j // cols
         r = _mu.Rect(m + c * (cw + gap), m + rw * (ch + gap), m + c * (cw + gap) + cw, m + rw * (ch + gap) + ch)
-        _label(page, r, sheet, qr_png, company)
+        _label(page, r, sheet, qr_png, company, lang if lang in LANGS else 'en')
     doc.set_metadata({'title': f"GHS label - {sheet.get('product_name', '')}", 'creator': 'SafeTrack Pro'})
     out = doc.tobytes(garbage=3, deflate=True)
     doc.close()

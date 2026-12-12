@@ -164380,6 +164380,8 @@ def _cs_watch_loop():
                 _cs_waste_reminders()
                 if '_sds_reminders' in globals():
                     _sds_reminders()
+                if '_sds_read_reminders' in globals():
+                    _sds_read_reminders()
         except Exception as e:
             logger.error(f'chemical reminder watcher: {e}')
         finally:
@@ -179892,7 +179894,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -190184,6 +190186,11 @@ class SdsSheet(db.Model):
     notes = db.Column(db.Text)
     legacy_item_id = db.Column(db.Integer)
     notified_on = db.Column(db.Date)
+    ingredients = db.Column(db.Text)            # JSON [{name, cas, percent}] from section 3 (2026-12-16 part 3)
+    shipping_name = db.Column(db.String(200))   # section 14
+    transport_class = db.Column(db.String(20))
+    packing_group = db.Column(db.String(5))
+    marine_pollutant = db.Column(db.Boolean)
     created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
@@ -190276,6 +190283,13 @@ def _sds_dict(s, today, links=None, names=None, full=False):
          'approved_at': _in_iso(s.approved_at), 'approved_by': (names or {}).get(s.approved_by),
          'supersedes_id': s.supersedes_id, 'superseded_by_id': s.superseded_by_id, 'has_qr': bool(s.public_token),
          'linked_items': links, 'flags': _sds_flags(s, today, links), 'updated_at': _in_iso(s.updated_at)}
+    try:
+        ingr = json.loads(s.ingredients) if s.ingredients else []
+    except ValueError:
+        ingr = []
+    d.update({'ingredients': ingr, 'shipping_name': s.shipping_name or '', 'transport_class': s.transport_class or '',
+              'packing_group': s.packing_group or '', 'marine_pollutant': s.marine_pollutant,
+              'regulatory': _sds_regulatory(d['hazard_statements']) if '_sds_regulatory' in globals() else []})
     if full:
         d.update({'ppe': s.ppe or '', 'first_aid': s.first_aid or '', 'storage': s.storage or '', 'notes': s.notes or '',
                   'public_token': s.public_token})
@@ -190351,6 +190365,7 @@ def _sds_identify(text):
     m = re.search(r'\b(?:version|revision\s+(?:no\.?|number))\s*[:\-–]?\s*([0-9][0-9.]{0,8})\b', t, re.I)
     found['version_label'] = m.group(1) if m else None
     rd = found.get('revision_date')
+    found.update(_sds_identify_more(t) if '_sds_identify_more' in globals() else {})
     found['revision_date_iso'] = None
     if rd:
         for fmt in ('%Y-%m-%d', '%d/%m/%Y', '%d.%m.%Y', '%d-%m-%Y', '%d %B %Y', '%d %b %Y', '%B %d, %Y', '%b %d, %Y', '%B %d %Y', '%d/%m/%y'):
@@ -190405,6 +190420,43 @@ def _sds_apply(s, data):
         s.revision_date = rd
     if 'review_due' in data:
         s.review_due = _sds_date(data.get('review_due'), 'Review due')
+    if 'shipping_name' in data:
+        s.shipping_name = _rc_text(data.get('shipping_name'), 200) or None
+    if 'transport_class' in data:
+        tc = _rc_text(data.get('transport_class'), 20)
+        if tc and not re.fullmatch(r'[1-9](\.[1-6])?[A-Z]?(\s*\(\s*[0-9.]+(\s*,\s*[0-9.]+)*\s*\))?', tc):
+            raise ValueError('Transport class: like 3, 2.1, 6.1 or 3 (6.1).')
+        s.transport_class = tc or None
+    if 'packing_group' in data:
+        pg = _rc_text(data.get('packing_group'), 5).upper()
+        if pg and pg not in ('I', 'II', 'III'):
+            raise ValueError('Packing group: I, II or III.')
+        s.packing_group = pg or None
+    if 'marine_pollutant' in data:
+        mp = data.get('marine_pollutant')
+        s.marine_pollutant = None if mp in (None, '') else str(mp).lower() in ('1', 'true', 'yes')
+    if 'ingredients' in data:
+        raw = data.get('ingredients')
+        if isinstance(raw, str):
+            try:
+                raw = json.loads(raw or '[]')
+            except ValueError:
+                raise ValueError('Ingredients could not be read.')
+        out = []
+        for x in (raw or [])[:40]:
+            if not isinstance(x, dict):
+                continue
+            nm = _rc_text(x.get('name'), 160)
+            cas = _rc_text(x.get('cas'), 15)
+            pct = _rc_text(x.get('percent'), 20)
+            if not nm and not cas:
+                continue
+            if cas and (not re.fullmatch(r'\d{2,7}-\d{2}-\d', cas) or not _cs_cas_ok(cas)):
+                raise ValueError(f'Ingredient CAS number {cas} does not pass the check digit.')
+            if pct and not re.fullmatch(r'[<>≤≥]?\s*\d{1,3}(\.\d+)?(\s*-\s*[<>≤≥]?\s*\d{1,3}(\.\d+)?)?\s*%?', pct):
+                raise ValueError(f'Percentage "{pct}": use a number or a range like 10-25 %.')
+            out.append({'name': nm, 'cas': cas, 'percent': pct})
+        s.ingredients = json.dumps(out) if out else None
     if 'request_due' in data:
         s.request_due = _sds_date(data.get('request_due'), 'Due date')
     s.updated_at = datetime.utcnow()
@@ -190453,6 +190505,8 @@ def _sds_approve(s, user, note=None):
             old.status, old.superseded_by_id, old.updated_at = 'superseded', s.id, datetime.utcnow()
             old.public_token = None
             _sds_event(old, 'superseded', user, f'Replaced by revision {s.revision_date.isoformat()}')
+            if 'SdsRead' in globals():
+                _sds_reask(old, s, user)
             for ln in SdsLink.query.filter_by(sds_id=old.id).all():
                 item = db.session.get(ChemItem, ln.item_id)
                 if item and item.company_id == s.company_id:
@@ -190534,7 +190588,8 @@ def sds_register_route():
             s.supersedes_id = old.id
             # a new revision starts from the identification of the one it replaces; what was sent overrides it
             for k in ('product_code', 'supplier', 'emergency_phone', 'cas_numbers', 'un_number', 'signal_word', 'pictograms',
-                      'hazard_statements', 'precautionary', 'ppe', 'first_aid', 'storage', 'language', 'country'):
+                      'hazard_statements', 'precautionary', 'ppe', 'first_aid', 'storage', 'language', 'country',
+                      'ingredients', 'shipping_name', 'transport_class', 'packing_group', 'marine_pollutant'):
                 if k not in data:
                     setattr(s, k, getattr(old, k))
     except (TypeError, ValueError) as e:
@@ -190623,6 +190678,11 @@ def sds_sheet_route(sid):
         d = _sds_dict(s, today, links.get(s.id, []), names, full=True)
         d['history'] = [{'action': e.action, 'note': e.note or '', 'by': names.get(e.user_id), 'at': _in_iso(e.created_at)} for e in ev]
         d['older_revisions'] = chain
+        if 'SdsRead' in globals():
+            d['reading'] = _sds_read_summary(s.id)
+            mine = SdsRead.query.filter_by(sds_id=s.id, user_id=user.id).first()
+            d['my_read_at'] = _in_iso(mine.read_at) if mine and mine.read_at else None
+            d['major_hazard'] = _sds_major_hazard(s.company_id, s.id)
         return jsonify({'success': True, 'data': d}), 200
     deny = _cs_staff_403(user)
     if deny:
@@ -190810,7 +190870,12 @@ def sds_public_route(token):
     out['company'] = getattr(company, 'name', '') or ''
     out['pictogram_names'] = {k: SDS_GHS[k] for k in d['pictograms'] if k in SDS_GHS}
     import ghs_labels
-    out['statements'] = {c: ghs_labels.statement(c) for c in d['hazard_statements'] + d['precautionary']}
+    lang = request.args.get('lang') if request.args.get('lang') in ghs_labels.LANGS else 'en'
+    out['statements'] = {c: ghs_labels.statement(c, lang) for c in d['hazard_statements'] + d['precautionary']}
+    out['languages'] = ghs_labels.LANGS
+    if lang != 'en':
+        out['pictogram_names'] = {k: ghs_labels.GHS_PICTO_NAMES[lang].get(k, v) for k, v in out['pictogram_names'].items()}
+        out['signal_word_local'] = ghs_labels.GHS_SIGNAL.get(lang, {}).get(out['signal_word'], out['signal_word'])
     return jsonify({'success': True, 'data': out}), 200
 
 
@@ -191032,10 +191097,13 @@ def sds_public_site_route(token):
     today = datetime.utcnow().date()
     data = [{k: v for k, v in _sds_dict(s, today, [], full=True).items() if k in keep} for s in sheets]
     import ghs_labels
+    lang = request.args.get('lang') if request.args.get('lang') in ghs_labels.LANGS else 'en'
     for d in data:
-        d['pictogram_names'] = {k: SDS_GHS[k] for k in d['pictograms'] if k in SDS_GHS}
-        d['statements'] = {c: ghs_labels.statement(c) for c in d['hazard_statements'] + d['precautionary']}
-    return jsonify({'success': True, 'data': {'company': company, 'location': row.location, 'sheets': data}}), 200
+        d['pictogram_names'] = {k: (ghs_labels.GHS_PICTO_NAMES[lang].get(k) if lang != 'en' else None) or SDS_GHS[k] for k in d['pictograms'] if k in SDS_GHS}
+        d['statements'] = {c: ghs_labels.statement(c, lang) for c in d['hazard_statements'] + d['precautionary']}
+        if lang != 'en':
+            d['signal_word_local'] = ghs_labels.GHS_SIGNAL.get(lang, {}).get(d['signal_word'], d['signal_word'])
+    return jsonify({'success': True, 'data': {'company': company, 'location': row.location, 'sheets': data, 'languages': ghs_labels.LANGS}}), 200
 
 
 @app.route('/api/public/sds-site/<token>/file/<int:sid>', methods=['GET'])
@@ -191132,7 +191200,8 @@ def sds_labels_route(sid):
     company = getattr(db.session.get(_TbtCompany, s.company_id), 'name', '') or ''
     qr = f"{_pay_frontend()}/sds/{s.public_token}" if s.public_token else None
     try:
-        pdf = ghs_labels.make_labels(d, size, copies, qr, company)
+        lang = request.args.get('lang') if request.args.get('lang') in ghs_labels.LANGS else 'en'
+        pdf = ghs_labels.make_labels(d, size, copies, qr, company, lang)
     except Exception as e:
         logger.error(f'ghs labels: {e}')
         return jsonify({'success': False, 'error': 'Could not make the labels.'}), 500
@@ -191148,7 +191217,245 @@ def sds_statements_route():
     """Wording of H and P codes (GHS Rev. 11) so the screen can show them in full."""
     import ghs_labels
     codes = [c.strip().upper() for c in (request.args.get('codes') or '').split(',') if c.strip()][:120]
-    return jsonify({'success': True, 'data': {c: ghs_labels.statement(c) for c in codes}}), 200
+    lang = request.args.get('lang') if request.args.get('lang') in ghs_labels.LANGS else 'en'
+    return jsonify({'success': True, 'data': {c: ghs_labels.statement(c, lang) for c in codes}, 'languages': ghs_labels.LANGS}), 200
+
+
+# =====================================================================================================
+# SDS REGISTER PART 3 (2026-12-16): read and acknowledge, regulatory flags, mixtures and transport.
+#   read     : a supervisor asks people (chosen, or everyone in the company) to read an approved sheet by a due date;
+#              each confirms "I have read it". A new approved revision asks the same people again.
+#   flags    : worked out from the sheet's own H statements (CMR, fatal / toxic, sensitisers, organ damage, aspiration,
+#              aquatic, physical hazards), each with what it means for the company. Seveso / PSM classification is shown
+#              when the linked chemical was classified in the Chemical workspace. No outside lists are claimed.
+#   section 3: ingredients with percentages; section 14: shipping name, class, packing group, marine pollutant.
+# DB: sds_reads + new sds_register columns -> sql/2026-12-16_sds_part3.sql (auto migration)
+# =====================================================================================================
+class SdsRead(db.Model):
+    __tablename__ = 'sds_reads'
+    __table_args__ = (db.UniqueConstraint('sds_id', 'user_id', name='uq_sds_reads_sheet_user'), {'extend_existing': True})
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    sds_id = db.Column(db.Integer, db.ForeignKey('sds_register.id', ondelete='CASCADE'), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True)
+    requested_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    requested_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    due_on = db.Column(db.Date)
+    read_at = db.Column(db.DateTime)
+    reminded_on = db.Column(db.Date)
+
+
+# (key, label, test on the set of H codes, what it means for the company)
+_SDS_REG_RULES = [
+    ('carcinogen', 'Carcinogen (may cause cancer)', lambda h: any(c.startswith(('H350', 'H351')) for c in h),
+     'Try to substitute it. Keep exposure as low as possible, record who is exposed, and consider health surveillance (many countries require it for category 1 carcinogens).'),
+    ('mutagen', 'Germ cell mutagen', lambda h: any(c.startswith(('H340', 'H341')) for c in h),
+     'Treat like a carcinogen: substitution first, closed handling, exposure records.'),
+    ('reprotoxic', 'Toxic to reproduction', lambda h: any(c.startswith(('H360', 'H361', 'H362')) for c in h),
+     'Assess the risk for pregnant and breastfeeding workers and anyone planning a family. Restrict their exposure.'),
+    ('fatal', 'Fatal if swallowed, in contact with skin or inhaled', lambda h: bool({'H300', 'H310', 'H330'} & h) or any(c.startswith(('H300+', 'H310+')) for c in h),
+     'Closed systems or local exhaust, a written safe method of work, antidote / first aid ready, trained users only.'),
+    ('toxic', 'Toxic (acute)', lambda h: bool({'H301', 'H311', 'H331'} & h),
+     'Engineering controls and suitable PPE; first aid instructions at the point of use.'),
+    ('resp_sensitiser', 'Respiratory sensitiser (asthma)', lambda h: 'H334' in h,
+     'Health surveillance for exposed workers is usually required; prevent inhalation; report symptoms.'),
+    ('skin_sensitiser', 'Skin sensitiser', lambda h: 'H317' in h,
+     'Avoid skin contact; suitable gloves; skin checks for regular users.'),
+    ('organ_damage', 'Damages organs (single or repeated exposure)', lambda h: bool({'H370', 'H371', 'H372', 'H373'} & h),
+     'Keep exposure below limits; consider exposure monitoring and health surveillance.'),
+    ('aspiration', 'Aspiration hazard (may be fatal if swallowed and enters airways)', lambda h: 'H304' in h,
+     'Never siphon by mouth; do not induce vomiting; keep in labelled containers only.'),
+    ('aquatic', 'Hazardous to the aquatic environment', lambda h: any(c in h for c in ('H400', 'H410', 'H411', 'H412', 'H413')),
+     'Bunded storage, spill kits, no discharge to drains; dispose of as hazardous waste.'),
+    ('explosive', 'Explosive', lambda h: any(c.startswith(('H200', 'H201', 'H202', 'H203', 'H204', 'H205', 'H230', 'H231')) for c in h),
+     'Licensed storage, quantity limits, no ignition sources, specialist handling.'),
+    ('flammable_extreme', 'Extremely flammable / pyrophoric', lambda h: bool({'H220', 'H221', 'H222', 'H224', 'H250'} & h),
+     'Hazardous-area controls (no ignition sources, earthing), flammables storage, hot work permit nearby.'),
+    ('water_reactive', 'Reacts with water to release flammable gas', lambda h: bool({'H260', 'H261'} & h),
+     'Keep dry; never use water on fires involving it; separate storage.'),
+    ('oxidiser', 'Oxidiser (intensifies fire)', lambda h: bool({'H270', 'H271', 'H272'} & h),
+     'Store away from flammables and combustibles; keep valves and fittings free of oil and grease.'),
+    ('pressure_gas', 'Gas under pressure', lambda h: bool({'H280', 'H281'} & h),
+     'Secure cylinders upright, protect valves, ventilated storage; cold burns PPE for refrigerated gases.'),
+]
+
+
+def _sds_regulatory(codes):
+    h = {re.sub(r'\s+', '', str(c)).upper() for c in codes or []}
+    return [{'key': k, 'label': lab, 'means': means} for k, lab, test, means in _SDS_REG_RULES if test(h)]
+
+
+def _sds_identify_more(t):
+    """Section 3 ingredients (CAS with a percentage on the same line) and section 14 transport details."""
+    out = {'ingredients': [], 'shipping_name': None, 'transport_class': None, 'packing_group': None, 'marine_pollutant': None}
+    seen = set()
+    for line in t.splitlines():
+        m = re.search(r'(\d{2,7}-\d{2}-\d)', line)
+        if not m or not _cs_cas_ok(m.group(1)) or m.group(1) in seen:
+            continue
+        pm = re.search(r'([<>≤≥]?\s*\d{1,3}(?:[.,]\d+)?\s*(?:-|–|to)\s*[<>≤≥]?\s*\d{1,3}(?:[.,]\d+)?\s*%|[<>≤≥]?\s*\d{1,3}(?:[.,]\d+)?\s*%)', line)
+        if not pm:
+            continue
+        name = re.sub(r'\s+', ' ', line[:m.start()]).strip(' :;|-\t') or ''
+        seen.add(m.group(1))
+        out['ingredients'].append({'name': name[:160], 'cas': m.group(1), 'percent': pm.group(1).replace('–', '-').replace(',', '.').replace(' to ', '-').strip()})
+        if len(out['ingredients']) >= 20:
+            break
+    m = re.search(r'(?:UN\s+)?proper\s+shipping\s+name\s*[:\-–]?\s*([^\n]{3,150})', t, re.I)
+    if m:
+        out['shipping_name'] = re.sub(r'\s+', ' ', m.group(1)).strip(' .:')[:200]
+    m = re.search(r'(?:transport\s+hazard\s+class(?:\(es\))?|hazard\s+class|class)\s*[:\-–]?\s*([1-9](?:\.[1-6])?)\b', t, re.I)
+    if m:
+        out['transport_class'] = m.group(1)
+    m = re.search(r'packing\s+group\s*[:\-–]?\s*(III|II|I)\b', t, re.I)
+    if m:
+        out['packing_group'] = m.group(1).upper()
+    m = re.search(r'marine\s+pollutant\s*[:\-–]?\s*(yes|no)\b', t, re.I)
+    if m:
+        out['marine_pollutant'] = m.group(1).lower() == 'yes'
+    return out
+
+
+def _sds_reask(old, new, user):
+    """A new revision is approved: everyone asked to read the old one is asked again (due in 14 days)."""
+    due = datetime.utcnow().date() + timedelta(days=14)
+    targets = []
+    for r in SdsRead.query.filter_by(sds_id=old.id).all():
+        if not SdsRead.query.filter_by(sds_id=new.id, user_id=r.user_id).first():
+            db.session.add(SdsRead(company_id=new.company_id, sds_id=new.id, user_id=r.user_id, requested_by=user.id, due_on=due))
+            targets.append(r.user_id)
+    if targets:
+        _sds_event(new, 'read_requested', user, f'{len(targets)} people asked again (new revision)')
+        users = _TbtUser.query.filter(_TbtUser.id.in_(targets)).all()
+        _in_notify([(u.id, getattr(u, 'email', None)) for u in users], f'New SDS revision to read: {new.product_name}',
+                   f'The safety data sheet for {new.product_name} has a new revision. Please read it by {due.isoformat()}.',
+                   '/hse-management/industry/chemical?tab=sds', 'medium')
+
+
+def _sds_read_summary(sid):
+    rows = SdsRead.query.filter_by(sds_id=sid).all()
+    return {'asked': len(rows), 'read': sum(1 for r in rows if r.read_at)}
+
+
+@app.route('/api/sds/register/<int:sid>/read-requests', methods=['GET', 'POST'])
+@jwt_required
+def sds_read_requests_route(sid):
+    user = request.user
+    deny = _in_company_403(user) or _cs_staff_403(user)
+    if deny:
+        return deny
+    s = _sds_get(user, sid)
+    if not s:
+        return jsonify({'success': False, 'error': 'Safety data sheet not found.'}), 404
+    if request.method == 'POST':
+        if s.status != 'current':
+            return jsonify({'success': False, 'error': 'Ask people to read an approved (current) sheet.'}), 400
+        data = _in_body()
+        q = _TbtUser.query.filter(_TbtUser.company_id == user.company_id)
+        if data.get('everyone'):
+            people = [u for u in q.all() if getattr(u, 'is_active', True) is not False]
+        else:
+            ids = [int(x) for x in (data.get('user_ids') or []) if str(x).isdigit()][:500]
+            people = q.filter(_TbtUser.id.in_(ids or [0])).all()
+        if not people:
+            return jsonify({'success': False, 'error': 'Choose the people who must read it.'}), 400
+        try:
+            days = max(1, min(int(data.get('due_days') or 14), 90))
+        except (TypeError, ValueError):
+            days = 14
+        due = datetime.utcnow().date() + timedelta(days=days)
+        new = []
+        for u in people:
+            if not SdsRead.query.filter_by(sds_id=s.id, user_id=u.id).first():
+                db.session.add(SdsRead(company_id=s.company_id, sds_id=s.id, user_id=u.id, requested_by=user.id, due_on=due))
+                new.append(u)
+        _sds_event(s, 'read_requested', user, f'{len(new)} people asked to read it by {due.isoformat()}')
+        db.session.commit()
+        _in_notify([(u.id, getattr(u, 'email', None)) for u in new if u.id != user.id], f'Safety data sheet to read: {s.product_name}',
+                   f'Please read the safety data sheet for {s.product_name} by {due.isoformat()} and confirm in SafeTrack Pro.',
+                   '/hse-management/industry/chemical?tab=sds', 'medium')
+        return jsonify({'success': True, 'added': len(new), **_sds_read_summary(s.id)}), 201
+    rows = SdsRead.query.filter_by(sds_id=s.id).order_by(SdsRead.read_at.is_(None).desc(), SdsRead.requested_at).all()
+    names = _in_names([r.user_id for r in rows])
+    today = datetime.utcnow().date()
+    return jsonify({'success': True, 'data': [{'user_id': r.user_id, 'name': names.get(r.user_id, ''), 'due_on': r.due_on.isoformat() if r.due_on else None,
+                                               'read_at': _in_iso(r.read_at), 'overdue': bool(not r.read_at and r.due_on and r.due_on < today)} for r in rows],
+                    **_sds_read_summary(s.id)}), 200
+
+
+@app.route('/api/sds/my-reading', methods=['GET'])
+@jwt_required
+def sds_my_reading_route():
+    user = request.user
+    if not getattr(user, 'company_id', None):
+        return jsonify({'success': True, 'data': []}), 200
+    rows = (db.session.query(SdsRead, SdsSheet).join(SdsSheet, SdsSheet.id == SdsRead.sds_id)
+            .filter(SdsRead.user_id == user.id, SdsRead.read_at.is_(None), SdsSheet.status == 'current').order_by(SdsRead.due_on).all())
+    today = datetime.utcnow().date()
+    return jsonify({'success': True, 'data': [{'sds_id': s.id, 'product_name': s.product_name, 'due_on': r.due_on.isoformat() if r.due_on else None,
+                                               'overdue': bool(r.due_on and r.due_on < today), 'has_file': bool(s.file)} for r, s in rows]}), 200
+
+
+@app.route('/api/sds/register/<int:sid>/read', methods=['POST'])
+@jwt_required
+def sds_mark_read_route(sid):
+    """The signed-in person confirms they have read the current sheet (asked or not)."""
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    s = _sds_get(user, sid)
+    if not s or s.status != 'current':
+        return jsonify({'success': False, 'error': 'This sheet is not the current revision.'}), 404
+    r = SdsRead.query.filter_by(sds_id=s.id, user_id=user.id).first()
+    if not r:
+        r = SdsRead(company_id=s.company_id, sds_id=s.id, user_id=user.id, requested_by=None)
+        db.session.add(r)
+    if not r.read_at:
+        r.read_at = datetime.utcnow()
+        _sds_event(s, 'read', user)
+    db.session.commit()
+    return jsonify({'success': True, 'read_at': _in_iso(r.read_at)}), 200
+
+
+def _sds_major_hazard(cid, sid):
+    """Seveso / PSM classification of the chemicals linked to this sheet (set in the Chemical workspace)."""
+    out = []
+    for item, mh in (db.session.query(ChemItem, ChemMhClass).join(SdsLink, SdsLink.item_id == ChemItem.id)
+                     .join(ChemMhClass, ChemMhClass.item_id == ChemItem.id).filter(SdsLink.sds_id == sid, ChemItem.company_id == cid).all()):
+        try:
+            cats = json.loads(mh.seveso_cats or '[]')
+        except ValueError:
+            cats = []
+        if cats or mh.seveso_named or mh.psm_key:
+            out.append({'item': item.name, 'location': item.location or '', 'seveso_categories': cats, 'seveso_named': mh.seveso_named, 'psm': mh.psm_key})
+    return out
+
+
+def _sds_read_reminders(today=None):
+    """Daily: tell supervisors how many SDS reads are overdue, and remind each late reader once a week."""
+    today = today or datetime.utcnow().date()
+    late = (db.session.query(SdsRead, SdsSheet).join(SdsSheet, SdsSheet.id == SdsRead.sds_id)
+            .filter(SdsRead.read_at.is_(None), SdsRead.due_on < today, SdsSheet.status == 'current').limit(5000).all())
+    by_company, sent = {}, 0
+    for r, s in late:
+        if r.reminded_on and (today - r.reminded_on).days < 7:
+            continue
+        claimed = (SdsRead.query.filter(SdsRead.id == r.id, or_(SdsRead.reminded_on.is_(None), SdsRead.reminded_on <= today - timedelta(days=7)))
+                   .update({'reminded_on': today}, synchronize_session=False))
+        db.session.commit()
+        if not claimed:
+            continue
+        u = db.session.get(_TbtUser, r.user_id)
+        if u:
+            _in_notify([(u.id, getattr(u, 'email', None))], f'Overdue: read the SDS for {s.product_name}',
+                       f'You were asked to read the safety data sheet for {s.product_name} by {r.due_on.isoformat()}.', '/hse-management/industry/chemical?tab=sds', 'medium')
+            sent += 1
+        by_company[s.company_id] = by_company.get(s.company_id, 0) + 1
+    for cid, n in by_company.items():
+        _in_notify([(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(cid)], f'SDS reading: {n} overdue',
+                   f'{n} people have not confirmed reading a safety data sheet by its due date.', '/hse-management/industry/chemical?tab=sds', 'low')
+    return sent
 
 
 # =====================================================================================================
