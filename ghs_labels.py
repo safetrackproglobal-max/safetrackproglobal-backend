@@ -1028,7 +1028,8 @@ def _label(page, r, d, qr_png, company, lang='en'):
         y += max(9, 16 * k)
     pics = [p for p in d.get('pictograms') or [] if p in GHS_SVG]
     if pics or d.get('signal_word'):
-        ps = max(30, min(110 * k, (x1 - x0) / max(1, len(pics)) - 4)) if pics else 0
+        reserve = max(70, 150 * k) if d.get('signal_word') else 0          # room for the signal word beside the pictograms
+        ps = max(26, min(110 * k, (x1 - x0 - reserve) / max(1, len(pics)) - 4)) if pics else 0
         for i, p in enumerate(pics):
             src = _mu.open('pdf', _pic(p))
             page.show_pdf_page(_mu.Rect(x0 + i * (ps + 4), y, x0 + i * (ps + 4) + ps, y + ps), src, 0)
