@@ -190809,6 +190809,8 @@ def sds_public_route(token):
     out = {k: d[k] for k in keep}
     out['company'] = getattr(company, 'name', '') or ''
     out['pictogram_names'] = {k: SDS_GHS[k] for k in d['pictograms'] if k in SDS_GHS}
+    import ghs_labels
+    out['statements'] = {c: ghs_labels.statement(c) for c in d['hazard_statements'] + d['precautionary']}
     return jsonify({'success': True, 'data': out}), 200
 
 
@@ -191029,8 +191031,10 @@ def sds_public_site_route(token):
             'revision_date', 'ppe', 'first_aid', 'storage', 'has_file')
     today = datetime.utcnow().date()
     data = [{k: v for k, v in _sds_dict(s, today, [], full=True).items() if k in keep} for s in sheets]
+    import ghs_labels
     for d in data:
         d['pictogram_names'] = {k: SDS_GHS[k] for k in d['pictograms'] if k in SDS_GHS}
+        d['statements'] = {c: ghs_labels.statement(c) for c in d['hazard_statements'] + d['precautionary']}
     return jsonify({'success': True, 'data': {'company': company, 'location': row.location, 'sheets': data}}), 200
 
 
@@ -191097,6 +191101,54 @@ def sds_email_request_route(sid):
     _sds_event(s, 'emailed', user, f'Request e-mailed to {to}')
     db.session.commit()
     return jsonify({'success': True, 'sent_to': to}), 200
+
+
+# ---- GHS labels for secondary containers (2026-12-16): pictograms + H/P wording in ghs_labels.py (public domain sources)
+@app.route('/api/sds/register/<int:sid>/labels.pdf', methods=['GET'])
+@jwt_required
+@limiter.limit("20 per minute")
+def sds_labels_route(sid):
+    """?size=a4|a5|a6|small&copies=n. Only from an approved (current) sheet, so the label matches the SDS workers can read."""
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    s = _sds_get(user, sid)
+    if not s:
+        return jsonify({'success': False, 'error': 'Safety data sheet not found.'}), 404
+    if s.status != 'current':
+        return jsonify({'success': False, 'error': 'Labels are printed from an approved (current) sheet. Approve it first.'}), 400
+    if not (s.pictograms or s.hazard_statements or s.signal_word):
+        return jsonify({'success': False, 'error': 'Add the signal word, pictograms and hazard statements from the SDS first.'}), 400
+    import ghs_labels
+    size = request.args.get('size', 'a6')
+    if size not in ghs_labels.SIZES:
+        size = 'a6'
+    try:
+        copies = max(1, min(int(request.args.get('copies') or ghs_labels.SIZES[size][0] * ghs_labels.SIZES[size][1]), 200))
+    except ValueError:
+        copies = 1
+    d = _sds_dict(s, datetime.utcnow().date(), [], full=True)
+    company = getattr(db.session.get(_TbtCompany, s.company_id), 'name', '') or ''
+    qr = f"{_pay_frontend()}/sds/{s.public_token}" if s.public_token else None
+    try:
+        pdf = ghs_labels.make_labels(d, size, copies, qr, company)
+    except Exception as e:
+        logger.error(f'ghs labels: {e}')
+        return jsonify({'success': False, 'error': 'Could not make the labels.'}), 500
+    _sds_event(s, 'labels', user, f'{copies} label(s), size {size}')
+    db.session.commit()
+    name = re.sub(r'[^A-Za-z0-9_-]+', '_', s.product_name)[:50]
+    return Response(pdf, mimetype='application/pdf', headers={'Content-Disposition': f'attachment; filename="GHS_label_{name}.pdf"', 'Cache-Control': 'private, no-store'})
+
+
+@app.route('/api/sds/statements', methods=['GET'])
+@jwt_required
+def sds_statements_route():
+    """Wording of H and P codes (GHS Rev. 11) so the screen can show them in full."""
+    import ghs_labels
+    codes = [c.strip().upper() for c in (request.args.get('codes') or '').split(',') if c.strip()][:120]
+    return jsonify({'success': True, 'data': {c: ghs_labels.statement(c) for c in codes}}), 200
 
 
 # =====================================================================================================

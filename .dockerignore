@@ -25,6 +25,7 @@
 !sat_engine.py
 !esrs_xbrl.py
 !industry_hazards.py
+!ghs_labels.py
 !sql/
 !requirements.txt
 !debug_models.py
