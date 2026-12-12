@@ -955,20 +955,16 @@ PLANS = {
         },
         "features": [
             "All Pro features",
-            "Custom workflows & forms",
-            "API Integration",
-            "Advanced analytics & custom dashboards",
-            "Dedicated infrastructure (SLA)",
-            "On-premise deployment options",
-            "Dedicated account manager & support",
-            "Custom training & onboarding",
-            "White-labeling options",
-            "Advanced AI models (custom training)",
-            "Predictive analytics (custom)",
-            "Custom integrations",
+            "Every company tool: permits, inspections, CAPA, site sign-in, roll call, first aid, competence",
+            "Oil & gas process safety: isolations, gas tests, SIMOPS, MOC, bow-ties, HAZOP",
+            "ESG reporting with audit trail, satellite site monitoring",
+            "Company checklists and forms you build yourself",
+            "Your company name and logo on generated documents",
+            "Advanced analytics & dashboards",
+            "Unlimited document uploads and team members",
             "Unlimited hospital management",
-            "Multi-hospital support",
-            "24/7 premium support",
+            "Onboarding help from the SafeTrackPro team",
+            "Priority email support",
         ],
         "feature_flags": {
             "hospital_management": True,
@@ -978,12 +974,12 @@ PLANS = {
             "predictive_analytics": "custom",
             "compliance_automation": True,
             "document_management": True,
-            "white_label": True,
+            "white_label": False,
             "api_access": True,
-            "sla_guarantee": True,
-            "on_premise": True,
+            "sla_guarantee": False,
+            "on_premise": False,
         },
-        "support": "dedicated",
+        "support": "priority",
     },
 }
 
@@ -7004,7 +7000,7 @@ COMPANY_ONLY_API = ('/api/og/', '/api/cn/', '/api/construction/', '/api/mining/'
                     '/api/today', '/api/capa/', '/api/audit-pack', '/api/sif/', '/api/injury-cases', '/api/inspections/', '/api/equipment/',
                     '/api/chem/', '/api/chemical/', '/api/mfg/', '/api/lab/', '/api/maritime/', '/api/wh/', '/api/hse/', '/api/work-permits',
                     '/api/permits', '/api/analytics/', '/api/contractor', '/api/voice/settings', '/api/voice/routes',
-                    '/api/voice/projects', '/api/voice/reports', '/api/voice/stats', '/api/voice/rewards')
+                    '/api/voice/projects', '/api/voice/reports', '/api/voice/stats', '/api/voice/rewards', '/api/team/', '/api/sds/')
 COMPANY_REQUIRED_TEXT = ('Company account required. This tool is for registered companies. Register your company, '
                          'or contact the SafeTrack Pro team at info@safetrackproglobal.com.')
 _COMPANY_FREE_TYPES = {'super_admin', 'safetypro', 'safety_pro', 'platform_owner'}
@@ -8779,6 +8775,37 @@ def _flag_payment_mismatch(payment, gateway_data, reason='amount_mismatch'):
 
 # -- ENHANCED ROUTES --
 
+_AI_HEALTH_CACHE = {'at': 0.0, 'val': None}
+
+
+def _ai_health_status():
+    """('available' | 'degraded' | 'not configured', detail). Reads the last 24 h of logged AI calls; cached 60 s.
+    No paid test call is made. Error messages are not exposed (this route is public)."""
+    now = time.time()
+    if _AI_HEALTH_CACHE['val'] is not None and now - _AI_HEALTH_CACHE['at'] < 60:
+        return _AI_HEALTH_CACHE['val']
+    configured = bool((os.environ.get('DEEPSEEK_API_KEY') or '').strip())
+    detail = {'provider': 'deepseek', 'configured': configured, 'calls_24h': 0, 'failed_24h': 0, 'last_success': None}
+    try:
+        since = datetime.utcnow() - timedelta(hours=24)
+        row = db.session.execute(text(
+            "SELECT COUNT(*), COALESCE(SUM(CASE WHEN success THEN 0 ELSE 1 END),0) FROM ai_generation_logs WHERE created_at >= :s"),
+            {'s': since}).fetchone()
+        last = db.session.execute(text("SELECT MAX(created_at) FROM ai_generation_logs WHERE success")).scalar()
+        detail.update({'calls_24h': int(row[0] or 0), 'failed_24h': int(row[1] or 0),
+                       'last_success': last.isoformat() if last else None})
+    except Exception:
+        db.session.rollback()
+    if not configured:
+        status = 'not configured'
+    elif detail['calls_24h'] >= 5 and detail['failed_24h'] * 2 > detail['calls_24h']:
+        status = 'degraded'
+    else:
+        status = 'available'
+    _AI_HEALTH_CACHE.update(at=now, val=(status, detail))
+    return status, detail
+
+
 @app.route('/api/health', methods=['GET'])
 def health_check():
     """Enhanced health check endpoint"""
@@ -8789,8 +8816,9 @@ def health_check():
     except Exception as e:
         db_status = f'unhealthy: {str(e)}'
     
-    # Check AI models status
-    ai_status = ai_manager.get_status() if ai_manager is not None else 'unavailable'
+    # AI status (2026-12-16): the old check read ai_manager, which is never set, so it always said 'unavailable'.
+    # The AI features call DeepSeek (call_gemini / call_deepseek_api); every call is logged in ai_generation_logs.
+    ai_status, ai_detail = _ai_health_status()
     
     # Check computer vision system
     cv_status = 'available' if cv_system.yolov5_available else 'unavailable'
@@ -8811,6 +8839,7 @@ def health_check():
             'database': db_status,
             'email': mail_status,
             'ai_models': ai_status,
+            'ai_detail': ai_detail,
             'computer_vision': cv_status,
             'paystack': 'available' if PAYSTACK_AVAILABLE else 'unavailable'
         },
@@ -81113,22 +81142,11 @@ def get_compliance_dashboard():
         company_id = request.args.get('company_id')
         document_id = request.args.get('document_id')
         
-        result = document_analytics.get_compliance_analytics(
-            db,
-            company_id=None if is_super_admin else current_user.company_id
-        )
-        
-        return jsonify({
-            'success': True,
-            'data': {
-                'overall_score': result.get('compliance', {}).get('compliance_rate', 0),
-                'frameworks': [],
-                'pending_items': 0,
-                'compliant_items': 0,
-                'compliance_rate': result.get('compliance', {}).get('compliance_rate', 0)
-            },
-            'timestamp': datetime.utcnow().isoformat()
-        }), 200
+        # Real coverage of the company's frameworks (the old figure said 100 % with nothing set up)
+        if not getattr(current_user, 'company_id', None):
+            return jsonify({'success': True, 'data': {'overall_score': None, 'compliance_rate': None, 'frameworks': [], 'compliant_items': 0,
+                                                      'pending_items': 0, 'gap_items': 0, 'total_items': 0}}), 200
+        return jsonify({'success': True, 'data': _fw_dashboard(current_user), 'timestamp': datetime.utcnow().isoformat()}), 200
         
     except Exception as e:
         current_app.logger.error(f"Compliance dashboard error: {str(e)}")
@@ -81142,41 +81160,7 @@ def get_compliance_dashboard():
 # COMPLIANCE FRAMEWORKS
 # ============================================================
 
-@app.route('/api/documents/compliance/frameworks', methods=['GET', 'OPTIONS'])
-@cross_origin()
-@jwt_required
-def get_compliance_frameworks():
-    """Get compliance frameworks"""
-    if request.method == 'OPTIONS':
-        return '', 200
-    
-    try:
-        from models import ComplianceFramework
-        
-        current_user = request.user
-        is_super_admin = check_super_admin()
-        
-        company_id = request.args.get('company_id')
-        
-        if is_super_admin:
-            frameworks = ComplianceFramework.query.all()
-        else:
-            frameworks = ComplianceFramework.query.filter_by(
-                company_id=current_user.company_id
-            ).all()
-        
-        return jsonify({
-            'success': True,
-            'frameworks': [f.to_dict() for f in frameworks],
-            'total': len(frameworks)
-        }), 200
-        
-    except Exception as e:
-        current_app.logger.error(f"Compliance frameworks error: {str(e)}")
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
+# (the frameworks list moved to the COMPLIANCE FRAMEWORKS (2026-12-16) block)
 
 
 # ============================================================
@@ -129661,7 +129645,6 @@ def create_audit_log(document_id, user_id, action, details=None):
         except Exception:
             pass
         audit_log = DocumentAuditLog(
-            id=audit_id,  # ✅ INTEGER ID
             document_id=document_id,  # ✅ INTEGER
             user_id=user_id,  # ✅ INTEGER
             action=action,
@@ -130938,7 +130921,6 @@ def create_sds_document():
         
         # Create SDS document
         sds = SDSDocument(
-            id=sds_id,
             chemical_name=chemical_name,
             cas_number=cas_number,
             manufacturer=manufacturer,
@@ -130957,13 +130939,7 @@ def create_sds_document():
         db.session.add(sds)
         db.session.commit()
         
-        # Create audit log
-        create_audit_log(
-            document_id=sds_id,
-            user_id=current_user.id,
-            action='create_sds',
-            details={'chemical_name': chemical_name, 'cas_number': cas_number}
-        )
+        # (no document audit entry: SDS / permit ids are not document ids)
         
         return jsonify({
             'success': True,
@@ -131399,7 +131375,6 @@ def create_ptw_document():
         
         # ✅ Create PTW document with all fields
         ptw = PTWDocument(
-            id=ptw_id,
             title=title,
             permit_type=permit_type,
             location=location,
@@ -131433,18 +131408,12 @@ def create_ptw_document():
         db.session.add(ptw)
         db.session.commit()
         
-        # Create audit log
-        create_audit_log(
-            document_id=ptw_id,
-            user_id=current_user.id,
-            action='create_ptw',
-            details={'title': title, 'permit_type': permit_type}
-        )
+        # (no document audit entry: SDS / permit ids are not document ids)
         
         return jsonify({
             'success': True,
             'message': 'PTW document created successfully',
-            'ptw_id': ptw_id,
+            'ptw_id': ptw.id,
             'ptw': ptw.to_dict() if hasattr(ptw, 'to_dict') else {
                 'id': ptw.id,
                 'title': ptw.title,
@@ -131595,12 +131564,7 @@ def update_ptw_status(ptw_id):
         db.session.commit()
         
         # Create audit log
-        create_audit_log(
-            document_id=ptw_id_int,
-            user_id=current_user.id,
-            action='update_ptw_status',
-            details={'status': status}
-        )
+        pass  # no document audit entry: SDS / permit ids are not document ids
         
         return jsonify({
             'success': True,
@@ -131674,12 +131638,7 @@ def approve_ptw(ptw_id):
         db.session.commit()
         
         # Create audit log
-        create_audit_log(
-            document_id=ptw_id_int,
-            user_id=current_user.id,
-            action='approve_ptw',
-            details={'comment': data.get('comment', '')}
-        )
+        pass  # no document audit entry: SDS / permit ids are not document ids
         
         return jsonify({
             'success': True,
@@ -131759,12 +131718,7 @@ def reject_ptw(ptw_id):
         db.session.commit()
         
         # Create audit log
-        create_audit_log(
-            document_id=ptw_id_int,
-            user_id=current_user.id,
-            action='reject_ptw',
-            details={'reason': reason}
-        )
+        pass  # no document audit entry: SDS / permit ids are not document ids
         
         return jsonify({
             'success': True,
@@ -134286,7 +134240,6 @@ def add_document_comment(document_id):
         comment_id = int(time.time() * 1000000) + random.randint(1, 999)
         
         comment = DocumentComment(
-            id=comment_id,
             document_id=document.id,
             user_id=current_user.id,
             content=content,
@@ -158258,6 +158211,8 @@ class _DLClean(_DLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.out, self.skip, self.stack = [], 0, []
+        self.cell_at = None   # position in out where the current table cell started (blank cells keep a writing height)
+        self.row_at, self.row_cells = None, 0
 
     def handle_starttag(self, tag, attrs):
         if tag in _DL_DROP:
@@ -158266,6 +158221,11 @@ class _DLClean(_DLParser):
             self.out.append(f'<{tag}/>' if tag in _DL_VOID else f'<{tag}>')
             if tag not in _DL_VOID:
                 self.stack.append(tag)
+            if tag in ('td', 'th'):
+                self.cell_at = len(self.out)
+                self.row_cells += 1
+            elif tag == 'tr':
+                self.row_at, self.row_cells = len(self.out), 0
         elif not self.skip and tag == 'div':
             self.out.append('<br/>')
 
@@ -158273,6 +158233,15 @@ class _DLClean(_DLParser):
         if tag in _DL_DROP:
             self.skip = max(0, self.skip - 1)
         elif not self.skip and tag in self.stack:
+            if tag in ('td', 'th') and self.cell_at is not None and not ''.join(self.out[self.cell_at:]).strip():
+                self.out.append('\x00FILL\x00' if tag == 'td' else '&#160;')   # room to write a name or signature (sized at </tr>)
+            self.cell_at = None
+            if tag == 'tr' and self.row_at is not None:
+                fill = '&#160;' * max(6, min(30, 150 // max(1, self.row_cells))) + '<br/>&#160;'   # wide rows get narrower blanks
+                for k in range(self.row_at, len(self.out)):
+                    if self.out[k] == '\x00FILL\x00':
+                        self.out[k] = fill
+                self.row_at = None
             while self.stack:
                 t = self.stack.pop()
                 self.out.append(f'</{t}>')
@@ -158286,7 +158255,7 @@ class _DLClean(_DLParser):
     def result(self):
         while self.stack:
             self.out.append(f'</{self.stack.pop()}>')
-        return ''.join(self.out)
+        return ''.join(self.out).replace('\x00FILL\x00', '&#160;' * 12 + '<br/>&#160;')
 
 
 def _doclib_pdf(title, body_html, company, project, logo, footer):
@@ -158301,20 +158270,37 @@ def _doclib_pdf(title, body_html, company, project, logo, footer):
         head += f'<p><b>{meta}</b></p>'
     css = ('body{font-family:sans-serif;font-size:9.5pt;color:#1a202c} h1{font-size:17pt;color:#1E3D58;margin:0 0 4pt 0} '
            'h2{font-size:12pt;color:#1E3D58;margin:10pt 0 3pt 0} p{margin:2pt 0} table{border-collapse:collapse;margin:4pt 0} '
-           'td,th{border:0.6px solid #94a3b8;padding:3px;font-size:8pt} th{background-color:#e2e8f0}')
-    story = _mu.Story(html=head + cleaner.result(), user_css=css)
-    buf = _io.BytesIO()
-    writer = _mu.DocumentWriter(buf)
+           'td,th{border:0.6px solid #94a3b8;padding:3px;font-size:8pt;text-align:left;vertical-align:top} '
+           'th{font-weight:bold;border-bottom:1.2px solid #1E3D58}')   # no th shading: MuPDF drew it as stray bars
     box = _mu.paper_rect('a4')
-    pages, more = 0, True
-    while more and pages < 60:
-        dev = writer.begin_page(box)
-        more, _ = story.place(box + (42, 52 if (pages or not logo) else 84, -42, -52))
-        story.draw(dev)
-        writer.end_page()
-        pages += 1
-    writer.close()
-    doc = _mu.open('pdf', buf.getvalue())
+    body_html_clean = head + cleaner.result()
+
+    def _lay(bottom):
+        # MuPDF can drop a table row that lands exactly on the page edge: it then reports "done" with content
+        # placed below the page. Detect that and let the caller retry with a slightly different bottom margin.
+        story = _mu.Story(html=body_html_clean, user_css=css)
+        buf = _io.BytesIO()
+        writer = _mu.DocumentWriter(buf)
+        pages, more, spill = 0, True, 0.0
+        while more and pages < 60:
+            dev = writer.begin_page(box)
+            more, filled = story.place(box + (42, 52 if (pages or not logo) else 84, -42, -bottom))
+            spill = max(spill, filled[3] - (box.height - bottom))
+            story.draw(dev)
+            writer.end_page()
+            pages += 1
+        writer.close()
+        return spill, buf.getvalue()
+
+    best = None
+    for _bottom in (52, 60, 46, 68, 56, 74, 64):
+        spill, raw = _lay(_bottom)
+        if best is None or spill < best[0]:
+            best = (spill, raw)
+        if spill <= 18:          # small spill stays inside the bottom margin, above the page-number line
+            break
+    raw = best[1]
+    doc = _mu.open('pdf', raw)
     for i, page in enumerate(doc, 1):
         page.insert_text((42, box.height - 24), f'Page {i} of {len(doc)}', fontsize=7, color=(.4, .4, .4))
         if footer:
@@ -164137,9 +164123,10 @@ def cs_sds_route(iid):
     if deny:
         return deny
     if request.method == 'DELETE':
+        name = it.sds_file
         it.sds_file, it.sds_mime, it.sds_uploaded_at = None, None, None
         db.session.commit()
-        if path and os.path.exists(path):
+        if path and os.path.exists(path) and not ('_sds_file_in_use' in globals() and _sds_file_in_use(it.company_id, name)):   # the SDS register may still hold it
             try:
                 os.remove(path)
             except OSError:
@@ -164165,9 +164152,24 @@ def cs_sds_route(iid):
     with open(os.path.join(folder, name), 'wb') as fh:
         fh.write(raw)
     old = path
+    old_name = it.sds_file
     it.sds_file, it.sds_mime, it.sds_uploaded_at = name, 'application/pdf', datetime.utcnow()
+    # the shared SDS register gets the sheet too, waiting for a supervisor to check the revision date and approve it
+    try:
+        sheet = SdsSheet(company_id=it.company_id, product_name=it.name, supplier=it.supplier, cas_numbers=it.cas if it.cas and _cs_cas_ok(it.cas) else None,
+                         file=name, file_sha256=hashlib.sha256(raw).hexdigest(), status='review', created_by=user.id,
+                         notes='Uploaded from the chemical register.')
+        db.session.add(sheet)
+        db.session.flush()
+        db.session.add(SdsLink(company_id=it.company_id, sds_id=sheet.id, item_id=it.id, created_by=user.id))
+        _sds_event(sheet, 'received', user, f'From chemical register item {it.name}')
+    except Exception as e:
+        logger.warning(f'sds register from chemical upload: {e}')
+        db.session.rollback()
+        it = db.session.get(ChemItem, iid)
+        it.sds_file, it.sds_mime, it.sds_uploaded_at = name, 'application/pdf', datetime.utcnow()
     db.session.commit()
-    if old and os.path.exists(old):
+    if old and os.path.exists(old) and not ('_sds_file_in_use' in globals() and _sds_file_in_use(it.company_id, old_name)):
         try:
             os.remove(old)
         except OSError:
@@ -164376,6 +164378,8 @@ def _cs_watch_loop():
             with app.app_context():
                 _cs_reminders()
                 _cs_waste_reminders()
+                if '_sds_reminders' in globals():
+                    _sds_reminders()
         except Exception as e:
             logger.error(f'chemical reminder watcher: {e}')
         finally:
@@ -179888,7 +179892,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -190073,6 +190077,1668 @@ def _promo_save(p):
         db.session.add(p)
     db.session.commit()
     return jsonify({'success': True, 'data': _promo_dict(p)}), 201 if new else 200
+
+
+# =====================================================================================================
+# TEAM DIRECTORY (2026-12-16): /team page. Every member of a company sees who is on the team (name, job title,
+# department, active). Only company admins see e-mail, phone and last sign-in, and add people through the existing
+# POST /api/admin/employees route (which sends the welcome e-mail). Gated to company accounts by the company gate.
+_TEAM_ADMIN_TYPES = {'admin', 'super_admin', 'platform_owner'}
+
+
+@app.route('/api/team/members', methods=['GET'])
+@jwt_required
+def team_members():
+    u = request.user
+    if not getattr(u, 'company_id', None):
+        return jsonify({'success': False, 'error': COMPANY_REQUIRED_TEXT, 'code': 'COMPANY_REQUIRED',
+                        'contact': 'info@safetrackproglobal.com', 'register': '/signup?type=admin'}), 403
+    is_admin = str(u.user_type or '').lower() in _TEAM_ADMIN_TYPES
+    q = (request.args.get('q') or '').strip()[:80]
+    query = User.query.filter(User.company_id == u.company_id)
+    if not is_admin:
+        query = query.filter(User.is_active == True)  # noqa: E712
+    if q:
+        like = f"%{q.replace('%', '').replace('_', '')}%"
+        conds = [User.name.ilike(like), User.role.ilike(like), User.department.ilike(like)]
+        if is_admin:
+            conds.append(User.email.ilike(like))
+        query = query.filter(db.or_(*conds))
+    rows = query.order_by(User.name.asc()).limit(500).all()
+    out = []
+    for m in rows:
+        t = str(m.user_type or '').lower()
+        d = {'id': m.id, 'name': m.name or '', 'job_title': m.role or '', 'department': m.department or '',
+             'is_admin': t in _TEAM_ADMIN_TYPES, 'is_active': bool(m.is_active), 'is_me': m.id == u.id}
+        if is_admin:
+            d.update({'email': m.email or '', 'phone': m.phone or '',
+                      'last_login': m.last_login.isoformat() if getattr(m, 'last_login', None) else None,
+                      'employee_id': m.employee_id or ''})
+        out.append(d)
+    company = Company.query.get(u.company_id)
+    return jsonify({'success': True, 'data': out, 'can_manage': is_admin,
+                    'company': {'id': u.company_id, 'name': getattr(company, 'name', '') or u.company_name or ''},
+                    'counts': {'total': len(out), 'active': sum(1 for d in out if d['is_active'])}}), 200
+
+
+# =====================================================================================================
+# SDS REGISTER (2026-12-16): one register of supplier safety data sheets per company, shared by Document Management
+# (Safety > SDS) and the Chemical workspace (tab "Safety data sheets").
+#   cycle    : requested from the supplier -> received (review) -> approved (current) -> superseded by a newer
+#              revision -> archived. Approving a newer revision supersedes the older one automatically.
+#   identity : product, product code, supplier, emergency phone, CAS numbers, UN number, signal word, GHS pictograms,
+#              H and P statements, PPE, first aid, storage - suggested from the PDF text (the same reader as the
+#              chemical register), always checked by a person.
+#   tracking : review due date (company practice, default 36 months), revision older than 5 years, requests past
+#              their due date, register chemicals with no current SDS. Daily reminders to supervisors.
+#   links    : each sheet links to chemical register items; linking copies the file reference to the item so the
+#              chemical tools (has SDS, audit pack, approvals) see it.
+#   QR       : optional per-sheet public link for point of use (workers' right to know), made by a supervisor.
+# Files live in the chemical SDS folder (_cs_sds_dir); a file is only deleted when nothing refers to it.
+# DB: sds_register, sds_links, sds_events -> sql/2026-12-16_sds_register.sql (auto migration, includes a backfill of
+# the SDS files already uploaded in the chemical register).
+# =====================================================================================================
+SDS_STATUSES = ('requested', 'review', 'current', 'superseded', 'archived')
+SDS_GHS = {'GHS01': 'Explosive', 'GHS02': 'Flammable', 'GHS03': 'Oxidising', 'GHS04': 'Gas under pressure', 'GHS05': 'Corrosive',
+           'GHS06': 'Acute toxicity (severe)', 'GHS07': 'Harmful / irritant', 'GHS08': 'Serious health hazard', 'GHS09': 'Hazardous to the environment'}
+SDS_REVIEW_MONTHS = 36          # company practice; the legal duty is to hold the supplier's latest version
+SDS_OLD_YEARS = 5
+_SDS_FILE_RE = re.compile(r'[0-9a-f]{32}\.pdf')
+
+
+class SdsSheet(db.Model):
+    __tablename__ = 'sds_register'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    product_name = db.Column(db.String(200), nullable=False)
+    product_code = db.Column(db.String(80))
+    supplier = db.Column(db.String(160))
+    emergency_phone = db.Column(db.String(60))
+    cas_numbers = db.Column(db.Text)            # comma separated, checksum-checked
+    un_number = db.Column(db.String(10))
+    signal_word = db.Column(db.String(10))      # Danger | Warning | ''
+    pictograms = db.Column(db.Text)             # comma separated GHS01..GHS09
+    hazard_statements = db.Column(db.Text)      # H codes, comma separated
+    precautionary = db.Column(db.Text)          # P codes, comma separated
+    ppe = db.Column(db.Text)
+    first_aid = db.Column(db.Text)
+    storage = db.Column(db.Text)
+    language = db.Column(db.String(20))
+    country = db.Column(db.String(60))
+    revision_date = db.Column(db.Date)          # date printed on the supplier's sheet
+    version_label = db.Column(db.String(40))
+    file = db.Column(db.String(60))
+    file_sha256 = db.Column(db.String(64))
+    file_pages = db.Column(db.Integer)
+    status = db.Column(db.String(12), nullable=False, default='review')
+    requested_from = db.Column(db.String(200))
+    requested_on = db.Column(db.Date)
+    request_due = db.Column(db.Date)
+    approved_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    approved_at = db.Column(db.DateTime)
+    review_due = db.Column(db.Date)
+    supersedes_id = db.Column(db.Integer)
+    superseded_by_id = db.Column(db.Integer)
+    public_token = db.Column(db.String(40), unique=True)
+    notes = db.Column(db.Text)
+    legacy_item_id = db.Column(db.Integer)
+    notified_on = db.Column(db.Date)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class SdsLink(db.Model):
+    __tablename__ = 'sds_links'
+    __table_args__ = (db.UniqueConstraint('sds_id', 'item_id', name='uq_sds_links_sheet_item'), {'extend_existing': True})
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    sds_id = db.Column(db.Integer, db.ForeignKey('sds_register.id', ondelete='CASCADE'), nullable=False, index=True)
+    item_id = db.Column(db.Integer, db.ForeignKey('chem_items.id', ondelete='CASCADE'), nullable=False, index=True)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class SdsEvent(db.Model):
+    __tablename__ = 'sds_events'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    sds_id = db.Column(db.Integer, db.ForeignKey('sds_register.id', ondelete='CASCADE'), nullable=False, index=True)
+    action = db.Column(db.String(30), nullable=False)
+    note = db.Column(db.String(400))
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _sds_csv(v, pattern=None, limit=60, maxlen=40):
+    items = v if isinstance(v, list) else re.split(r'[,;\n]+', str(v or ''))
+    out = []
+    for x in items:
+        x = _rc_text(x, maxlen)
+        if not x or x in out:
+            continue
+        if pattern and not re.fullmatch(pattern, x):
+            raise ValueError(f'"{x}" is not a valid value here.')
+        out.append(x)
+    return ','.join(out[:limit])
+
+
+def _sds_date(v, field):
+    if v in (None, ''):
+        return None
+    try:
+        return datetime.strptime(str(v)[:10], '%Y-%m-%d').date()
+    except ValueError:
+        raise ValueError(f'{field}: use a date like 2026-03-31.')
+
+
+def _sds_event(s, action, user, note=None):
+    db.session.add(SdsEvent(company_id=s.company_id, sds_id=s.id, action=action, note=_rc_text(note, 400) if note else None,
+                            user_id=getattr(user, 'id', None)))
+
+
+def _sds_flags(s, today, linked):
+    flags = []
+    if s.status == 'requested':
+        if s.request_due and s.request_due < today:
+            flags.append({'kind': 'request_overdue', 'level': 'high', 'text': f'Requested from the supplier; was due {s.request_due.isoformat()}.'})
+        else:
+            flags.append({'kind': 'requested', 'level': 'info', 'text': 'Waiting for the supplier.'})
+    if s.status == 'review':
+        flags.append({'kind': 'needs_review', 'level': 'medium', 'text': 'Received - a supervisor needs to check and approve it.'})
+    if s.status == 'current':
+        if s.review_due and s.review_due < today:
+            flags.append({'kind': 'review_overdue', 'level': 'high', 'text': f'Review was due {s.review_due.isoformat()}: ask the supplier for the latest version.'})
+        elif s.review_due and (s.review_due - today).days <= 30:
+            flags.append({'kind': 'review_soon', 'level': 'medium', 'text': f'Review due {s.review_due.isoformat()}.'})
+        if s.revision_date and (today - s.revision_date).days > SDS_OLD_YEARS * 365:
+            flags.append({'kind': 'old_revision', 'level': 'medium', 'text': f'The sheet is dated {s.revision_date.isoformat()} (over {SDS_OLD_YEARS} years old). Check with the supplier that it is still the latest version.'})
+        if not linked:
+            flags.append({'kind': 'unlinked', 'level': 'info', 'text': 'Not linked to any chemical in the register.'})
+    return flags
+
+
+def _sds_dict(s, today, links=None, names=None, full=False):
+    links = links or []
+    d = {'id': s.id, 'product_name': s.product_name, 'product_code': s.product_code or '', 'supplier': s.supplier or '',
+         'emergency_phone': s.emergency_phone or '', 'cas_numbers': [x for x in (s.cas_numbers or '').split(',') if x],
+         'un_number': s.un_number or '', 'signal_word': s.signal_word or '',
+         'pictograms': [x for x in (s.pictograms or '').split(',') if x],
+         'hazard_statements': [x for x in (s.hazard_statements or '').split(',') if x],
+         'precautionary': [x for x in (s.precautionary or '').split(',') if x],
+         'revision_date': s.revision_date.isoformat() if s.revision_date else None, 'version_label': s.version_label or '',
+         'language': s.language or '', 'country': s.country or '', 'status': s.status, 'has_file': bool(s.file),
+         'file_pages': s.file_pages, 'review_due': s.review_due.isoformat() if s.review_due else None,
+         'requested_from': s.requested_from or '', 'requested_on': s.requested_on.isoformat() if s.requested_on else None,
+         'request_due': s.request_due.isoformat() if s.request_due else None,
+         'approved_at': _in_iso(s.approved_at), 'approved_by': (names or {}).get(s.approved_by),
+         'supersedes_id': s.supersedes_id, 'superseded_by_id': s.superseded_by_id, 'has_qr': bool(s.public_token),
+         'linked_items': links, 'flags': _sds_flags(s, today, links), 'updated_at': _in_iso(s.updated_at)}
+    if full:
+        d.update({'ppe': s.ppe or '', 'first_aid': s.first_aid or '', 'storage': s.storage or '', 'notes': s.notes or '',
+                  'public_token': s.public_token})
+    return d
+
+
+def _sds_links_map(cid, ids):
+    if not ids:
+        return {}
+    rows = (db.session.query(SdsLink.sds_id, ChemItem.id, ChemItem.name, ChemItem.location)
+            .join(ChemItem, ChemItem.id == SdsLink.item_id)
+            .filter(SdsLink.company_id == cid, SdsLink.sds_id.in_(ids)).all())
+    out = {}
+    for sid, iid, name, loc in rows:
+        out.setdefault(sid, []).append({'id': iid, 'name': name, 'location': loc or ''})
+    return out
+
+
+def _sds_get(user, sid):
+    s = db.session.get(SdsSheet, sid)
+    return s if s and s.company_id == user.company_id else None
+
+
+def _sds_file_in_use(cid, name, except_sheet=None):
+    if not name:
+        return False
+    q = SdsSheet.query.filter(SdsSheet.company_id == cid, SdsSheet.file == name)
+    if except_sheet:
+        q = q.filter(SdsSheet.id != except_sheet)
+    return q.count() > 0 or ChemItem.query.filter(ChemItem.company_id == cid, ChemItem.sds_file == name).count() > 0
+
+
+def _sds_read_pdf(raw):
+    """Validate an uploaded SDS. Returns (pages, text) or raises ValueError."""
+    if len(raw) > 20 * 1024 * 1024:
+        raise ValueError('The file is larger than 20 MB.')
+    if not raw.startswith(b'%PDF'):
+        raise ValueError('The SDS must be a PDF file.')
+    try:
+        import fitz as _fz
+        with _fz.open(stream=raw, filetype='pdf') as d:
+            if d.page_count < 1:
+                raise ValueError('empty')
+            return d.page_count, '\n'.join(d[i].get_text() for i in range(min(d.page_count, 20)))
+    except ValueError:
+        raise ValueError('The PDF could not be opened.')
+    except Exception:
+        raise ValueError('The PDF could not be opened.')
+
+
+def _sds_store(cid, raw):
+    folder = _cs_sds_dir(cid)
+    os.makedirs(folder, exist_ok=True)
+    name = f'{uuid.uuid4().hex}.pdf'
+    with open(os.path.join(folder, name), 'wb') as fh:
+        fh.write(raw)
+    return name, hashlib.sha256(raw).hexdigest()
+
+
+def _sds_identify(text):
+    """Suggestions from the sheet text: the chemical register reader plus P codes, pictograms, phone and version."""
+    found = _cs_extract_sds(text)
+    t = unicodedata.normalize('NFKC', text or '')
+    ps = []
+    for m in re.finditer(r'\b(P\d{3}(?:\s*\+\s*P\d{3})*)\b', t):
+        code = re.sub(r'\s+', '', m.group(1))
+        if code not in ps:
+            ps.append(code)
+    found['precautionary'] = ps[:60]
+    found['pictograms'] = sorted({f'GHS0{m.group(1)}' for m in re.finditer(r'\bGHS\s?0?([1-9])\b', t)})
+    m = re.search(r'emergency\s+(?:tele)?phone(?:\s+number)?\s*[:\-–]?\s*([+()\d][\d\s()+\-/]{6,30}\d)', t, re.I)
+    found['emergency_phone'] = re.sub(r'\s+', ' ', m.group(1)).strip() if m else None
+    m = re.search(r'\b(?:version|revision\s+(?:no\.?|number))\s*[:\-–]?\s*([0-9][0-9.]{0,8})\b', t, re.I)
+    found['version_label'] = m.group(1) if m else None
+    rd = found.get('revision_date')
+    found['revision_date_iso'] = None
+    if rd:
+        for fmt in ('%Y-%m-%d', '%d/%m/%Y', '%d.%m.%Y', '%d-%m-%Y', '%d %B %Y', '%d %b %Y', '%B %d, %Y', '%b %d, %Y', '%B %d %Y', '%d/%m/%y'):
+            try:
+                found['revision_date_iso'] = datetime.strptime(re.sub(r'\s+', ' ', rd).strip().rstrip('.'), fmt).date().isoformat()
+                break
+            except ValueError:
+                continue
+    return found
+
+
+def _sds_apply(s, data):
+    """Write the editable fields from a request body (all optional)."""
+    if 'product_name' in data:
+        name = _rc_text(data.get('product_name'), 200)
+        if not name:
+            raise ValueError('Enter the product name as printed on the sheet.')
+        s.product_name = name
+    for k, n in (('product_code', 80), ('supplier', 160), ('emergency_phone', 60), ('language', 20), ('country', 60),
+                 ('version_label', 40), ('requested_from', 200)):
+        if k in data:
+            setattr(s, k, _rc_text(data.get(k), n) or None)
+    for k in ('ppe', 'first_aid', 'storage', 'notes'):
+        if k in data:
+            setattr(s, k, _rc_text(data.get(k), 2000) or None)
+    if 'cas_numbers' in data:
+        cas = _sds_csv(data.get('cas_numbers'), r'\d{2,7}-\d{2}-\d', 30, 15)
+        bad = [c for c in cas.split(',') if c and not _cs_cas_ok(c)]
+        if bad:
+            raise ValueError(f'CAS number {bad[0]} does not pass the check digit. Check it against the sheet.')
+        s.cas_numbers = cas or None
+    if 'un_number' in data:
+        un = _rc_text(data.get('un_number'), 10).upper().replace(' ', '')
+        if un and not re.fullmatch(r'(UN)?\d{4}', un):
+            raise ValueError('UN number: four digits, like UN1090.')
+        s.un_number = (un if un.startswith('UN') else f'UN{un}') if un else None
+    if 'signal_word' in data:
+        sw = _rc_text(data.get('signal_word'), 10).capitalize()
+        if sw not in ('', 'Danger', 'Warning'):
+            raise ValueError('Signal word: Danger, Warning or none.')
+        s.signal_word = sw or None
+    if 'pictograms' in data:
+        s.pictograms = _sds_csv(data.get('pictograms'), r'GHS0[1-9]', 9, 5) or None
+    if 'hazard_statements' in data:
+        s.hazard_statements = _sds_csv(data.get('hazard_statements'), r'(EU)?H\d{3}[A-Za-z]{0,2}(\+H\d{3}[A-Za-z]{0,2})*', 60, 30) or None
+    if 'precautionary' in data:
+        s.precautionary = _sds_csv(data.get('precautionary'), r'P\d{3}(\+P\d{3})*', 80, 30) or None
+    if 'revision_date' in data:
+        rd = _sds_date(data.get('revision_date'), 'Revision date')
+        if rd and rd > datetime.utcnow().date() + timedelta(days=1):
+            raise ValueError('The revision date cannot be in the future.')
+        s.revision_date = rd
+    if 'review_due' in data:
+        s.review_due = _sds_date(data.get('review_due'), 'Review due')
+    if 'request_due' in data:
+        s.request_due = _sds_date(data.get('request_due'), 'Due date')
+    s.updated_at = datetime.utcnow()
+
+
+def _sds_link_item(s, item, user):
+    """Link a register chemical to this sheet. A current sheet also becomes the chemical's SDS file."""
+    if not SdsLink.query.filter_by(sds_id=s.id, item_id=item.id).first():
+        db.session.add(SdsLink(company_id=s.company_id, sds_id=s.id, item_id=item.id, created_by=getattr(user, 'id', None)))
+    if s.status == 'current' and s.file:
+        item.sds_file, item.sds_mime, item.sds_uploaded_at = s.file, 'application/pdf', datetime.utcnow()
+
+
+def _sds_unlink_item(s, item):
+    SdsLink.query.filter_by(sds_id=s.id, item_id=item.id).delete()
+    _sds_release_item_file(s, item)
+
+
+def _sds_release_item_file(s, item):
+    """The chemical stops pointing at this sheet's file; it falls back to another current sheet linked to it, if any."""
+    if item.sds_file and item.sds_file == s.file:
+        other = (db.session.query(SdsSheet).join(SdsLink, SdsLink.sds_id == SdsSheet.id)
+                 .filter(SdsLink.item_id == item.id, SdsSheet.id != s.id, SdsSheet.status == 'current', SdsSheet.file.isnot(None)).first())
+        item.sds_file = other.file if other else None
+        item.sds_uploaded_at = datetime.utcnow() if other else None
+        item.sds_mime = 'application/pdf' if other else None
+
+
+def _sds_approve(s, user, note=None):
+    """review -> current. Supersedes the sheet it replaces and moves the chemical links to the new revision."""
+    if not s.file:
+        raise ValueError('Upload the supplier PDF before approving.')
+    if not s.revision_date:
+        raise ValueError('Enter the revision date printed on the sheet before approving.')
+    if not s.product_name:
+        raise ValueError('Enter the product name.')
+    today = datetime.utcnow().date()
+    s.status, s.approved_by, s.approved_at = 'current', user.id, datetime.utcnow()
+    if not s.review_due or s.review_due <= today:
+        s.review_due = _cs_months(today, SDS_REVIEW_MONTHS)
+    s.notified_on = None
+    _sds_event(s, 'approved', user, note)
+    if s.supersedes_id:
+        old = db.session.get(SdsSheet, s.supersedes_id)
+        if old and old.company_id == s.company_id and old.status in ('current', 'review'):
+            old.status, old.superseded_by_id, old.updated_at = 'superseded', s.id, datetime.utcnow()
+            old.public_token = None
+            _sds_event(old, 'superseded', user, f'Replaced by revision {s.revision_date.isoformat()}')
+            for ln in SdsLink.query.filter_by(sds_id=old.id).all():
+                item = db.session.get(ChemItem, ln.item_id)
+                if item and item.company_id == s.company_id:
+                    _sds_link_item(s, item, user)
+    for ln in SdsLink.query.filter_by(sds_id=s.id).all():
+        item = db.session.get(ChemItem, ln.item_id)
+        if item and item.company_id == s.company_id:
+            item.sds_file, item.sds_mime, item.sds_uploaded_at = s.file, 'application/pdf', datetime.utcnow()
+
+
+def _sds_list(cid, today):
+    rows = SdsSheet.query.filter(SdsSheet.company_id == cid).order_by(SdsSheet.product_name.asc(), SdsSheet.id.desc()).limit(3000).all()
+    links = _sds_links_map(cid, [r.id for r in rows])
+    names = _in_names([r.approved_by for r in rows])
+    return [_sds_dict(r, today, links.get(r.id, []), names) for r in rows]
+
+
+def _sds_gaps(cid, today):
+    items = ChemItem.query.filter(ChemItem.company_id == cid, ChemItem.status != 'disposed').all()
+    current = {ln.item_id for ln in db.session.query(SdsLink.item_id).join(SdsSheet, SdsSheet.id == SdsLink.sds_id)
+               .filter(SdsLink.company_id == cid, SdsSheet.status == 'current').all()}
+    missing = [{'id': it.id, 'name': it.name, 'cas': it.cas or '', 'location': it.location or '', 'supplier': it.supplier or '',
+                'has_file': bool(it.sds_file)} for it in items if it.id not in current]
+    return missing
+
+
+@app.route('/api/sds/register', methods=['GET', 'POST'])
+@jwt_required
+def sds_register_route():
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    today = datetime.utcnow().date()
+    if request.method == 'GET':
+        data = _sds_list(user.company_id, today)
+        q = _rc_text(request.args.get('q'), 80).lower()
+        st = request.args.get('status')
+        if q:
+            data = [d for d in data if q in ' '.join([d['product_name'], d['product_code'], d['supplier'], ' '.join(d['cas_numbers']), d['un_number']]).lower()]
+        if st in SDS_STATUSES:
+            data = [d for d in data if d['status'] == st]
+        gaps = _sds_gaps(user.company_id, today)
+        live = [d for d in data if d['status'] not in ('superseded', 'archived')]
+        summary = {'current': sum(1 for d in data if d['status'] == 'current'), 'review': sum(1 for d in data if d['status'] == 'review'),
+                   'requested': sum(1 for d in data if d['status'] == 'requested'),
+                   'review_overdue': sum(1 for d in live if any(f['kind'] == 'review_overdue' for f in d['flags'])),
+                   'old_revision': sum(1 for d in live if any(f['kind'] == 'old_revision' for f in d['flags'])),
+                   'request_overdue': sum(1 for d in live if any(f['kind'] == 'request_overdue' for f in d['flags'])),
+                   'chemicals_without_sds': len(gaps)}
+        return jsonify({'success': True, 'data': data, 'summary': summary, 'gaps': gaps[:300], 'can_manage': _rc_staff(user),
+                        'pictograms': SDS_GHS, 'review_months': SDS_REVIEW_MONTHS}), 200
+    deny = _cs_staff_403(user)
+    if deny:
+        return deny
+    # multipart (with the PDF) or JSON (a request to the supplier, no file yet)
+    data = request.form.to_dict() if request.files or request.form else _in_body()
+    for k in ('cas_numbers', 'pictograms', 'hazard_statements', 'precautionary'):
+        if isinstance(data.get(k), str) and data[k].startswith('['):
+            try:
+                data[k] = json.loads(data[k])
+            except ValueError:
+                pass
+    up = request.files.get('file')
+    s = SdsSheet(company_id=user.company_id, created_by=user.id, product_name='-')
+    try:
+        if 'product_name' not in data:
+            raise ValueError('Enter the product name as printed on the sheet.')
+        _sds_apply(s, data)
+        raw = None
+        if up and up.filename:
+            raw = up.read(20 * 1024 * 1024 + 1)
+            s.file_pages, _txt = _sds_read_pdf(raw)
+        replaces = data.get('replaces_id')
+        if replaces not in (None, '', 'null'):
+            old = _sds_get(user, int(replaces))
+            if not old or old.status not in ('current', 'review'):
+                raise ValueError('The sheet this replaces was not found or is no longer in use.')
+            s.supersedes_id = old.id
+            # a new revision starts from the identification of the one it replaces; what was sent overrides it
+            for k in ('product_code', 'supplier', 'emergency_phone', 'cas_numbers', 'un_number', 'signal_word', 'pictograms',
+                      'hazard_statements', 'precautionary', 'ppe', 'first_aid', 'storage', 'language', 'country'):
+                if k not in data:
+                    setattr(s, k, getattr(old, k))
+    except (TypeError, ValueError) as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 400
+    if raw:
+        s.file, s.file_sha256 = _sds_store(user.company_id, raw)
+        s.status = 'review'
+        dup = SdsSheet.query.filter(SdsSheet.company_id == user.company_id, SdsSheet.file_sha256 == s.file_sha256,
+                                    SdsSheet.status.in_(('current', 'review'))).first()
+        if dup:
+            os.remove(os.path.join(_cs_sds_dir(user.company_id), s.file))
+            return jsonify({'success': False, 'error': f'This exact file is already in the register as "{dup.product_name}".', 'existing_id': dup.id}), 409
+    else:
+        s.status = 'requested'
+        s.requested_on = today
+        if not s.request_due:
+            s.request_due = today + timedelta(days=14)
+    db.session.add(s)
+    db.session.flush()
+    _sds_event(s, 'received' if raw else 'requested', user, s.requested_from if not raw else None)
+    ids = data.get('item_ids') or []
+    if isinstance(ids, str):
+        try:
+            ids = json.loads(ids or '[]')
+        except ValueError:
+            ids = []
+    for iid in (ids if isinstance(ids, list) else [])[:50]:
+        try:
+            item = _cs_item(user, int(iid))
+        except (TypeError, ValueError):
+            item = None
+        if item:
+            _sds_link_item(s, item, user)
+    db.session.commit()
+    links = _sds_links_map(user.company_id, [s.id])
+    return jsonify({'success': True, 'data': _sds_dict(s, today, links.get(s.id, []), full=True)}), 201
+
+
+@app.route('/api/sds/identify', methods=['POST'])
+@jwt_required
+@limiter.limit("20 per minute")
+def sds_identify_route():
+    """Suggest the identification fields from a supplier PDF. Nothing is saved and nothing leaves the server."""
+    user = request.user
+    deny = _in_company_403(user) or _cs_staff_403(user)
+    if deny:
+        return deny
+    up = request.files.get('file')
+    if not up or not up.filename:
+        return jsonify({'success': False, 'error': 'Choose the supplier SDS (PDF).'}), 400
+    try:
+        pages, text = _sds_read_pdf(up.read(20 * 1024 * 1024 + 1))
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    if len(text.strip()) < 40:
+        return jsonify({'success': True, 'data': {}, 'pages': pages,
+                        'note': 'No text layer in this PDF (a scan). Fill in the fields from the sheet.'}), 200
+    found = _sds_identify(text)
+    return jsonify({'success': True, 'data': found, 'pages': pages,
+                    'note': 'Suggested from the text of the sheet. Check every field against the sheet before saving.'}), 200
+
+
+@app.route('/api/sds/register/<int:sid>', methods=['GET', 'PUT', 'DELETE'])
+@jwt_required
+def sds_sheet_route(sid):
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    s = _sds_get(user, sid)
+    if not s:
+        return jsonify({'success': False, 'error': 'Safety data sheet not found.'}), 404
+    today = datetime.utcnow().date()
+    if request.method == 'GET':
+        links = _sds_links_map(s.company_id, [s.id])
+        ev = SdsEvent.query.filter_by(sds_id=s.id).order_by(SdsEvent.created_at.desc(), SdsEvent.id.desc()).limit(100).all()
+        names = _in_names([e.user_id for e in ev] + [s.approved_by])
+        chain = []
+        cur, seen = s, set()
+        while cur and cur.supersedes_id and cur.supersedes_id not in seen and len(chain) < 20:
+            seen.add(cur.supersedes_id)
+            cur = _sds_get(user, cur.supersedes_id)
+            if cur:
+                chain.append({'id': cur.id, 'revision_date': cur.revision_date.isoformat() if cur.revision_date else None, 'status': cur.status})
+        d = _sds_dict(s, today, links.get(s.id, []), names, full=True)
+        d['history'] = [{'action': e.action, 'note': e.note or '', 'by': names.get(e.user_id), 'at': _in_iso(e.created_at)} for e in ev]
+        d['older_revisions'] = chain
+        return jsonify({'success': True, 'data': d}), 200
+    deny = _cs_staff_403(user)
+    if deny:
+        return deny
+    if request.method == 'DELETE':
+        if s.status in ('current', 'superseded') or s.approved_at:
+            return jsonify({'success': False, 'error': 'An approved sheet is kept for the record. Archive it instead.'}), 400
+        name = s.file
+        for ln in SdsLink.query.filter_by(sds_id=s.id).all():
+            item = db.session.get(ChemItem, ln.item_id)
+            if item:
+                _sds_unlink_item(s, item)
+        db.session.delete(s)
+        db.session.commit()
+        if name and _SDS_FILE_RE.fullmatch(name) and not _sds_file_in_use(user.company_id, name):
+            try:
+                os.remove(os.path.join(_cs_sds_dir(user.company_id), name))
+            except OSError:
+                pass
+        return jsonify({'success': True}), 200
+    data = _in_body()
+    try:
+        if s.status in ('superseded', 'archived'):
+            raise ValueError('This sheet is no longer in use and cannot be changed.')
+        _sds_apply(s, data)
+    except ValueError as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 400
+    _sds_event(s, 'edited', user)
+    db.session.commit()
+    links = _sds_links_map(s.company_id, [s.id])
+    return jsonify({'success': True, 'data': _sds_dict(s, today, links.get(s.id, []), full=True)}), 200
+
+
+@app.route('/api/sds/register/<int:sid>/file', methods=['GET', 'POST'])
+@jwt_required
+def sds_file_route(sid):
+    """GET the supplier PDF (any company member). POST attaches the PDF to a requested sheet (it moves to review)."""
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    s = _sds_get(user, sid)
+    if not s:
+        return jsonify({'success': False, 'error': 'Safety data sheet not found.'}), 404
+    if request.method == 'GET':
+        path = os.path.join(_cs_sds_dir(s.company_id), s.file) if s.file and _SDS_FILE_RE.fullmatch(s.file) else None
+        if not path or not os.path.exists(path):
+            return jsonify({'success': False, 'error': 'No PDF on file for this sheet.'}), 404
+        resp = send_file(path, mimetype='application/pdf', as_attachment=False,
+                         download_name=re.sub(r'[^A-Za-z0-9_-]+', '_', s.product_name)[:60] + '_SDS.pdf')
+        resp.headers['X-Content-Type-Options'] = 'nosniff'
+        resp.headers['Cache-Control'] = 'private, no-store'
+        return resp
+    deny = _cs_staff_403(user)
+    if deny:
+        return deny
+    if s.status != 'requested' and s.file:
+        return jsonify({'success': False, 'error': 'This sheet already has its PDF. For a newer revision use "New revision".'}), 400
+    up = request.files.get('file')
+    if not up or not up.filename:
+        return jsonify({'success': False, 'error': 'Choose the supplier SDS (PDF).'}), 400
+    try:
+        raw = up.read(20 * 1024 * 1024 + 1)
+        s.file_pages, _t = _sds_read_pdf(raw)
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    s.file, s.file_sha256 = _sds_store(s.company_id, raw)
+    s.status, s.updated_at = 'review', datetime.utcnow()
+    _sds_event(s, 'received', user)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _sds_dict(s, datetime.utcnow().date(), _sds_links_map(s.company_id, [s.id]).get(s.id, []), full=True)}), 200
+
+
+@app.route('/api/sds/register/<int:sid>/action', methods=['POST'])
+@jwt_required
+def sds_action_route(sid):
+    """approve | archive | reopen | reviewed (still the latest version: moves the review date on) | qr | qr_off"""
+    user = request.user
+    deny = _in_company_403(user) or _cs_staff_403(user)
+    if deny:
+        return deny
+    s = _sds_get(user, sid)
+    if not s:
+        return jsonify({'success': False, 'error': 'Safety data sheet not found.'}), 404
+    data = _in_body()
+    act = data.get('action')
+    note = _rc_text(data.get('note'), 400) or None
+    today = datetime.utcnow().date()
+    try:
+        if act == 'approve':
+            if s.status != 'review':
+                raise ValueError('Only a received sheet that is waiting for review can be approved.')
+            _sds_approve(s, user, note)
+        elif act == 'reviewed':
+            if s.status != 'current':
+                raise ValueError('Only a current sheet can be marked as reviewed.')
+            s.review_due = _cs_months(today, SDS_REVIEW_MONTHS)
+            s.notified_on = None
+            _sds_event(s, 'reviewed', user, note or 'Checked with the supplier: still the latest version.')
+        elif act == 'archive':
+            if s.status in ('archived', 'superseded'):
+                raise ValueError('This sheet is already out of use.')
+            if not note:
+                raise ValueError('Say why it is archived (for example: product no longer used on site).')
+            s.status, s.public_token = 'archived', None
+            db.session.flush()
+            for ln in SdsLink.query.filter_by(sds_id=s.id).all():
+                item = db.session.get(ChemItem, ln.item_id)
+                if item and item.company_id == s.company_id:
+                    _sds_release_item_file(s, item)      # the link stays as history
+            _sds_event(s, 'archived', user, note)
+        elif act == 'reopen':
+            if s.status != 'archived' or s.superseded_by_id:
+                raise ValueError('Only an archived sheet that was not replaced can be brought back.')
+            s.status = 'review' if s.file else 'requested'
+            _sds_event(s, 'reopened', user, note)
+        elif act == 'qr':
+            if s.status != 'current':
+                raise ValueError('Only an approved (current) sheet can have a point-of-use QR code.')
+            s.public_token = s.public_token or secrets.token_urlsafe(18)
+            _sds_event(s, 'qr_on', user)
+        elif act == 'qr_off':
+            s.public_token = None
+            _sds_event(s, 'qr_off', user)
+        else:
+            raise ValueError('Unknown action.')
+    except ValueError as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 400
+    s.updated_at = datetime.utcnow()
+    db.session.commit()
+    links = _sds_links_map(s.company_id, [s.id])
+    return jsonify({'success': True, 'data': _sds_dict(s, today, links.get(s.id, []), _in_names([s.approved_by]), full=True)}), 200
+
+
+@app.route('/api/sds/register/<int:sid>/links', methods=['POST', 'DELETE'])
+@jwt_required
+def sds_links_route(sid):
+    user = request.user
+    deny = _in_company_403(user) or _cs_staff_403(user)
+    if deny:
+        return deny
+    s = _sds_get(user, sid)
+    if not s:
+        return jsonify({'success': False, 'error': 'Safety data sheet not found.'}), 404
+    if s.status in ('superseded', 'archived'):
+        return jsonify({'success': False, 'error': 'Link chemicals to the sheet that is in use.'}), 400
+    data = _in_body()
+    ids = data.get('item_ids') or ([data['item_id']] if data.get('item_id') else [])
+    done = 0
+    for iid in ids[:100]:
+        try:
+            item = _cs_item(user, int(iid))
+        except (TypeError, ValueError):
+            item = None
+        if not item:
+            continue
+        if request.method == 'POST':
+            _sds_link_item(s, item, user)
+        else:
+            _sds_unlink_item(s, item)
+        done += 1
+    if not done:
+        return jsonify({'success': False, 'error': 'Choose chemicals from your register.'}), 400
+    _sds_event(s, 'linked' if request.method == 'POST' else 'unlinked', user, f'{done} chemical(s)')
+    db.session.commit()
+    return jsonify({'success': True, 'data': _sds_dict(s, datetime.utcnow().date(), _sds_links_map(s.company_id, [s.id]).get(s.id, []), full=True)}), 200
+
+
+@app.route('/api/public/sds/<token>', methods=['GET'])
+@limiter.limit("60 per minute")
+def sds_public_route(token):
+    """Point-of-use QR: the identification summary of an approved sheet. No names of people, no company records."""
+    if not re.fullmatch(r'[A-Za-z0-9_-]{16,40}', token or ''):
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    s = SdsSheet.query.filter_by(public_token=token).first()
+    if not s or s.status != 'current':
+        return jsonify({'success': False, 'error': 'This safety data sheet link is no longer active. Ask your supervisor.'}), 404
+    company = db.session.get(_TbtCompany, s.company_id)
+    d = _sds_dict(s, datetime.utcnow().date(), [], full=True)
+    keep = ('product_name', 'product_code', 'supplier', 'emergency_phone', 'cas_numbers', 'un_number', 'signal_word', 'pictograms',
+            'hazard_statements', 'precautionary', 'revision_date', 'version_label', 'ppe', 'first_aid', 'storage', 'has_file')
+    out = {k: d[k] for k in keep}
+    out['company'] = getattr(company, 'name', '') or ''
+    out['pictogram_names'] = {k: SDS_GHS[k] for k in d['pictograms'] if k in SDS_GHS}
+    return jsonify({'success': True, 'data': out}), 200
+
+
+@app.route('/api/public/sds/<token>/file', methods=['GET'])
+@limiter.limit("20 per minute")
+def sds_public_file_route(token):
+    if not re.fullmatch(r'[A-Za-z0-9_-]{16,40}', token or ''):
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    s = SdsSheet.query.filter_by(public_token=token).first()
+    if not s or s.status != 'current' or not s.file or not _SDS_FILE_RE.fullmatch(s.file):
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    path = os.path.join(_cs_sds_dir(s.company_id), s.file)
+    if not os.path.exists(path):
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    resp = send_file(path, mimetype='application/pdf', as_attachment=False,
+                     download_name=re.sub(r'[^A-Za-z0-9_-]+', '_', s.product_name)[:60] + '_SDS.pdf')
+    resp.headers['X-Content-Type-Options'] = 'nosniff'
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
+
+
+def _sds_reminders(today=None):
+    """Once a day per sheet: review overdue / due in 14 days, supplier request overdue. Goes to supervisors."""
+    today = today or datetime.utcnow().date()
+    rows = (SdsSheet.query.filter(SdsSheet.status.in_(('current', 'requested')),
+                                  or_(SdsSheet.notified_on.is_(None), SdsSheet.notified_on < today)).limit(3000).all())
+    by_company = {}
+    for s in rows:
+        if s.status == 'current' and s.review_due and (s.review_due - today).days <= 14:
+            line = f'{s.product_name}: SDS review {"overdue since" if s.review_due < today else "due"} {s.review_due.isoformat()}'
+        elif s.status == 'requested' and s.request_due and s.request_due < today:
+            line = f'{s.product_name}: SDS requested from the supplier, due {s.request_due.isoformat()}'
+        else:
+            continue
+        claimed = (SdsSheet.query.filter(SdsSheet.id == s.id, or_(SdsSheet.notified_on.is_(None), SdsSheet.notified_on < today))
+                   .update({'notified_on': today}, synchronize_session=False))
+        db.session.commit()
+        if claimed:
+            by_company.setdefault(s.company_id, []).append(line)
+    for cid, lines in by_company.items():
+        _in_notify([(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(cid)], f'Safety data sheets: {len(lines)} need attention',
+                   '; '.join(lines[:10]) + (' ...' if len(lines) > 10 else ''), '/hse-management/industry/chemical?tab=sds', 'medium',
+                   email=any('overdue' in x for x in lines))
+    return sum(len(v) for v in by_company.values())
+
+
+# =====================================================================================================
+# SDS REGISTER PART 2 (2026-12-16): what SDS products on the market add on top of the register.
+#   binder   : one PDF of every current SDS (cover, index with signal word / UN / review date, then each supplier PDF)
+#   export   : CSV of the register and of chemicals with their SDS status
+#   location : one QR per store / area (chem_items.location) listing every current SDS kept there, without sign-in
+#   request  : the request to the supplier can be e-mailed from SafeTrack Pro (supervisor, 20 per day per company)
+# DB: sds_locations -> sql/2026-12-16_sds_part2.sql (auto migration)
+# =====================================================================================================
+class SdsLocation(db.Model):
+    __tablename__ = 'sds_locations'
+    __table_args__ = (db.UniqueConstraint('company_id', 'location', name='uq_sds_locations_company_location'), {'extend_existing': True})
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    location = db.Column(db.String(160), nullable=False)
+    token = db.Column(db.String(40), unique=True, nullable=False)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _sds_current_for_location(cid, location):
+    rows = (db.session.query(SdsSheet).join(SdsLink, SdsLink.sds_id == SdsSheet.id).join(ChemItem, ChemItem.id == SdsLink.item_id)
+            .filter(SdsSheet.company_id == cid, SdsSheet.status == 'current', ChemItem.company_id == cid, ChemItem.location == location,
+                    ChemItem.status != 'disposed').distinct().order_by(SdsSheet.product_name).all())
+    return rows
+
+
+@app.route('/api/sds/binder.pdf', methods=['GET'])
+@jwt_required
+@limiter.limit("6 per minute")
+def sds_binder_route():
+    """All current SDS in one PDF. Optional ?location= for one store."""
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    import fitz as _fz
+    loc = _rc_text(request.args.get('location'), 160)
+    sheets = (_sds_current_for_location(user.company_id, loc) if loc else
+              SdsSheet.query.filter_by(company_id=user.company_id, status='current').order_by(SdsSheet.product_name).all())
+    if not sheets:
+        return jsonify({'success': False, 'error': 'There are no approved (current) safety data sheets to put in the binder yet.'}), 404
+    company = getattr(db.session.get(_TbtCompany, user.company_id), 'name', '') or ''
+    esc = _dl_html.escape
+    rows = ''.join(f'<tr><td>{i}</td><td>{esc(s.product_name)}</td><td>{esc(s.supplier or "")}</td><td>{esc(s.signal_word or "-")}</td>'
+                   f'<td>{esc(s.un_number or "-")}</td><td>{s.revision_date.isoformat() if s.revision_date else ""}</td></tr>'
+                   for i, s in enumerate(sheets, 1))
+    phones = ''.join(f'<li>{esc(s.product_name)}: {esc(s.emergency_phone)}</li>' for s in sheets if s.emergency_phone)
+    cover = (f'<p>{len(sheets)} current safety data sheet(s){" at " + esc(loc) if loc else ""}, approved in SafeTrack Pro. '
+             f'Printed {datetime.utcnow().date().isoformat()}. Check the register for newer revisions before relying on a printed copy.</p>'
+             f'<h2>Index</h2><table><tr><th>No.</th><th>Product</th><th>Supplier</th><th>Signal word</th><th>UN</th><th>Revision</th></tr>{rows}</table>'
+             + (f'<h2>Supplier emergency phone numbers</h2><ul>{phones}</ul>' if phones else ''))
+    out = _fz.open('pdf', _doclib_pdf('Safety data sheet binder', cover, company, loc or 'All locations', None, 'SafeTrack Pro - SDS binder'))
+    folder = _cs_sds_dir(user.company_id)
+    missing = []
+    for i, s in enumerate(sheets, 1):
+        path = os.path.join(folder, s.file) if s.file and _SDS_FILE_RE.fullmatch(s.file) else None
+        if not path or not os.path.exists(path):
+            missing.append(s.product_name)
+            continue
+        start = out.page_count
+        try:
+            with _fz.open(path) as src:
+                out.insert_pdf(src)
+        except Exception:
+            missing.append(s.product_name)
+            continue
+        out.set_toc(out.get_toc() + [[1, f'{i}. {s.product_name}', start + 1]])
+        if out.page_count >= 2000:
+            break
+    if missing:
+        page = out.new_page()
+        page.insert_text((50, 72), 'Not included (file could not be read): ' + ', '.join(missing)[:900], fontsize=9)
+    data = out.tobytes(garbage=3, deflate=True)
+    out.close()
+    name = re.sub(r'[^A-Za-z0-9_-]+', '_', f'SDS_binder_{loc or "all"}')[:60]
+    return Response(data, mimetype='application/pdf', headers={'Content-Disposition': f'attachment; filename="{name}.pdf"', 'Cache-Control': 'private, no-store'})
+
+
+@app.route('/api/sds/export.csv', methods=['GET'])
+@jwt_required
+def sds_export_route():
+    """?what=register (default): every sheet. ?what=chemicals: each chemical with its current SDS."""
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    import csv as _csv
+    safe = lambda v: ("'" + v) if isinstance(v, str) and v[:1] in ('=', '+', '-', '@', '\t', '\r') else v
+    out = io.StringIO()
+    w = _csv.writer(out)
+    today = datetime.utcnow().date()
+    if request.args.get('what') == 'chemicals':
+        cur = {}
+        for sid, iid in db.session.query(SdsLink.sds_id, SdsLink.item_id).join(SdsSheet, SdsSheet.id == SdsLink.sds_id) \
+                .filter(SdsLink.company_id == user.company_id, SdsSheet.status == 'current').all():
+            cur.setdefault(iid, sid)
+        sheets = {s.id: s for s in SdsSheet.query.filter(SdsSheet.id.in_(set(cur.values()) or {0})).all()}
+        w.writerow(['Chemical', 'CAS', 'Location', 'Quantity', 'Unit', 'Supplier', 'Current SDS', 'SDS revision', 'Review due', 'Signal word', 'UN'])
+        for it in ChemItem.query.filter(ChemItem.company_id == user.company_id, ChemItem.status != 'disposed').order_by(ChemItem.name).all():
+            s = sheets.get(cur.get(it.id))
+            w.writerow([safe(it.name), safe(it.cas or ''), safe(it.location or ''), it.quantity if it.quantity is not None else '', safe(it.unit or ''),
+                        safe(it.supplier or ''), 'yes' if s else 'NO', s.revision_date.isoformat() if s and s.revision_date else '',
+                        s.review_due.isoformat() if s and s.review_due else '', safe(s.signal_word or '') if s else '', safe(s.un_number or '') if s else ''])
+        fname = 'chemicals_sds_status'
+    else:
+        w.writerow(['Product', 'Product code', 'Supplier', 'Status', 'CAS numbers', 'UN', 'Signal word', 'Pictograms', 'H statements', 'P statements',
+                    'Revision date', 'Version', 'Review due', 'Approved', 'Chemicals linked', 'Needs attention'])
+        for d in _sds_list(user.company_id, today):
+            w.writerow([safe(d['product_name']), safe(d['product_code']), safe(d['supplier']), d['status'], ' '.join(d['cas_numbers']), d['un_number'],
+                        d['signal_word'], ' '.join(d['pictograms']), ' '.join(d['hazard_statements']), ' '.join(d['precautionary']),
+                        d['revision_date'] or '', safe(d['version_label']), d['review_due'] or '', (d['approved_at'] or '')[:10],
+                        safe('; '.join(x['name'] for x in d['linked_items'])), safe('; '.join(f['text'] for f in d['flags'] if f['level'] != 'info'))])
+        fname = 'sds_register'
+    return Response('﻿' + out.getvalue(), mimetype='text/csv',
+                    headers={'Content-Disposition': f'attachment; filename="{fname}_{today.isoformat()}.csv"', 'Cache-Control': 'no-store'})
+
+
+@app.route('/api/sds/locations', methods=['GET', 'POST'])
+@jwt_required
+def sds_locations_route():
+    """Stores / areas from the chemical register, how many current SDS each has, and its point-of-use QR."""
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    if request.method == 'POST':
+        deny = _cs_staff_403(user)
+        if deny:
+            return deny
+        data = _in_body()
+        loc = _rc_text(data.get('location'), 160)
+        known = {r[0] for r in db.session.query(ChemItem.location).filter(ChemItem.company_id == user.company_id, ChemItem.location.isnot(None)).distinct()}
+        if loc not in known:
+            return jsonify({'success': False, 'error': 'Choose a location used in your chemical register.'}), 400
+        row = SdsLocation.query.filter_by(company_id=user.company_id, location=loc).first()
+        if data.get('off'):
+            if row:
+                db.session.delete(row)
+                db.session.commit()
+            return jsonify({'success': True}), 200
+        if not row:
+            row = SdsLocation(company_id=user.company_id, location=loc, token=secrets.token_urlsafe(18), created_by=user.id)
+            db.session.add(row)
+            db.session.commit()
+        return jsonify({'success': True, 'data': {'location': loc, 'token': row.token}}), 200
+    items = ChemItem.query.filter(ChemItem.company_id == user.company_id, ChemItem.status != 'disposed').all()
+    cur = {iid for (iid,) in db.session.query(SdsLink.item_id).join(SdsSheet, SdsSheet.id == SdsLink.sds_id)
+           .filter(SdsLink.company_id == user.company_id, SdsSheet.status == 'current').all()}
+    tokens = {r.location: r.token for r in SdsLocation.query.filter_by(company_id=user.company_id).all()}
+    by = {}
+    for it in items:
+        loc = (it.location or '').strip()
+        if not loc:
+            continue
+        x = by.setdefault(loc, {'location': loc, 'chemicals': 0, 'with_sds': 0, 'token': tokens.get(loc)})
+        x['chemicals'] += 1
+        x['with_sds'] += it.id in cur
+    return jsonify({'success': True, 'data': sorted(by.values(), key=lambda x: x['location'].lower()), 'can_manage': _rc_staff(user)}), 200
+
+
+@app.route('/api/public/sds-site/<token>', methods=['GET'])
+@limiter.limit("60 per minute")
+def sds_public_site_route(token):
+    if not re.fullmatch(r'[A-Za-z0-9_-]{16,40}', token or ''):
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    row = SdsLocation.query.filter_by(token=token).first()
+    if not row:
+        return jsonify({'success': False, 'error': 'This location link is no longer active. Ask your supervisor.'}), 404
+    company = getattr(db.session.get(_TbtCompany, row.company_id), 'name', '') or ''
+    sheets = _sds_current_for_location(row.company_id, row.location)
+    keep = ('id', 'product_name', 'supplier', 'emergency_phone', 'un_number', 'signal_word', 'pictograms', 'hazard_statements', 'precautionary',
+            'revision_date', 'ppe', 'first_aid', 'storage', 'has_file')
+    today = datetime.utcnow().date()
+    data = [{k: v for k, v in _sds_dict(s, today, [], full=True).items() if k in keep} for s in sheets]
+    for d in data:
+        d['pictogram_names'] = {k: SDS_GHS[k] for k in d['pictograms'] if k in SDS_GHS}
+    return jsonify({'success': True, 'data': {'company': company, 'location': row.location, 'sheets': data}}), 200
+
+
+@app.route('/api/public/sds-site/<token>/file/<int:sid>', methods=['GET'])
+@limiter.limit("30 per minute")
+def sds_public_site_file_route(token, sid):
+    if not re.fullmatch(r'[A-Za-z0-9_-]{16,40}', token or ''):
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    row = SdsLocation.query.filter_by(token=token).first()
+    s = db.session.get(SdsSheet, sid)
+    if not row or not s or s.company_id != row.company_id or s.id not in {x.id for x in _sds_current_for_location(row.company_id, row.location)} \
+            or not s.file or not _SDS_FILE_RE.fullmatch(s.file):
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    path = os.path.join(_cs_sds_dir(s.company_id), s.file)
+    if not os.path.exists(path):
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    resp = send_file(path, mimetype='application/pdf', as_attachment=False,
+                     download_name=re.sub(r'[^A-Za-z0-9_-]+', '_', s.product_name)[:60] + '_SDS.pdf')
+    resp.headers['X-Content-Type-Options'] = 'nosniff'
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
+
+
+@app.route('/api/sds/register/<int:sid>/email-request', methods=['POST'])
+@jwt_required
+@limiter.limit("10 per minute")
+def sds_email_request_route(sid):
+    """E-mail the supplier asking for the current SDS. Supervisor only, 20 e-mails per company per day."""
+    user = request.user
+    deny = _in_company_403(user) or _cs_staff_403(user)
+    if deny:
+        return deny
+    s = _sds_get(user, sid)
+    if not s:
+        return jsonify({'success': False, 'error': 'Safety data sheet not found.'}), 404
+    to = _rc_text(_in_body().get('email') or s.requested_from, 200)
+    if not re.fullmatch(r'[^@\s<>"]+@[^@\s<>"]+\.[A-Za-z]{2,}', to or ''):
+        return jsonify({'success': False, 'error': 'Enter the supplier\'s e-mail address.'}), 400
+    since = datetime.utcnow() - timedelta(days=1)
+    sent_today = SdsEvent.query.filter(SdsEvent.company_id == s.company_id, SdsEvent.action == 'emailed', SdsEvent.created_at >= since).count()
+    if sent_today >= 20:
+        return jsonify({'success': False, 'error': 'Daily limit of supplier e-mails reached. Try again tomorrow.'}), 429
+    company = getattr(db.session.get(_TbtCompany, s.company_id), 'name', '') or 'our company'
+    esc = _dl_html.escape
+    who = esc(getattr(user, 'name', None) or '')
+    reply = esc(getattr(user, 'email', None) or '')
+    body = (f'<p>Hello,</p><p>{esc(company)} uses the following product from you and needs the current safety data sheet (SDS):</p>'
+            f'<ul><li><b>Product:</b> {esc(s.product_name)}</li>'
+            + (f'<li><b>Product code:</b> {esc(s.product_code)}</li>' if s.product_code else '')
+            + (f'<li><b>CAS:</b> {esc(s.cas_numbers.replace(",", ", "))}</li>' if s.cas_numbers else '')
+            + f'</ul><p>Please send the latest revision as a PDF, in English, by reply to {reply or "the person below"}.</p>'
+            f'<p>Thank you,<br/>{who}<br/>{esc(company)}</p><p style="color:#888;font-size:12px">Sent through SafeTrack Pro on behalf of {esc(company)}.</p>')
+    try:
+        ok = send_email(to=to, subject=f'Request for safety data sheet: {s.product_name}'[:150], body=body, reply_to=getattr(user, 'email', None))
+    except Exception as e:
+        logger.warning(f'sds email request: {e}')
+        ok = False
+    if ok is False:
+        return jsonify({'success': False, 'error': 'The e-mail could not be sent. Try again later or send it yourself.'}), 502
+    if s.status == 'requested':
+        s.requested_from = to
+        if not s.requested_on:
+            s.requested_on = datetime.utcnow().date()
+    _sds_event(s, 'emailed', user, f'Request e-mailed to {to}')
+    db.session.commit()
+    return jsonify({'success': True, 'sent_to': to}), 200
+
+
+# =====================================================================================================
+# COMPLIANCE FRAMEWORKS (2026-12-16): Document Management > Compliance > Frameworks.
+# The old screen called per-document compliance routes that never existed and the dashboard always said 100 %.
+# Now a company switches on ISO 45001, ISO 14001, ISO 9001 (built-in list of clauses that ask for documented
+# information - clause numbers with our own short wording, not the standards' text) or its own framework, and links
+# its controlled documents to each requirement.
+#   met     : at least one linked document is approved or published, not archived and not expired
+#   pending : linked documents exist but none is approved yet (draft / review)
+#   gap     : nothing linked
+# Coverage = met / all requirements of the active frameworks. Linking is for supervisors; every company member can read
+# it, but confidential documents only show their title to staff and to their owner.
+# DB: dm_frameworks, dm_framework_reqs, dm_framework_links -> sql/2026-12-16_frameworks.sql (auto migration)
+# =====================================================================================================
+FW_CATALOGUE = {
+    'iso45001': {'name': 'ISO 45001:2018 Occupational health and safety', 'reqs': [
+        ('4.3', 'Scope of the OH&S management system'), ('5.2', 'OH&S policy'), ('5.3', 'Roles, responsibilities and authorities'),
+        ('5.4', 'Worker consultation and participation arrangements'), ('6.1.1', 'Process for risks and opportunities'),
+        ('6.1.2', 'Hazard identification and risk assessment'), ('6.1.3', 'Legal and other requirements register'),
+        ('6.2', 'OH&S objectives and plans to achieve them'), ('7.2', 'Evidence of competence (training records)'),
+        ('7.4', 'Communication arrangements'), ('8.1', 'Operational controls and procedures (incl. permits, contractors)'),
+        ('8.1.3', 'Management of change'), ('8.2', 'Emergency preparedness and response plans'),
+        ('9.1', 'Monitoring and measurement results'), ('9.1.2', 'Evaluation of legal compliance'), ('9.2', 'Internal audit programme and results'),
+        ('9.3', 'Management review records'), ('10.2', 'Incidents, nonconformities and corrective actions'), ('10.3', 'Continual improvement')]},
+    'iso14001': {'name': 'ISO 14001:2015 Environmental management', 'reqs': [
+        ('4.3', 'Scope of the environmental management system'), ('5.2', 'Environmental policy'), ('5.3', 'Roles, responsibilities and authorities'),
+        ('6.1.1', 'Process for risks and opportunities'), ('6.1.2', 'Environmental aspects and impacts register'),
+        ('6.1.3', 'Compliance obligations register'), ('6.2', 'Environmental objectives and plans'), ('7.2', 'Evidence of competence'),
+        ('7.4', 'Communication arrangements'), ('8.1', 'Operational control (incl. life cycle and suppliers)'), ('8.2', 'Emergency preparedness and response'),
+        ('9.1', 'Monitoring and measurement results'), ('9.1.2', 'Evaluation of compliance'), ('9.2', 'Internal audit programme and results'),
+        ('9.3', 'Management review records'), ('10.2', 'Nonconformities and corrective actions')]},
+    'iso9001': {'name': 'ISO 9001:2015 Quality management', 'reqs': [
+        ('4.3', 'Scope of the quality management system'), ('4.4', 'Processes and their interactions'), ('5.2', 'Quality policy'),
+        ('6.2', 'Quality objectives'), ('7.1.5', 'Calibration and monitoring resources'), ('7.2', 'Evidence of competence'),
+        ('8.2.3', 'Review of customer requirements'), ('8.3', 'Design and development records'), ('8.4', 'Control of external providers'),
+        ('8.5.1', 'Control of production and service provision'), ('8.5.2', 'Identification and traceability'), ('8.7', 'Control of nonconforming outputs'),
+        ('9.1', 'Monitoring, measurement and customer satisfaction'), ('9.2', 'Internal audit programme and results'),
+        ('9.3', 'Management review records'), ('10.2', 'Nonconformity and corrective action')]},
+}
+_FW_OK_STATUS = ('approved', 'published')
+
+
+class DmFramework(db.Model):
+    __tablename__ = 'dm_frameworks'
+    __table_args__ = (db.UniqueConstraint('company_id', 'code', name='uq_dm_frameworks_company_code'), {'extend_existing': True})
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    code = db.Column(db.String(40), nullable=False)
+    name = db.Column(db.String(200), nullable=False)
+    custom = db.Column(db.Boolean, nullable=False, default=False)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class DmFrameworkReq(db.Model):
+    __tablename__ = 'dm_framework_reqs'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    framework_id = db.Column(db.Integer, db.ForeignKey('dm_frameworks.id', ondelete='CASCADE'), nullable=False, index=True)
+    clause = db.Column(db.String(20), nullable=False)
+    title = db.Column(db.String(200), nullable=False)
+    position = db.Column(db.Integer, nullable=False, default=0)
+
+
+class DmFrameworkLink(db.Model):
+    __tablename__ = 'dm_framework_links'
+    __table_args__ = (db.UniqueConstraint('framework_id', 'clause', 'document_id', name='uq_dm_framework_links'), {'extend_existing': True})
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    framework_id = db.Column(db.Integer, db.ForeignKey('dm_frameworks.id', ondelete='CASCADE'), nullable=False, index=True)
+    clause = db.Column(db.String(20), nullable=False)
+    document_id = db.Column(db.Integer, db.ForeignKey('documents.id', ondelete='CASCADE'), nullable=False, index=True)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _fw_reqs(fw):
+    if not fw.custom and fw.code in FW_CATALOGUE:
+        return list(FW_CATALOGUE[fw.code]['reqs'])
+    return [(r.clause, r.title) for r in DmFrameworkReq.query.filter_by(framework_id=fw.id).order_by(DmFrameworkReq.position, DmFrameworkReq.id).all()]
+
+
+def _fw_doc_state(doc, now):
+    if not doc or getattr(doc, 'archived_at', None) or str(doc.status or '').lower() == 'archived':
+        return 'gone'
+    if doc.expires_at and doc.expires_at < now:
+        return 'expired'
+    return 'ok' if str(doc.status or '').lower() in _FW_OK_STATUS else 'pending'
+
+
+def _fw_summary(user, fw, with_docs=False):
+    now = datetime.utcnow()
+    staff = _rc_staff(user)
+    reqs = _fw_reqs(fw)
+    links = DmFrameworkLink.query.filter_by(framework_id=fw.id).all()
+    docs = {d.id: d for d in _DmDoc.query.filter(_DmDoc.id.in_({l.document_id for l in links} or {0}), _DmDoc.company_id == fw.company_id).all()}
+    by_clause = {}
+    for l in links:
+        d = docs.get(l.document_id)
+        if not d:
+            continue
+        st = _fw_doc_state(d, now)
+        hidden = bool(getattr(d, 'is_confidential', False)) and not staff and d.user_id != user.id
+        by_clause.setdefault(l.clause, []).append({'id': d.id, 'title': 'Restricted document' if hidden else d.title, 'status': d.status,
+                                                   'state': st, 'expires_at': _in_iso(d.expires_at), 'hidden': hidden})
+    out, met, pending = [], 0, 0
+    for clause, title in reqs:
+        ds = by_clause.get(clause, [])
+        state = 'met' if any(x['state'] == 'ok' for x in ds) else 'pending' if any(x['state'] in ('pending', 'expired') for x in ds) else 'gap'
+        met += state == 'met'
+        pending += state == 'pending'
+        out.append({'clause': clause, 'title': title, 'state': state, 'documents': ds if with_docs else len(ds)})
+    total = len(reqs)
+    return {'id': fw.id, 'code': fw.code, 'name': fw.name, 'custom': fw.custom, 'total': total, 'met': met, 'pending': pending,
+            'gaps': total - met - pending, 'coverage': round(100.0 * met / total, 1) if total else 0.0,
+            'requirements': out if with_docs else None}
+
+
+def _fw_get(user, fid):
+    fw = db.session.get(DmFramework, fid)
+    return fw if fw and fw.company_id == user.company_id else None
+
+
+@app.route('/api/documents/compliance/frameworks', methods=['GET', 'POST', 'OPTIONS'])
+@jwt_required
+def fw_list_route():
+    if request.method == 'OPTIONS':
+        return '', 200
+    user = request.user
+    if not getattr(user, 'company_id', None):
+        return jsonify({'success': False, 'error': COMPANY_REQUIRED_TEXT, 'code': 'COMPANY_REQUIRED'}), 403
+    if request.method == 'GET':
+        fws = DmFramework.query.filter_by(company_id=user.company_id).order_by(DmFramework.created_at).all()
+        data = [_fw_summary(user, f) for f in fws]
+        have = {f.code for f in fws}
+        return jsonify({'success': True, 'frameworks': data, 'total': len(data), 'can_manage': _rc_staff(user),
+                        'catalogue': [{'code': k, 'name': v['name'], 'requirements': len(v['reqs']), 'active': k in have} for k, v in FW_CATALOGUE.items()]}), 200
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Only supervisors and admins can change frameworks.'}), 403
+    data = _in_body()
+    code = str(data.get('code') or '').strip().lower()
+    try:
+        if code in FW_CATALOGUE:
+            if DmFramework.query.filter_by(company_id=user.company_id, code=code).first():
+                raise ValueError('This framework is already switched on.')
+            fw = DmFramework(company_id=user.company_id, code=code, name=FW_CATALOGUE[code]['name'], custom=False, created_by=user.id)
+            db.session.add(fw)
+        else:
+            name = _rc_text(data.get('name'), 200)
+            reqs = data.get('requirements') or []
+            if not name:
+                raise ValueError('Give your framework a name.')
+            if not isinstance(reqs, list) or not 1 <= len(reqs) <= 200:
+                raise ValueError('Add between 1 and 200 requirements.')
+            clean, seen = [], set()
+            for i, r in enumerate(reqs):
+                clause = _rc_text((r or {}).get('clause') if isinstance(r, dict) else '', 20) or str(i + 1)
+                title = _rc_text((r or {}).get('title') if isinstance(r, dict) else r, 200)
+                if not title:
+                    raise ValueError(f'Requirement {i + 1} has no text.')
+                if clause in seen:
+                    raise ValueError(f'Reference "{clause}" is used twice.')
+                seen.add(clause)
+                clean.append((clause, title))
+            fw = DmFramework(company_id=user.company_id, code=f'custom-{secrets.token_hex(4)}', name=name, custom=True, created_by=user.id)
+            db.session.add(fw)
+            db.session.flush()
+            for i, (clause, title) in enumerate(clean):
+                db.session.add(DmFrameworkReq(framework_id=fw.id, clause=clause, title=title, position=i))
+    except ValueError as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 400
+    db.session.commit()
+    return jsonify({'success': True, 'data': _fw_summary(user, fw, with_docs=True)}), 201
+
+
+@app.route('/api/documents/compliance/frameworks/<int:fid>', methods=['GET', 'DELETE'])
+@jwt_required
+def fw_detail_route(fid):
+    user = request.user
+    fw = _fw_get(user, fid) if getattr(user, 'company_id', None) else None
+    if not fw:
+        return jsonify({'success': False, 'error': 'Framework not found.'}), 404
+    if request.method == 'GET':
+        return jsonify({'success': True, 'data': _fw_summary(user, fw, with_docs=True), 'can_manage': _rc_staff(user)}), 200
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Only supervisors and admins can change frameworks.'}), 403
+    db.session.delete(fw)
+    db.session.commit()
+    return jsonify({'success': True}), 200
+
+
+@app.route('/api/documents/compliance/frameworks/<int:fid>/links', methods=['POST', 'DELETE'])
+@jwt_required
+def fw_links_route(fid):
+    user = request.user
+    fw = _fw_get(user, fid) if getattr(user, 'company_id', None) else None
+    if not fw:
+        return jsonify({'success': False, 'error': 'Framework not found.'}), 404
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Only supervisors and admins can link documents.'}), 403
+    data = _in_body()
+    clause = _rc_text(data.get('clause'), 20)
+    if clause not in {c for c, _ in _fw_reqs(fw)}:
+        return jsonify({'success': False, 'error': 'Unknown requirement.'}), 400
+    try:
+        doc = db.session.get(_DmDoc, int(data.get('document_id')))
+    except (TypeError, ValueError):
+        doc = None
+    if not doc or doc.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Document not found.'}), 404
+    q = DmFrameworkLink.query.filter_by(framework_id=fw.id, clause=clause, document_id=doc.id)
+    if request.method == 'POST':
+        if not q.first():
+            db.session.add(DmFrameworkLink(company_id=user.company_id, framework_id=fw.id, clause=clause, document_id=doc.id, created_by=user.id))
+    else:
+        q.delete()
+    db.session.commit()
+    return jsonify({'success': True, 'data': _fw_summary(user, fw, with_docs=True)}), 200
+
+
+@app.route('/api/documents/<int:document_id>/compliance/requirements', methods=['GET'])
+@jwt_required
+def fw_document_reqs_route(document_id):
+    """Which framework requirements this document is linked to."""
+    user = request.user
+    doc = db.session.get(_DmDoc, document_id)
+    if not doc or not getattr(user, 'company_id', None) or doc.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Document not found.'}), 404
+    out = []
+    for l in DmFrameworkLink.query.filter_by(company_id=user.company_id, document_id=doc.id).all():
+        fw = db.session.get(DmFramework, l.framework_id)
+        if fw:
+            title = dict(_fw_reqs(fw)).get(l.clause, '')
+            out.append({'framework_id': fw.id, 'framework': fw.name, 'clause': l.clause, 'title': title})
+    return jsonify({'success': True, 'requirements': out, 'state': _fw_doc_state(doc, datetime.utcnow())}), 200
+
+
+def _fw_dashboard(user):
+    fws = DmFramework.query.filter_by(company_id=user.company_id).all()
+    sums = [_fw_summary(user, f) for f in fws]
+    total = sum(s['total'] for s in sums)
+    met = sum(s['met'] for s in sums)
+    return {'overall_score': round(100.0 * met / total, 1) if total else None, 'compliance_rate': round(100.0 * met / total, 1) if total else None,
+            'frameworks': [{k: s[k] for k in ('id', 'name', 'coverage', 'met', 'total')} for s in sums],
+            'compliant_items': met, 'pending_items': sum(s['pending'] for s in sums), 'gap_items': sum(s['gaps'] for s in sums), 'total_items': total}
+
+
+# =====================================================================================================
+# AI DOCUMENT TAILORING (2026-12-16): AI Documents "Step 4 - Additional Context" goes to DeepSeek.
+#   tailor : the knowledge-base template is reduced to an outline and DeepSeek rewrites it for the user's job/site,
+#            keeping every section the template has and adding what the context asks for.
+#   custom : a document that is not in the template list is written from the description, in the same structure.
+# DeepSeek returns body HTML limited to the tags and classes of our document layout (sections, tables, risk tags, tick
+# boxes); the browser wraps it in the branded layout and the existing PDF export. The sign-off block is added by the
+# layout, never by the AI. Nothing is invented: names, dates, phone numbers and permit numbers stay as blanks unless the
+# user wrote them. Counts as one AI request (check_usage_limit).
+# =====================================================================================================
+from html.parser import HTMLParser as _TlParser
+import html as _tl_html
+
+_TL_TAGS = {'div', 'h2', 'h3', 'p', 'ul', 'ol', 'li', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'b', 'strong', 'i', 'em', 'br', 'span'}
+_TL_VOID = {'br'}
+_TL_CLASSES = {'section', 'risk-high', 'risk-medium', 'risk-low', 'checkbox-item', 'check'}
+_TL_DROP = {'script', 'style', 'iframe', 'object', 'embed', 'svg', 'math', 'template', 'noscript', 'head', 'title', 'form', 'input', 'button'}
+
+
+class _TlClean(_TlParser):
+    """Rebuild AI HTML from an allow-list: only our layout's tags, only our classes, no other attributes."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.out, self.stack, self.skip = [], [], 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in _TL_DROP:
+            self.skip += 1
+            return
+        if self.skip or tag not in _TL_TAGS or len(self.stack) > 20:
+            return
+        if tag in _TL_VOID:
+            self.out.append('<br/>')
+            return
+        cls = ' '.join(c for c in (dict(attrs).get('class') or '').split() if c in _TL_CLASSES)
+        self.out.append(f'<{tag} class="{cls}">' if cls else f'<{tag}>')
+        self.stack.append(tag)
+
+    def handle_endtag(self, tag):
+        if tag in _TL_DROP:
+            self.skip = max(0, self.skip - 1)
+            return
+        if self.skip or tag not in self.stack:
+            return
+        while self.stack:
+            t = self.stack.pop()
+            self.out.append(f'</{t}>')
+            if t == tag:
+                break
+
+    def handle_data(self, data):
+        if not self.skip:
+            self.out.append(_tl_html.escape(data, quote=False))
+
+    def result(self):
+        while self.stack:
+            self.out.append(f'</{self.stack.pop()}>')
+        return ''.join(self.out)
+
+
+class _TlOutline(_TlParser):
+    """Template HTML -> a compact text outline the model can follow (headings, rows, items)."""
+    BLOCK = {'p', 'div', 'li', 'tr', 'h1', 'h2', 'h3', 'h4', 'br', 'table', 'section'}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.lines, self.cur, self.skip, self.cells = [], [], 0, []
+
+    def _flush(self):
+        t = ' '.join(''.join(self.cur).split())
+        if t:
+            self.lines.append(t)
+        self.cur = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ('script', 'style', 'head', 'title'):
+            self.skip += 1
+        elif tag in ('h1', 'h2', 'h3', 'h4'):
+            self._flush(); self.cur.append('## ')
+        elif tag == 'li':
+            self._flush(); self.cur.append('- ')
+        elif tag in ('td', 'th'):
+            self.cur.append(' | ')
+        elif tag in self.BLOCK:
+            self._flush()
+
+    def handle_endtag(self, tag):
+        if tag in ('script', 'style', 'head', 'title'):
+            self.skip = max(0, self.skip - 1)
+        elif tag in self.BLOCK or tag in ('h1', 'h2', 'h3', 'h4'):
+            self._flush()
+
+    def handle_data(self, data):
+        if not self.skip:
+            self.cur.append(data)
+
+
+def _tl_outline(html_text, limit=12000):
+    p = _TlOutline()
+    try:
+        p.feed(str(html_text or '')[:400000])
+        p._flush()
+    except Exception:
+        return ''
+    out, seen = [], set()
+    for l in p.lines:
+        l = l.strip(' |')
+        if len(l) < 2 or l in seen:
+            continue
+        seen.add(l)
+        out.append(l)
+    return '\n'.join(out)[:limit]
+
+
+_TL_SYSTEM = (
+    'You write workplace health, safety and environmental documents for SafeTrack Pro. Write clear, practical English for '
+    'supervisors and workers. Return JSON only: {"title": string, "html": string, "changes": [short strings]}.\n'
+    'Rules for "html":\n'
+    '- Use only these elements: <div class="section"> containing one <h2> and its content, <h3>, <p>, <ul>/<ol>/<li>, '
+    '<table> with <tr>/<th>/<td>, <b>, <i>, <span class="risk-high|risk-medium|risk-low">, and tick boxes as '
+    '<div class="checkbox-item"><span class="check"></span>text</div>. No other tags, no styles, no scripts, no images.\n'
+    '- Do not add a title block, logo, company header, document number box, signature or approval block: the layout adds them.\n'
+    '- Never invent people\'s names, phone numbers, dates, permit or reference numbers, addresses or measurement results. '
+    'Leave a blank line "__________" where such details belong, unless the user wrote them.\n'
+    '- Do not invent regulation clause numbers. Name a law or standard only if the user named it or it is the widely known '
+    'general requirement for this document type; otherwise say "applicable local legislation".\n'
+    '- Risk tables: Hazard | Who could be harmed | Controls | Risk rating, using the risk-* spans for High/Medium/Low.\n'
+    '- Keep it complete but practical: typically 5 to 12 sections.')
+
+
+def _tl_prompt(kind, title, industry, context, mode, outline, company):
+    mode_text = ('FILLED: write the real content for this job using the user\'s context; keep blanks for unknown site details.'
+                 if mode != 'template' else
+                 'TEMPLATE: write reusable content with blanks "__________" for job-specific details.')
+    who = f"Company: {company}." if company else ''
+    if kind == 'tailor':
+        return (f'Document type: {title}. Industry: {industry}. {who}\nMode: {mode_text}\n\n'
+                f'Below is the outline of our standard template for this document. Keep every section it has (you may improve '
+                f'the wording and add rows), and change or add content so the document fits what the user asks.\n\n'
+                f'USER CONTEXT:\n{context}\n\nTEMPLATE OUTLINE:\n{outline}\n\n'
+                f'In "changes" list in a few words each thing you changed or added because of the user context.')
+    return (f'Write a new document: {title}. Industry: {industry}. {who}\nMode: {mode_text}\n\n'
+            f'The user describes what they need:\n{context}\n\n'
+            f'Start with a "Purpose and scope" section, then the sections this type of document normally has, then '
+            f'"Responsibilities", "Emergency arrangements" where relevant, and "Review". In "changes" list the main sections you wrote.')
+
+
+@app.route('/api/ai/documents/tailor', methods=['POST'])
+@check_usage_limit('ai_requests')
+@limiter.limit("12 per minute")
+def ai_document_tailor_route():
+    user = request.user
+    data = _in_body()
+    kind = 'custom' if data.get('kind') == 'custom' else 'tailor'
+    title = _rc_text(data.get('title'), 160)
+    industry = _rc_text(data.get('industry'), 60).replace('_', ' ') or 'general'
+    context = str(data.get('context') or '').strip()[:2000]
+    mode = 'template' if data.get('mode') == 'template' else 'document'
+    company = _rc_text((data.get('company') or {}).get('name') if isinstance(data.get('company'), dict) else '', 120)
+    if not title:
+        return jsonify({'success': False, 'error': 'Say which document you need.'}), 400
+    if kind == 'custom' and len(context) < 15:
+        return jsonify({'success': False, 'error': 'Describe the document you need in a sentence or two (Step 4).'}), 400
+    if kind == 'tailor' and len(context) < 5:
+        return jsonify({'success': False, 'error': 'Add your job or site details in Step 4 so the AI can tailor the template.'}), 400
+    outline = _tl_outline(data.get('base_html')) if kind == 'tailor' else ''
+    if kind == 'tailor' and len(outline) < 40:
+        return jsonify({'success': False, 'error': 'The template could not be read. Generate it again and retry.'}), 400
+    try:
+        res, model_info, usage, _ = call_gemini(_tl_prompt(kind, title, industry, context, mode, outline, company),
+                                                system_instruction=_TL_SYSTEM, json_mode=True, temperature=0.3, max_tokens=12000,
+                                                feature='doc_tailor', sub_feature=kind, use_cache=True, current_user=user,
+                                                company_id=getattr(user, 'company_id', None))
+    except Exception as e:
+        logger.warning(f'doc tailor: {e}')
+        return jsonify({'success': False, 'error': 'The AI service did not answer. Your template is unchanged; try again in a minute.'}), 502
+    if not isinstance(res, dict):
+        return jsonify({'success': False, 'error': 'The AI answer could not be used. Try again.'}), 502
+    cleaner = _TlClean()
+    cleaner.feed(str(res.get('html') or ''))
+    body = cleaner.result()
+    if len(re.sub(r'<[^>]+>', '', body).strip()) < 200 or '<h2>' not in body:
+        return jsonify({'success': False, 'error': 'The AI answer was too short to use. Add a little more detail and try again.'}), 502
+    changes = [_rc_text(c, 160) for c in (res.get('changes') or []) if isinstance(c, str)][:12]
+    return jsonify({'success': True, 'kind': kind, 'title': _rc_text(res.get('title'), 160) or title, 'html': body, 'changes': changes,
+                    'model': (model_info or {}).get('name'), 'notice': 'Written by AI from your description. A competent person must check it before use.'})
+
+
+# =====================================================================================================
+# DOCUMENT MANAGEMENT GAP ROUTES (2026-12-16): routes that Document Management screens already call but that never
+# existed (each button failed with an error). Company-scoped; changes are for supervisors.
+#   saved searches + search history (per user, kept in system_settings), review reminders, extend expiry,
+#   per-document compliance check (rules over the document's own record), audit-trail export (CSV / JSON / PDF).
+# =====================================================================================================
+def _dmg_doc(user, did):
+    try:
+        d = db.session.get(_DmDoc, int(did))
+    except (TypeError, ValueError):
+        return None
+    return d if d and getattr(user, 'company_id', None) and d.company_id == user.company_id else None
+
+
+def _dmg_user_list(name, user):
+    return list(_dm_setting_get(name, f'u{user.id}', {'items': []}).get('items') or [])
+
+
+def _dmg_user_save(name, user, items):
+    _dm_setting_put(name, f'u{user.id}', {'items': items}, user.id)
+    db.session.commit()
+
+
+@app.route('/api/documents/saved-searches', methods=['GET', 'POST'])
+@jwt_required
+def dmg_saved_searches_route():
+    user = request.user
+    items = _dmg_user_list('dm_saved_searches', user)
+    if request.method == 'GET':
+        return jsonify({'success': True, 'searches': items}), 200
+    data = _in_body()
+    if isinstance(data.get('name'), dict):          # the screen sends the whole search as "name"
+        data = {**data['name'], **{k: v for k, v in data.items() if k != 'name' and v is not None}}
+    name = _rc_text(data.get('name'), 80)
+    if not name:
+        return jsonify({'success': False, 'error': 'Give the search a name.'}), 400
+    filters = data.get('filters') if isinstance(data.get('filters'), dict) else {}
+    item = {'id': secrets.token_hex(6), 'name': name, 'query': _rc_text(data.get('query'), 500), 'mode': _rc_text(data.get('mode'), 20),
+            'filters': json.loads(json.dumps(filters)[:4000]) if len(json.dumps(filters)) <= 4000 else {},
+            'sort_by': _rc_text(data.get('sort_by'), 30), 'created_at': datetime.utcnow().isoformat() + 'Z'}
+    items = [item] + [x for x in items if x.get('name') != name]
+    _dmg_user_save('dm_saved_searches', user, items[:30])
+    return jsonify({'success': True, 'search': item}), 201
+
+
+@app.route('/api/documents/saved-searches/<sid>', methods=['DELETE'])
+@jwt_required
+def dmg_saved_search_delete_route(sid):
+    user = request.user
+    items = _dmg_user_list('dm_saved_searches', user)
+    keep = [x for x in items if str(x.get('id')) != str(sid)]
+    if len(keep) == len(items):
+        return jsonify({'success': False, 'error': 'Saved search not found.'}), 404
+    _dmg_user_save('dm_saved_searches', user, keep)
+    return jsonify({'success': True}), 200
+
+
+@app.route('/api/documents/search-history', methods=['GET', 'POST', 'DELETE'])
+@jwt_required
+def dmg_search_history_route():
+    user = request.user
+    if request.method == 'DELETE':
+        _dmg_user_save('dm_search_history', user, [])
+        return jsonify({'success': True}), 200
+    items = _dmg_user_list('dm_search_history', user)
+    if request.method == 'GET':
+        return jsonify({'success': True, 'history': items[:20]}), 200
+    term = _rc_text(_in_body().get('term'), 200)
+    if not term:
+        return jsonify({'success': False, 'error': 'Empty search.'}), 400
+    items = [{'term': term, 'at': datetime.utcnow().isoformat() + 'Z'}] + [x for x in items if x.get('term') != term]
+    _dmg_user_save('dm_search_history', user, items[:20])
+    return jsonify({'success': True}), 201
+
+
+@app.route('/api/documents/send-reminders', methods=['POST'])
+@jwt_required
+def dmg_send_reminders_route():
+    """Remind each document's owner that it is due (or overdue) for review."""
+    user = request.user
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Only supervisors and admins can send review reminders.'}), 403
+    ids = (_in_body().get('document_ids') or [])[:200]
+    owners = {}
+    for did in ids:
+        d = _dmg_doc(user, did)
+        if not d:
+            continue
+        owners.setdefault(d.user_id, []).append(d)
+    sent = 0
+    for uid, docs in owners.items():
+        owner = db.session.get(_TbtUser, uid) if uid else None
+        if not owner or owner.company_id != user.company_id:
+            continue
+        lines = [f'{d.title}' + (f' (review due {d.next_review_date.date().isoformat()})' if d.next_review_date else '') for d in docs]
+        _in_notify([(owner.id, getattr(owner, 'email', None))], f'Review reminder: {len(docs)} document(s)',
+                   f'{getattr(user, "name", None) or "Your supervisor"} asks you to review: ' + '; '.join(lines[:10]),
+                   '/document-management?tab=review', 'medium', email=True)
+        sent += len(docs)
+    return jsonify({'success': True, 'sent': sent}), 200
+
+
+@app.route('/api/documents/<int:document_id>/expiration/extend', methods=['POST'])
+@jwt_required
+def dmg_extend_expiry_route(document_id):
+    user = request.user
+    d = _dmg_doc(user, document_id)
+    if not d:
+        return jsonify({'success': False, 'error': 'Document not found.'}), 404
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Only supervisors and admins can extend an expiry date.'}), 403
+    data = _in_body()
+    try:
+        new = datetime.fromisoformat(str(data.get('new_expiry_date') or '').replace('Z', '+00:00')).replace(tzinfo=None)
+    except ValueError:
+        return jsonify({'success': False, 'error': 'Choose the new expiry date.'}), 400
+    if new <= datetime.utcnow():
+        return jsonify({'success': False, 'error': 'The new expiry date must be in the future.'}), 400
+    reason = _rc_text(data.get('reason'), 300)
+    if not reason:
+        return jsonify({'success': False, 'error': 'Say why the expiry is extended.'}), 400
+    old = d.expires_at
+    d.expires_at = new
+    db.session.commit()
+    create_audit_log(d.id, user.id, 'expiry_extended', {'from': old.isoformat() if old else None, 'to': new.isoformat(), 'reason': reason})
+    return jsonify({'success': True, 'document_id': d.id, 'expires_at': new.isoformat()}), 200
+
+
+@app.route('/api/documents/<int:document_id>/compliance', methods=['GET'])
+@jwt_required
+def dmg_document_compliance_route(document_id):
+    """Checks on the document's own record: status, expiry, review date, owner, approval and framework links."""
+    user = request.user
+    d = _dmg_doc(user, document_id)
+    if not d:
+        return jsonify({'success': False, 'error': 'Document not found.'}), 404
+    now = datetime.utcnow()
+    issues, recs = [], []
+    st = str(d.status or '').lower()
+    if st not in ('approved', 'published'):
+        issues.append({'severity': 'high', 'title': f'Not approved (status: {st or "unknown"})', 'description': 'A controlled document must be approved before people work to it.'})
+        recs.append({'title': 'Send it for review and approval', 'description': 'Use Review & sign > Approvals.'})
+    if d.expires_at and d.expires_at < now:
+        issues.append({'severity': 'critical', 'title': f'Expired on {d.expires_at.date().isoformat()}', 'description': 'People may be working to an out-of-date document.'})
+        recs.append({'title': 'Revise it or extend the expiry with a reason', 'description': 'Management > Expiry.'})
+    if d.next_review_date and d.next_review_date < now:
+        issues.append({'severity': 'high', 'title': f'Review overdue since {d.next_review_date.date().isoformat()}', 'description': 'The periodic review date has passed.'})
+        recs.append({'title': 'Review the document', 'description': 'Confirm it is still correct, or revise it.'})
+    if not d.next_review_date:
+        issues.append({'severity': 'medium', 'title': 'No review date set', 'description': 'Without a review date nobody is reminded to check it.'})
+        recs.append({'title': 'Set a review date', 'description': 'Typical practice: every 1 to 3 years, or after an incident or change.'})
+    links = 0
+    if 'DmFrameworkLink' in globals():
+        links = DmFrameworkLink.query.filter_by(company_id=user.company_id, document_id=d.id).count()
+    if not links:
+        recs.append({'title': 'Link it to a framework requirement', 'description': 'Compliance > Frameworks shows which requirements it covers.'})
+    weights = {'critical': 40, 'high': 25, 'medium': 10}
+    score = max(0, 100 - sum(weights.get(i['severity'], 5) for i in issues))
+    return jsonify({'success': True, 'document_id': d.id, 'document_title': d.title, 'compliant': not issues, 'compliance_score': score,
+                    'issues': issues, 'recommendations': recs, 'framework_links': links}), 200
+
+
+@app.route('/api/documents/audit/export', methods=['GET'])
+@jwt_required
+def dmg_audit_export_route():
+    user = request.user
+    if not getattr(user, 'company_id', None):
+        return jsonify({'success': False, 'error': COMPANY_REQUIRED_TEXT}), 403
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Only supervisors and admins can export the audit trail.'}), 403
+    docs = {d.id: d.title for d in db.session.query(_DmDoc.id, _DmDoc.title).filter(_DmDoc.company_id == user.company_id).all()}
+    q = _DmAudit.query.filter(_DmAudit.document_id.in_(list(docs) or [0]))
+    did = request.args.get('document_id')
+    if did and str(did).isdigit():
+        q = q.filter(_DmAudit.document_id == int(did))
+    act = request.args.get('action')
+    if act and act != 'all':
+        q = q.filter(_DmAudit.action == act)
+    rows = q.order_by(_DmAudit.created_at.desc()).limit(10000).all()
+    names = _in_names([r.user_id for r in rows])
+    recs = [{'time': r.created_at.isoformat() + 'Z' if r.created_at else '', 'user': names.get(r.user_id, ''), 'action': r.action or '',
+             'document': docs.get(r.document_id, ''), 'document_id': r.document_id, 'ip_address': r.ip_address or ''} for r in rows]
+    fmt = request.args.get('format', 'csv')
+    stamp = datetime.utcnow().strftime('%Y%m%d')
+    if fmt == 'json':
+        return Response(json.dumps(recs, indent=1), mimetype='application/json',
+                        headers={'Content-Disposition': f'attachment; filename="audit-trail-{stamp}.json"', 'Cache-Control': 'no-store'})
+    if fmt == 'pdf':
+        esc = _dl_html.escape
+        rows_html = ''.join(f'<tr><td>{esc(x["time"][:16].replace("T", " "))}</td><td>{esc(x["user"])}</td><td>{esc(x["action"])}</td><td>{esc(x["document"])}</td></tr>'
+                            for x in recs[:3000])
+        body = (f'<p>{len(recs)} entries' + (' (first 3000 shown)' if len(recs) > 3000 else '') + '</p>'
+                f'<table><tr><th>Time (UTC)</th><th>User</th><th>Action</th><th>Document</th></tr>{rows_html}</table>')
+        company = getattr(db.session.get(_DmCompany, user.company_id), 'name', '') or ''
+        pdf = _doclib_pdf('Document audit trail', body, company, f'Exported {datetime.utcnow().date().isoformat()}', None, 'SafeTrack Pro - document audit trail')
+        return Response(pdf, mimetype='application/pdf', headers={'Content-Disposition': f'attachment; filename="audit-trail-{stamp}.pdf"', 'Cache-Control': 'no-store'})
+    import csv as _csv
+    out = io.StringIO()
+    w = _csv.writer(out)
+    w.writerow(['Time (UTC)', 'User', 'Action', 'Document', 'Document ID', 'IP address'])
+    for x in recs:
+        safe = lambda v: ("'" + v) if isinstance(v, str) and v[:1] in ('=', '+', '-', '@', '\t', '\r') else v   # no spreadsheet formulas
+        w.writerow([safe(x['time']), safe(x['user']), safe(x['action']), safe(x['document']), x['document_id'], safe(x['ip_address'])])
+    return Response('﻿' + out.getvalue(), mimetype='text/csv',
+                    headers={'Content-Disposition': f'attachment; filename="audit-trail-{stamp}.csv"', 'Cache-Control': 'no-store'})
 
 
 # =====================================================================================================
