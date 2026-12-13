@@ -191458,6 +191458,41 @@ def _sds_read_reminders(today=None):
     return sent
 
 
+# ---- Offline SDS pack (2026-12-17): everything a device needs to show the current SDS with no signal. The browser keeps it
+# in Cache Storage only after the user chooses "Save for offline use" on that device; PDFs are fetched through the normal
+# authenticated file route. Statement wording is included in every supported language.
+@app.route('/api/sds/offline-pack', methods=['GET'])
+@jwt_required
+@limiter.limit("10 per minute")
+def sds_offline_pack_route():
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    import ghs_labels
+    today = datetime.utcnow().date()
+    rows = SdsSheet.query.filter_by(company_id=user.company_id, status='current').order_by(SdsSheet.product_name).all()
+    links = _sds_links_map(user.company_id, [r.id for r in rows])
+    keep = ('id', 'product_name', 'product_code', 'supplier', 'emergency_phone', 'cas_numbers', 'un_number', 'signal_word', 'pictograms',
+            'hazard_statements', 'precautionary', 'revision_date', 'version_label', 'ppe', 'first_aid', 'storage', 'has_file', 'file_pages',
+            'shipping_name', 'transport_class', 'packing_group', 'regulatory', 'ingredients')
+    sheets = []
+    for r in rows:
+        d = _sds_dict(r, today, links.get(r.id, []), full=True)
+        x = {k: d[k] for k in keep}
+        x['locations'] = sorted({l['location'] for l in d['linked_items'] if l['location']})
+        x['chemicals'] = [l['name'] for l in d['linked_items']]
+        codes = d['hazard_statements'] + d['precautionary']
+        x['statements'] = {lang: {c: ghs_labels.statement(c, lang) for c in codes} for lang in ghs_labels.LANGS}
+        x['signal_local'] = {lang: ghs_labels.GHS_SIGNAL.get(lang, {}).get(d['signal_word'], d['signal_word']) for lang in ghs_labels.LANGS}
+        sheets.append(x)
+    company = getattr(db.session.get(_TbtCompany, user.company_id), 'name', '') or ''
+    resp = jsonify({'success': True, 'data': {'company': company, 'generated_at': datetime.utcnow().isoformat() + 'Z', 'sheets': sheets,
+                                              'pictogram_names': {'en': SDS_GHS, **ghs_labels.GHS_PICTO_NAMES}, 'languages': ghs_labels.LANGS}})
+    resp.headers['Cache-Control'] = 'private, no-store'
+    return resp, 200
+
+
 # =====================================================================================================
 # COMPLIANCE FRAMEWORKS (2026-12-16): Document Management > Compliance > Frameworks.
 # The old screen called per-document compliance routes that never existed and the dashboard always said 100 %.
