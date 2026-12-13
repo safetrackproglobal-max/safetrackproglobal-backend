@@ -179894,7 +179894,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -183305,14 +183305,14 @@ def _td_build(user, tz_min=0):
                                  SatTsf.status.in_(('active', 'inactive'))).limit(5).all()):
             late = t.next_dsr_due < day
             item(site, 'red' if late else 'amber', f'{sname}: dam safety review {"overdue" if late else "due"} {t.next_dsr_due:%d %b %Y}',
-                 'Tailings facility · independent Dam Safety Review', '/satellite', None, 'tsf')
+                 'Tailings facility · independent Dam Safety Review', '/environmental-management?tab=satellite', None, 'tsf')
     except Exception:
         db.session.rollback()
     try:   # satellite alerts (fire near a site, flooding, land disturbed outside the boundary) still open, last 72 h
         for a in SatAlert.query.filter(SatAlert.company_id == cid, SatAlert.status == 'open',
                                        SatAlert.detected_at >= now - timedelta(hours=72)).order_by(SatAlert.detected_at.desc()).limit(8).all():
             item(site, a.level if a.level in ('red', 'amber') else 'amber', a.title, SAT_ALERT_KINDS.get(a.kind, a.kind) + ' · satellite',
-                 '/satellite', a.detected_at, 'satellite')
+                 '/environmental-management?tab=satellite', a.detected_at, 'satellite')
     except Exception:
         db.session.rollback()
     tb = ToolboxTalk.query.filter(ToolboxTalk.company_id == cid, ToolboxTalk.talk_date == day).order_by(ToolboxTalk.id.desc()).first()
@@ -185543,15 +185543,18 @@ def _esgx_evidence(cid, year):
             out_ = sum(c['outside']['new_disturbed'] for c in ch)
             reh = sum(c['inside']['rehabilitated'] for c in ch)
             ev['E4'].append({'text': f'Satellite: {dis:,.1f} ha newly disturbed and {reh:,.1f} ha rehabilitated inside your sites'
-                                     + (f'; {out_:,.1f} ha disturbed just outside the boundaries.' if out_ else '.'), 'link': '/satellite', 'w': 2 if dis or out_ else 1})
+                                     + (f'; {out_:,.1f} ha disturbed just outside the boundaries.' if out_ else '.'), 'link': '/environmental-management?tab=satellite', 'w': 2 if dis or out_ else 1})
         fires = SatAlert.query.filter(SatAlert.company_id == cid, SatAlert.kind == 'fire', SatAlert.detected_at >= start, SatAlert.detected_at < end).count()
         if fires:
-            ev['E4'].append({'text': f'{fires} fire hotspots detected near your sites (NASA FIRMS).', 'link': '/satellite', 'w': 1})
-            ev['S3'].append({'text': f'{fires} fires near your sites: smoke and safety of neighbours.', 'link': '/satellite', 'w': 1})
+            ev['E4'].append({'text': f'{fires} fire hotspots detected near your sites (NASA FIRMS).', 'link': '/environmental-management?tab=satellite', 'w': 1})
+            ev['S3'].append({'text': f'{fires} fires near your sites: smoke and safety of neighbours.', 'link': '/environmental-management?tab=satellite', 'w': 1})
         fl = SatAlert.query.filter(SatAlert.company_id == cid, SatAlert.kind == 'flood', SatAlert.detected_at >= start, SatAlert.detected_at < end).count()
         if fl:
-            ev['E1'].append({'text': f'{fl} flooding events at your sites seen by radar (physical climate risk).', 'link': '/satellite', 'w': 1})
-    for fn in (e1, e2, e3, e4, e5, s1, s2, s3, g1, sat):
+            ev['E1'].append({'text': f'{fl} flooding events at your sites seen by radar (physical climate risk).', 'link': '/environmental-management?tab=satellite', 'w': 1})
+    def envq():
+        for k, items in _envq_materiality_evidence(cid, year).items():
+            ev.setdefault(k, []).extend(items)
+    for fn in (e1, e2, e3, e4, e5, s1, s2, s3, g1, sat, envq):
         safe(fn)
     out = {}
     for k, items in ev.items():
@@ -186851,6 +186854,1430 @@ def sat_to_esg_route(sid):
     if not made:
         return jsonify({'success': False, 'error': 'These satellite figures are already in the ESG data.'}), 409
     return jsonify({'success': True, 'data': made}), 201
+
+
+# =====================================================================================================
+# SATELLITE ANALYTICS (2026-12-17): portfolio, trends, alert analysis and ground movement across all sites, for the
+# Environmental section and the industry workspaces (mining, oil & gas, construction, plants). Everything is worked out
+# from the stored satellite results (sat_obs, sat_alerts, sat_tsf); nothing is fetched from the providers here.
+#   trend    : least-squares line through bare / disturbed hectares of months with a clear view >= 60 %; with a permitted
+#              area, the month it would be reached at that rate. A straight line, labelled as such - not a prediction.
+#   risk     : transparent points per site (open urgent alerts, open checks, over permitted area, permit reached within a
+#              year at the current rate, dam safety review overdue, ground movement alert) - each point listed.
+# =====================================================================================================
+SATX_CLEAR_MIN = 60
+
+
+def _satx_trend(points):
+    """points: [(x_months, y)] -> slope, intercept, r2 (None if fewer than 3 points)."""
+    n = len(points)
+    if n < 3:
+        return None
+    mx = sum(p[0] for p in points) / n
+    my = sum(p[1] for p in points) / n
+    sxx = sum((p[0] - mx) ** 2 for p in points)
+    if sxx == 0:
+        return None
+    sxy = sum((p[0] - mx) * (p[1] - my) for p in points)
+    slope = sxy / sxx
+    icpt = my - slope * mx
+    ss_tot = sum((p[1] - my) ** 2 for p in points)
+    ss_res = sum((p[1] - (icpt + slope * p[0])) ** 2 for p in points)
+    return {'slope': slope, 'intercept': icpt, 'r2': (1 - ss_res / ss_tot) if ss_tot > 0 else 1.0, 'n': n}
+
+
+def _satx_site(s, obs, alerts, tsf, today):
+    land = [o for o in obs if o.kind == 'land'][-24:]
+    water = [o for o in obs if o.kind == 'water'][-26:]
+    changes = [o for o in obs if o.kind == 'change']
+    insar = [o for o in obs if o.kind == 'insar'][-30:]
+    series = []
+    for o in land:
+        d = _tbt_json(o.data, {})
+        i = d.get('inside') or {}
+        series.append({'month': d.get('month') or o.period_to.strftime('%Y-%m'), 'bare': i.get('bare'), 'sparse': i.get('sparse'), 'dense': i.get('dense'),
+                       'water': i.get('water'), 'clear_pct': i.get('clear_pct'), 'out_bare': (d.get('outside') or {}).get('bare')})
+    clear = [x for x in series if (x['clear_pct'] or 0) >= SATX_CLEAR_MIN and x['bare'] is not None]
+    trend, forecast = None, None
+    if clear:
+        y0, m0 = map(int, clear[0]['month'].split('-'))
+        pts = [((int(x['month'][:4]) - y0) * 12 + int(x['month'][5:7]) - m0, x['bare']) for x in clear]
+        t = _satx_trend(pts)
+        if t:
+            last_x = pts[-1][0]
+            trend = {'ha_per_month': round(t['slope'], 2), 'ha_per_year': round(t['slope'] * 12, 1), 'r2': round(t['r2'], 2), 'months_used': t['n'],
+                     'fit_now': round(t['intercept'] + t['slope'] * last_x, 1),
+                     'line': [{'month': x['month'], 'fit': round(t['intercept'] + t['slope'] * p[0], 2)} for x, p in zip(clear, pts)]}
+            if s.permitted_ha and t['slope'] > 0.01:
+                now = clear[-1]['bare']
+                if now >= s.permitted_ha:
+                    forecast = {'state': 'over', 'text': f'Bare ground ({now:g} ha) is already above the permitted {s.permitted_ha:g} ha.'}
+                else:
+                    months = (s.permitted_ha - now) / t['slope']
+                    yy, mm = y0, m0 + last_x + int(math.ceil(months))
+                    yy += (mm - 1) // 12
+                    mm = (mm - 1) % 12 + 1
+                    forecast = {'state': 'reach', 'months': round(months, 1), 'month': f'{yy:04d}-{mm:02d}',
+                                'text': f'At the current rate (+{t["slope"]:.2f} ha a month, straight line through {t["n"]} clear months) the '
+                                        f'permitted {s.permitted_ha:g} ha would be reached around {yy:04d}-{mm:02d}.'}
+            elif s.permitted_ha:
+                forecast = {'state': 'stable', 'text': 'Bare ground is not growing at the current rate.'}
+    ch = _tbt_json(changes[-1].data, {}) if changes else None
+    rehab = None
+    if ch:
+        ins = ch.get('inside') or {}
+        nd, rh = ins.get('new_disturbed') or 0, ins.get('rehabilitated') or 0
+        rehab = {'new_disturbed': nd, 'rehabilitated': rh, 'ratio': round(rh / nd, 2) if nd else None,
+                 'outside_new_disturbed': (ch.get('outside') or {}).get('new_disturbed'), 'period_to': changes[-1].period_to.isoformat()}
+    wser = []
+    for o in water:
+        d = _tbt_json(o.data, {})
+        now, base = d.get('now') or {}, d.get('baseline') or {}
+        wser.append({'to': o.period_to.isoformat(), 'inside': (now.get('inside') or {}).get('water'), 'outside': (now.get('outside') or {}).get('water'),
+                     'baseline': ((base.get('inside') or {}).get('water') or 0) + ((base.get('outside') or {}).get('water') or 0)})
+    year_ago = datetime.utcnow() - timedelta(days=365)
+    fires = [a for a in alerts if a.kind == 'fire' and a.detected_at >= year_ago]
+    fire_months = {}
+    nearest = None
+    for a in fires:
+        k = (a.observed_at or a.detected_at).strftime('%Y-%m')
+        fire_months[k] = fire_months.get(k, 0) + 1
+        dm = (_tbt_json(a.detail, {}) or {}).get('distance_m')
+        if isinstance(dm, (int, float)):
+            nearest = dm if nearest is None else min(nearest, dm)
+    iser, cum = [], 0.0
+    for o in insar:
+        d = _tbt_json(o.data, {})
+        cum += d.get('median_mm') or 0
+        iser.append({'to': o.period_to.isoformat(), 'median_mm': d.get('median_mm'), 'max_mm': max(abs(d.get('p05_mm') or 0), abs(d.get('p95_mm') or 0)),
+                     'moving_ha': d.get('moving_ha'), 'cum_mm': round(cum, 1)})
+    open_a = [a for a in alerts if a.status == 'open']
+    risk = []
+    red = sum(1 for a in open_a if a.level == 'red')
+    if red:
+        risk.append({'points': 3 * red, 'why': f'{red} open urgent alert(s)'})
+    amber = len(open_a) - red
+    if amber:
+        risk.append({'points': amber, 'why': f'{amber} open alert(s) to check'})
+    last_bare = clear[-1]['bare'] if clear else None
+    if s.permitted_ha and last_bare is not None and last_bare > s.permitted_ha:
+        risk.append({'points': 3, 'why': 'Bare ground above the permitted area'})
+    elif forecast and forecast.get('state') == 'reach' and forecast['months'] <= 12:
+        risk.append({'points': 2, 'why': f'Permitted area reached within a year at the current rate ({forecast["month"]})'})
+    if tsf and tsf.next_dsr_due and tsf.next_dsr_due < today:
+        risk.append({'points': 2, 'why': 'Tailings dam safety review overdue'})
+    if any(a.kind == 'ground_movement' for a in open_a):
+        risk.append({'points': 3, 'why': 'Open ground movement alert'})
+    return {'site': _sat_site_dict(s, brief=True), 'land': series, 'trend': trend, 'forecast': forecast, 'rehab': rehab, 'water': wser,
+            'fires': {'last_12_months': len(fires), 'by_month': [{'month': k, 'n': v} for k, v in sorted(fire_months.items())],
+                      'nearest_m': nearest},
+            'insar': iser, 'bare_now': last_bare, 'clear_months': len(clear), 'months': len(series),
+            'avg_clear_pct': round(sum((x['clear_pct'] or 0) for x in series) / len(series), 1) if series else None,
+            'open_alerts': len(open_a), 'risk': risk, 'risk_points': sum(r['points'] for r in risk),
+            'tsf': {'consequence': tsf.consequence, 'next_dsr_due': tsf.next_dsr_due.isoformat() if tsf.next_dsr_due else None} if tsf else None}
+
+
+def _satx_alert_stats(alerts):
+    by_kind, by_month, hours, with_capa, closed = {}, {}, [], 0, 0
+    for a in alerts:
+        by_kind[a.kind] = by_kind.get(a.kind, 0) + 1
+        k = a.detected_at.strftime('%Y-%m')
+        by_month.setdefault(k, {}).setdefault(a.kind, 0)
+        by_month[k][a.kind] += 1
+        if a.status != 'open':
+            closed += 1
+            if a.reviewed_at:
+                hours.append((a.reviewed_at - a.detected_at).total_seconds() / 3600)
+        if a.capa_id:
+            with_capa += 1
+    hours.sort()
+    med = hours[len(hours) // 2] if hours else None
+    return {'total': len(alerts), 'open': len(alerts) - closed, 'closed': closed, 'with_action': with_capa,
+            'median_hours_to_review': round(med, 1) if med is not None else None,
+            'reviewed_within_24h_pct': round(100.0 * sum(1 for h in hours if h <= 24) / len(hours), 1) if hours else None,
+            'by_kind': [{'kind': k, 'kind_text': SAT_ALERT_KINDS.get(k, k), 'n': v} for k, v in sorted(by_kind.items(), key=lambda x: -x[1])],
+            'by_month': [{'month': m, **v} for m, v in sorted(by_month.items())]}
+
+
+@app.route('/api/satellite/analytics', methods=['GET'])
+@jwt_required
+@limiter.limit('30 per minute')
+def sat_analytics_route():
+    """?kinds=mine,tailings (filter for an industry workspace) &site_id= (one site)."""
+    user, err = _esgx_user()
+    if err:
+        return err
+    cid = user.company_id
+    q = SatSite.query.filter(SatSite.company_id == cid)
+    kinds = [k for k in (request.args.get('kinds') or '').split(',') if k in SAT_KINDS]
+    if kinds:
+        q = q.filter(SatSite.kind.in_(kinds))
+    sid = request.args.get('site_id')
+    if sid and str(sid).isdigit():
+        q = q.filter(SatSite.id == int(sid))
+    sites = q.order_by(SatSite.name).all()
+    ids = [s.id for s in sites] or [0]
+    obs = {}
+    for o in SatObs.query.filter(SatObs.site_id.in_(ids), SatObs.kind.in_(('land', 'change', 'water', 'insar'))).order_by(SatObs.period_to).all():
+        obs.setdefault(o.site_id, []).append(o)
+    since = datetime.utcnow() - timedelta(days=730)
+    alerts = SatAlert.query.filter(SatAlert.site_id.in_(ids), SatAlert.detected_at >= since).all()
+    al = {}
+    for a in alerts:
+        al.setdefault(a.site_id, []).append(a)
+    tsfs = {t.site_id: t for t in SatTsf.query.filter(SatTsf.site_id.in_(ids)).all()}
+    today = datetime.utcnow().date()
+    rows = [_satx_site(s, obs.get(s.id, []), al.get(s.id, []), tsfs.get(s.id), today) for s in sites]
+    year_ago = datetime.utcnow() - timedelta(days=365)
+    totals = {'sites': len(rows), 'area_ha': round(sum(r['site']['area_ha'] or 0 for r in rows), 1),
+              'bare_ha': round(sum(r['bare_now'] or 0 for r in rows), 1),
+              'rehabilitated_ha': round(sum((r['rehab'] or {}).get('rehabilitated') or 0 for r in rows), 1),
+              'new_disturbed_ha': round(sum((r['rehab'] or {}).get('new_disturbed') or 0 for r in rows), 1),
+              'open_alerts': sum(r['open_alerts'] for r in rows), 'fires_12m': sum(r['fires']['last_12_months'] for r in rows),
+              'over_permit': sum(1 for r in rows if any('above the permitted' in x['why'] for x in r['risk']))}
+    return jsonify({'success': True, 'data': {
+        'sites': sorted(rows, key=lambda r: -r['risk_points']), 'totals': totals,
+        'alerts': _satx_alert_stats([a for a in alerts if a.detected_at >= year_ago]),
+        'kinds': SAT_KINDS, 'clear_min': SATX_CLEAR_MIN,
+        'notes': {'trend': f'Straight line through months with at least {SATX_CLEAR_MIN}% clear view. A trend, not a prediction: check plans and the ground.',
+                  'risk': 'Points: 3 per open urgent alert, 1 per open check, 3 over the permitted area, 2 permitted area within a year at the current rate, '
+                          '2 dam safety review overdue, 3 open ground movement alert.'}}}), 200
+
+
+# =====================================================================================================
+# ENVIRONMENTAL LOCATION CHECKS (2026-12-17, extended 2026-12-18): Environmental > Monitor > Location check. A supervisor
+# picks a point (their phone's location, a click on the map or a satellite site) and runs:
+#   water : Sentinel-2 chlorophyll (NDCI) and turbidity (NDTI) indicators of the water around the point, against the same
+#           weeks a year earlier, a 12-month monthly series (60 m, cheap), chlorophyll and turbidity maps, the hotspots to
+#           sample (and a clear reference point), and rain in the period (runoff explains turbidity). Our Sentinel Hub plan.
+#   air   : Sentinel-5P column amounts (NO2, SO2, CO, HCHO, aerosol index) over 10 km against the surrounding 60 km, the same
+#           weeks a year earlier and the last 12 months (Copernicus Data Space, CDSE_CLIENT_ID / SECRET); ground stations
+#           within 25 km: latest readings and DAILY averages over the period against the WHO 2021 24-hour guidelines
+#           (OpenAQ, OPENAQ_API_KEY); the CAMS model forecast for today and the next days with outdoor-work advice, the
+#           prevailing wind and fire hotspots within 50 km (upwind fires = smoke) (Open-Meteo; NASA FIRMS).
+#   field tests : what people measure on the spot or get back from a lab (water: WHO drinking-water guideline values;
+#           air: WHO 2021), linked to a check: the satellite says where to look, the test is the evidence.
+#   watch : repeat a check every 7 / 14 / 30 days and alert the supervisors when it gets worse.
+#   CAPA  : raise a corrective action from a check (source env_check); PDF report per check.
+# Satellite and model values are indicators: a laboratory sample or a calibrated monitor is the evidence for permits.
+# Open-Meteo's free hosts are non-commercial: set OPEN_METEO_API_KEY (customer hosts) for paying customers.
+# DB: env_loc_checks, env_loc_watches, env_field_tests -> sql/2026-12-17_env_location_checks.sql (auto migration)
+# =====================================================================================================
+ENVQ_WHO_2021 = {'pm25': (15, 'µg/m³', '24-hour'), 'pm10': (45, 'µg/m³', '24-hour'), 'no2': (25, 'µg/m³', '24-hour'),
+                 'so2': (40, 'µg/m³', '24-hour'), 'o3': (100, 'µg/m³', '8-hour'), 'co': (4, 'mg/m³', '24-hour')}
+ENVQ_LIMIT_PER_DAY = 30
+ENVQ_WATCH_MAX = 20
+ENVQ_FIRE_DAYS = 5                       # NASA FIRMS area API: 1-5 days
+# Below these column amounts (mol/m²) a month or period median is mostly retrieval noise (TROPOMI precision); no ratio is shown.
+ENVQ_S5P_FLOOR = {'NO2': 5e-6, 'SO2': 1.5e-4, 'CO': 1e-3, 'HCHO': 5e-5}
+ENVQ_SERIES_PRODUCTS = ('NO2', 'CO', 'AER_AI_340_380')
+ENVQ_TEXT = {
+    'ndci': {'low': 'Low chlorophyll: little algae.', 'moderate': 'Moderate chlorophyll.', 'high': 'High chlorophyll: plenty of algae; nutrients (sewage, fertiliser) likely.',
+             'very_high': 'Very high chlorophyll: possible algal bloom. Check for scum, smell and fish deaths; sample before people or animals use the water.'},
+    'ndti': {'clear': 'Clear water.', 'slightly_turbid': 'Slightly turbid.', 'turbid': 'Turbid: suspended sediment (runoff, dredging, erosion, discharges).',
+             'very_turbid': 'Very turbid: heavy sediment load. Look for an upstream source (earthworks, mining, discharge).'}}
+ENVQ_NDCI_RANK = {'low': 0, 'moderate': 1, 'high': 2, 'very_high': 3}
+ENVQ_NDTI_RANK = {'clear': 0, 'slightly_turbid': 1, 'turbid': 2, 'very_turbid': 3}
+# Outdoor work advice per US AQI band (the model gives the US AQI; the advice follows common practice for outdoor workers
+# in smoke and dust: lighter work, breaks in clean air, fitted FFP2 / N95 respirators, stop non-essential work).
+ENVQ_BANDS = {
+    'good': ('Good', 'Normal outdoor work.'),
+    'moderate': ('Moderate', 'Normal outdoor work. Workers with asthma, heart or lung conditions should watch for symptoms.'),
+    'sensitive': ('Unhealthy for sensitive groups', 'Workers with asthma, heart or lung conditions and pregnant workers: lighter outdoor tasks and more breaks. '
+                                                    'Offer FFP2 / N95 respirators for dusty work.'),
+    'unhealthy': ('Unhealthy', 'Cut heavy outdoor work: rotate tasks and give breaks in clean air. Offer fitted FFP2 / N95 respirators to outdoor workers. '
+                               'Damp down dusty work.'),
+    'very_unhealthy': ('Very unhealthy', 'Postpone heavy outdoor work that can wait. Essential outdoor work only with fitted FFP2 / N95 respirators '
+                                         'and supervisor checks on workers.'),
+    'hazardous': ('Hazardous', 'Stop outdoor work that is not essential. Keep people indoors with windows shut; emergency work only, with respirators.')}
+ENVQ_BAND_RANK = {b: i for i, b in enumerate(ENVQ_BANDS)}
+ENVQ_PM25_BANDS = [(0, 'good'), (9.05, 'moderate'), (35.45, 'sensitive'), (55.45, 'unhealthy'), (125.45, 'very_unhealthy'), (225.45, 'hazardous')]  # US EPA 2024, 24-h
+# Field tests. Water: WHO Guidelines for drinking-water quality (4th ed. with addenda); air: WHO 2021.
+# (label, unit, upper value, lower value, note)
+ENVQ_WATER_FIELD = {
+    'e_coli': ('E. coli', 'CFU/100 mL', 0, None, 'Must not be detectable in any 100 mL sample of drinking water.'),
+    'turbidity': ('Turbidity', 'NTU', 5, None, 'Above 5 NTU is visible; below 1 NTU is best for disinfection.'),
+    'ph': ('pH', '', 8.5, 6.5, 'Operational range; no health-based value.'),
+    'nitrate': ('Nitrate (as NO3)', 'mg/L', 50, None, ''),
+    'nitrite': ('Nitrite (as NO2)', 'mg/L', 3, None, ''),
+    'fluoride': ('Fluoride', 'mg/L', 1.5, None, ''),
+    'arsenic': ('Arsenic', 'mg/L', 0.01, None, ''),
+    'lead': ('Lead', 'mg/L', 0.01, None, ''),
+    'cadmium': ('Cadmium', 'mg/L', 0.003, None, ''),
+    'mercury': ('Mercury (inorganic)', 'mg/L', 0.006, None, ''),
+    'chromium': ('Chromium (total)', 'mg/L', 0.05, None, ''),
+    'copper': ('Copper', 'mg/L', 2, None, ''),
+    'manganese': ('Manganese', 'mg/L', 0.08, None, ''),
+    'microcystin': ('Microcystin-LR (algal toxin)', 'µg/L', 1, None, 'Lifetime drinking-water value. Test when chlorophyll is high.'),
+    'free_chlorine': ('Free chlorine', 'mg/L', 5, None, ''),
+    'tds': ('Total dissolved solids', 'mg/L', 1000, None, 'Taste is poor above about 1000 mg/L; no health-based value.'),
+    'dissolved_oxygen': ('Dissolved oxygen', 'mg/L', None, 5, 'No drinking-water value; below about 5 mg/L stresses fish (river and lake health).'),
+    'conductivity': ('Conductivity', 'µS/cm', None, None, 'Record only: a sudden rise points to a discharge.'),
+    'temperature': ('Water temperature', '°C', None, None, 'Record only.')}
+ENVQ_AIR_FIELD = {k: ({'pm25': 'PM2.5', 'pm10': 'PM10', 'no2': 'NO2', 'so2': 'SO2', 'o3': 'Ozone', 'co': 'CO'}[k], v[1], v[0], None,
+                      f'WHO 2021 {v[2]} guideline: a spot reading is an early sign, not an average.') for k, v in ENVQ_WHO_2021.items()}
+
+
+class EnvLocCheck(db.Model):
+    __tablename__ = 'env_loc_checks'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    kind = db.Column(db.String(8), nullable=False)                  # water | air
+    lat = db.Column(db.Float, nullable=False)
+    lon = db.Column(db.Float, nullable=False)
+    radius_m = db.Column(db.Integer, nullable=False)
+    site_id = db.Column(db.Integer)
+    label = db.Column(db.String(160))
+    period_from = db.Column(db.Date, nullable=False)
+    period_to = db.Column(db.Date, nullable=False)
+    result = db.Column(db.Text, nullable=False)
+    image_path = db.Column(db.String(300))
+    pu = db.Column(db.Float, nullable=False, default=0)
+    watch_id = db.Column(db.Integer, index=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class EnvLocWatch(db.Model):
+    __tablename__ = 'env_loc_watches'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    kind = db.Column(db.String(8), nullable=False)
+    lat = db.Column(db.Float, nullable=False)
+    lon = db.Column(db.Float, nullable=False)
+    radius_m = db.Column(db.Integer, nullable=False)
+    days = db.Column(db.Integer, nullable=False)
+    label = db.Column(db.String(160))
+    site_id = db.Column(db.Integer)
+    every_days = db.Column(db.Integer, nullable=False, default=30)
+    next_run = db.Column(db.Date, nullable=False)
+    last_check_id = db.Column(db.Integer)
+    last_severity = db.Column(db.Integer)
+    last_error = db.Column(db.String(300))
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class EnvFieldTest(db.Model):
+    __tablename__ = 'env_field_tests'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    check_id = db.Column(db.Integer, index=True)
+    kind = db.Column(db.String(8), nullable=False)
+    lat = db.Column(db.Float)
+    lon = db.Column(db.Float)
+    label = db.Column(db.String(160))
+    sampled_at = db.Column(db.DateTime, nullable=False)
+    readings = db.Column(db.Text, nullable=False)                  # {param: value}
+    instrument = db.Column(db.String(160))
+    lab_ref = db.Column(db.String(80))
+    notes = db.Column(db.Text)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _envq_dict(c, names=None, tests=None):
+    return {'id': c.id, 'kind': c.kind, 'lat': c.lat, 'lon': c.lon, 'radius_m': c.radius_m, 'site_id': c.site_id, 'label': c.label or '',
+            'from': c.period_from.isoformat(), 'to': c.period_to.isoformat(), 'result': _tbt_json(c.result, {}), 'has_image': bool(c.image_path),
+            'has_turbidity_image': bool(c.image_path) and os.path.exists(c.image_path.replace('.png', '_t.png')),
+            'by': (names or {}).get(c.user_id), 'at': _in_iso(c.created_at), 'pu': round(c.pu or 0, 1), 'watch_id': c.watch_id,
+            'bbox': _sat.point_box(c.lat, c.lon, c.radius_m), 'esg': _envq_esg(c.kind, _tbt_json(c.result, {}), c.label, c.lat, c.lon, tests)}
+
+
+def _envq_parallel(jobs, workers=8):
+    """Run {key: (fn, args)} in threads; returns {key: result or SatError/Exception}. Network calls only (no database)."""
+    out = {}
+    if not jobs:
+        return out
+    with ThreadPoolExecutor(max_workers=min(workers, len(jobs))) as ex:
+        futs = {ex.submit(fn, *args): k for k, (fn, args) in jobs.items()}
+        for f, k in futs.items():
+            try:
+                out[k] = f.result()
+            except Exception as e:                       # one failed source must not sink the whole check
+                out[k] = e
+    return out
+
+
+def _envq_months(d_to, n=12):
+    """The n complete months before d_to's month: [(first, last)] oldest first."""
+    first = d_to.replace(day=1)
+    res = []
+    for k in range(n, 0, -1):
+        y, m = first.year, first.month - k
+        while m <= 0:
+            m += 12
+            y -= 1
+        a = datetime(y, m, 1).date()
+        b = datetime(y + (m == 12), m % 12 + 1, 1).date() - timedelta(days=1)
+        res.append((a, b))
+    return res
+
+
+def _envq_slope(vals):
+    pts = [(i, v) for i, v in enumerate(vals) if isinstance(v, (int, float))]
+    if len(pts) < 4:
+        return None
+    n = len(pts)
+    mx, my = sum(p[0] for p in pts) / n, sum(p[1] for p in pts) / n
+    den = sum((p[0] - mx) ** 2 for p in pts)
+    return sum((p[0] - mx) * (p[1] - my) for p in pts) / den if den else None
+
+
+def _envq_water(lat, lon, radius, d_from, d_to, trend=True):
+    bb = _sat.point_box(lat, lon, radius)
+    w, h, res, px_ha = _sat.grid(bb, 20)          # 20 m: the chlorophyll band (B05) is 20 m, and it costs a quarter of 10 m
+    png, pu = _sat.s2_water_quality(bb, w, h, d_from, d_to)
+    now, overlay = _sat.wq_stats(png, px_ha)
+    images = {'chlorophyll': overlay}
+    res_ = {'now': now, 'year_ago': None, 'res_m': res, 'series': [], 'weather': None, 'hotspots': {}}
+    lines = []
+    if not now.get('water_px'):
+        lines.append('No clear open water found in this area in the period (no water body, too small, or cloud every pass). Try a larger radius or a longer period.')
+        res_.update(findings=lines, severity=0, method=ENVQ_WATER_METHOD)
+        return res_, images, pu
+    turb, spots = _sat.wq_extras(png, bb)
+    images['turbidity'] = turb
+    res_['hotspots'] = spots
+    jobs = {'year': (_sat.s2_water_quality, (bb, w, h, d_from - timedelta(days=365), d_to - timedelta(days=365))),
+            'weather': (_sat.om_weather_past, (lat, lon, d_from, d_to))}
+    w60, h60, _, px60 = _sat.grid(bb, 60)
+    months = _envq_months(d_to) if trend else []
+    for a, b in months:
+        jobs[('m', a)] = (_sat.s2_water_quality, (bb, w60, h60, a, b))
+    got = _envq_parallel(jobs, 6)
+    if not isinstance(got['year'], Exception):
+        res_['year_ago'], _ = _sat.wq_stats(got['year'][0], px_ha)
+        pu += got['year'][1] or 0
+    for a, b in months:
+        r = got[('m', a)]
+        if isinstance(r, Exception):
+            res_['series'].append({'month': f'{a:%Y-%m}', 'error': True})
+            continue
+        pu += r[1] or 0
+        res_['series'].append({'month': f'{a:%Y-%m}', **_sat.wq_month_summary(r[0], px60)})
+    if not isinstance(got['weather'], Exception):
+        wx = got['weather']
+        res_['weather'] = {k: wx[k] for k in ('rain_total_mm', 'rain_last14_mm', 'prevailing_wind', 'from')}
+    lines.append(f"{now['water_ha']:g} ha of open water seen clearly (median of {now['passes_median']} satellite passes).")
+    lines.append(ENVQ_TEXT['ndci'][now['ndci']['class']])
+    lines.append(ENVQ_TEXT['ndti'][now['ndti']['class']])
+    base = res_['year_ago']
+    if base and base.get('water_px'):
+        dc = now['ndci']['median'] - base['ndci']['median']
+        dt = now['ndti']['median'] - base['ndti']['median']
+        lines.append(f"Against the same weeks last year: chlorophyll indicator {'up' if dc > 0.02 else 'down' if dc < -0.02 else 'about the same'} "
+                     f"({dc:+.3f}), turbidity indicator {'up' if dt > 0.02 else 'down' if dt < -0.02 else 'about the same'} ({dt:+.3f}).")
+    full = max((m.get('water_ha') or 0 for m in res_['series']), default=0)
+    ser = [m for m in res_['series'] if (m.get('water_ha') or 0) >= 0.6 * full and full > 0]
+    for m in res_['series']:
+        m['partial'] = bool(m.get('water_ha')) and m not in ser
+    if len(ser) >= 4:
+        hi = [m for m in ser if m['ndci_class'] in ('high', 'very_high')]
+        if hi:
+            worst = max(hi, key=lambda m: m['ndci'])
+            lines.append(f"Chlorophyll was high or very high in {len(hi)} of the last {len(ser)} months with a clear view "
+                         f"(worst {datetime.strptime(worst['month'], '%Y-%m'):%b %Y}): a repeating bloom season points to a steady nutrient source.")
+        if now['ndti']['median'] > max(m['ndti'] for m in ser) + 0.01:
+            lines.append('Turbidity now is higher than in any month of the past year: something has changed. Look upstream and along the banks.')
+        if now['ndci']['median'] > max(m['ndci'] for m in ser) + 0.01:
+            lines.append('Chlorophyll now is higher than in any month of the past year.')
+        sl = _envq_slope([m['ndci'] for m in ser])
+        if sl is not None and abs(sl) * 12 >= 0.05:
+            lines.append(f"Chlorophyll indicator trend over the year: {'rising' if sl > 0 else 'falling'} ({sl * 12:+.3f} a year).")
+    wx = res_['weather']
+    if wx and wx.get('rain_last14_mm') is not None and now['ndti']['class'] in ('turbid', 'very_turbid'):
+        if wx['rain_last14_mm'] >= 50:
+            lines.append(f"{wx['rain_last14_mm']:g} mm of rain in the last 14 days: storm runoff can explain part of the turbidity. Repeat the check after a dry spell.")
+        elif wx['rain_last14_mm'] < 10:
+            lines.append(f"Little rain in the last 14 days ({wx['rain_last14_mm']:g} mm), so storm runoff is unlikely: look for a source "
+                         '(earthworks, mining, dredging, a discharge).')
+    if spots.get('chlorophyll') and spots.get('turbidity') and spots.get('reference'):
+        lines.append(f"Where to sample: chlorophyll hotspot {spots['chlorophyll']['lat']}, {spots['chlorophyll']['lon']}; turbidity hotspot "
+                     f"{spots['turbidity']['lat']}, {spots['turbidity']['lon']}; clearest water {spots['reference']['lat']}, {spots['reference']['lon']} "
+                     'as the reference sample.')
+    res_['findings'] = lines
+    res_['severity'] = max(ENVQ_NDCI_RANK[now['ndci']['class']], ENVQ_NDTI_RANK[now['ndti']['class']])
+    res_['method'] = ENVQ_WATER_METHOD
+    return res_, images, pu
+
+
+ENVQ_WATER_METHOD = ('Sentinel-2 (20 m; the 12-month series at 60 m), water pixels only, cloud-free passes. NDCI (chlorophyll-a indicator, '
+                     'Mishra & Mishra 2012) and NDTI (turbidity indicator, Lacaux et al. 2007) are relative indicators for hotspots and trends, '
+                     'not laboratory values: take a water sample for permits and drinking water. Rain: Open-Meteo weather models.')
+
+
+def _envq_band_pm25(v):
+    return _sat._cls(v, ENVQ_PM25_BANDS) if isinstance(v, (int, float)) else None
+
+
+def _envq_unit_ok(units, want):
+    norm = lambda u: (u or '').replace('µ', 'u').replace('μ', 'u').replace('³', '3').lower().replace(' ', '')
+    return norm(units)[:2] == norm(want)[:2]
+
+
+def _envq_air(lat, lon, d_from, d_to, trend=True):
+    out = {'satellite': None, 'stations': None, 'findings': [], 'sources': [], 'series': {}, 'forecast': None, 'wind': None, 'fires': None,
+           'daily': {}, 'overall': None}
+    jobs = {}
+    months = _envq_months(d_to) if trend else []
+    if _sat.cdse_configured():
+        for p in _sat.S5P_PRODUCTS:                   # one request gives both 'here' (10 km) and the surroundings (60 km)
+            jobs[('now', p)] = (_sat.s5p_here_around, (lat, lon, p, d_from, d_to))
+            jobs[('last', p)] = (_sat.s5p_here_around, (lat, lon, p, d_from - timedelta(days=365), d_to - timedelta(days=365)))
+    if _sat.openaq_configured():
+        jobs['stations'] = (_sat.openaq_nearby, (lat, lon, 25000))
+    if os.environ.get('ENVQ_OPEN_METEO', '1') == '1':
+        jobs['forecast'] = (_sat.om_air_forecast, (lat, lon, 4))
+        jobs['weather'] = (_sat.om_weather_past, (lat, lon, d_from, d_to))
+    if _sat.configured().get('firms'):
+        jobs['fires'] = (_sat.firms_fires, (_sat.point_box(lat, lon, 50000), ENVQ_FIRE_DAYS))
+    got = _envq_parallel(jobs, 12)
+    med = lambda a: sorted(a)[len(a) // 2] if a else None
+
+    # --- satellite
+    if _sat.cdse_configured():
+        sat = {}
+        for p, (scale, off, unit, label) in _sat.S5P_PRODUCTS.items():
+            if isinstance(got[('now', p)], Exception):
+                sat[p] = {'label': label, 'error': str(got[('now', p)])[:200]}
+                continue
+            here, around = med(got[('now', p)][0]), med(got[('now', p)][1])
+            last = None if isinstance(got[('last', p)], Exception) else med(got[('last', p)][0])
+            index = p.startswith('AER')                  # the aerosol index can be negative: compare by difference, not ratio
+            floor = ENVQ_S5P_FLOOR.get(p, 0)
+            below = not index and here is not None and here < floor
+            ratio = (here / around) if not index and not below and here is not None and around is not None and around > floor else None
+            sat[p] = {'label': label, 'unit': unit, 'here': here, 'around': around, 'year_ago': last, 'below_detection': below,
+                      'ratio_to_around': round(ratio, 2) if ratio is not None else None,
+                      'diff_to_around': round(here - around, 3) if index and here is not None and around is not None else None,
+                      'change_vs_year_pct': round(100.0 * (here - last) / last, 1) if not index and not below and here is not None and last is not None and last > floor else None,
+                      'change_vs_year': round(here - last, 3) if index and here is not None and last is not None else None}
+            if ratio is not None and ratio >= 1.3 and p in ('NO2', 'SO2', 'CO', 'HCHO'):
+                out['findings'].append(f'{label.split(" (")[0]} over this area is {ratio:.1f} times the surrounding 60 km: a local source is likely '
+                                       f'(traffic, generators, burning, industry). Check with a ground monitor.')
+        out['series_pending'] = bool(months)          # the 12-month series is filled in the background (_envq_fill_series)
+        out['satellite'] = sat
+        out['sources'].append('Sentinel-5P TROPOMI (Copernicus), Copernicus Data Space Ecosystem. Whole-column amounts, about 5 km pixels.')
+
+    # --- ground stations: latest + daily averages over the period
+    if 'stations' in got:
+        st = got['stations']
+        if isinstance(st, Exception):
+            out['stations_error'] = str(st)[:200]
+            st = []
+        for s in st:
+            for v in s['values']:
+                g = ENVQ_WHO_2021.get(v['parameter'])
+                if g and _envq_unit_ok(v.get('units'), g[1]):
+                    v['who'] = {'value': g[0], 'units': g[1], 'averaging': g[2]}
+                    v['over_who'] = v['value'] > g[0]
+        djobs = {}
+        for s in st[:4]:
+            for p in ('pm25', 'pm10', 'no2', 'so2'):
+                if (s.get('sensors') or {}).get(p) and len(djobs) < 10:
+                    djobs[(s['id'], p)] = (_sat.openaq_daily, (s['sensors'][p], d_from, d_to))
+        dgot = _envq_parallel(djobs, 5)
+        by_date = {}
+        for (sid_, p), rows in dgot.items():
+            if isinstance(rows, Exception) or not rows:
+                continue
+            s = next(x for x in st if x['id'] == sid_)
+            g = ENVQ_WHO_2021[p]
+            good = [r for r in rows if (r.get('coverage') or 0) >= 50]
+            if not good:
+                continue
+            worst = max(good, key=lambda r: r['value'])
+            s.setdefault('daily', {})[p] = {'days': len(good), 'over_who': sum(1 for r in good if r['value'] > g[0]),
+                                            'mean': round(sum(r['value'] for r in good) / len(good), 1), 'worst': worst['value'], 'worst_date': worst['date'],
+                                            'last': good[-1]['value'], 'last_date': good[-1]['date']}
+            for r in good:
+                by_date.setdefault(p, {}).setdefault(r['date'], []).append(r['value'])
+        for p, dd in by_date.items():
+            g = ENVQ_WHO_2021[p]
+            ser = [{'date': d, 'value': round(med(v), 1), 'stations': len(v)} for d, v in sorted(dd.items())]
+            over = [x for x in ser if x['value'] > g[0]]
+            worst = max(ser, key=lambda x: x['value'])
+            out['daily'][p] = {'series': ser, 'days': len(ser), 'over_who': len(over), 'who': g[0], 'units': g[1], 'worst': worst}
+            if over and len(ser) >= 5:
+                lab = _sat.OPENAQ_PARAMS[p]
+                out['findings'].append(f"{lab}: the daily average at the nearest stations was above the WHO 24-hour guideline ({g[0]:g} {g[1]}) on "
+                                       f"{len(over)} of {len(ser)} days (worst {worst['value']:g} on {worst['date']}). WHO allows about 3-4 days a year above it.")
+        latest_only = {}
+        for s in st:
+            for v in s['values']:
+                if 'over_who' in v and v['parameter'] not in out['daily']:
+                    latest_only.setdefault(v['parameter'], []).append((s, v))
+        for p, rows in latest_only.items():
+            over = [(s, v) for s, v in rows if v['over_who']]
+            if not over:
+                continue
+            s, v = max(over, key=lambda sv: sv[1]['value'])
+            out['findings'].append(f"{v['label']}: latest reading above the WHO 2021 guideline ({v['who']['value']:g} {v['who']['units']}) at {len(over)} of "
+                                   f"{len(rows)} nearby stations; highest {v['value']:g} {v.get('units') or ''} at {s['name'].strip()} "
+                                   f"({(s.get('distance_m') or 0) / 1000:.1f} km). The guideline is for a daily or 8-hour average, "
+                                   'so one reading is an early sign, not a breach.')
+        out['stations'] = st
+        out['sources'].append('Ground stations: OpenAQ (values as reported by each station owner; daily averages need half the day measured).')
+
+    # --- model forecast, wind and fires
+    fc = got.get('forecast')
+    if fc is not None and not isinstance(fc, Exception) and fc.get('days'):
+        today_s = datetime.utcnow().date().isoformat()
+        days = [d for d in fc['days'] if d['date'] >= today_s] or fc['days']
+        for d in days:
+            if d.get('band'):
+                d['label'], d['advice'] = ENVQ_BANDS[d['band']]
+        out['forecast'] = {'days': days, 'timezone': fc.get('timezone')}
+        worst = max((d for d in days[1:] if d.get('band')), key=lambda d: ENVQ_BAND_RANK[d['band']], default=None)
+        if worst and days[0].get('band') and ENVQ_BAND_RANK[worst['band']] > ENVQ_BAND_RANK[days[0]['band']] and ENVQ_BAND_RANK[worst['band']] >= 2:
+            out['findings'].append(f"Forecast: air gets worse on {datetime.strptime(worst['date'], '%Y-%m-%d'):%a %d %b} ({worst['label'].lower()}, "
+                                   f"US AQI up to {worst['us_aqi_max']:g}). Plan heavy outdoor work for other days.")
+        dust = max((d['dust_max'] for d in days if isinstance(d.get('dust_max'), (int, float))), default=0)
+        if dust >= 100:
+            out['findings'].append(f'The model shows desert dust up to {dust:g} µg/m³ in the coming days: damp down, eye protection, '
+                                   'respirators for dusty work, and cover stored materials.')
+        out['sources'].append('Forecast: Copernicus Atmosphere Monitoring Service (CAMS) model via Open-Meteo. Model values, about 10-40 km cells.')
+    elif isinstance(fc, Exception):
+        out['forecast_error'] = str(fc)[:200]
+    wx = got.get('weather')
+    if wx is not None and not isinstance(wx, Exception):
+        out['wind'] = {'prevailing': wx.get('prevailing_wind'), 'rain_total_mm': wx.get('rain_total_mm')}
+        week = [r['wind_from_deg'] for r in wx['days'][-7:] if isinstance(r.get('wind_from_deg'), (int, float))]
+        if week:
+            sx, cx = sum(math.sin(math.radians(a)) for a in week), sum(math.cos(math.radians(a)) for a in week)
+            out['wind']['last7_from_deg'] = round((math.degrees(math.atan2(sx, cx)) + 360) % 360)
+            out['wind']['last7_from'] = _sat.compass(out['wind']['last7_from_deg'])
+            wk5 = [r['wind_from_deg'] for r in wx['days'][-ENVQ_FIRE_DAYS:] if isinstance(r.get('wind_from_deg'), (int, float))]
+            if wk5:
+                sx, cx = sum(math.sin(math.radians(a)) for a in wk5), sum(math.cos(math.radians(a)) for a in wk5)
+                out['wind']['fire_window_from_deg'] = round((math.degrees(math.atan2(sx, cx)) + 360) % 360)
+        pw = wx.get('prevailing_wind')
+        if pw and pw['steadiness'] >= 0.5:
+            out['findings'].append(f"The wind came mostly from the {pw['from']} in this period: sources on that side of the point affect it most.")
+    fires = got.get('fires')
+    if fires is not None and not isinstance(fires, Exception):
+        near = []
+        for f in fires:
+            dm = _sat.haversine_m(lat, lon, f['lat'], f['lon'])
+            if dm <= 50000:
+                near.append({**f, 'distance_km': round(dm / 1000, 1), 'bearing_deg': round(_sat.bearing_deg(lat, lon, f['lat'], f['lon']))})
+        near.sort(key=lambda f: f['distance_km'])
+        wfrom = (out.get('wind') or {}).get('fire_window_from_deg')
+        up = [f for f in near if wfrom is not None and abs((f['bearing_deg'] - wfrom + 180) % 360 - 180) <= 45]
+        out['fires'] = {'count': len(near), 'upwind': len(up), 'nearest': near[:15], 'days': ENVQ_FIRE_DAYS}
+        if near:
+            n0 = near[0]
+            txt = (f"{len(near)} fire hotspot{'s' if len(near) != 1 else ''} within 50 km in the last {ENVQ_FIRE_DAYS} days (nearest {n0['distance_km']:g} km to the "
+                   f"{_sat.compass(n0['bearing_deg'])})")
+            if wfrom is not None:
+                txt += (f"; {len(up)} upwind (the wind came mostly from the {_sat.compass(wfrom)}): smoke is likely reaching this point." if up
+                        else '; none upwind in that time.')
+            out['findings'].append(txt + ('' if wfrom is not None else '.'))
+        out['sources'].append('Fires: NASA FIRMS (VIIRS / MODIS hotspots). Wind and rain: Open-Meteo weather models.')
+    elif isinstance(fires, Exception):
+        out['fires_error'] = str(fires)[:200]
+
+    # --- overall: measured PM2.5 (last 2 days) beats the model
+    meas = (out['daily'].get('pm25') or {}).get('series') or []
+    recent = [x for x in meas if x['date'] >= (datetime.utcnow().date() - timedelta(days=2)).isoformat()]
+    cand = []                                          # the worse of measured PM2.5 and today's model forecast
+    if recent:
+        cand.append((_envq_band_pm25(recent[-1]['value']), f"measured PM2.5 daily average {recent[-1]['value']:g} µg/m³ on {recent[-1]['date']} at the nearest stations"))
+    if out['forecast'] and out['forecast']['days'][0].get('band'):
+        d0 = out['forecast']['days'][0]
+        dust_txt = f", dust up to {d0['dust_max']:g} µg/m³" if (d0.get('dust_max') or 0) >= 50 else ''
+        cand.append((d0['band'], f"model forecast for {d0['date']}: US AQI up to {d0['us_aqi_max']:g}{dust_txt}"))
+    if cand:
+        b = max(cand, key=lambda x: ENVQ_BAND_RANK[x[0]])[0]
+        out['overall'] = {'band': b, 'label': ENVQ_BANDS[b][0], 'advice': ENVQ_BANDS[b][1],
+                          'basis': 'Based on the worse of: ' + '; '.join(x[1] for x in cand) + '.'}
+    if out['overall']:
+        out['findings'].insert(0, f"Air now: {out['overall']['label']}. {out['overall']['advice']}")
+    if not out['sources']:
+        out['findings'].append('Air quality sources are not connected yet (Copernicus Data Space and OpenAQ keys on the server).')
+    elif len(out['findings']) == (1 if out['overall'] else 0):
+        out['findings'].append(ENVQ_NOTHING)
+    sev = ENVQ_BAND_RANK.get((out['overall'] or {}).get('band'), 0)
+    pm = out['daily'].get('pm25')
+    if pm and pm['days'] >= 5 and pm['over_who'] / pm['days'] >= 0.5:
+        sev = max(sev, 2)
+    if (out['fires'] or {}).get('upwind', 0) >= 5:
+        sev = max(sev, 2)
+    out['severity'] = min(5, sev)
+    return out
+
+
+class EnvS5pMonth(db.Model):
+    """Monthly Sentinel-5P medians per 0.1-degree cell: past months never change, so a check nearby reuses them."""
+    __tablename__ = 'env_s5p_months'
+    __table_args__ = (db.UniqueConstraint('cell', 'product', 'month', name='uq_env_s5p_month'), {'extend_existing': True})
+    id = db.Column(db.Integer, primary_key=True)
+    cell = db.Column(db.String(24), nullable=False, index=True)
+    product = db.Column(db.String(20), nullable=False)
+    month = db.Column(db.String(7), nullable=False)
+    value = db.Column(db.Float)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _envq_air_series(lat, lon, d_to):
+    clat, clon = round(lat, 1), round(lon, 1)
+    cell = f'{clat:.1f},{clon:.1f}'
+    months = _envq_months(d_to)
+    have = {(r.product, r.month): r.value for r in EnvS5pMonth.query.filter(EnvS5pMonth.cell == cell).all()}
+    inner = _sat.point_box(clat, clon, 10000)
+    jobs = {(p, f'{a:%Y-%m}'): (_sat.s5p_values, (inner, p, a, b, 8))
+            for p in ENVQ_SERIES_PRODUCTS for a, b in months if (p, f'{a:%Y-%m}') not in have}
+    got = _envq_parallel(jobs, 12)
+    med = lambda a: sorted(a)[len(a) // 2] if a else None
+    for (p, m), r in got.items():
+        if isinstance(r, Exception):
+            continue                                   # not cached: tried again next time
+        have[(p, m)] = med(r)
+        db.session.add(EnvS5pMonth(cell=cell, product=p, month=m, value=have[(p, m)]))
+    try:
+        db.session.commit()
+    except Exception:                                  # another check filled the same months at the same time
+        db.session.rollback()
+    return {p: [{'month': f'{a:%Y-%m}', 'value': have.get((p, f'{a:%Y-%m}'))} for a, _ in months] for p in ENVQ_SERIES_PRODUCTS}
+
+
+def _envq_series_findings(r):
+    out = []
+    aer = [m for m in (r.get('series') or {}).get('AER_AI_340_380', []) if isinstance(m['value'], (int, float))]
+    if len(aer) >= 6:
+        avg = sum(m['value'] for m in aer) / len(aer)
+        peaks = sorted([m for m in aer if m['value'] > avg + max(0.3, 0.3 * abs(avg))], key=lambda m: -m['value'])[:3]
+        if peaks:
+            names = ', '.join(datetime.strptime(m['month'], '%Y-%m').strftime('%b %Y') for m in sorted(peaks, key=lambda m: m['month']))
+            out.append(f'Smoke and dust haze over this area peaked in {names}: plan dust control and respirator stock for that season.')
+    no2 = [m['value'] for m in (r.get('series') or {}).get('NO2', []) if isinstance(m['value'], (int, float))]
+    h_no2 = ((r.get('satellite') or {}).get('NO2') or {}).get('here')
+    if len(no2) >= 6 and isinstance(h_no2, (int, float)) and h_no2 > max(no2) * 1.05:
+        out.append('Nitrogen dioxide in this period is higher than in any month of the past year.')
+    return out
+
+
+ENVQ_NOTHING = 'Nothing else stands out against the surroundings, the past year or the WHO guideline values in this period.'
+
+
+def _envq_fill_series(check_id):
+    c = db.session.get(EnvLocCheck, check_id)
+    if not c:
+        return
+    try:
+        series = _envq_air_series(c.lat, c.lon, c.period_to)
+        err_ = None
+    except Exception as e:
+        db.session.rollback()
+        series, err_ = {}, str(e)[:200]
+    c = db.session.get(EnvLocCheck, check_id)
+    if not c:
+        return
+    r = _tbt_json(c.result, {})
+    r['series'], r['series_pending'] = series, False
+    if err_:
+        r['series_error'] = err_
+    extra = _envq_series_findings(r)
+    if extra:
+        r['findings'] = [f for f in r.get('findings') or [] if f != ENVQ_NOTHING] + extra
+    c.result = json.dumps(r, default=str)
+    db.session.commit()
+
+
+def _envq_series_async(check_id):
+    if os.environ.get('SAT_SYNC') == '1':
+        return _envq_fill_series(check_id)
+
+    def go():
+        with app.app_context():
+            try:
+                _envq_fill_series(check_id)
+            except Exception as e:
+                logger.error(f'location check series {check_id}: {e}')
+            finally:
+                db.session.remove()
+    threading.Thread(target=go, name=f'envq-series-{check_id}', daemon=True).start()
+
+
+def _envq_run(company_id, user_id, kind, lat, lon, radius, days, label=None, site_id=None, watch_id=None, trend=True):
+    """Run one check and store it. Raises _sat.SatError (shown to the user) or ValueError (bad set-up)."""
+    d_to = datetime.utcnow().date() - timedelta(days=1)
+    d_from = d_to - timedelta(days=days)
+    images = {}
+    if kind == 'water':
+        if not _sat.configured()['sentinel']:
+            raise ValueError('Sentinel-2 is not connected on the server.')
+        res, images, pu = _envq_water(lat, lon, radius, d_from, d_to, trend)
+    else:
+        res, pu = _envq_air(lat, lon, d_from, d_to, trend), 0
+    c = EnvLocCheck(company_id=company_id, user_id=user_id, kind=kind, lat=lat, lon=lon, radius_m=radius, site_id=site_id, label=label,
+                    period_from=d_from, period_to=d_to, result=json.dumps(res, default=str), pu=pu or 0, watch_id=watch_id)
+    db.session.add(c)
+    db.session.flush()
+    if images.get('chlorophyll'):
+        path = os.path.join(_sat_dir(company_id), f'envq_{c.id}.png')
+        with open(path, 'wb') as fh:
+            fh.write(images['chlorophyll'])
+        c.image_path = path
+        if images.get('turbidity'):
+            with open(path.replace('.png', '_t.png'), 'wb') as fh:
+                fh.write(images['turbidity'])
+    db.session.commit()
+    if res.get('series_pending'):
+        _envq_series_async(c.id)
+        db.session.refresh(c)
+    return c
+
+
+def _envq_today_count(cid):
+    return EnvLocCheck.query.filter(EnvLocCheck.company_id == cid, EnvLocCheck.created_at >= datetime.utcnow() - timedelta(days=1)).count()
+
+
+@app.route('/api/env/location-checks', methods=['GET', 'POST'])
+@jwt_required
+@limiter.limit('20 per minute')
+def envq_route():
+    user = request.user
+    if not getattr(user, 'company_id', None):
+        return jsonify({'success': False, 'error': COMPANY_REQUIRED_TEXT, 'code': 'COMPANY_REQUIRED'}), 403
+    if request.method == 'GET':
+        rows = EnvLocCheck.query.filter_by(company_id=user.company_id).order_by(EnvLocCheck.created_at.desc()).limit(100).all()
+        names = _in_names([r.user_id for r in rows])
+        cfg = _sat.configured()
+        return jsonify({'success': True, 'data': [_envq_dict(r, names) for r in rows], 'can_run': _rc_staff(user),
+                        'sources': {'water': cfg['sentinel'], 'air_satellite': _sat.cdse_configured(), 'air_stations': _sat.openaq_configured(),
+                                    'forecast': os.environ.get('ENVQ_OPEN_METEO', '1') == '1', 'fires': bool(cfg.get('firms'))},
+                        'used_today': _envq_today_count(user.company_id), 'limit_per_day': ENVQ_LIMIT_PER_DAY,
+                        'who_2021': {k: {'value': v[0], 'units': v[1], 'averaging': v[2]} for k, v in ENVQ_WHO_2021.items()}}), 200
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Only supervisors and admins can run satellite checks (they use paid processing).'}), 403
+    d = _in_body()
+    kind = d.get('kind')
+    if kind not in ('water', 'air'):
+        return jsonify({'success': False, 'error': 'Choose water or air.'}), 400
+    try:
+        lat, lon = float(d.get('lat')), float(d.get('lon'))
+    except (TypeError, ValueError):
+        return jsonify({'success': False, 'error': 'Choose a location on the map or use your location.'}), 400
+    if not (-90 < lat < 90 and -180 <= lon <= 180):
+        return jsonify({'success': False, 'error': 'That location is not valid.'}), 400
+    try:
+        radius = int(d.get('radius_m') or (1000 if kind == 'water' else 10000))
+        days = int(d.get('days') or (45 if kind == 'water' else 30))
+    except (TypeError, ValueError):
+        return jsonify({'success': False, 'error': 'Radius and period must be numbers.'}), 400
+    radius = max(250, min(5000, radius)) if kind == 'water' else 10000
+    days = max(14, min(120 if kind == 'water' else 90, days))
+    if _envq_today_count(user.company_id) >= ENVQ_LIMIT_PER_DAY:
+        return jsonify({'success': False, 'error': f'Up to {ENVQ_LIMIT_PER_DAY} checks a day per company.'}), 429
+    site_id = None
+    if d.get('site_id'):
+        s_ = SatSite.query.filter_by(id=int(d['site_id']), company_id=user.company_id).first() if str(d['site_id']).isdigit() else None
+        site_id = s_.id if s_ else None
+    try:
+        c = _envq_run(user.company_id, user.id, kind, lat, lon, radius, days, _rc_text(d.get('label'), 160) or None, site_id,
+                      trend=d.get('trend') is not False)
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 503
+    except _sat.SatError as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)[:300]}), 502
+    return jsonify({'success': True, 'data': _envq_dict(c, _in_names([user.id]))}), 201
+
+
+def _envq_get(user, cid_):
+    return EnvLocCheck.query.filter_by(id=cid_, company_id=getattr(user, 'company_id', None) or -1).first()
+
+
+@app.route('/api/env/location-checks/<int:cid_>/image', methods=['GET'])
+@jwt_required
+def envq_image_route(cid_):
+    user = request.user
+    c = _envq_get(user, cid_)
+    path = c.image_path if c and c.image_path else None
+    if path and request.args.get('layer') == 'turbidity':
+        path = path.replace('.png', '_t.png')
+    if not path or not os.path.exists(path) or not os.path.realpath(path).startswith(os.path.realpath(_sat_dir(c.company_id))):
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    resp = send_file(path, mimetype='image/png')
+    resp.headers['Cache-Control'] = 'private, max-age=3600'
+    return resp
+
+
+@app.route('/api/env/location-checks/<int:cid_>', methods=['GET', 'DELETE'])
+@jwt_required
+def envq_delete_route(cid_):
+    user = request.user
+    c = _envq_get(user, cid_)
+    if not c:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    if request.method == 'GET':
+        tests = [_envq_ft_dict(t) for t in EnvFieldTest.query.filter_by(company_id=c.company_id, check_id=c.id).all()]
+        return jsonify({'success': True, 'data': _envq_dict(c, _in_names([c.user_id]), tests)}), 200
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Only supervisors and admins delete checks.'}), 403
+    for p in (c.image_path, (c.image_path or '').replace('.png', '_t.png')):
+        if p and os.path.exists(p) and os.path.realpath(p).startswith(os.path.realpath(_sat_dir(c.company_id))):
+            try:
+                os.remove(p)
+            except OSError:
+                pass
+    EnvFieldTest.query.filter_by(company_id=c.company_id, check_id=c.id).update({'check_id': None})
+    db.session.delete(c)
+    db.session.commit()
+    return jsonify({'success': True}), 200
+
+
+# ---------------------------------------------------------------------------------------------- field tests
+def _envq_eval(kind, readings):
+    table = ENVQ_WATER_FIELD if kind == 'water' else ENVQ_AIR_FIELD
+    out = []
+    for k, v in (readings or {}).items():
+        if k not in table or not isinstance(v, (int, float)):
+            continue
+        lab, unit, hi, lo, note = table[k]
+        status = 'record'
+        if hi is not None or lo is not None:
+            status = 'over' if hi is not None and v > hi else 'under' if lo is not None and v < lo else 'ok'
+        out.append({'param': k, 'label': lab, 'unit': unit, 'value': v, 'max': hi, 'min': lo, 'status': status, 'note': note})
+    return out
+
+
+def _envq_ft_dict(t, names=None):
+    ev = _envq_eval(t.kind, _tbt_json(t.readings, {}))
+    return {'id': t.id, 'kind': t.kind, 'check_id': t.check_id, 'lat': t.lat, 'lon': t.lon, 'label': t.label or '',
+            'sampled_at': _in_iso(t.sampled_at), 'results': ev, 'failed': sum(1 for r in ev if r['status'] in ('over', 'under')),
+            'instrument': t.instrument or '', 'lab_ref': t.lab_ref or '', 'notes': t.notes or '', 'by': (names or {}).get(t.user_id),
+            'at': _in_iso(t.created_at)}
+
+
+@app.route('/api/env/field-tests', methods=['GET', 'POST'])
+@jwt_required
+@limiter.limit('30 per minute')
+def envq_field_tests_route():
+    user = request.user
+    if not getattr(user, 'company_id', None):
+        return jsonify({'success': False, 'error': COMPANY_REQUIRED_TEXT, 'code': 'COMPANY_REQUIRED'}), 403
+    if request.method == 'GET':
+        q = EnvFieldTest.query.filter_by(company_id=user.company_id)
+        if str(request.args.get('check_id') or '').isdigit():
+            q = q.filter(EnvFieldTest.check_id == int(request.args['check_id']))
+        rows = q.order_by(EnvFieldTest.sampled_at.desc()).limit(300).all()
+        names = _in_names([r.user_id for r in rows])
+        fields = lambda tb: [{'param': k, 'label': v[0], 'unit': v[1], 'max': v[2], 'min': v[3], 'note': v[4]} for k, v in tb.items()]
+        return jsonify({'success': True, 'data': [_envq_ft_dict(r, names) for r in rows],
+                        'fields': {'water': fields(ENVQ_WATER_FIELD), 'air': fields(ENVQ_AIR_FIELD)}}), 200
+    d = _in_body()
+    kind = d.get('kind')
+    if kind not in ('water', 'air'):
+        return jsonify({'success': False, 'error': 'Choose water or air.'}), 400
+    table = ENVQ_WATER_FIELD if kind == 'water' else ENVQ_AIR_FIELD
+    readings = {}
+    for k, v in (d.get('readings') or {}).items() if isinstance(d.get('readings'), dict) else []:
+        if k in table and v not in (None, ''):
+            try:
+                f = float(v)
+            except (TypeError, ValueError):
+                return jsonify({'success': False, 'error': f'{table[k][0]} must be a number.'}), 400
+            if not math.isfinite(f) or f < -100 or f > 1e7:
+                return jsonify({'success': False, 'error': f'{table[k][0]} is out of range.'}), 400
+            readings[k] = f
+    if not readings:
+        return jsonify({'success': False, 'error': 'Enter at least one reading.'}), 400
+    check = None
+    if d.get('check_id'):
+        check = _envq_get(user, int(d['check_id'])) if str(d['check_id']).isdigit() else None
+        if not check:
+            return jsonify({'success': False, 'error': 'That check was not found.'}), 404
+    lat = lon = None
+    try:
+        if d.get('lat') not in (None, '') and d.get('lon') not in (None, ''):
+            lat, lon = float(d['lat']), float(d['lon'])
+            if not (-90 < lat < 90 and -180 <= lon <= 180):
+                raise ValueError
+    except (TypeError, ValueError):
+        return jsonify({'success': False, 'error': 'That location is not valid.'}), 400
+    if lat is None and check:
+        lat, lon = check.lat, check.lon
+    try:
+        at = datetime.fromisoformat(str(d.get('sampled_at'))[:19]) if d.get('sampled_at') else datetime.utcnow()
+    except ValueError:
+        return jsonify({'success': False, 'error': 'Sample date is not valid.'}), 400
+    if at > datetime.utcnow() + timedelta(days=1):
+        return jsonify({'success': False, 'error': 'The sample date is in the future.'}), 400
+    t = EnvFieldTest(company_id=user.company_id, user_id=user.id, check_id=check.id if check else None, kind=kind, lat=lat, lon=lon,
+                     label=_rc_text(d.get('label'), 160) or (check.label if check else None), sampled_at=at, readings=json.dumps(readings),
+                     instrument=_rc_text(d.get('instrument'), 160) or None, lab_ref=_rc_text(d.get('lab_ref'), 80) or None,
+                     notes=_rc_text(d.get('notes'), 2000) or None)
+    db.session.add(t)
+    db.session.commit()
+    out = _envq_ft_dict(t, _in_names([user.id]))
+    bad = [r for r in out['results'] if r['status'] in ('over', 'under')]
+    if bad:
+        _cm_alert([(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(user.company_id, exclude=user.id)],
+                  f"{'Water' if kind == 'water' else 'Air'} test outside the guideline: {out['label'] or 'field test'}"[:200],
+                  '; '.join(f"{r['label']} {r['value']:g} {r['unit']} ({'above' if r['status'] == 'over' else 'below'} "
+                            f"{r['max'] if r['status'] == 'over' else r['min']:g})" for r in bad)[:800], 'high')
+    return jsonify({'success': True, 'data': out}), 201
+
+
+@app.route('/api/env/field-tests/<int:tid>', methods=['DELETE'])
+@jwt_required
+def envq_field_test_delete_route(tid):
+    user = request.user
+    t = EnvFieldTest.query.filter_by(id=tid, company_id=getattr(user, 'company_id', None) or -1).first()
+    if not t:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    if not _rc_staff(user) and t.user_id != user.id:
+        return jsonify({'success': False, 'error': 'Only the person who entered it, or a supervisor, can delete it.'}), 403
+    db.session.delete(t)
+    db.session.commit()
+    return jsonify({'success': True}), 200
+
+
+# ---------------------------------------------------------------------------------------------- watches
+def _envq_watch_dict(w):
+    return {'id': w.id, 'kind': w.kind, 'lat': w.lat, 'lon': w.lon, 'radius_m': w.radius_m, 'days': w.days, 'label': w.label or '',
+            'every_days': w.every_days, 'next_run': w.next_run.isoformat(), 'last_check_id': w.last_check_id, 'last_severity': w.last_severity,
+            'last_error': w.last_error, 'active': bool(w.active), 'at': _in_iso(w.created_at)}
+
+
+@app.route('/api/env/location-watches', methods=['GET', 'POST'])
+@jwt_required
+def envq_watches_route():
+    user = request.user
+    if not getattr(user, 'company_id', None):
+        return jsonify({'success': False, 'error': COMPANY_REQUIRED_TEXT, 'code': 'COMPANY_REQUIRED'}), 403
+    if request.method == 'GET':
+        rows = EnvLocWatch.query.filter_by(company_id=user.company_id).order_by(EnvLocWatch.created_at.desc()).all()
+        return jsonify({'success': True, 'data': [_envq_watch_dict(w) for w in rows], 'max': ENVQ_WATCH_MAX}), 200
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Only supervisors and admins set up watches.'}), 403
+    d = _in_body()
+    c = _envq_get(user, int(d['check_id'])) if str(d.get('check_id') or '').isdigit() else None
+    if not c:
+        return jsonify({'success': False, 'error': 'Run a check first, then watch that point.'}), 404
+    every = int(d.get('every_days')) if str(d.get('every_days') or '') in ('7', '14', '30') else 30
+    if EnvLocWatch.query.filter_by(company_id=user.company_id, active=True).count() >= ENVQ_WATCH_MAX:
+        return jsonify({'success': False, 'error': f'Up to {ENVQ_WATCH_MAX} watched points per company. Stop one first.'}), 400
+    dup = EnvLocWatch.query.filter_by(company_id=user.company_id, kind=c.kind, lat=c.lat, lon=c.lon, active=True).first()
+    if dup:
+        return jsonify({'success': False, 'error': 'This point is already watched.'}), 409
+    sev = _tbt_json(c.result, {}).get('severity')
+    w = EnvLocWatch(company_id=user.company_id, user_id=user.id, kind=c.kind, lat=c.lat, lon=c.lon, radius_m=c.radius_m,
+                    days=max(14, (c.period_to - c.period_from).days), label=c.label, site_id=c.site_id, every_days=every,
+                    next_run=datetime.utcnow().date() + timedelta(days=every), last_check_id=c.id, last_severity=sev)
+    db.session.add(w)
+    db.session.flush()
+    c.watch_id = w.id
+    db.session.commit()
+    return jsonify({'success': True, 'data': _envq_watch_dict(w)}), 201
+
+
+@app.route('/api/env/location-watches/<int:wid>', methods=['PUT', 'DELETE'])
+@jwt_required
+def envq_watch_one_route(wid):
+    user = request.user
+    w = EnvLocWatch.query.filter_by(id=wid, company_id=getattr(user, 'company_id', None) or -1).first()
+    if not w:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Only supervisors and admins change watches.'}), 403
+    if request.method == 'DELETE':
+        db.session.delete(w)
+        db.session.commit()
+        return jsonify({'success': True}), 200
+    d = _in_body()
+    if 'active' in d:
+        w.active = bool(d['active'])
+    if str(d.get('every_days') or '') in ('7', '14', '30'):
+        w.every_days = int(d['every_days'])
+        w.next_run = min(w.next_run, datetime.utcnow().date() + timedelta(days=w.every_days))
+    db.session.commit()
+    return jsonify({'success': True, 'data': _envq_watch_dict(w)}), 200
+
+
+def _envq_watch_due(today=None):
+    """Run the watched points that are due; alert the supervisors when a point gets worse (or bad for the first time)."""
+    today = today or datetime.utcnow().date()
+    done = 0
+    for w in EnvLocWatch.query.filter(EnvLocWatch.active.is_(True), EnvLocWatch.next_run <= today).order_by(EnvLocWatch.next_run).limit(50).all():
+        if _envq_today_count(w.company_id) >= ENVQ_LIMIT_PER_DAY:
+            continue                                     # try again tomorrow
+        before = w.last_severity
+        try:
+            c = _envq_run(w.company_id, w.user_id, w.kind, w.lat, w.lon, w.radius_m, w.days, w.label, w.site_id, watch_id=w.id)
+        except (ValueError, _sat.SatError) as e:
+            db.session.rollback()
+            w = db.session.get(EnvLocWatch, w.id)
+            w.last_error = str(e)[:300]
+            w.next_run = today + timedelta(days=1)
+            db.session.commit()
+            continue
+        w = db.session.get(EnvLocWatch, w.id)
+        r = _tbt_json(c.result, {})
+        sev = r.get('severity') or 0
+        w.last_check_id, w.last_severity, w.last_error, w.next_run = c.id, sev, None, today + timedelta(days=w.every_days)
+        db.session.commit()
+        done += 1
+        if sev >= 2 and (before is None or sev > before):
+            name = w.label or f'{w.lat:.4f}, {w.lon:.4f}'
+            what = 'Water' if w.kind == 'water' else 'Air'
+            _cm_alert([(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(w.company_id)],
+                      f'{what} quality got worse: {name}'[:200],
+                      (' '.join((r.get('findings') or [])[:3]) + ' Open Environmental > Location check in SafeTrackPro.')[:900],
+                      'high' if sev >= 3 else 'medium')
+    return done
+
+
+def _envq_watch_loop():
+    time.sleep(900)
+    while True:
+        try:
+            with app.app_context():
+                _envq_watch_due()
+        except Exception as e:
+            logger.error(f'location watch: {e}')
+        finally:
+            try:
+                with app.app_context():
+                    db.session.remove()
+            except Exception:
+                pass
+        time.sleep(3600)
+
+
+if os.environ.get('SATELLITE_WATCHER', '1') == '1':
+    threading.Thread(target=_envq_watch_loop, name='location-watch', daemon=True).start()
+
+
+# ---------------------------------------------------------------------------------------------- CAPA + report
+def _envq_problem(c):
+    r = _tbt_json(c.result, {})
+    head = (f"{'Water' if c.kind == 'water' else 'Air'} quality check at {c.label or f'{c.lat:.5f}, {c.lon:.5f}'} "
+            f"({c.period_from.isoformat()} to {c.period_to.isoformat()}): ")
+    return (head + ' '.join(r.get('findings') or []))[:4000]
+
+
+CAPA_RAISE_SOURCES = CAPA_RAISE_SOURCES + ('env_check',)
+CAPA_SOURCE_NAMES.update({'env_check': 'Environmental location check'})
+_capa_source_text_before_envq = _capa_source_text
+
+
+def _capa_source_text(user, kind, sid, key):
+    if kind == 'env_check':
+        c = _envq_get(user, sid) if sid else None
+        return (_envq_problem(c), c.id) if c else None
+    return _capa_source_text_before_envq(user, kind, sid, key)
+
+
+def _envq_cmp(v, rel, absk, suffix):
+    if v.get('below_detection'):
+        return 'below detection'
+    if v.get(rel) is not None:
+        return f"{v[rel]}{suffix}"
+    if v.get(absk) is not None:
+        return f"{v[absk]:+g}"
+    return '-'
+
+
+@app.route('/api/env/location-checks/<int:cid_>/report', methods=['GET'])
+@jwt_required
+def envq_report_route(cid_):
+    user = request.user
+    c = _envq_get(user, cid_)
+    if not c:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    import html as _h
+    e = lambda x: _h.escape('' if x is None else str(x))
+    r = _tbt_json(c.result, {})
+    by = _in_names([c.user_id]).get(c.user_id)
+    co = db.session.get(Company, c.company_id)
+    parts = [f"<h1>{'Water' if c.kind == 'water' else 'Air'} quality location check</h1>",
+             f"<p><b>{e(c.label or 'Unnamed point')}</b><br/>{e(getattr(co, 'name', '') or '')}<br/>Point {c.lat:.5f}, {c.lon:.5f}"
+             f"{f' | area radius {c.radius_m} m' if c.kind == 'water' else ''} | period {c.period_from} to {c.period_to}<br/>"
+             f"Run {c.created_at:%d %b %Y %H:%M} UTC{f' by {e(by)}' if by else ''}</p>",
+             '<h2>Findings</h2><ul>' + ''.join(f'<li>{e(f)}</li>' for f in r.get('findings') or []) + '</ul>']
+    if c.kind == 'water' and (r.get('now') or {}).get('water_px'):
+        n, y = r['now'], r.get('year_ago') or {}
+        row = lambda lab, a, b: f'<tr><td>{lab}</td><td>{e(a)}</td><td>{e(b)}</td></tr>'
+        parts.append('<h2>Satellite indicators</h2><table><tr><th>Indicator</th><th>This period</th><th>Same weeks last year</th></tr>'
+                     + row('Open water seen (ha)', n['water_ha'], y.get('water_ha', '-'))
+                     + row('Chlorophyll (NDCI, median)', f"{n['ndci']['median']} ({n['ndci']['class'].replace('_', ' ')})",
+                           f"{y['ndci']['median']} ({y['ndci']['class'].replace('_', ' ')})" if y.get('water_px') else '-')
+                     + row('Turbidity (NDTI, median)', f"{n['ndti']['median']} ({n['ndti']['class'].replace('_', ' ')})",
+                           f"{y['ndti']['median']} ({y['ndti']['class'].replace('_', ' ')})" if y.get('water_px') else '-') + '</table>')
+        if r.get('hotspots'):
+            parts.append('<h2>Where to sample</h2><table><tr><th>Point</th><th>Latitude</th><th>Longitude</th><th>NDCI</th><th>NDTI</th></tr>' + ''.join(
+                f"<tr><td>{lab}</td><td>{s['lat']}</td><td>{s['lon']}</td><td>{s['ndci']}</td><td>{s['ndti']}</td></tr>"
+                for k, lab in (('chlorophyll', 'Chlorophyll hotspot'), ('turbidity', 'Turbidity hotspot'), ('reference', 'Clearest water (reference)'))
+                if (s := r['hotspots'].get(k))) + '</table>')
+        ser = [m for m in r.get('series') or [] if m.get('water_ha')]
+        if ser:
+            parts.append('<h2>Last 12 months</h2><table><tr><th>Month</th><th>Water (ha)</th><th>NDCI</th><th>NDTI</th></tr>' + ''.join(
+                f"<tr><td>{m['month']}</td><td>{m['water_ha']}</td><td>{m['ndci']} ({m['ndci_class'].replace('_', ' ')})</td>"
+                f"<td>{m['ndti']} ({m['ndti_class'].replace('_', ' ')})</td></tr>" for m in ser) + '</table>')
+    if c.kind == 'air':
+        if r.get('overall'):
+            parts.append(f"<h2>Air now: {e(r['overall']['label'])}</h2><p>{e(r['overall']['advice'])}</p><p class='muted'>{e(r['overall']['basis'])}</p>")
+        if (r.get('forecast') or {}).get('days'):
+            parts.append('<h2>Forecast (model)</h2><table><tr><th>Day</th><th>Air</th><th>US AQI max</th><th>PM2.5</th><th>PM10</th><th>Dust max</th></tr>' + ''.join(
+                f"<tr><td>{d['date']}</td><td>{e(d.get('label', ''))}</td><td>{e(d.get('us_aqi_max'))}</td><td>{e(d.get('pm25'))}</td><td>{e(d.get('pm10'))}</td>"
+                f"<td>{e(d.get('dust_max'))}</td></tr>" for d in r['forecast']['days']) + '</table>')
+        if r.get('daily'):
+            parts.append('<h2>Ground stations: daily averages in the period</h2><table><tr><th>Pollutant</th><th>Days measured</th>'
+                         '<th>Days above WHO 24-hour guideline</th><th>Worst day</th></tr>' + ''.join(
+                             f"<tr><td>{_sat.OPENAQ_PARAMS[p]}</td><td>{x['days']}</td><td>{x['over_who']} (guideline {x['who']} {e(x['units'])})</td>"
+                             f"<td>{x['worst']['value']} on {x['worst']['date']}</td></tr>" for p, x in r['daily'].items()) + '</table>')
+        if r.get('satellite'):
+            parts.append('<h2>Satellite (Sentinel-5P)</h2><table><tr><th>Gas / haze</th><th>Times the surroundings</th><th>vs same weeks last year</th></tr>' + ''.join(
+                f"<tr><td>{e(v.get('label'))}</td><td>{e(_envq_cmp(v, 'ratio_to_around', 'diff_to_around', 'x'))}</td>"
+                f"<td>{e(_envq_cmp(v, 'change_vs_year_pct', 'change_vs_year', '%'))}</td></tr>"
+                for v in r['satellite'].values()) + '</table>')
+    tests = EnvFieldTest.query.filter_by(company_id=c.company_id, check_id=c.id).order_by(EnvFieldTest.sampled_at).all()
+    esg = _envq_esg(c.kind, r, c.label, c.lat, c.lon, [_envq_ft_dict(t) for t in tests])
+    parts.append(f"<h2>ESG impact: {e(esg['impact'])}</h2><p>{e(esg['statement'])}</p>")
+    if esg['topics']:
+        parts.append('<table><tr><th>Topic</th><th>Why it matters</th><th>Supports</th></tr>' + ''.join(
+            f"<tr><td>{e(t['topic'])} {e(ENVQ_ESG_TOPIC.get(t['topic'], ''))}</td><td>{e(t['why'])}</td><td>{'<br/>'.join(e(d) for d in t['disclosures'])}</td></tr>"
+            for t in esg['topics']) + '</table>')
+    if tests:
+        parts.append('<h2>Field and laboratory tests</h2>')
+        for t in tests:
+            ft = _envq_ft_dict(t)
+            parts.append(f"<p><b>{e(ft['label'] or 'Test')}</b> {t.sampled_at:%d %b %Y %H:%M}{f' | {e(t.instrument)}' if t.instrument else ''}"
+                         f"{f' | lab ref {e(t.lab_ref)}' if t.lab_ref else ''}</p><table><tr><th>Parameter</th><th>Result</th><th>Guideline</th><th>Status</th></tr>" + ''.join(
+                             f"<tr><td>{e(x['label'])}</td><td>{x['value']:g} {e(x['unit'])}</td><td>{e(('max ' + format(x['max'], 'g')) if x['max'] is not None else '')}"
+                             f"{e((' min ' + format(x['min'], 'g')) if x['min'] is not None else '')}</td><td>{e(x['status'])}</td></tr>" for x in ft['results']) + '</table>')
+    parts.append(f"<p class='muted'>{e(' '.join(r.get('sources') or []))} {e(r.get('method') or '')} Satellite and model values are indicators; "
+                 'a laboratory sample or a calibrated monitor is the evidence for permits and drinking water.</p>')
+    pdf = _dm_report_pdf('Location check', ''.join(parts))
+    resp = make_response(pdf)
+    resp.headers['Content-Type'] = 'application/pdf'
+    resp.headers['Content-Disposition'] = f'attachment; filename="location-check-{c.id}.pdf"'
+    return resp
+
+
+# ---------------------------------------------------------------------------------------------- ESG impact + analysis
+# Each check maps to the ESG topics it is evidence for (ESRS topical standards and GRI disclosures), with an impact level
+# and a report-ready sentence. The analysis route rolls all checks, field tests, watches and CAPAs up for a year, and
+# _esgx_evidence (materiality) takes the same figures. Ambient air and water near a site are CONTEXT for the company's own
+# impacts: they are not the company's emissions (GRI 305-7 is own NOx / SOx), and the text says so.
+ENVQ_IMPACT = ('none', 'low', 'medium', 'high')
+ENVQ_ESG_TOPIC = {'E2': 'Pollution', 'E3': 'Water and marine resources', 'E4': 'Biodiversity and ecosystems', 'S1': 'Own workforce',
+                  'S3': 'Affected communities', 'E1': 'Climate change'}
+
+
+def _envq_where(label, lat, lon):
+    return label or f'{lat:.4f}, {lon:.4f}'
+
+
+def _envq_esg(kind, r, label, lat, lon, tests=None):
+    """ESG view of one check: impact level, topics with disclosures and why, and a sentence for the ESG report."""
+    sev = r.get('severity') or 0
+    failed = sum(t.get('failed', 0) for t in tests or [])
+    where = _envq_where(label, lat, lon)
+    topics = []
+    if kind == 'water':
+        n = r.get('now') or {}
+        if not n.get('water_px'):
+            return {'impact': 'none', 'topics': [], 'statement': f'No clear open water was seen at {where} in the period; no ESG figure comes from this check.'}
+        ndci, ndti = n['ndci']['class'], n['ndti']['class']
+        bloom = sum(1 for m in r.get('series') or [] if not m.get('partial') and m.get('ndci_class') in ('high', 'very_high'))
+        topics.append({'topic': 'E3', 'disclosures': ['ESRS E3 (water resources: impacts and dependencies)', 'GRI 303-1 Interactions with water as a shared resource'],
+                       'why': f"Water body of {n['water_ha']:g} ha near your activity: {ENVQ_TEXT['ndci'][ndci].split(':')[0].lower()}, "
+                              f"{ENVQ_TEXT['ndti'][ndti].split(':')[0].lower()}."})
+        if sev >= 2 or failed:
+            topics.append({'topic': 'E2', 'disclosures': ['ESRS E2-4 Pollution of water', 'GRI 303-2 Management of water discharge-related impacts'],
+                           'why': 'Indicators point to nutrient or sediment pollution: show whether your discharges or runoff contribute '
+                                  '(sampling upstream and downstream of your outfall).'})
+        if ndci in ('high', 'very_high') or bloom >= 3:
+            topics.append({'topic': 'E4', 'disclosures': ['ESRS E4 Impacts on the state of ecosystems', 'GRI 304-2 Significant impacts on biodiversity'],
+                           'why': f"High algae (eutrophication){f' in {bloom} of the last 12 months' if bloom else ''}: low oxygen and harm to fish and plants."})
+        if sev >= 2:
+            topics.append({'topic': 'S3', 'disclosures': ['ESRS S3 Affected communities', 'GRI 413-2 Operations with significant negative impacts on local communities'],
+                           'why': 'If people downstream drink, fish or wash in this water, poor quality affects them.'})
+    else:
+        ov = r.get('overall') or {}
+        pm = (r.get('daily') or {}).get('pm25') or {}
+        no2 = (r.get('satellite') or {}).get('NO2') or {}
+        fires = r.get('fires') or {}
+        if pm.get('days') or ov:
+            exp = f"PM2.5 above the WHO 24-hour guideline on {pm['over_who']} of {pm['days']} measured days" if pm.get('days') else f"air now {ov.get('label', '').lower()}"
+            topics.append({'topic': 'S1', 'disclosures': ['ESRS S1-14 Health and safety metrics', 'GRI 403-7 Prevention of occupational health impacts',
+                                                          'GRI 403-2 Hazard identification and risk assessment'],
+                           'why': f'Outdoor workers at {where}: {exp}. Show the controls (task rotation, respirators, dust suppression, forecast-based planning).'})
+        topics.append({'topic': 'E2', 'disclosures': ['ESRS E2 Pollution (air): context of your site', 'GRI 305-7 (your own NOx, SOx and other emissions)'],
+                       'why': 'Ambient air near the site is context: it is not your emissions. Report your own NOx / SOx / particulates under GRI 305-7 and '
+                              'use this check to show the receiving air quality.'})
+        if (no2.get('ratio_to_around') or 0) >= 1.3 or sev >= 3:
+            topics.append({'topic': 'S3', 'disclosures': ['ESRS S3 Affected communities', 'GRI 413-2 Operations with significant negative impacts on local communities'],
+                           'why': f"Nitrogen dioxide here is {no2.get('ratio_to_around') or '-'}× the surroundings: neighbours share this air; "
+                                  'show whether your traffic, generators or processes add to it.'})
+        if fires.get('count'):
+            topics.append({'topic': 'E4', 'disclosures': ['ESRS E4 Impacts on ecosystems (fire)'],
+                           'why': f"{fires['count']} fire hotspots within 50 km in {fires.get('days', 5)} days: land clearing or burning near your operations."})
+        if any('dust' in f.lower() for f in r.get('findings') or []):
+            topics.append({'topic': 'E1', 'disclosures': ['ESRS E1 / IFRS S2 Physical climate-related risks'],
+                           'why': 'Seasonal dust and haze disrupt outdoor work and equipment: a physical risk to plan for.'})
+    level = min(3, max(sev if kind == 'water' else (3 if sev >= 4 else 2 if sev >= 2 else 1 if sev else 0), 2 if failed else 0))
+    impact = ENVQ_IMPACT[level]
+    first = (r.get('findings') or [''])[0]
+    if kind == 'air' and first.startswith('Air now'):
+        first = (r.get('findings') or ['', ''])[1] if len(r.get('findings') or []) > 1 else first
+    stmt = (f"{'Water' if kind == 'water' else 'Air'} quality at {where} was checked by satellite"
+            f"{' and ground stations' if kind == 'air' and r.get('stations') else ''}"
+            f"{f', with {len(tests)} field test(s) ({failed} result(s) outside the guideline)' if tests else ''}: "
+            f"{first.rstrip('.')}. ESG impact: {impact}.")
+    return {'impact': impact, 'topics': topics, 'statement': stmt}
+
+
+@app.route('/api/env/location-checks/analysis', methods=['GET'])
+@jwt_required
+def envq_analysis_route():
+    user = request.user
+    if not getattr(user, 'company_id', None):
+        return jsonify({'success': False, 'error': COMPANY_REQUIRED_TEXT, 'code': 'COMPANY_REQUIRED'}), 403
+    cid = user.company_id
+    try:
+        year = int(request.args.get('year') or datetime.utcnow().year)
+    except ValueError:
+        return jsonify({'success': False, 'error': 'Choose a year.'}), 400
+    return jsonify({'success': True, 'data': _envq_analysis(cid, year)}), 200
+
+
+def _envq_point(c):
+    return (c.kind, round(c.lat, 3), round(c.lon, 3))
+
+
+def _envq_analysis(cid, year):
+    start, end = datetime(year, 1, 1), datetime(year + 1, 1, 1)
+    checks = EnvLocCheck.query.filter(EnvLocCheck.company_id == cid, EnvLocCheck.created_at >= start, EnvLocCheck.created_at < end) \
+        .order_by(EnvLocCheck.created_at).all()
+    tests = EnvFieldTest.query.filter(EnvFieldTest.company_id == cid, EnvFieldTest.sampled_at >= start, EnvFieldTest.sampled_at < end).all()
+    tdicts = [_envq_ft_dict(t) for t in tests]
+    by_check = {}
+    for t in tdicts:
+        if t['check_id']:
+            by_check.setdefault(t['check_id'], []).append(t)
+    points = {}
+    for c in checks:
+        points.setdefault(_envq_point(c), []).append(c)
+    water_pts, air_pts = [], []
+    for (kind, _, _), cs in points.items():
+        last, prev = cs[-1], (cs[-2] if len(cs) > 1 else None)
+        r, rp = _tbt_json(last.result, {}), (_tbt_json(prev.result, {}) if prev else None)
+        esg = _envq_esg(kind, r, last.label, last.lat, last.lon, by_check.get(last.id))
+        row = {'check_id': last.id, 'label': _envq_where(last.label, last.lat, last.lon), 'lat': last.lat, 'lon': last.lon, 'checks': len(cs),
+               'last_at': _in_iso(last.created_at), 'severity': r.get('severity') or 0, 'impact': esg['impact'],
+               'trend': None if rp is None else ('worse' if (r.get('severity') or 0) > (rp.get('severity') or 0) else
+                                                 'better' if (r.get('severity') or 0) < (rp.get('severity') or 0) else 'same'),
+               'watched': bool(last.watch_id), 'tests': len(by_check.get(last.id, [])), 'tests_failed': sum(t['failed'] for t in by_check.get(last.id, []))}
+        if kind == 'water':
+            n = r.get('now') or {}
+            row.update(water_ha=n.get('water_ha'), ndci=(n.get('ndci') or {}).get('class'), ndti=(n.get('ndti') or {}).get('class'))
+            water_pts.append(row)
+        else:
+            pm = (r.get('daily') or {}).get('pm25') or {}
+            row.update(band=(r.get('overall') or {}).get('band'), band_label=(r.get('overall') or {}).get('label'),
+                       pm25_days=pm.get('days'), pm25_over=pm.get('over_who'), fires=(r.get('fires') or {}).get('count'),
+                       no2_ratio=((r.get('satellite') or {}).get('NO2') or {}).get('ratio_to_around'))
+            air_pts.append(row)
+    sort_key = lambda x: (-x['severity'], x['label'])
+    water_pts.sort(key=sort_key)
+    air_pts.sort(key=sort_key)
+    # satellite vs field: does the test confirm what the satellite flagged?
+    agree = {'confirmed': 0, 'not_confirmed': 0, 'found_by_test_only': 0}
+    for c in checks:
+        ts = by_check.get(c.id)
+        if not ts:
+            continue
+        flagged = (_tbt_json(c.result, {}).get('severity') or 0) >= 2
+        failed = any(t['failed'] for t in ts)
+        key = 'confirmed' if flagged and failed else 'not_confirmed' if flagged else 'found_by_test_only' if failed else None
+        if key:
+            agree[key] += 1
+    fails = {}
+    for t in tdicts:
+        for x in t['results']:
+            if x['status'] in ('over', 'under'):
+                fails[x['label']] = fails.get(x['label'], 0) + 1
+    capas = _CapaCA.query.filter(_CapaCA.company_id == cid, _CapaCA.source_type == 'env_check', _CapaCA.created_at >= start, _CapaCA.created_at < end).all()
+    watches = EnvLocWatch.query.filter_by(company_id=cid, active=True).count()
+    # ESG roll-up by topic
+    topics = {}
+    for pts, kind in ((water_pts, 'water'), (air_pts, 'air')):
+        for p in pts:
+            c = db.session.get(EnvLocCheck, p['check_id'])
+            for t in _envq_esg(kind, _tbt_json(c.result, {}), c.label, c.lat, c.lon, by_check.get(c.id))['topics']:
+                e = topics.setdefault(t['topic'], {'topic': t['topic'], 'name': ENVQ_ESG_TOPIC.get(t['topic'], t['topic']), 'points': [], 'disclosures': []})
+                e['points'].append(p['label'])
+                for d in t['disclosures']:
+                    if d not in e['disclosures']:
+                        e['disclosures'].append(d)
+    high = [p for p in water_pts + air_pts if p['impact'] == 'high']
+    air_days = sum(p['pm25_over'] or 0 for p in air_pts)
+    air_meas = sum(p['pm25_days'] or 0 for p in air_pts)
+    tested = len(tdicts)
+    passed = sum(1 for t in tdicts if not t['failed'])
+    metrics = [
+        {'key': 'points', 'label': 'Points monitored', 'value': len(points)},
+        {'key': 'checks', 'label': 'Checks run', 'value': len(checks)},
+        {'key': 'watched', 'label': 'Points watched', 'value': watches},
+        {'key': 'high', 'label': 'Points with high ESG impact', 'value': len(high)},
+        {'key': 'pm25_days', 'label': 'PM2.5 days above WHO (latest checks)', 'value': air_days, 'of': air_meas or None},
+        {'key': 'tests', 'label': 'Field / lab tests', 'value': tested},
+        {'key': 'pass_rate', 'label': 'Tests within guidelines', 'value': round(100 * passed / tested) if tested else None, 'unit': '%'},
+        {'key': 'capa', 'label': 'CAPAs from checks (closed)', 'value': len(capas), 'closed': sum(1 for a in capas if a.status == 'verified')}]
+    lines = []
+    if water_pts:
+        bad = [p for p in water_pts if p['severity'] >= 2]
+        lines.append(f"{len(water_pts)} water point(s) monitored by satellite in {year}; {len(bad)} with high chlorophyll or turbidity at the latest check.")
+    if air_pts:
+        lines.append(f"{len(air_pts)} air point(s) monitored; PM2.5 daily averages above the WHO guideline on {air_days} of {air_meas} measured days at the latest checks."
+                     if air_meas else f"{len(air_pts)} air point(s) monitored.")
+    if tested:
+        lines.append(f"{tested} field or laboratory test(s); {passed} within the guideline values"
+                     + (f" (most often outside: {', '.join(k for k, _ in sorted(fails.items(), key=lambda x: -x[1])[:3])})." if fails else '.'))
+    if capas:
+        lines.append(f"{len(capas)} corrective action(s) raised from these checks; {sum(1 for a in capas if a.status == 'verified')} closed and verified.")
+    if not lines:
+        lines.append(f'No location checks in {year} yet.')
+    return {'year': year, 'metrics': metrics, 'water_points': water_pts, 'air_points': air_pts, 'agreement': agree,
+            'test_failures': [{'label': k, 'count': v} for k, v in sorted(fails.items(), key=lambda x: -x[1])],
+            'esg_topics': sorted(topics.values(), key=lambda t: t['topic']), 'esg_summary': lines,
+            'note': 'Ambient air and water near your sites are context for your impacts, not your own emissions or discharges. '
+                    'Satellite and model values are indicators; laboratory results are the evidence for reported figures.'}
+
+
+def _envq_materiality_evidence(cid, year):
+    """Items for the ESG materiality evidence (_esgx_evidence): {topic: [{'text', 'link', 'w'}]}."""
+    a = _envq_analysis(cid, year)
+    link = '/environmental-management?tab=location-check'
+    ev = {}
+    wbad = [p for p in a['water_points'] if p['severity'] >= 2]
+    if a['water_points']:
+        ev.setdefault('E3', []).append({'text': f"{len(a['water_points'])} water point(s) checked by satellite; {len(wbad)} with high chlorophyll or turbidity.",
+                                        'link': link, 'w': 2 if wbad else 1})
+    if wbad:
+        ev.setdefault('E2', []).append({'text': f"Water pollution indicators high at {len(wbad)} monitored point(s).", 'link': link, 'w': 2})
+    if any(p['ndci'] in ('high', 'very_high') for p in a['water_points']):
+        ev.setdefault('E4', []).append({'text': 'High algae (eutrophication) at monitored water points.', 'link': link, 'w': 1})
+    air_over = sum(p['pm25_over'] or 0 for p in a['air_points'])
+    if air_over:
+        ev.setdefault('S1', []).append({'text': f'Outdoor air: PM2.5 above the WHO guideline on {air_over} measured days at your monitored points.',
+                                        'link': link, 'w': 2 if air_over >= 10 else 1})
+    if any((p['no2_ratio'] or 0) >= 1.3 for p in a['air_points']):
+        ev.setdefault('S3', []).append({'text': 'Nitrogen dioxide well above the surroundings at a monitored point: shared with neighbours.', 'link': link, 'w': 1})
+    tf = sum(t['count'] for t in a['test_failures'])
+    if tf:
+        ev.setdefault('E2', []).append({'text': f'{tf} field or laboratory result(s) outside the guideline values.', 'link': link, 'w': 2})
+    return ev
 
 
 # =====================================================================================================

@@ -18,6 +18,7 @@ import os
 import re
 import threading
 import time
+from datetime import datetime, timedelta
 
 import requests
 from PIL import Image, ImageDraw, ImageFilter
@@ -796,3 +797,347 @@ def insar_measure(disp_path, coh_path, geom, watch_bb, out_px=400):
             'moving_ha': round(sum(1 for v in rel if abs(v) >= 10) * px_ha, 2), 'reliable_pct': round(100 * len(vals_in) / max(1, inside_total), 1),
             'noise_mm': round(noise, 1), 'shown_from_mm': round(show, 1), 'ramp_removed': True,
             'ring_pixels': len(vals_out), 'inside_pixels': len(vals_in), 'utm_zone': f'{zone}{"S" if south else "N"}'}, buf.getvalue()
+
+
+# ================================================================== ENVIRONMENTAL LOCATION CHECKS (2026-12-17)
+# Water quality: Sentinel-2 L2A water pixels (scene class 6 and NDWI > 0.1, cloud probability <= 20 %), per-pixel medians of
+#   NDCI = (B05 - B04) / (B05 + B04)   chlorophyll-a indicator (Mishra & Mishra 2012)
+#   NDTI = (B04 - B03) / (B04 + B03)   turbidity indicator (Lacaux et al. 2007)
+# Indices are relative indicators for trends and hotspots, not laboratory values.
+_S2_WQ = """//VERSION=3
+function setup(){return{input:[{bands:["B03","B04","B05","B08","SCL","CLD","dataMask"]}],output:{bands:4,sampleType:"UINT8"},mosaicking:"ORBIT"}}
+function med(a){a.sort(function(x,y){return x-y});return a[Math.floor(a.length/2)]}
+function enc(v){return Math.max(1,Math.min(255,Math.round((v+1)*127.5)))}
+function evaluatePixel(s){var c=[],t=[];for(var i=0;i<s.length;i++){var p=s[i];if(!p.dataMask||p.SCL!=6||p.CLD>20)continue;
+ var w=(p.B03-p.B08)/(p.B03+p.B08+1e-6);if(w<0.1)continue;c.push((p.B05-p.B04)/(p.B05+p.B04+1e-6));t.push((p.B04-p.B03)/(p.B04+p.B03+1e-6))}
+ if(!c.length)return[0,0,0,0];return[enc(med(c)),enc(med(t)),Math.min(255,c.length),255]}"""
+NDCI_CLASSES = [(-1.0, 'low'), (0.0, 'moderate'), (0.1, 'high'), (0.2, 'very_high')]          # indicative bands, Mishra & Mishra 2012
+NDTI_CLASSES = [(-1.0, 'clear'), (-0.05, 'slightly_turbid'), (0.05, 'turbid'), (0.15, 'very_turbid')]
+
+
+def point_box(lat, lon, radius_m):
+    dlat = radius_m / 110574.0
+    dlon = radius_m / (111320.0 * max(0.05, math.cos(math.radians(lat))))
+    return [lon - dlon, lat - dlat, lon + dlon, lat + dlat]
+
+
+def s2_water_quality(bb, w, h, d_from, d_to):
+    return _process(bb, w, h, [{'type': 'sentinel-2-l2a', 'dataFilter': {'timeRange': {'from': _iso(d_from), 'to': _iso(d_to, True)},
+                                                                         'maxCloudCoverage': 80}}], _S2_WQ)
+
+
+def _cls(v, table):
+    out = table[0][1]
+    for lim, name in table:
+        if v >= lim:
+            out = name
+    return out
+
+
+def wq_stats(png, px_ha):
+    """Decode the water-quality raster: water area, NDCI / NDTI distribution and class shares, plus a chlorophyll map PNG."""
+    im = Image.open(io.BytesIO(png)).convert('RGBA')
+    w, h = im.size
+    px = list(im.getdata())
+    dec = lambda v: v / 127.5 - 1
+    c = sorted(dec(p[0]) for p in px if p[3] == 255)
+    t = sorted(dec(p[1]) for p in px if p[3] == 255)
+    passes = sorted(p[2] for p in px if p[3] == 255)
+    if not c:
+        return {'water_ha': 0, 'water_px': 0}, None
+    q = lambda a, f: round(a[min(len(a) - 1, int(len(a) * f))], 3)
+    shares = lambda vals, table: {name: round(100.0 * sum(1 for v in vals if _cls(v, table) == name) / len(vals), 1) for _, name in table}
+    out = {'water_ha': round(len(c) * px_ha, 1), 'water_px': len(c), 'passes_median': passes[len(passes) // 2],
+           'ndci': {'median': q(c, .5), 'p10': q(c, .1), 'p90': q(c, .9), 'class': _cls(q(c, .5), NDCI_CLASSES), 'shares': shares(c, NDCI_CLASSES)},
+           'ndti': {'median': q(t, .5), 'p10': q(t, .1), 'p90': q(t, .9), 'class': _cls(q(t, .5), NDTI_CLASSES), 'shares': shares(t, NDTI_CLASSES)}}
+    # chlorophyll map: single-hue sequential green, transparent where there is no clear water
+    pal = {'low': (204, 236, 214, 220), 'moderate': (120, 198, 145, 230), 'high': (35, 139, 69, 240), 'very_high': (0, 68, 27, 250)}
+    ov = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    ov.putdata([pal[_cls(dec(p[0]), NDCI_CLASSES)] if p[3] == 255 else (0, 0, 0, 0) for p in px])
+    b = io.BytesIO()
+    ov.save(b, 'PNG')
+    return out, b.getvalue()
+
+
+# Air: Sentinel-5P TROPOMI through the Copernicus Data Space Ecosystem (free, commercial use allowed); our Sentinel Hub plan
+# does not carry Sentinel-5P. Values are whole-column amounts (what the satellite sees through the atmosphere), not
+# ground-level concentrations. Encoded as 16-bit integers: value = (code - offset) * scale.
+S5P_PRODUCTS = {'NO2': (1e-7, 0, 'mol/m²', 'Nitrogen dioxide (traffic, combustion, industry)'),
+                'SO2': (1e-6, 20000, 'mol/m²', 'Sulphur dioxide (smelters, power plants, diesel, volcanoes)'),
+                'CO': (1e-5, 0, 'mol/m²', 'Carbon monoxide (burning, combustion)'),
+                'HCHO': (1e-7, 10000, 'mol/m²', 'Formaldehyde (fires, industry, vegetation)'),
+                'AER_AI_340_380': (1e-3, 20000, 'index', 'Aerosol index (smoke, dust)')}
+_CDSE_TOK = {'v': None, 'exp': 0}
+
+
+def cdse_configured():
+    return bool(os.environ.get('CDSE_CLIENT_ID') and os.environ.get('CDSE_CLIENT_SECRET'))
+
+
+def _cdse_token():
+    with _TLOCK:
+        if _CDSE_TOK['v'] and _CDSE_TOK['exp'] > time.time() + 60:
+            return _CDSE_TOK['v']
+        try:
+            r = requests.post('https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token',
+                              data={'grant_type': 'client_credentials', 'client_id': os.environ.get('CDSE_CLIENT_ID', ''),
+                                    'client_secret': os.environ.get('CDSE_CLIENT_SECRET', '')}, timeout=30)
+        except requests.RequestException as e:
+            raise SatError('Copernicus Data Space cannot be reached: ' + _hide(e))
+        if r.status_code != 200:
+            raise SatError(f'Copernicus Data Space sign-in failed ({r.status_code}): check CDSE_CLIENT_ID / SECRET.')
+        j = r.json()
+        _CDSE_TOK['v'], _CDSE_TOK['exp'] = j['access_token'], time.time() + int(j.get('expires_in', 600))
+        return _CDSE_TOK['v']
+
+
+def s5p_values(bb, product, d_from, d_to, side=12):
+    """Median of the daily Sentinel-5P values per pixel over the period; returns the list of valid pixel values."""
+    scale, offset, _, _ = S5P_PRODUCTS[product]
+    ev = ('//VERSION=3\nfunction setup(){return{input:[{bands:["%s","dataMask"]}],output:{bands:1,sampleType:"UINT16"},mosaicking:"ORBIT"}}\n'
+          'function evaluatePixel(s){var v=[];for(var i=0;i<s.length;i++){if(s[i].dataMask)v.push(s[i].%s)}if(!v.length)return[0];'
+          'v.sort(function(a,b){return a-b});var m=v[Math.floor(v.length/2)];return[Math.max(1,Math.min(65535,Math.round(m/%g)+%d))]}'
+          % (product, product, scale, offset))
+    body = {'input': {'bounds': {'bbox': bb, 'properties': {'crs': CRS84}},
+                      'data': [{'type': 'sentinel-5p-l2', 'dataFilter': {'timeRange': {'from': _iso(d_from), 'to': _iso(d_to, True)}, 'timeliness': 'OFFL'}}]},
+            'output': {'width': side, 'height': side, 'responses': [{'identifier': 'default', 'format': {'type': 'image/png'}}]}, 'evalscript': ev}
+    try:
+        r = requests.post('https://sh.dataspace.copernicus.eu/api/v1/process', headers={'Authorization': 'Bearer ' + _cdse_token()}, json=body, timeout=180)
+    except requests.RequestException as e:
+        raise SatError('Copernicus Data Space did not answer: ' + _hide(e))
+    if r.status_code != 200 or 'image' not in (r.headers.get('content-type') or ''):
+        raise SatError(f'Copernicus Data Space refused the request ({r.status_code}): {_hide(r.text[:200])}')
+    im = Image.open(io.BytesIO(r.content))
+    return [(v - offset) * scale for v in im.getdata() if v]
+
+
+
+def s5p_here_around(lat, lon, product, d_from, d_to, inner_m=10000, wide_m=60000, side=24):
+    """One request for both: the wide box at about 5 km pixels; 'here' = the pixels whose centre lies within inner_m of the
+    point, 'around' = every valid pixel. Returns (here_values, around_values)."""
+    scale, offset, _, _ = S5P_PRODUCTS[product]
+    bb = point_box(lat, lon, wide_m)
+    ev = ('//VERSION=3\nfunction setup(){return{input:[{bands:["%s","dataMask"]}],output:{bands:1,sampleType:"UINT16"},mosaicking:"ORBIT"}}\n'
+          'function evaluatePixel(s){var v=[];for(var i=0;i<s.length;i++){if(s[i].dataMask)v.push(s[i].%s)}if(!v.length)return[0];'
+          'v.sort(function(a,b){return a-b});var m=v[Math.floor(v.length/2)];return[Math.max(1,Math.min(65535,Math.round(m/%g)+%d))]}'
+          % (product, product, scale, offset))
+    body = {'input': {'bounds': {'bbox': bb, 'properties': {'crs': CRS84}},
+                      'data': [{'type': 'sentinel-5p-l2', 'dataFilter': {'timeRange': {'from': _iso(d_from), 'to': _iso(d_to, True)}, 'timeliness': 'OFFL'}}]},
+            'output': {'width': side, 'height': side, 'responses': [{'identifier': 'default', 'format': {'type': 'image/png'}}]}, 'evalscript': ev}
+    try:
+        r = requests.post('https://sh.dataspace.copernicus.eu/api/v1/process', headers={'Authorization': 'Bearer ' + _cdse_token()}, json=body, timeout=240)
+    except requests.RequestException as e:
+        raise SatError('Copernicus Data Space did not answer: ' + _hide(e))
+    if r.status_code != 200 or 'image' not in (r.headers.get('content-type') or ''):
+        raise SatError(f'Copernicus Data Space refused the request ({r.status_code}): {_hide(r.text[:200])}')
+    im = Image.open(io.BytesIO(r.content))
+    w, h = im.size
+    here, around = [], []
+    for i, v in enumerate(im.getdata()):
+        if not v:
+            continue
+        val = (v - offset) * scale
+        around.append(val)
+        x, y = i % w, i // w
+        plat = bb[3] - (y + 0.5) / h * (bb[3] - bb[1])
+        plon = bb[0] + (x + 0.5) / w * (bb[2] - bb[0])
+        if haversine_m(lat, lon, plat, plon) <= inner_m:
+            here.append(val)
+    return here, around
+
+# Ground stations: OpenAQ v3 (free key). Values as reported by the station owner.
+OPENAQ_PARAMS = {'pm25': 'PM2.5', 'pm10': 'PM10', 'no2': 'NO2', 'o3': 'O3', 'so2': 'SO2', 'co': 'CO'}
+
+
+def openaq_configured():
+    return bool(os.environ.get('OPENAQ_API_KEY'))
+
+
+def openaq_nearby(lat, lon, radius_m=25000, limit=8):
+    h = {'X-API-Key': os.environ.get('OPENAQ_API_KEY', '')}
+    try:
+        r = requests.get('https://api.openaq.org/v3/locations', params={'coordinates': f'{lat:.5f},{lon:.5f}', 'radius': int(min(25000, radius_m)),
+                                                                        'limit': 1000}, headers=h, timeout=30)
+    except requests.RequestException as e:
+        raise SatError('OpenAQ cannot be reached: ' + _hide(e))
+    if r.status_code != 200:
+        raise SatError(f'OpenAQ refused the request ({r.status_code}).')
+    out = []
+    # Keep stations that reported in the last 7 days and measure something we compare; nearest first.
+    fresh = (datetime.utcnow() - timedelta(days=7)).strftime('%Y-%m-%dT%H:%M:%S')
+    old_cut = (datetime.utcnow() - timedelta(days=3)).strftime('%Y-%m-%dT%H:%M:%S')
+    locs = [l for l in (r.json().get('results') or [])
+            if ((l.get('datetimeLast') or {}).get('utc') or '') >= fresh
+            and any((s.get('parameter') or {}).get('name') in OPENAQ_PARAMS for s in l.get('sensors') or [])]
+    locs.sort(key=lambda l: l.get('distance') if isinstance(l.get('distance'), (int, float)) else 1e12)
+    for loc in locs[:limit]:
+        sensors = {s.get('id'): ((s.get('parameter') or {}).get('name'), (s.get('parameter') or {}).get('units')) for s in loc.get('sensors') or []}
+        try:
+            lr = requests.get(f'https://api.openaq.org/v3/locations/{int(loc["id"])}/latest', headers=h, timeout=30)
+            latest = lr.json().get('results') or [] if lr.status_code == 200 else []
+        except (requests.RequestException, ValueError, KeyError):
+            latest = []
+        vals = []
+        for x in latest:
+            p, u = sensors.get(x.get('sensorsId'), (None, None))
+            if p in OPENAQ_PARAMS and isinstance(x.get('value'), (int, float)) and ((x.get('datetime') or {}).get('utc') or '') >= old_cut:
+                vals.append({'parameter': p, 'label': OPENAQ_PARAMS[p], 'value': x['value'], 'units': u,
+                             'at': ((x.get('datetime') or {}).get('utc'))})
+        c = loc.get('coordinates') or {}
+        sens = {}
+        for sid_, (p, u) in sensors.items():
+            if p in OPENAQ_PARAMS and sid_ and p not in sens:
+                sens[p] = sid_
+        out.append({'id': loc.get('id'), 'name': loc.get('name'), 'provider': (loc.get('provider') or {}).get('name'), 'sensors': sens,
+                    'distance_m': loc.get('distance'), 'lat': c.get('latitude'), 'lon': c.get('longitude'), 'values': vals,
+                    'owner': (loc.get('owner') or {}).get('name')})
+    return out
+
+
+def openaq_daily(sensor_id, d_from, d_to):
+    """Daily averages of one OpenAQ sensor: [{date, value, coverage}] (coverage = % of the day's hours measured)."""
+    try:
+        r = requests.get(f'https://api.openaq.org/v3/sensors/{int(sensor_id)}/days', params={'date_from': d_from.isoformat(), 'date_to': d_to.isoformat(),
+                                                                                           'limit': 400},
+                         headers={'X-API-Key': os.environ.get('OPENAQ_API_KEY', '')}, timeout=30)
+    except requests.RequestException as e:
+        raise SatError('OpenAQ cannot be reached: ' + _hide(e))
+    if r.status_code != 200:
+        raise SatError(f'OpenAQ refused the request ({r.status_code}).')
+    out = []
+    for x in r.json().get('results') or []:
+        v = x.get('value')
+        day = (((x.get('period') or {}).get('datetimeFrom') or {}).get('utc') or '')[:10]
+        cov = (x.get('coverage') or {}).get('percentCoverage')
+        if isinstance(v, (int, float)) and day:
+            out.append({'date': day, 'value': round(float(v), 2), 'coverage': cov})
+    return out
+
+
+# Modelled air quality and weather: Open-Meteo (CAMS atmospheric composition model; weather models). The free hosts are for
+# non-commercial use; with OPEN_METEO_API_KEY the customer hosts are used (commercial licence).
+def _om(host, path, params):
+    key = os.environ.get('OPEN_METEO_API_KEY')
+    if key:
+        params = dict(params, apikey=key)
+        host = 'customer-' + host
+    try:
+        r = requests.get(f'https://{host}{path}', params=params, timeout=40)
+    except requests.RequestException as e:
+        raise SatError('Open-Meteo cannot be reached: ' + _hide(e))
+    if r.status_code != 200:
+        raise SatError(f'Open-Meteo refused the request ({r.status_code}): {_hide(r.text[:160])}')
+    return r.json()
+
+
+US_AQI_BANDS = [(0, 'good'), (51, 'moderate'), (101, 'sensitive'), (151, 'unhealthy'), (201, 'very_unhealthy'), (301, 'hazardous')]
+
+
+def aqi_band(v):
+    return _cls(v, US_AQI_BANDS) if isinstance(v, (int, float)) else None
+
+
+def om_air_forecast(lat, lon, days=4):
+    """Daily summary of the CAMS model forecast at the point: today and the next days."""
+    j = _om('air-quality-api.open-meteo.com', '/v1/air-quality',
+            {'latitude': round(lat, 4), 'longitude': round(lon, 4), 'forecast_days': max(1, min(5, days)), 'timezone': 'auto',
+             'hourly': 'pm2_5,pm10,nitrogen_dioxide,ozone,sulphur_dioxide,carbon_monoxide,dust,us_aqi'})
+    hh = j.get('hourly') or {}
+    by = {}
+    for i, t in enumerate(hh.get('time') or []):
+        d = by.setdefault(t[:10], {k: [] for k in ('pm2_5', 'pm10', 'nitrogen_dioxide', 'ozone', 'sulphur_dioxide', 'carbon_monoxide', 'dust', 'us_aqi')})
+        for k in d:
+            v = (hh.get(k) or [None] * (i + 1))[i]
+            if isinstance(v, (int, float)):
+                d[k].append(v)
+    mean = lambda a: round(sum(a) / len(a), 1) if a else None
+    mx = lambda a: round(max(a), 1) if a else None
+    out = []
+    for day, d in sorted(by.items()):
+        aqi = mx(d['us_aqi'])
+        out.append({'date': day, 'pm25': mean(d['pm2_5']), 'pm10': mean(d['pm10']), 'no2': mean(d['nitrogen_dioxide']), 'o3_max': mx(d['ozone']),
+                    'so2': mean(d['sulphur_dioxide']), 'co': mean(d['carbon_monoxide']), 'dust_max': mx(d['dust']), 'us_aqi_max': aqi, 'band': aqi_band(aqi)})
+    return {'timezone': j.get('timezone'), 'days': out}
+
+
+COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west']
+
+
+def compass(deg):
+    return COMPASS[int(((deg % 360) + 22.5) // 45) % 8]
+
+
+def om_weather_past(lat, lon, d_from, d_to):
+    """Daily rain, dominant wind direction and max wind over a past period (up to about 92 days back)."""
+    today = datetime.utcnow().date()
+    d_from = max(d_from, today - timedelta(days=90))
+    j = _om('api.open-meteo.com', '/v1/forecast', {'latitude': round(lat, 4), 'longitude': round(lon, 4), 'timezone': 'auto',
+                                                  'start_date': d_from.isoformat(), 'end_date': d_to.isoformat(),
+                                                  'daily': 'precipitation_sum,wind_direction_10m_dominant,wind_speed_10m_max'})
+    dd = j.get('daily') or {}
+    rows = []
+    for i, t in enumerate(dd.get('time') or []):
+        g = lambda k: (dd.get(k) or [None] * (i + 1))[i]
+        rows.append({'date': t, 'rain_mm': g('precipitation_sum'), 'wind_from_deg': g('wind_direction_10m_dominant'), 'wind_max_kmh': g('wind_speed_10m_max')})
+    dirs = [r['wind_from_deg'] for r in rows if isinstance(r['wind_from_deg'], (int, float))]
+    prevailing = None
+    if dirs:
+        sx = sum(math.sin(math.radians(a)) for a in dirs)
+        cx = sum(math.cos(math.radians(a)) for a in dirs)
+        steadiness = math.hypot(sx, cx) / len(dirs)          # 1 = always the same direction, 0 = all over the place
+        deg = (math.degrees(math.atan2(sx, cx)) + 360) % 360
+        prevailing = {'from_deg': round(deg), 'from': compass(deg), 'steadiness': round(steadiness, 2)}
+    rain = [r['rain_mm'] for r in rows if isinstance(r['rain_mm'], (int, float))]
+    last14 = [r['rain_mm'] for r in rows[-14:] if isinstance(r['rain_mm'], (int, float))]
+    return {'days': rows, 'prevailing_wind': prevailing, 'rain_total_mm': round(sum(rain), 1) if rain else None,
+            'rain_last14_mm': round(sum(last14), 1) if last14 else None, 'from': d_from.isoformat()}
+
+
+def bearing_deg(lat1, lon1, lat2, lon2):
+    """Direction from point 1 to point 2, degrees from north."""
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dl = math.radians(lon2 - lon1)
+    y = math.sin(dl) * math.cos(p2)
+    x = math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dl)
+    return (math.degrees(math.atan2(y, x)) + 360) % 360
+
+
+def haversine_m(lat1, lon1, lat2, lon2):
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    a = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2
+    return 6371000 * 2 * math.asin(min(1, math.sqrt(a)))
+
+
+def wq_extras(png, bb):
+    """Turbidity map PNG and the hotspots to sample: the most chlorophyll-rich and the most turbid clear-water pixels
+    (mean position of the top 10 %), plus the clearest water as a reference point."""
+    im = Image.open(io.BytesIO(png)).convert('RGBA')
+    w, h = im.size
+    px = list(im.getdata())
+    dec = lambda v: v / 127.5 - 1
+    water = [(i % w, i // w, dec(p[0]), dec(p[1])) for i, p in enumerate(px) if p[3] == 255]
+    pal = {'clear': (198, 219, 239, 220), 'slightly_turbid': (158, 154, 200, 230), 'turbid': (140, 107, 177, 240), 'very_turbid': (84, 39, 143, 250)}
+    ov = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    ov.putdata([pal[_cls(dec(p[1]), NDTI_CLASSES)] if p[3] == 255 else (0, 0, 0, 0) for p in px])
+    b = io.BytesIO()
+    ov.save(b, 'PNG')
+    spots = {}
+    if len(water) >= 5:
+        to_ll = lambda x, y: (round(bb[3] - (y + 0.5) / h * (bb[3] - bb[1]), 5), round(bb[0] + (x + 0.5) / w * (bb[2] - bb[0]), 5))
+        n = max(1, len(water) // 10)
+        for key, idx, rev in (('chlorophyll', 2, True), ('turbidity', 3, True), ('reference', 3, False)):
+            top = sorted(water, key=lambda r: r[idx], reverse=rev)[:n]
+            # the pixel of the group nearest to the group's mean position (so the point lies on water)
+            mx_, my_ = sum(r[0] for r in top) / len(top), sum(r[1] for r in top) / len(top)
+            best = min(top, key=lambda r: (r[0] - mx_) ** 2 + (r[1] - my_) ** 2)
+            lat, lon = to_ll(best[0], best[1])
+            spots[key] = {'lat': lat, 'lon': lon, 'ndci': round(sum(r[2] for r in top) / len(top), 3), 'ndti': round(sum(r[3] for r in top) / len(top), 3)}
+    return b.getvalue(), spots
+
+
+def wq_month_summary(png, px_ha):
+    st, _ = wq_stats(png, px_ha)
+    if not st.get('water_px'):
+        return {'water_ha': 0}
+    return {'water_ha': st['water_ha'], 'ndci': st['ndci']['median'], 'ndti': st['ndti']['median'], 'ndci_class': st['ndci']['class'],
+            'ndti_class': st['ndti']['class'], 'passes': st['passes_median']}
