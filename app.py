@@ -187589,6 +187589,9 @@ def _envq_fill_series(check_id):
     db.session.commit()
 
 
+_ENVQ_SERIES_RESTARTED = set()
+
+
 def _envq_series_async(check_id):
     if os.environ.get('SAT_SYNC') == '1':
         return _envq_fill_series(check_id)
@@ -187717,6 +187720,10 @@ def envq_delete_route(cid_):
     if not c:
         return jsonify({'success': False, 'error': 'Not found.'}), 404
     if request.method == 'GET':
+        if _tbt_json(c.result, {}).get('series_pending') and c.created_at < datetime.utcnow() - timedelta(minutes=20) and c.id not in _ENVQ_SERIES_RESTARTED:
+            _ENVQ_SERIES_RESTARTED.add(c.id)                # the worker restarted mid-run (deploy): start the series again once
+            _envq_series_async(c.id)
+            db.session.refresh(c)
         tests = [_envq_ft_dict(t) for t in EnvFieldTest.query.filter_by(company_id=c.company_id, check_id=c.id).all()]
         return jsonify({'success': True, 'data': _envq_dict(c, _in_names([c.user_id]), tests)}), 200
     if not _rc_staff(user):
@@ -188248,7 +188255,19 @@ def _envq_analysis(cid, year):
         lines.append(f"{len(capas)} corrective action(s) raised from these checks; {sum(1 for a in capas if a.status == 'verified')} closed and verified.")
     if not lines:
         lines.append(f'No location checks in {year} yet.')
+    by_month = [{'month': f'{year}-{m:02d}', 'water': 0, 'air': 0} for m in range(1, 13)]
+    for c in checks:
+        by_month[c.created_at.month - 1][c.kind] += 1
+    tp = {}
+    for t in tdicts:
+        for x in t['results']:
+            if x['status'] == 'record':
+                continue
+            e_ = tp.setdefault(x['label'], {'label': x['label'], 'within': 0, 'outside': 0})
+            e_['outside' if x['status'] in ('over', 'under') else 'within'] += 1
+    impacts = {k: sum(1 for p in water_pts + air_pts if p['impact'] == k) for k in ENVQ_IMPACT}
     return {'year': year, 'metrics': metrics, 'water_points': water_pts, 'air_points': air_pts, 'agreement': agree,
+            'by_month': by_month, 'test_params': sorted(tp.values(), key=lambda e_: (-e_['outside'], e_['label'])), 'impacts': impacts,
             'test_failures': [{'label': k, 'count': v} for k, v in sorted(fails.items(), key=lambda x: -x[1])],
             'esg_topics': sorted(topics.values(), key=lambda t: t['topic']), 'esg_summary': lines,
             'note': 'Ambient air and water near your sites are context for your impacts, not your own emissions or discharges. '
