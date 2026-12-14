@@ -186360,19 +186360,34 @@ def _sat_water(s, today=None, force=False):
     now_img, pu1 = _sat.s1_water(bb, w, h, n_from, n_to)
     base_img, pu2 = _sat.s1_water(bb, w, h, b_from, b_to)
     now, base = _sat.water_areas(now_img, msk, pxha), _sat.water_areas(base_img, msk, pxha)
-    tot_now = now['inside']['water'] + now['outside']['water']
-    tot_base = base['inside']['water'] + base['outside']['water']
+    # flooding is judged on land only: permanent water (sea, lakes, ponds seen by Sentinel-2) changes radar brightness with the
+    # wind and would look like new or lost water
+    perm, perm_ha = None, 0.0
+    try:
+        perm = _satp_perm_water(s, bb, w, h, today)
+    except _sat.SatError as e:
+        logger.info(f'permanent water mask site {s.id}: {e}')
+    if perm is not None:
+        pm = _sat._flat(perm)
+        perm_ha = round(sum(1 for v in pm if v == 1) * pxha, 1)
+        land_only = lambda img: Image.frombytes('L', img.size, bytes(0 if p_ == 1 else v for v, p_ in zip(_sat._flat(img), pm)))
+        now_f, base_f = _sat.water_areas(land_only(now_img), msk, pxha), _sat.water_areas(land_only(base_img), msk, pxha)
+    else:
+        now_f, base_f = now, base
+    tot_now = now_f['inside']['water'] + now_f['outside']['water']
+    tot_base = base_f['inside']['water'] + base_f['outside']['water']
     box_ha = w * h * pxha
     rule = (f'Radar water (Sentinel-1, VV below {_sat.WATER_DB:g} dB) in the {SAT_WATER_DAYS} days to {n_to}, against the same days a year '
-            'earlier. Flagged when water grows by at least 2 ha (or 1% of the watched area) and by half; red when the site itself gains 5 ha.')
+            'earlier, on land only (permanent water seen by Sentinel-2 is left out). Flagged when water grows by at least 2 ha (or 1% of the '
+            'watched area) and by half; red when the site itself gains 5 ha.')
     _sat_save_obs(s, 'water', n_from, n_to, {'now': now, 'baseline': base, 'baseline_period': [b_from.isoformat(), b_to.isoformat()],
-                                            'res_m': res, 'satellite': 'Sentinel-1 GRD', 'rule': rule}, pu1 + pu2)
+                                            'permanent_water_ha': perm_ha, 'res_m': res, 'satellite': 'Sentinel-1 GRD', 'rule': rule}, pu1 + pu2)
     _sat_save_image(s, 'water', n_from, n_to, bb, _sat.water_overlay(base_img, now_img))
     if s.kind == 'tailings':
         _tsf_pond_check(s, now['inside']['water'], n_to)
     grow = tot_now - tot_base
     if grow >= max(2.0, 0.01 * box_ha) and tot_now >= 1.5 * max(tot_base, 0.01):
-        inside_gain = now['inside']['water'] - base['inside']['water']
+        inside_gain = now_f['inside']['water'] - base_f['inside']['water']
         _sat_alert(s, 'flood', f'flood:{s.id}:{n_to.isoformat()}', 'red' if inside_gain >= 5 else 'amber',
                    f'{s.name}: {grow:g} ha more water than a year ago',
                    {'water_now_ha': round(tot_now, 2), 'water_year_ago_ha': round(tot_base, 2), 'inside_site_gain_ha': round(inside_gain, 2),
@@ -189697,12 +189712,38 @@ def _satp_emissions(s, force=False):
         raise _sat.SatError('; '.join(errs))
 
 
+def _satp_perm_water(s, bb, w, h, today):
+    """Permanent open water (Sentinel-2 water class, median of the last 90 days) on the site grid; cached monthly."""
+    m0 = _sat_month(today)
+    wm = SatImage.query.filter_by(site_id=s.id, kind='wmask', period_from=m0).first()
+    raw = _satp_read(wm) if wm else None
+    if raw:
+        img = Image.open(io.BytesIO(raw)).convert('L')
+        if img.size == (w, h):
+            return img
+    if not _sat.configured()['sentinel']:
+        return None
+    img, pu = _sat.s2_classes(bb, w, h, today - timedelta(days=90), today)
+    _satp_file_image(s, 'wmask', m0, _sat_month_end(m0), _sat.png_bytes(img))
+    _sat_save_obs(s, 'image', m0, m0, {'kind': 'water mask'}, pu)
+    return img
+
+
+SATP_CH4_TRIES = 3
+
+
 def _satp_methane(s, g, bb, today):
+    """Newest clear Sentinel-2 pass not checked yet; when the site itself is cloudy on it, the next pass (up to 3)."""
     dates = _sat.sh_catalog_dates(bb, today - timedelta(days=20), today, max_cloud=30)
     done = {o.period_to.isoformat() for o in _satp_obs(s, 'methane', 20)}
-    day = next((d['date'] for d in dates if d['date'] not in done), None)
-    if not day:
-        return
+    todo = [d['date'] for d in dates if d['date'] not in done][:SATP_CH4_TRIES]
+    for k, day in enumerate(todo):
+        if _satp_methane_day(s, g, bb, day) or k == len(todo) - 1:
+            return
+
+
+def _satp_methane_day(s, g, bb, day):
+    """Checks one pass; returns True when the pass was usable (or the result stored is the last try)."""
     d0 = datetime.strptime(day, '%Y-%m-%d').date()
     w, h, res, _p = _sat.grid(bb, min_res=20)
     tp, rp, pu = _sat.s2_methane(bb, w, h, day, d0 - timedelta(days=120), d0 - timedelta(days=10))
@@ -189727,6 +189768,7 @@ def _satp_methane(s, g, bb, today):
                              'wellheads, compressors, tanks, flares not lit, digesters, landfill cells. Record the result on the alert.'},
                    lat=p['lat'], lon=p['lon'], observed=datetime.combine(d0, datetime.min.time()))
     db.session.commit()
+    return out.get('usable') is not False
 
 
 CH4_METHOD = ('Sentinel-2 bands 12 / 11 ratio on the newest clear pass against the median of passes 10-120 days earlier, both normalised by the scene '
@@ -189747,15 +189789,10 @@ def _satp_slick(s, g, bb, today):
     day = pick['date']
     d0 = datetime.strptime(day, '%Y-%m-%d').date()
     w, h, res, _p = _sat.grid(bb, min_res=20)
-    m0 = _sat_month(today)
-    wm = SatImage.query.filter_by(site_id=s.id, kind='wmask', period_from=m0).first()
-    raw = _satp_read(wm) if wm else None
     pu = 0.0
-    if raw:
-        cls = Image.open(io.BytesIO(raw)).convert('L')
-    else:
-        cls, pu = _sat.s2_classes(bb, w, h, today - timedelta(days=90), today)
-        _satp_file_image(s, 'wmask', m0, _sat_month_end(m0), _sat.png_bytes(cls))
+    cls = _satp_perm_water(s, bb, w, h, today)
+    if cls is None:
+        return
     vv, pu2 = _sat.s1_vv_day(bb, w, h, day)
     wind = None
     try:
