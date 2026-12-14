@@ -189384,7 +189384,14 @@ def _satp_flood(s, force=False):
     pond = _satp_pond(s)
     a = _sat.flood_assess(fc['windows'], kind, catch, runoff, s.storage_m3, s.pump_m3_day, s.rain_alert_mm or 50.0, river, clim, pond)
     today = now.date()
+    past = None
+    try:
+        past = [{'date': d['date'], 'rain_mm': d['rain_mm']} for d in _sat.om_weather_past(lat, lon, today - timedelta(days=14), today - timedelta(days=1))['days']]
+    except _sat.SatError as e:
+        logger.info(f'past rain site {s.id}: {e}')
+    pred = _sat.flood_prediction(fc.get('daily') or [], kind, catch, runoff, s.storage_m3, s.pump_m3_day, s.rain_alert_mm or 50.0, past=past)
     _sat_save_obs(s, 'rain_fc', today, today, {'forecast': fc, 'river': river, 'river_clim': clim, 'pond': pond, 'assess': a, 'at': now.isoformat() + 'Z',
+                                              'past': past, 'prediction': pred,
                                               'used': {'catchment_ha': catch, 'catchment_is_site': not s.catchment_ha, 'runoff_coef': runoff,
                                                        'runoff_assumed': not s.runoff_coef, 'storage_m3': s.storage_m3, 'pump_m3_day': s.pump_m3_day,
                                                        'rain_alert_mm': s.rain_alert_mm or 50.0}}, 0)
@@ -190077,8 +190084,18 @@ def satp_site_route(sid):
     s = _sat_get_site(user, sid)
     if not s:
         return jsonify({'success': False, 'error': 'Site not found.'}), 404
-    fc = _satp_obs(s, 'rain_fc', 1)
+    fc = _satp_obs(s, 'rain_fc', 60)
     flood = _tbt_json(fc[0].data, {}) if fc else None
+    if flood is not None:
+        hist = []
+        for o in reversed(fc):
+            d = _tbt_json(o.data, {})
+            a_ = d.get('assess') or {}
+            w_ = (d.get('forecast') or {}).get('windows') or {}
+            hist.append({'date': o.period_to.isoformat(), 'level': a_.get('level'), 'rain_24h': (w_.get('24h') or {}).get('rain_mm'),
+                         'rain_72h': (w_.get('72h') or {}).get('rain_mm'),
+                         'storage_pct': max([v.get('storage_used_pct') or 0 for k, v in (a_.get('calc') or {}).items() if k != '7d'] or [0]) if s.storage_m3 else None})
+        flood['history'] = hist
     zones = [_satp_zone_dict(z) for z in SatZone.query.filter_by(site_id=s.id).order_by(SatZone.distance_m.asc().nullslast(), SatZone.name).all()]
     zd = _satp_obs(s, 'zone_dist', 1)
     heats = SatHeat.query.filter_by(site_id=s.id).order_by(SatHeat.name).all()
@@ -190448,6 +190465,13 @@ def _satx_site(s, obs, alerts, tsf, today):
             m = by.setdefault(o.period_to.strftime('%Y-%m'), {'medium': 0, 'high': 0})
             m[lvl] += 1
     out['flood'] = {'by_month': [{'month': k, **v} for k, v in sorted(by.items())], 'latest_level': latest}
+    hist = []
+    for o in SatObs.query.filter(SatObs.site_id == s.id, SatObs.kind == 'rain_fc', SatObs.period_to >= today - timedelta(days=60)).order_by(SatObs.period_to).all():
+        d_ = _tbt_json(o.data, {})
+        hist.append({'date': o.period_to.isoformat(), 'level': (d_.get('assess') or {}).get('level'),
+                     'rain_72h': (((d_.get('forecast') or {}).get('windows') or {}).get('72h') or {}).get('rain_mm'),
+                     'peak_pct': ((d_.get('prediction') or {}).get('peak') or {}).get('storage_used_pct')})
+    out['flood']['history'] = hist
     out['insar_rate'], out['targets'], out['insar_threshold'] = None, [], s.insar_rate_mm_yr or SATP_INSAR_RATE_DEFAULT
     if out.get('insar') and len(out['insar']) >= 2:
         try:
@@ -190487,6 +190511,207 @@ def _satx_alert_stats(alerts):
     out['level_by_month'] = [{'month': k, **v} for k, v in sorted(lvl.items())]
     out['response_buckets'] = [{'label': l, 'n': n} for (_x, l), n in zip(SATX_RESPONSE_BUCKETS, buckets)]
     return out
+
+
+# =====================================================================================================
+# SDS LOOKUP (2026-12-19): fill an SDS register entry from a chemical database, and check a sheet against it.
+# Provider: PubChem (NIH, free, no key) for now; SDS_PROVIDER picks another one once it is added (a paid SDS service when
+# there are paying customers). Only the chemical name, CAS number or compound id leaves the server.
+#   GET  /api/sds/lookup?q=          candidates (name, CAS, formula) for a product / substance name or a CAS number
+#   GET  /api/sds/lookup/<cid>       suggested fields: name, CAS, signal word, pictograms, H and P codes, first aid, storage,
+#                                    PPE, UN number / transport class / packing group (when there is one answer), sources
+#   GET  /api/sds/register/<id>/check-reference   the sheet's hazard codes against the reference classification of its
+#                                    single CAS number: missing / extra H codes, pictograms, signal word
+# PubChem aggregates classifications from several sources (ECHA C&L notifications, harmonised CLH, Japan NITE, Australia):
+# the suggestion uses the same source order as the chemical register. It describes the pure substance: a product, a
+# mixture or a different concentration can be classified differently. The supplier's SDS stays the document of record.
+# =====================================================================================================
+SDS_PROVIDER = (os.environ.get('SDS_PROVIDER') or 'pubchem').strip().lower()
+SDS_LOOKUP_NOTE = ('Suggested from PubChem (US National Library of Medicine), which gathers classifications from ECHA, Japan NITE, Safe Work '
+                   'Australia and others. It describes the pure substance: your product, a mixture or a different concentration can be '
+                   'classified differently. Check every field against the supplier\'s SDS; the supplier\'s sheet is the document of record.')
+
+
+def _sdsl_transport(record):
+    """UN number(s), transport class, packing group and shipping name from PubChem's Transport Information."""
+    def texts(h):
+        s = _cs_find(record, h)
+        return [t for inf in (s or {}).get('Information', []) for t in _cs_texts(inf)]
+    uns = []
+    for t in texts('DOT ID and Guide'):
+        m = re.match(r'\s*(\d{4})\s+(\d{3})', t)
+        if m and m.group(1) not in [u['un'] for u in uns]:
+            uns.append({'un': m.group(1), 'erg_guide': m.group(2)})
+    names = {}
+    for t in texts('Shipping Name/ Number DOT/UN/NA/IMO'):
+        m = re.match(r'\s*UN\s*(\d{4});\s*(.+)', t)
+        if m:
+            names.setdefault(m.group(1), m.group(2).split(';')[0].strip()[:200])
+    cls = pg = sub = None
+    for t in texts('UN Classification'):
+        m = re.search(r'UN Hazard Class:\s*([0-9.]+[A-Z]?)', t)
+        cls = cls or (m.group(1) if m else None)
+        m = re.search(r'UN Subsidiary Risks?:\s*([0-9.,\s]+)', t)
+        sub = sub or (m.group(1).strip(' ,;') if m else None)
+        m = re.search(r'UN Pack(?:ing)? Group:\s*(I{1,3})\b', t)
+        pg = pg or (m.group(1) if m else None)
+    for u in uns:
+        u['shipping_name'] = names.get(u['un'])
+    tc = (f'{cls} ({sub})' if cls and sub else cls) if cls else None
+    return {'un_options': uns, 'transport_class': tc, 'packing_group': pg}
+
+
+_cs_parse_safety_before_sdsl = _cs_parse_safety
+
+
+def _cs_parse_safety(record):
+    out = _cs_parse_safety_before_sdsl(record)
+    try:
+        out['transport'] = _sdsl_transport(record)
+    except Exception as e:
+        logger.warning(f'pubchem transport parse: {e}')
+        out['transport'] = None
+    return out
+
+
+def _sdsl_codes(items, rx):
+    out = []
+    for t in items or []:
+        m = re.match(rx, t.strip())
+        if m and m.group(0) not in out:
+            out.append(m.group(0))
+    return out
+
+
+def _sdsl_pubchem_prefill(cid):
+    s = _cs_fetch_substance(cid)
+    if s is None:
+        return None
+    d = _tbt_json(s.data, {})
+    if 'transport' not in d:                       # cached before transport was read: fetch once more
+        s = _cs_fetch_substance(cid, refresh=True)
+        d = _tbt_json(s.data, {})
+    ghs = d.get('ghs') or {}
+    secs = d.get('sections') or {}
+    first = lambda k: ((secs.get(k) or [{}])[0].get('text') or '')[:1900] or None
+    src = lambda k: (secs.get(k) or [{}])[0].get('source')
+    tr = d.get('transport') or {}
+    uns = tr.get('un_options') or []
+    one = uns[0] if len(uns) == 1 else None
+    fields = {'product_name': s.name, 'cas_numbers': s.cas, 'signal_word': ghs.get('signal') if ghs.get('signal') in ('Danger', 'Warning') else None,
+              'pictograms': ','.join(p['code'] for p in ghs.get('pictograms') or []) or None,
+              'hazard_statements': ','.join(_sdsl_codes(ghs.get('h'), r'H\d{3}[A-Za-z]{0,2}(\+H\d{3}[A-Za-z]{0,2})*')) or None,
+              'precautionary': ','.join(_sdsl_codes(ghs.get('p'), r'P\d{3}(\+P\d{3})*')) or None,
+              'first_aid': first('first_aid'), 'storage': first('storage'), 'ppe': first('ppe'),
+              'un_number': f'UN{one["un"]}' if one else None, 'shipping_name': (one or {}).get('shipping_name'),
+              'transport_class': tr.get('transport_class') if one else None, 'packing_group': tr.get('packing_group') if one else None}
+    return {'provider': 'pubchem', 'cid': s.cid, 'fields': {k: v for k, v in fields.items() if v},
+            'sources': {'classification': ghs.get('source'), 'other_classifications': ghs.get('other_sources') or 0,
+                        'first_aid': src('first_aid'), 'storage': src('storage'), 'ppe': src('ppe')},
+            'un_options': uns, 'un_note': ('Several UN numbers depending on concentration or form: choose the one on the supplier\'s sheet.'
+                                           if len(uns) > 1 else None),
+            'hazard_text': (ghs.get('h') or [])[:40], 'pubchem_url': f'https://pubchem.ncbi.nlm.nih.gov/compound/{s.cid}',
+            'erg_url': f'https://pubchem.ncbi.nlm.nih.gov/erg/guide.html#{one["erg_guide"]}' if one and one.get('erg_guide') else None,
+            'note': SDS_LOOKUP_NOTE}
+
+
+SDS_PROVIDERS = {'pubchem': {'name': 'PubChem', 'prefill': _sdsl_pubchem_prefill}}
+
+
+def _sdsl_provider():
+    return SDS_PROVIDERS.get(SDS_PROVIDER) or SDS_PROVIDERS['pubchem']
+
+
+@app.route('/api/sds/lookup', methods=['GET'])
+@jwt_required
+@limiter.limit('30 per minute')
+def sds_lookup_route():
+    """Candidates for a product / substance name or CAS number (only the search text is sent to the database)."""
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    q = _rc_text(request.args.get('q'), 120)
+    if len(q) < 2:
+        return jsonify({'success': True, 'data': [], 'provider': _sdsl_provider()['name']}), 200
+    if not re.fullmatch(r"[A-Za-z0-9 ,.()'\-\[\]+/]+", q):
+        return jsonify({'success': False, 'error': 'Use letters, numbers and - , . ( ) only.'}), 400
+    if re.fullmatch(r'\d{2,7}-\d{2}-\d', q) and not _cs_cas_ok(q):
+        return jsonify({'success': False, 'error': 'That CAS number does not pass the check digit.'}), 400
+    try:
+        from urllib.parse import quote as _q
+        ids = _cs_get(f'/pug/compound/name/{_q(q, safe="")}/cids/JSON')
+        cids = ((ids or {}).get('IdentifierList') or {}).get('CID', [])[:6]
+        props = _cs_get(f'/pug/compound/cid/{",".join(str(int(c)) for c in cids)}/property/Title,MolecularFormula,MolecularWeight/JSON') if cids else None
+    except Exception as e:
+        logger.warning(f'sds lookup: {e}')
+        return jsonify({'success': False, 'error': 'The chemical database (PubChem) could not be reached. Try again, or fill in the fields from the sheet.'}), 502
+    out = [{'cid': p['CID'], 'name': p.get('Title'), 'formula': p.get('MolecularFormula'), 'molecular_weight': p.get('MolecularWeight')}
+           for p in (props or {}).get('PropertyTable', {}).get('Properties', [])]
+    return jsonify({'success': True, 'data': out, 'provider': _sdsl_provider()['name'],
+                    'note': None if out else 'Nothing found. Trade names of mixtures are usually not in the database: search a main ingredient or its CAS number.'}), 200
+
+
+@app.route('/api/sds/lookup/<int:cid>', methods=['GET'])
+@jwt_required
+@limiter.limit('30 per minute')
+def sds_lookup_detail_route(cid):
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    try:
+        d = _sdsl_provider()['prefill'](cid)
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f'sds lookup {cid}: {e}')
+        return jsonify({'success': False, 'error': 'The chemical database (PubChem) could not be reached. Try again in a minute.'}), 502
+    if not d:
+        return jsonify({'success': False, 'error': 'Not found in PubChem.'}), 404
+    return jsonify({'success': True, 'data': d}), 200
+
+
+def _sdsl_split(v):
+    return [x for x in (v or '').split(',') if x]
+
+
+@app.route('/api/sds/register/<int:sid>/check-reference', methods=['GET'])
+@jwt_required
+@limiter.limit('20 per minute')
+def sds_check_reference_route(sid):
+    """Hazard codes on the sheet against the reference classification of its single CAS number."""
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    s = db.session.get(SdsSheet, sid)
+    if not s or s.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Sheet not found.'}), 404
+    cas = _sdsl_split(s.cas_numbers)
+    if len(cas) != 1:
+        return jsonify({'success': True, 'data': {'checked': False, 'reason': 'This works for a single substance: the sheet must have exactly one CAS number '
+                                                                             '(a mixture is classified from all its ingredients and concentrations).'}}), 200
+    try:
+        ids = _cs_get(f'/pug/compound/name/{cas[0]}/cids/JSON')
+        cids = ((ids or {}).get('IdentifierList') or {}).get('CID', [])[:1]
+        ref = _sdsl_provider()['prefill'](cids[0]) if cids else None
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f'sds check reference {sid}: {e}')
+        return jsonify({'success': False, 'error': 'The chemical database (PubChem) could not be reached. Try again in a minute.'}), 502
+    if not ref:
+        return jsonify({'success': True, 'data': {'checked': False, 'reason': f'CAS {cas[0]} was not found in PubChem.'}}), 200
+    f = ref['fields']
+    sh_h, rf_h = set(_sdsl_split(s.hazard_statements)), set(_sdsl_split(f.get('hazard_statements')))
+    sh_p, rf_p = set(_sdsl_split(s.pictograms)), set(_sdsl_split(f.get('pictograms')))
+    missing, extra = sorted(rf_h - sh_h), sorted(sh_h - rf_h)
+    out = {'checked': True, 'cas': cas[0], 'substance': f.get('product_name'), 'pubchem_url': ref['pubchem_url'], 'source': ref['sources']['classification'],
+           'missing_h': missing, 'extra_h': extra, 'missing_pictograms': sorted(rf_p - sh_p), 'extra_pictograms': sorted(sh_p - rf_p),
+           'signal_sheet': s.signal_word, 'signal_reference': f.get('signal_word'),
+           'same': not missing and not extra and rf_p == sh_p and (s.signal_word or None) == (f.get('signal_word') or None),
+           'note': ('Hazards in the reference but not on the sheet are worth a question to the supplier, unless the product is diluted or a '
+                    'mixture. Extra hazards on the sheet are usually fine (suppliers may classify more strictly).')}
+    return jsonify({'success': True, 'data': out}), 200
 
 
 # =====================================================================================================

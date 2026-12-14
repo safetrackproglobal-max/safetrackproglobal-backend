@@ -1990,3 +1990,57 @@ def hyp3_fetch(url, suffixes, out_dir):
         take(z)
     os.remove(zpath)
     return out
+
+
+# ---------------------------------------------------------------- flood: day-by-day prediction, thresholds, scenarios
+def _day_level(rain, pct, alert):
+    if (pct is not None and pct >= 100) or rain >= 2 * alert:
+        return 'high'
+    if (pct is not None and pct >= 50) or rain >= alert:
+        return 'medium'
+    return 'low'
+
+
+def flood_days(daily, catchment_ha, runoff, storage_m3, pump_m3_day, rain_alert_mm=50.0, scale=1.0, start_used_m3=0.0):
+    """Day-by-day prediction: water held in the spare storage carried from day to day (inflow minus pumping, never below
+    zero), the share of the storage used and a level per day. scale multiplies the forecast rain (what-if)."""
+    out, used = [], start_used_m3
+    alert = rain_alert_mm or 50.0
+    for d in daily:
+        rain = round((d.get('rain_mm') or 0) * scale, 1)
+        inflow = rain / 1000 * (catchment_ha or 0) * 10000 * (runoff or 0) if catchment_ha and runoff else 0.0
+        used = max(0.0, used + inflow - (pump_m3_day or 0))
+        pct = round(100 * used / storage_m3, 1) if storage_m3 else None
+        out.append({'date': d.get('date'), 'rain_mm': rain, 'chance_pct': d.get('chance_pct'), 'inflow_m3': round(inflow), 'held_m3': round(used),
+                    'storage_used_pct': pct, 'level': _day_level(rain, pct, alert)})
+    return out
+
+
+def flood_prediction(daily, kind, catchment_ha=None, runoff=None, storage_m3=None, pump_m3_day=None, rain_alert_mm=50.0, past=None):
+    """Predictive part of the flood analysis: day by day, the first day storage would be full, the rain in 24 hours that
+    would fill the spare storage, a drier / wetter what-if (forecast rain -50% / +50%), and how wet the ground already is."""
+    alert = rain_alert_mm or 50.0
+    days = flood_days(daily, catchment_ha, runoff, storage_m3, pump_m3_day, alert)
+    order = {'low': 0, 'medium': 1, 'high': 2}
+    peak = max(days, key=lambda d: (order[d['level']], d['storage_used_pct'] or 0, d['rain_mm']), default=None)
+    out = {'days': days, 'peak': peak, 'full_on': next((d['date'] for d in days if (d['storage_used_pct'] or 0) >= 100), None)}
+    if storage_m3 and catchment_ha and runoff:
+        # rain in one day that fills the storage after a day of pumping
+        out['fill_rain_mm'] = round((storage_m3 + (pump_m3_day or 0)) / (catchment_ha * 10000 * runoff) * 1000, 1)
+    sc = []
+    for name, f in (('drier', 0.5), ('forecast', 1.0), ('wetter', 1.5)):
+        dd = flood_days(daily, catchment_ha, runoff, storage_m3, pump_m3_day, alert, scale=f)
+        top = max(dd, key=lambda d: (order[d['level']], d['storage_used_pct'] or 0, d['rain_mm']), default=None)
+        sc.append({'scenario': name, 'rain_factor': f, 'total_rain_mm': round(sum(d['rain_mm'] for d in dd), 1),
+                   'peak_storage_pct': max((d['storage_used_pct'] or 0) for d in dd) if storage_m3 and dd else None,
+                   'level': top['level'] if top else 'low'})
+    out['scenarios'] = sc
+    if past:
+        r7 = sum((d.get('rain_mm') or 0) for d in past[-7:])
+        r14 = sum((d.get('rain_mm') or 0) for d in past[-14:])
+        wet = 'wet' if r7 >= 2 * alert else 'damp' if r7 >= alert * 0.6 else 'dry'
+        out['antecedent'] = {'rain_7d_mm': round(r7, 1), 'rain_14d_mm': round(r14, 1), 'ground': wet,
+                             'note': {'wet': 'The ground is already wet: more of the next rain will run off than the coefficient assumes.',
+                                      'damp': 'Some rain in the last week: runoff may be a little higher than assumed.',
+                                      'dry': 'Little rain in the last week: the ground can soak up some of the next rain.'}[wet]}
+    return out
