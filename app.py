@@ -179894,7 +179894,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -185940,9 +185940,12 @@ import sat_engine as _sat
 SAT_MAX_SITES = 25
 SAT_MAX_HA = 50000
 SAT_KINDS = {'mine': 'Mine / quarry', 'construction': 'Construction site', 'plant': 'Plant / factory',
-             'tailings': 'Tailings / waste facility', 'oil_gas': 'Oil and gas facility', 'other': 'Other'}
+             'tailings': 'Tailings / waste facility', 'oil_gas': 'Oil and gas facility', 'chemical': 'Chemical plant / refinery',
+             'port': 'Port / terminal', 'other': 'Other'}
 SAT_ALERT_KINDS = {'fire': 'Fire near the site', 'flood': 'Flooding / new water', 'outside_disturbance': 'Land disturbed outside the boundary',
-                   'tsf_pond': 'Tailings pond larger than usual', 'ground_movement': 'Ground movement (radar interferometry)'}
+                   'tsf_pond': 'Tailings pond larger than usual', 'ground_movement': 'Ground movement (radar interferometry)',
+                   'flood_risk': 'Heavy rain / flood risk forecast', 'protected_area': 'Protected area', 'methane': 'Possible methane plume',
+                   'flare': 'Flaring', 'oil_slick': 'Possible oil slick'}
 SAT_LAND_MONTHS = 12
 SAT_WATER_DAYS = 24
 SAT_STALE_RUN = timedelta(minutes=25)
@@ -185966,6 +185969,21 @@ class SatSite(db.Model):
     fire_km = db.Column(db.Float, nullable=False, default=5.0)            # fire alert radius
     permitted_ha = db.Column(db.Float)                                    # licensed / permitted footprint, if known
     insar = db.Column(db.Boolean)                                          # ground movement by radar; None = on for tailings, off otherwise
+    # satellite pro (2026-12-19): rain / flood forecast, ground movement rate, methane / slick screening, history
+    catchment_ha = db.Column(db.Float)                                    # area draining to the pit / pond (default: the site)
+    runoff_coef = db.Column(db.Float)                                     # share of rain that runs off (rational method)
+    storage_m3 = db.Column(db.Float)                                      # spare storage before overflow (freeboard / sump)
+    pump_m3_day = db.Column(db.Float)                                     # dewatering capacity
+    rain_alert_mm = db.Column(db.Float)                                   # 24-hour rain that needs action
+    insar_rate_mm_yr = db.Column(db.Float)                                # movement rate that raises an alert
+    insar_burst = db.Column(db.String(40))                                # Sentinel-1 burst stack used
+    methane = db.Column(db.Boolean)                                       # None = on for oil and gas / chemical
+    slick = db.Column(db.Boolean)                                         # None = on for ports / oil and gas
+    history_month = db.Column(db.Integer)                                 # last month of the yearly 3-month window
+    last_flood_at = db.Column(db.DateTime)
+    last_zone_at = db.Column(db.DateTime)
+    last_emis_at = db.Column(db.DateTime)
+    last_history_at = db.Column(db.DateTime)
     active = db.Column(db.Boolean, nullable=False, default=True)
     running_since = db.Column(db.DateTime)
     last_error = db.Column(db.String(300))
@@ -186093,7 +186111,7 @@ INSAR_RULE = (f'Line-of-sight movement between two Sentinel-1 passes, inside the
               'tells you where to look, to be confirmed with survey prisms, piezometers and inspection.')
 
 
-INSAR_KINDS = ('tailings', 'mine')
+INSAR_KINDS = tuple(SAT_KINDS)
 
 
 def _sat_insar_on(s):
@@ -186212,7 +186230,11 @@ def _sat_site_dict(s, brief=False):
            'centroid': [s.centroid_lat, s.centroid_lon], 'bbox': _sat.bbox(g), 'watch_bbox': bb, 'buffer_m': s.buffer_m, 'fire_km': s.fire_km,
            'permitted_ha': s.permitted_ha, 'active': bool(s.active), 'insar': _sat_insar_on(s), 'insar_possible': s.kind in INSAR_KINDS,
            'running': bool(s.running_since and s.running_since > datetime.utcnow() - SAT_STALE_RUN), 'last_error': s.last_error,
-           'last_land_at': _in_iso(s.last_land_at), 'last_water_at': _in_iso(s.last_water_at), 'last_fire_at': _in_iso(s.last_fire_at)}
+           'last_land_at': _in_iso(s.last_land_at), 'last_water_at': _in_iso(s.last_water_at), 'last_fire_at': _in_iso(s.last_fire_at),
+           'catchment_ha': s.catchment_ha, 'runoff_coef': s.runoff_coef, 'storage_m3': s.storage_m3, 'pump_m3_day': s.pump_m3_day,
+           'rain_alert_mm': s.rain_alert_mm, 'insar_rate_mm_yr': s.insar_rate_mm_yr, 'methane': _satp_on(s, 'methane'), 'slick': _satp_on(s, 'slick'),
+           'history_month': s.history_month, 'last_flood_at': _in_iso(s.last_flood_at), 'last_zone_at': _in_iso(s.last_zone_at),
+           'last_emis_at': _in_iso(s.last_emis_at), 'last_history_at': _in_iso(s.last_history_at)}
     if not brief:
         out['geometry'] = g
     return out
@@ -186400,9 +186422,15 @@ def _sat_run(site_id, what='all'):
     db.session.refresh(s)
     cfg = _sat.configured()
     errs = []
+    cfg = dict(cfg, always=True)
     for step, need, fn in (('land', 'sentinel', lambda: _sat_land(s)), ('water', 'sentinel', lambda: _sat_water(s, force=what == 'water')),
-                           ('fires', 'firms', lambda: _sat_fires(s)), ('insar', 'insar', lambda: _sat_insar(s))):
-        runs = what in ('all', step) or (step == 'insar' and what == 'fires')    # the 3-hourly watcher run also polls radar jobs
+                           ('fires', 'firms', lambda: _sat_fires(s)), ('insar', 'insar', lambda: _sat_insar(s, force=what == 'insar')),
+                           ('flood', 'always', lambda: _satp_flood(s, force=what == 'flood')),
+                           ('zones', 'always', lambda: _satp_zones(s, force=what == 'zones')),
+                           ('emissions', 'sentinel', lambda: _satp_emissions(s, force=what == 'emissions')),
+                           ('history', 'sentinel', lambda: _satp_history(s, force=what == 'history'))):
+        # 'all' and the 3-hourly watcher run ('fires') also run the self-throttled steps (each checks its own last run)
+        runs = what in ('all', step) or (what == 'fires' and step in ('insar', 'flood', 'zones', 'emissions', 'history'))
         if not runs or not cfg[need]:
             continue
         try:
@@ -186486,6 +186514,7 @@ def _sat_apply(s, d, cid, new=False):
         s.active = bool(d.get('active'))
     if 'insar' in d and d.get('insar') is not None:
         s.insar = bool(d.get('insar'))
+    _satp_apply(s, d)
     src = d.get('geometry') if d.get('geometry') is not None else (d.get('kml') or d.get('geojson'))
     if new or src:
         if src is None:
@@ -186577,7 +186606,7 @@ def sat_site_route(sid):
             except OSError:
                 pass
         _esgx_log(user, 'sat_site', s.id, 'delete', f'Satellite site "{s.name}" deleted', {'name': s.name, 'area_ha': s.area_ha}, None)
-        for M_ in (SatAlert, SatImage, SatObs, SatTsf):
+        for M_ in (SatAlert, SatImage, SatObs, SatTsf, SatTarget, SatZone, SatHeat):
             M_.query.filter_by(site_id=s.id).delete()
         db.session.delete(s)
         db.session.commit()
@@ -186600,7 +186629,7 @@ def sat_site_route(sid):
         return jsonify({'success': True, 'data': _sat_site_dict(s)}), 200
     obs = SatObs.query.filter_by(site_id=s.id).order_by(SatObs.period_to).all()
     imgs = {}
-    for im in SatImage.query.filter_by(site_id=s.id).order_by(SatImage.period_to).all():
+    for im in SatImage.query.filter(SatImage.site_id == s.id, SatImage.kind.in_(('truecolor', 'change', 'water', 'insar'))).order_by(SatImage.period_to).all():
         imgs[im.kind] = {'id': im.id, 'from': im.period_from.isoformat(), 'to': im.period_to.isoformat(), 'bbox': json.loads(im.bbox)}
     alerts = SatAlert.query.filter_by(site_id=s.id).order_by(SatAlert.detected_at.desc()).limit(100).all()
     land = [_sat_obs_dict(o) for o in obs if o.kind == 'land'][-SAT_LAND_MONTHS:]
@@ -186677,7 +186706,7 @@ def sat_refresh_route(sid):
     if not s:
         return jsonify({'success': False, 'error': 'Site not found.'}), 404
     what = _in_body().get('what') or 'all'
-    if what not in ('all', 'land', 'water', 'fires', 'insar'):
+    if what not in ('all', 'land', 'water', 'fires', 'insar', 'flood', 'zones', 'emissions', 'history'):
         return jsonify({'success': False, 'error': 'Choose what to refresh.'}), 400
     cfg = _sat.configured()
     if not (cfg['sentinel'] or cfg['firms']):
@@ -189146,6 +189175,1281 @@ def _envq_materiality_evidence(cid, year):
         db.session.rollback()
         logger.warning(f'monitoring / complaint evidence: {e}')
     return ev
+
+
+# =====================================================================================================
+# SATELLITE PRO (2026-12-19): on top of SATELLITE MONITORING, per site:
+#   flood     : rain forecast for the next 24 h / 48 h / 72 h / 7 days (Open-Meteo) turned into the water reaching the pit or
+#               pond (rain x catchment x runoff coefficient - pumping) against the spare storage the engineer enters, the
+#               tailings pond size from radar, and the GloFAS forecast of the nearest large river against its last 3 years.
+#               Level low / medium / high with the actions for the site type; alert 'flood_risk'. Screening, not design.
+#   insar     : Sentinel-1 bursts (ASF HyP3 INSAR_ISCE_BURST, 5x1 looks, about 20 m, 1 credit a pair), every pass paired with
+#               the one before (an unbroken chain), back-filled 6 months on start. Rate in mm/year by least squares with its
+#               standard error, at the site and at measurement points (tanks, quay walls, embankment sections) the user
+#               places; movement grids are kept so points added later get their history. Alert when the rate passes the
+#               site / point threshold and twice its standard error.
+#   zones     : protected areas within 10 km from OpenStreetMap (national parks, forest and nature reserves, Ramsar sites;
+#               ODbL) plus areas the company uploads (EIA maps, KBAs from IBAT, community areas, water intakes). Distance,
+#               overlap, and newly disturbed land (from the yearly change map) inside or near each area.
+#   emissions : methane super-emitter screening (Sentinel-2 SWIR multi-pass), possible oil slicks (Sentinel-1 dark patches
+#               on water, with the wind at the pass), flare records (FIRMS hotspots at heat sources the user confirms;
+#               recurring hotspots are suggested as heat sources). All "possible: verify".
+#   history   : the same 3-month season every year since 2020: land classes, cloud-free picture, year-on-year change and
+#               any two years compared.
+# DB: sql/2026-12-19_satellite_pro.sql (new sat_sites columns, sat_targets, sat_zones, sat_heat)
+# =====================================================================================================
+SATP_FLOOD_EVERY = timedelta(minutes=150)
+SATP_ZONES_EVERY = timedelta(days=30)
+SATP_EMIS_EVERY = timedelta(days=6)
+SATP_ZONE_LOOK_M = 10000
+SATP_HISTORY_FROM = 2020
+SATP_INSAR_BACKFILL_DAYS = 180
+SATP_INSAR_RATE_DEFAULT = 15.0
+SATP_INSAR_PER_RUN = 6
+SATP_RUNOFF_DEFAULT = {'tailings': 0.9, 'mine': 0.6, 'construction': 0.5}
+SATP_TARGET_KINDS = {'tank': 'Storage tank', 'quay': 'Quay wall / jetty', 'embankment': 'Dam / embankment section', 'slope': 'Slope / pit wall',
+                     'pipe_rack': 'Pipe rack / pipeline', 'building': 'Building / foundation', 'other': 'Other'}
+SATP_HEAT_KINDS = {'routine_flare': 'Routine flare', 'emergency_flare': 'Emergency / non-routine flare', 'process_heat': 'Kiln / furnace / process heat',
+                   'unconfirmed': 'Recurring heat source (confirm what it is)', 'other': 'Other'}
+SATP_ATTRIB = {'osm': 'Protected areas © OpenStreetMap contributors (ODbL).', 'meteo': 'Weather and river forecasts: Open-Meteo (ECMWF, DWD, GloFAS / Copernicus EMS).',
+               'insar': 'Ground movement: Copernicus Sentinel-1 processed by ASF HyP3 (NASA).'}
+
+
+class SatTarget(db.Model):
+    """A measurement point for ground movement: a tank, a quay wall, a section of embankment."""
+    __tablename__ = 'sat_targets'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    site_id = db.Column(db.Integer, db.ForeignKey('sat_sites.id', ondelete='CASCADE'), nullable=False, index=True)
+    name = db.Column(db.String(120), nullable=False)
+    kind = db.Column(db.String(20), nullable=False, default='other')
+    lat = db.Column(db.Float, nullable=False)
+    lon = db.Column(db.Float, nullable=False)
+    radius_m = db.Column(db.Integer, nullable=False, default=40)
+    rate_alert_mm_yr = db.Column(db.Float)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class SatZone(db.Model):
+    """A protected or sensitive area near a site: from OpenStreetMap or uploaded by the company."""
+    __tablename__ = 'sat_zones'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    site_id = db.Column(db.Integer, db.ForeignKey('sat_sites.id', ondelete='CASCADE'), nullable=False, index=True)
+    source = db.Column(db.String(10), nullable=False, default='upload')       # osm | upload
+    osm_id = db.Column(db.String(30))
+    name = db.Column(db.String(160), nullable=False)
+    kind = db.Column(db.String(20), nullable=False, default='protected_area')
+    designation = db.Column(db.String(120))
+    protect_class = db.Column(db.String(10))
+    geometry = db.Column(db.Text, nullable=False)
+    area_ha = db.Column(db.Float)
+    alert_m = db.Column(db.Integer, nullable=False, default=1000)
+    distance_m = db.Column(db.Float)
+    overlap_ha = db.Column(db.Float)
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class SatHeat(db.Model):
+    """A known heat source at a site (flare stack, kiln): FIRMS hotspots there are logged as flaring, not fire alerts."""
+    __tablename__ = 'sat_heat'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    site_id = db.Column(db.Integer, db.ForeignKey('sat_sites.id', ondelete='CASCADE'), nullable=False, index=True)
+    name = db.Column(db.String(120), nullable=False)
+    kind = db.Column(db.String(20), nullable=False, default='unconfirmed')
+    lat = db.Column(db.Float, nullable=False)
+    lon = db.Column(db.Float, nullable=False)
+    radius_m = db.Column(db.Integer, nullable=False, default=400)
+    auto = db.Column(db.Boolean, nullable=False, default=False)
+    first_seen = db.Column(db.Date)
+    last_seen = db.Column(db.Date)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+def _satp_on(s, what):
+    v = getattr(s, what, None)
+    if v is not None:
+        return bool(v)
+    return s.kind in (('oil_gas', 'chemical') if what == 'methane' else ('port', 'oil_gas'))
+
+
+def _satp_apply(s, d):
+    """New site settings (all optional)."""
+    for k, label, lo, hi in (('catchment_ha', 'the catchment area (ha)', 0.01, 1e6), ('runoff_coef', 'the runoff coefficient', 0.05, 1.0),
+                             ('storage_m3', 'the spare storage (m³)', 1, 1e10), ('pump_m3_day', 'the pumping capacity (m³/day)', 0, 1e9),
+                             ('rain_alert_mm', 'the rain alert level (mm in 24 h)', 5, 500), ('insar_rate_mm_yr', 'the movement rate alert (mm/year)', 2, 500)):
+        if k in d:
+            setattr(s, k, _gx_num(d.get(k), label, lo, hi, allow_none=True))
+    for k in ('methane', 'slick'):
+        if k in d and d.get(k) is not None:
+            setattr(s, k, bool(d.get(k)))
+    if 'history_month' in d:
+        s.history_month = _rc_int(d.get('history_month'), 1, 12) if d.get('history_month') not in (None, '') else None
+
+
+def _satp_obs(s, kind, limit=None, desc=True):
+    q = SatObs.query.filter_by(site_id=s.id, kind=kind).order_by(SatObs.period_to.desc() if desc else SatObs.period_to)
+    return q.limit(limit).all() if limit else q.all()
+
+
+def _satp_file_image(s, kind, d_from, d_to, data, ext='png'):
+    """Save bytes as a site file tracked by sat_images (removed with the site)."""
+    path = os.path.join(_sat_dir(s.company_id), f's{s.id}_{kind}_{d_from:%Y%m%d}_{d_to:%Y%m%d}.{ext}')
+    with open(path, 'wb') as f:
+        f.write(data)
+    im = SatImage.query.filter_by(site_id=s.id, kind=kind, period_from=d_from, period_to=d_to).first()
+    if not im:
+        im = SatImage(company_id=s.company_id, site_id=s.id, kind=kind, period_from=d_from, period_to=d_to, bbox='[]', path=path)
+        db.session.add(im)
+    im.path, im.created_at = path, datetime.utcnow()
+    db.session.flush()
+    return im
+
+
+def _satp_read(im):
+    try:
+        base = os.path.realpath(_sat_dir(im.company_id))
+        p = os.path.realpath(im.path)
+        if p.startswith(base + os.sep) and os.path.exists(p):
+            with open(p, 'rb') as f:
+                return f.read()
+    except OSError:
+        pass
+    return None
+
+
+# ---------------------------------------------------------------------------------------------- rain and flood
+def _satp_pond(s):
+    """Tailings pond now against the median of the previous radar checks (percent above, or None)."""
+    if s.kind != 'tailings':
+        return None
+    vals = [(_tbt_json(o.data, {}).get('now') or {}).get('inside', {}).get('water') for o in _satp_obs(s, 'water', 7)]
+    vals = [v for v in vals if isinstance(v, (int, float))]
+    if len(vals) < 4:
+        return None
+    now, prev = vals[0], sorted(vals[1:])
+    med = prev[len(prev) // 2]
+    if med <= 0:
+        return None
+    t = db.session.get(SatTsf, s.id)
+    return {'pond_ha': now, 'median_ha': med, 'pct_above_median': round(100 * (now - med) / med, 1), 'alert_pct': (t.pond_alert_pct if t else None) or 20}
+
+
+def _satp_flood(s, force=False):
+    now = datetime.utcnow()
+    if not force and s.last_flood_at and s.last_flood_at > now - SATP_FLOOD_EVERY:
+        return
+    lat, lon = s.centroid_lat, s.centroid_lon
+    fc = _sat.om_rain_forecast(lat, lon)
+    river = clim = None
+    try:
+        river = _sat.om_river(lat, lon)
+        m0 = _sat_month(now.date())
+        co = SatObs.query.filter_by(site_id=s.id, kind='river_clim', period_from=m0).first()
+        if co:
+            clim = _tbt_json(co.data, {}) or None
+        else:
+            clim = _sat.om_river_climate(lat, lon)
+            _sat_save_obs(s, 'river_clim', m0, _sat_month_end(m0), clim or {}, 0)
+    except _sat.SatError as e:
+        logger.info(f'river forecast site {s.id}: {e}')
+    kind = s.kind if s.kind in ('tailings', 'mine', 'construction') else 'other'
+    runoff = s.runoff_coef or SATP_RUNOFF_DEFAULT.get(s.kind, 0.5)
+    catch = s.catchment_ha or s.area_ha
+    pond = _satp_pond(s)
+    a = _sat.flood_assess(fc['windows'], kind, catch, runoff, s.storage_m3, s.pump_m3_day, s.rain_alert_mm or 50.0, river, clim, pond)
+    today = now.date()
+    _sat_save_obs(s, 'rain_fc', today, today, {'forecast': fc, 'river': river, 'river_clim': clim, 'pond': pond, 'assess': a, 'at': now.isoformat() + 'Z',
+                                              'used': {'catchment_ha': catch, 'catchment_is_site': not s.catchment_ha, 'runoff_coef': runoff,
+                                                       'runoff_assumed': not s.runoff_coef, 'storage_m3': s.storage_m3, 'pump_m3_day': s.pump_m3_day,
+                                                       'rain_alert_mm': s.rain_alert_mm or 50.0}}, 0)
+    if a['level'] != 'low':
+        r24 = fc['windows']['24h']['rain_mm']
+        _sat_alert(s, 'flood_risk', f'rainrisk:{s.id}:{today.isoformat()}:{a["level"]}', 'red' if a['level'] == 'high' else 'amber',
+                   f'{s.name}: {a["level"]} flood risk - {r24:g} mm rain in the next 24 h, {fc["windows"]["72h"]["rain_mm"]:g} mm in 3 days',
+                   {'reasons': a['reasons'], 'actions': a['actions'], 'calc': a['calc'], 'rule': a['basis'], 'check': ' '.join(a['actions'])},
+                   lat=lat, lon=lon, observed=now)
+    s.last_flood_at = now
+    db.session.commit()
+
+
+# ---------------------------------------------------------------------------------------------- InSAR: bursts, rates, points
+def _satp_insar_pairs(s):
+    """Measured pairs, oldest first: [(obs, data)]."""
+    return [(o, _tbt_json(o.data, {})) for o in _satp_obs(s, 'insar', desc=False)]
+
+
+def _satp_grid_for(s, o):
+    im = SatImage.query.filter_by(site_id=s.id, kind='insar_grid', period_from=o.period_from, period_to=o.period_to).first()
+    raw = _satp_read(im) if im else None
+    return _sat.grid_unpack(raw) if raw else None
+
+
+def _satp_target_series(s, targets, pairs=None):
+    """Movement at each target for every measured pair (from the stored value, or from the kept grid)."""
+    pairs = pairs if pairs is not None else _satp_insar_pairs(s)
+    g, bb = _sat_area_box(s)
+    out = {t.id: [] for t in targets}
+    for o, d in pairs:
+        tv = d.get('targets') or {}
+        missing = [t for t in targets if str(t.id) not in tv]
+        if missing:
+            grid = _satp_grid_for(s, o)
+            if grid:
+                tv = dict(tv, **_sat.grid_targets(grid['mm'], grid['w'], grid['h'], bb, {t.id: (t.lat, t.lon, t.radius_m) for t in missing}))
+                d['targets'] = tv
+                o.data = json.dumps(d)
+        for t in targets:
+            out[t.id].append((o.period_from, o.period_to, (tv.get(str(t.id)) or {}).get('mm')))
+    return out
+
+
+def _satp_insar_summary(s, with_targets=True):
+    pairs = _satp_insar_pairs(s)
+    site_pairs = [(o.period_from, o.period_to, d.get('median_mm')) for o, d in pairs]
+    chain = _sat.insar_chain(site_pairs)
+    rate = _sat.insar_rate(chain)
+    thr = s.insar_rate_mm_yr or SATP_INSAR_RATE_DEFAULT
+    out = {'pairs': len(pairs), 'chain': [{'date': d.isoformat(), 'cum_mm': v} for d, v in chain], 'rate': rate, 'threshold_mm_yr': thr,
+           'burst': s.insar_burst, 'product': (pairs[-1][1].get('satellite') if pairs else None),
+           'last_pair': {'from': pairs[-1][0].period_from.isoformat(), 'to': pairs[-1][0].period_to.isoformat(), **{k: pairs[-1][1].get(k) for k in
+                         ('median_mm', 'p05_mm', 'p95_mm', 'noise_mm', 'reliable_pct')}} if pairs else None}
+    if with_targets:
+        tg = SatTarget.query.filter_by(site_id=s.id).order_by(SatTarget.name).all()
+        ser = _satp_target_series(s, tg, pairs) if tg and pairs else {}
+        rows = []
+        for t in tg:
+            ch = _sat.insar_chain(ser.get(t.id, []))
+            r = _sat.insar_rate(ch)
+            tthr = t.rate_alert_mm_yr or thr
+            rows.append({'id': t.id, 'name': t.name, 'kind': t.kind, 'kind_text': SATP_TARGET_KINDS.get(t.kind, t.kind), 'lat': t.lat, 'lon': t.lon,
+                         'radius_m': t.radius_m, 'rate_alert_mm_yr': t.rate_alert_mm_yr, 'threshold_mm_yr': tthr, 'rate': r,
+                         'state': _satp_rate_state(r, tthr), 'chain': [{'date': d.isoformat(), 'cum_mm': v} for d, v in ch],
+                         'measured_pairs': sum(1 for x in ser.get(t.id, []) if x[2] is not None)})
+        out['targets'] = rows
+        db.session.commit()            # values filled from grids are kept
+    out['state'] = _satp_rate_state(rate, thr)
+    return out
+
+
+def _satp_rate_state(r, thr):
+    if not r:
+        return 'building'
+    v, se = abs(r['rate_mm_yr']), r['se_mm_yr']
+    if v >= thr and v >= 2 * se:
+        return 'over'
+    if v >= 0.7 * thr and v >= 2 * se:
+        return 'near'
+    return 'ok'
+
+
+def _satp_rate_alerts(s):
+    summ = _satp_insar_summary(s)
+    month = datetime.utcnow().strftime('%Y-%m')
+    rows = [('site', s.name, summ['rate'], summ['threshold_mm_yr'])] + [(f't{t["id"]}', t['name'], t['rate'], t['threshold_mm_yr']) for t in summ.get('targets', [])]
+    for key, name, r, thr in rows:
+        if _satp_rate_state(r, thr) != 'over':
+            continue
+        v = r['rate_mm_yr']
+        way = 'away from the satellite (settling or sliding)' if v < 0 else 'towards the satellite (uplift or bulging)'
+        _sat_alert(s, 'ground_movement', f'insarrate:{s.id}:{key}:{month}', 'red' if abs(v) >= 2 * thr else 'amber',
+                   f'{name if key != "site" else s.name}: moving {abs(v):g} mm/year {way.split(" (")[0]} (alert level {thr:g})',
+                   {'rate_mm_yr': v, 'se_mm_yr': r['se_mm_yr'], 'epochs': r['epochs'], 'span_days': r['span_days'], 'threshold_mm_yr': thr,
+                    'rule': f'Least-squares rate through {r["epochs"]} radar dates over {r["span_days"]} days (one unbroken chain of Sentinel-1 pairs), '
+                            f'line-of-sight; alert when the rate passes {thr:g} mm/year and twice its uncertainty (±{r["se_mm_yr"]:g}).',
+                    'check': 'Compare with survey prisms, settlement plates, piezometers and inspection; tell the Engineer of Record / structural engineer '
+                             'and apply the TARP. Radar measures along its line of sight, not straight down.'},
+                   lat=s.centroid_lat, lon=s.centroid_lon, observed=datetime.utcnow())
+
+
+def _satp_insar_product(s, open_, d):
+    """Download a finished HyP3 product, measure it, keep the movement grid. Returns the measurement."""
+    import tempfile
+    import shutil
+    info = _sat.hyp3_job(d['job_id'])
+    d['status'] = info['status'] or d['status']
+    if info['status'] != 'SUCCEEDED':
+        if info['status'] == 'FAILED':
+            d['status'] = 'FAILED'
+        elif open_.created_at < datetime.utcnow() - timedelta(days=6):
+            d['status'] = 'STALE'
+        return None
+    zf = next((f for f in info['files'] if (f['name'] or '').endswith('.zip')), None)
+    if not zf:
+        raise _sat.SatError('HyP3 product has no zip file.')
+    g, bb = _sat_area_box(s)
+    tmp = tempfile.mkdtemp(dir=_sat_dir(s.company_id))
+    try:
+        got = _sat.hyp3_fetch(zf['url'], ('_los_disp.tif', '_unw_phase.tif', '_corr.tif', '_conncomp.tif'), tmp)
+        if '_los_disp.tif' in got:
+            dpath, scale = got['_los_disp.tif'], 1.0
+        elif '_unw_phase.tif' in got:
+            dpath, scale = got['_unw_phase.tif'], -_sat.S1_WAVELENGTH_M / (4 * math.pi)    # radians -> metres, towards the satellite positive
+        else:
+            raise _sat.SatError('HyP3 product has no displacement or unwrapped phase map.')
+        tg = SatTarget.query.filter_by(site_id=s.id).all()
+        m, png, grid = _sat.insar_measure(dpath, got.get('_corr.tif'), g, bb, scale=scale, want_grid=True, cc_path=got.get('_conncomp.tif'))
+        m['targets'] = _sat.grid_targets(grid['mm'], grid['w'], grid['h'], bb, {t.id: (t.lat, t.lon, t.radius_m) for t in tg})
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    burst = d.get('product') == 'burst'
+    _sat_save_obs(s, 'insar', open_.period_from, open_.period_to, {**m, 'reference': d['reference'], 'secondary': d['secondary'], 'track': d.get('track'),
+                                                                  'days': (open_.period_to - open_.period_from).days, 'rule': INSAR_RULE,
+                                                                  'satellite': 'Sentinel-1 burst (ASF HyP3 INSAR_ISCE_BURST 5x1, about 20 m)' if burst
+                                                                  else 'Sentinel-1 (ASF HyP3 INSAR_GAMMA)'}, 0)
+    _sat_save_image(s, 'insar', open_.period_from, open_.period_to, bb, png)
+    _satp_file_image(s, 'insar_grid', open_.period_from, open_.period_to, _sat.grid_pack(grid), ext='bin')
+    d['status'] = 'DONE'
+    return m
+
+
+def _sat_insar(s, force=False):
+    """Ground movement by radar, per run: measure finished jobs (up to SATP_INSAR_PER_RUN), then submit the new burst pairs
+    (back-filling SATP_INSAR_BACKFILL_DAYS on the first run) so the chain of consecutive pairs has no gaps."""
+    if not _sat_insar_on(s) or not _sat.insar_configured():
+        return
+    jobs = _satp_obs(s, 'insar_job', desc=False)
+    open_jobs = [j for j in jobs if _tbt_json(j.data, {}).get('status') in ('SUBMITTED', 'PENDING', 'RUNNING')]
+    done = 0
+    for oj in open_jobs:
+        if done >= (SATP_INSAR_PER_RUN * (3 if force else 1)):
+            break
+        d = _tbt_json(oj.data, {})
+        m = _satp_insar_product(s, oj, d)
+        oj.data = json.dumps(d)
+        db.session.commit()
+        if m is None:
+            continue
+        done += 1
+        big = max(abs(m['p05_mm']), abs(m['p95_mm']))
+        amber_at = max(INSAR_AMBER_MM, 2 * (m.get('noise_mm') or 0))
+        if big >= amber_at:
+            _sat_alert(s, 'ground_movement', f'insar:{s.id}:{oj.period_to.isoformat()}', 'red' if big >= INSAR_RED_MM else 'amber',
+                       f'{s.name}: ground movement up to {big:g} mm in {(oj.period_to - oj.period_from).days} days',
+                       {**{k: v for k, v in m.items() if k != 'targets'}, 'rule': INSAR_RULE,
+                        'check': 'Check survey prisms, piezometers and the structure on the ground with the engineer; apply the TARP.'},
+                       lat=s.centroid_lat, lon=s.centroid_lon, observed=datetime.combine(oj.period_to, datetime.min.time()))
+        db.session.commit()
+    if done:
+        _satp_rate_alerts(s)
+        db.session.commit()
+    # submit new pairs on the burst stack
+    burst_jobs = [(j, _tbt_json(j.data, {})) for j in jobs if _tbt_json(j.data, {}).get('product') == 'burst']
+    ok_jobs = [(j, d) for j, d in burst_jobs if d.get('status') not in ('FAILED', 'STALE')]
+    last_to = max((j.period_to for j, _ in ok_jobs), default=None)
+    if last_to and last_to > datetime.utcnow().date() - timedelta(days=5) and not force:
+        return
+    since = (last_to - timedelta(days=1)) if last_to else datetime.utcnow().date() - timedelta(days=SATP_INSAR_BACKFILL_DAYS)
+    bursts = _sat.asf_bursts(s.centroid_lon, s.centroid_lat, since.strftime('%Y-%m-%dT00:00:00Z'))
+    bid, stack = _sat.burst_track(bursts, s.insar_burst)
+    if not bid:
+        return
+    s.insar_burst = bid
+    pairs = _sat.burst_chain_pairs(stack, last_to.isoformat() if last_to else None, max_pairs=40)
+    have = {(j.period_from, j.period_to) for j, _ in burst_jobs}
+    pairs = [(a, b) for a, b in pairs if (datetime.strptime(a['date'], '%Y-%m-%d').date(), datetime.strptime(b['date'], '%Y-%m-%d').date()) not in have]
+    if not pairs:
+        db.session.commit()
+        return
+    ids = _sat.hyp3_submit_bursts(pairs, f'safetrack-s{s.id}')
+    for (a, b), jid in zip(pairs, ids):
+        _sat_save_obs(s, 'insar_job', datetime.strptime(a['date'], '%Y-%m-%d').date(), datetime.strptime(b['date'], '%Y-%m-%d').date(),
+                      {'job_id': jid, 'status': 'SUBMITTED', 'reference': a['granule'], 'secondary': b['granule'], 'product': 'burst',
+                       'track': {'burst': bid, 'direction': b['direction'], 'path': b['path']}}, 0)
+    db.session.commit()
+
+
+# ---------------------------------------------------------------------------------------------- protected / sensitive areas
+def _satp_zone_dict(z):
+    return {'id': z.id, 'site_id': z.site_id, 'source': z.source, 'osm_id': z.osm_id, 'name': z.name, 'kind': z.kind,
+            'kind_text': _sat.ZONE_KINDS.get(z.kind, z.kind), 'designation': z.designation, 'protect_class': z.protect_class, 'area_ha': z.area_ha,
+            'alert_m': z.alert_m, 'distance_m': None if z.distance_m is None else round(z.distance_m), 'overlap_ha': z.overlap_ha, 'active': bool(z.active),
+            'geometry': _tbt_json(z.geometry, None)}
+
+
+def _satp_zone_measure(s, z):
+    g = _sat_geom(s)
+    zg = json.loads(z.geometry)
+    z.distance_m = round(_sat.geom_distance_m(g, zg), 1)
+    z.overlap_ha = _sat.overlap_ha(g, zg) if z.distance_m == 0 else 0.0
+    z.area_ha = _sat.area_ha(zg)
+
+
+def _satp_zones(s, force=False):
+    now = datetime.utcnow()
+    if not force and s.last_zone_at and s.last_zone_at > now - SATP_ZONES_EVERY:
+        _satp_zone_disturbance(s)
+        return
+    g = _sat_geom(s)
+    found = _sat.osm_protected(_sat.expand(_sat.bbox(g), SATP_ZONE_LOOK_M))
+    old = {z.osm_id: z for z in SatZone.query.filter_by(site_id=s.id, source='osm').all()}
+    seen = set()
+    for a in found:
+        z = old.get(a['osm_id'])
+        if not z:
+            z = SatZone(company_id=s.company_id, site_id=s.id, source='osm', osm_id=a['osm_id'], alert_m=1000)
+            db.session.add(z)
+        z.name, z.kind, z.designation, z.protect_class = a['name'], a['kind'], a['designation'], (a['protect_class'] or None) and str(a['protect_class'])[:10]
+        z.geometry = json.dumps(a['geometry'])
+        _satp_zone_measure(s, z)
+        seen.add(a['osm_id'])
+    for k, z in old.items():
+        if k not in seen:
+            db.session.delete(z)
+    for z in SatZone.query.filter_by(site_id=s.id, source='upload').all():
+        _satp_zone_measure(s, z)
+    db.session.flush()
+    for z in SatZone.query.filter_by(site_id=s.id, active=True).all():
+        if z.distance_m == 0:
+            _sat_alert(s, 'protected_area', f'pa:{s.id}:{z.source}:{z.osm_id or z.id}', 'amber',
+                       f'{s.name} overlaps {z.name} ({_sat.ZONE_KINDS.get(z.kind, z.kind).lower()})',
+                       {'zone': z.name, 'kind': z.kind, 'overlap_ha': z.overlap_ha, 'source': 'OpenStreetMap' if z.source == 'osm' else 'uploaded by your company',
+                        'rule': 'The site boundary touches or overlaps the area.',
+                        'check': 'Confirm the permit allows work there and what conditions apply; record it for lenders (IFC PS6) and the '
+                                 'biodiversity disclosure (GRI 304-1 / ESRS E4). OpenStreetMap boundaries can be out of date: check the official map.'},
+                       lat=s.centroid_lat, lon=s.centroid_lon, observed=now)
+    s.last_zone_at = now
+    db.session.commit()
+    _satp_zone_disturbance(s, force=True)
+
+
+def _satp_zone_disturbance(s, force=False):
+    """Newly disturbed land (latest same-season change map) inside or near each active area."""
+    zones = SatZone.query.filter_by(site_id=s.id, active=True).all()
+    chg = SatObs.query.filter_by(site_id=s.id, kind='change').order_by(SatObs.period_to.desc()).first()
+    if not zones or not chg:
+        return
+    done = SatObs.query.filter_by(site_id=s.id, kind='zone_dist', period_from=chg.period_from, period_to=chg.period_to).first()
+    if done and not force:
+        return
+    im = SatImage.query.filter_by(site_id=s.id, kind='change', period_from=chg.period_from, period_to=chg.period_to).first()
+    png = _satp_read(im) if im else None
+    if not png:
+        return
+    pts, px_ha = _sat.disturbed_pixels(png, json.loads(im.bbox))
+    res = {}
+    for z in zones:
+        zg = json.loads(z.geometry)
+        zb = _sat.expand(_sat.bbox(zg), z.alert_m)
+        n_in = n_near = 0
+        for lon, lat in pts:
+            if not (zb[0] <= lon <= zb[2] and zb[1] <= lat <= zb[3]):
+                continue
+            if _sat.contains(zg, lon, lat):
+                n_in += 1
+            elif _sat.distance_m(zg, lon, lat) <= z.alert_m:
+                n_near += 1
+        res[str(z.id)] = {'name': z.name, 'inside_ha': round(n_in * px_ha, 2), 'near_ha': round(n_near * px_ha, 2), 'within_m': z.alert_m}
+        after = (_tbt_json(chg.data, {}).get('after') or [None, chg.period_to.isoformat()])
+        if n_in * px_ha >= 0.5 or n_near * px_ha >= 1.0:
+            inside = n_in * px_ha >= 0.5
+            ha = round((n_in if inside else n_near) * px_ha, 1)
+            _sat_alert(s, 'protected_area', f'pad:{s.id}:{z.id}:{chg.period_to.isoformat()}', 'red' if inside else 'amber',
+                       f'{ha:g} ha newly disturbed {"inside" if inside else f"within {z.alert_m} m of"} {z.name}',
+                       {'zone': z.name, 'kind': z.kind, 'inside_ha': res[str(z.id)]['inside_ha'], 'near_ha': res[str(z.id)]['near_ha'],
+                        'period': [_tbt_json(chg.data, {}).get('before', [None])[0], after[1]],
+                        'rule': 'Vegetation that became bare ground between the same season a year apart (Sentinel-2), inside the area or within '
+                                f'{z.alert_m} m of it; from 0.5 ha inside, 1 ha near.',
+                        'check': 'Find out whose work it is (yours, a contractor, artisanal mining, farming). If it is yours, check the permit and the '
+                                 'biodiversity management plan; report it to the regulator if required.'},
+                       lat=s.centroid_lat, lon=s.centroid_lon, observed=datetime.combine(chg.period_to, datetime.min.time()))
+    _sat_save_obs(s, 'zone_dist', chg.period_from, chg.period_to, {'zones': res, 'change_obs': chg.id}, 0)
+    db.session.commit()
+
+
+# ---------------------------------------------------------------------------------------------- emissions: methane, slicks
+def _satp_emissions(s, force=False):
+    now = datetime.utcnow()
+    ch4, slk = _satp_on(s, 'methane'), _satp_on(s, 'slick')
+    if not (ch4 or slk):
+        return
+    if not force and s.last_emis_at and s.last_emis_at > now - SATP_EMIS_EVERY:
+        return
+    g, bb = _sat_area_box(s)
+    today = now.date()
+    errs = []
+    if ch4:
+        try:
+            _satp_methane(s, g, bb, today)
+        except _sat.SatError as e:
+            db.session.rollback()
+            errs.append(f'methane: {e}')
+    if slk:
+        try:
+            _satp_slick(s, g, bb, today)
+        except _sat.SatError as e:
+            db.session.rollback()
+            errs.append(f'slick: {e}')
+    s = db.session.get(SatSite, s.id)
+    s.last_emis_at = now
+    db.session.commit()
+    if errs:
+        raise _sat.SatError('; '.join(errs))
+
+
+def _satp_methane(s, g, bb, today):
+    dates = _sat.sh_catalog_dates(bb, today - timedelta(days=20), today, max_cloud=30)
+    done = {o.period_to.isoformat() for o in _satp_obs(s, 'methane', 20)}
+    day = next((d['date'] for d in dates if d['date'] not in done), None)
+    if not day:
+        return
+    d0 = datetime.strptime(day, '%Y-%m-%d').date()
+    w, h, res, _p = _sat.grid(bb, min_res=20)
+    tp, rp, pu = _sat.s2_methane(bb, w, h, day, d0 - timedelta(days=120), d0 - timedelta(days=10))
+    out, ov = _sat.methane_detect(tp, rp, bb, g)
+    near = [p for p in out.get('plumes') or [] if (p.get('distance_m') or 0) <= 2000]
+    wind = None
+    if near:
+        try:
+            wind = _sat.om_wind_at(s.centroid_lat, s.centroid_lon, f'{day}T10:00')
+        except _sat.SatError:
+            wind = None
+    _sat_save_obs(s, 'methane', d0, d0, {**out, 'day': day, 'reference': [(d0 - timedelta(days=120)).isoformat(), (d0 - timedelta(days=10)).isoformat()],
+                                        'res_m': res, 'wind': wind, 'satellite': 'Sentinel-2 L2A bands 11 and 12', 'method': CH4_METHOD}, pu)
+    if ov:
+        _sat_save_image(s, 'methane', d0, d0, bb, ov)
+    if near and out.get('usable'):
+        p = near[0]
+        where = 'inside the site' if not p.get('distance_m') else f'{p["distance_m"] / 1000:.1f} km from the boundary'
+        _sat_alert(s, 'methane', f'ch4:{s.id}:{day}', 'amber', f'{s.name}: possible methane plume {where} ({day})',
+                   {'plumes': near, 'wind': wind, 'day': day, 'rule': CH4_METHOD,
+                    'check': 'Possible plume, not a confirmed leak. Send a leak survey (gas detector or optical gas imaging camera) to that spot: '
+                             'wellheads, compressors, tanks, flares not lit, digesters, landfill cells. Record the result on the alert.'},
+                   lat=p['lat'], lon=p['lon'], observed=datetime.combine(d0, datetime.min.time()))
+    db.session.commit()
+
+
+CH4_METHOD = ('Sentinel-2 bands 12 / 11 ratio on the newest clear pass against the median of passes 10-120 days earlier, both normalised by the scene '
+              '(multi-band multi-pass method). A patch at least 4% (and 4x the scene noise) darker, of 8 or more 20 m pixels, is a possible plume. '
+              'Sentinel-2 only sees very large sources (published detection limits of the order of a tonne of methane an hour). Surface changes, '
+              'cloud edges and wet ground can look the same: verify on the ground.')
+SLICK_METHOD = ('Sentinel-1 radar (VV) on the newest pass: patches of open water at least 6 dB darker than the median of the water in the scene, '
+                'from 2 ha. Look-alikes: calm water (wind under 3 m/s), rain cells, algae films and wind shadow behind land. Verify by boat, drone or '
+                'shore patrol.')
+
+
+def _satp_slick(s, g, bb, today):
+    dates = _sat.sh_catalog_dates(bb, today - timedelta(days=12), today, collection='sentinel-1-grd')
+    done = {o.period_to.isoformat() for o in _satp_obs(s, 'slick', 20)}
+    pick = next((d for d in dates if d['date'] not in done), None)
+    if not pick:
+        return
+    day = pick['date']
+    d0 = datetime.strptime(day, '%Y-%m-%d').date()
+    w, h, res, _p = _sat.grid(bb, min_res=20)
+    m0 = _sat_month(today)
+    wm = SatImage.query.filter_by(site_id=s.id, kind='wmask', period_from=m0).first()
+    raw = _satp_read(wm) if wm else None
+    pu = 0.0
+    if raw:
+        cls = Image.open(io.BytesIO(raw)).convert('L')
+    else:
+        cls, pu = _sat.s2_classes(bb, w, h, today - timedelta(days=90), today)
+        _satp_file_image(s, 'wmask', m0, _sat_month_end(m0), _sat.png_bytes(cls))
+    vv, pu2 = _sat.s1_vv_day(bb, w, h, day)
+    wind = None
+    try:
+        wind = _sat.om_wind_at(s.centroid_lat, s.centroid_lon, pick['time'])
+    except _sat.SatError:
+        pass
+    out, ov = _sat.slick_detect(vv, cls, bb, g)
+    spd = (wind or {}).get('speed_ms')
+    out['wind'] = wind
+    out['conditions'] = ('too_calm' if isinstance(spd, (int, float)) and spd < 3 else 'too_windy' if isinstance(spd, (int, float)) and spd > 12 else 'ok')
+    _sat_save_obs(s, 'slick', d0, d0, {**out, 'day': day, 'time': pick['time'], 'res_m': res, 'satellite': 'Sentinel-1 GRD (VV)', 'method': SLICK_METHOD}, pu + pu2)
+    if ov:
+        _sat_save_image(s, 'slick', d0, d0, bb, ov)
+    if out['slicks'] and out['conditions'] == 'ok':
+        sl = out['slicks'][0]
+        where = 'at the site' if not sl.get('distance_m') else f'{sl["distance_m"] / 1000:.1f} km from the boundary'
+        _sat_alert(s, 'oil_slick', f'slick:{s.id}:{day}', 'amber', f'{s.name}: possible oil slick {sl["area_ha"]:g} ha {where} ({day})',
+                   {'slicks': out['slicks'], 'wind': wind, 'day': day, 'rule': SLICK_METHOD,
+                    'check': 'Check transfers, pipelines, tank drains, ships at berth and outfalls for a release; send a patrol to the spot; follow the '
+                             'oil spill contingency plan and report to the regulator if oil is confirmed.'},
+                   lat=sl['lat'], lon=sl['lon'], observed=datetime.combine(d0, datetime.min.time()))
+    db.session.commit()
+
+
+# ---------------------------------------------------------------------------------------------- flares and fires
+def _satp_heat_dict(h, flare=None):
+    return {'id': h.id, 'site_id': h.site_id, 'name': h.name, 'kind': h.kind, 'kind_text': SATP_HEAT_KINDS.get(h.kind, h.kind), 'lat': h.lat, 'lon': h.lon,
+            'radius_m': h.radius_m, 'auto': bool(h.auto), 'first_seen': h.first_seen.isoformat() if h.first_seen else None,
+            'last_seen': h.last_seen.isoformat() if h.last_seen else None, 'flare': flare}
+
+
+def _satp_heat_match(heats, lat, lon):
+    best = None
+    for h in heats:
+        dist = _sat.haversine_m(lat, lon, h.lat, h.lon)
+        if dist <= h.radius_m and (best is None or dist < best[1]):
+            best = (h, dist)
+    return best[0] if best else None
+
+
+def _satp_heat_log(s, h, f):
+    """Add a hotspot to the day's flare record; returns the day's record for the source."""
+    try:
+        day = datetime.strptime(f['date'], '%Y-%m-%d').date()
+    except (TypeError, ValueError):
+        return None
+    o = SatObs.query.filter_by(site_id=s.id, kind='heat', period_from=day, period_to=day).first()
+    d = _tbt_json(o.data, {}) if o else {}
+    rec = d.setdefault(str(h.id), {'n': 0, 'frp_max': 0.0, 'frp_sum': 0.0, 'times': []})
+    tkey = f'{f.get("time")}:{round(f["lat"], 3)}:{round(f["lon"], 3)}'
+    if tkey in rec['times']:
+        return None
+    rec['times'] = (rec['times'] + [tkey])[-40:]
+    rec['n'] += 1
+    frp = f.get('frp_mw') or 0.0
+    rec['frp_max'] = round(max(rec['frp_max'], frp), 1)
+    rec['frp_sum'] = round(rec['frp_sum'] + frp, 1)
+    _sat_save_obs(s, 'heat', day, day, d, 0)
+    h.first_seen = min(h.first_seen or day, day)
+    h.last_seen = max(h.last_seen or day, day)
+    return rec
+
+
+def _satp_flare_series(s, h, days=90):
+    since = datetime.utcnow().date() - timedelta(days=days)
+    out = []
+    for o in SatObs.query.filter(SatObs.site_id == s.id, SatObs.kind == 'heat', SatObs.period_to >= since).order_by(SatObs.period_to).all():
+        r = _tbt_json(o.data, {}).get(str(h.id))
+        if r:
+            out.append({'date': o.period_to.isoformat(), 'n': r['n'], 'frp_max': r['frp_max']})
+    return out
+
+
+def _sat_fires(s):
+    """FIRMS hotspots near the site. Hotspots at a confirmed heat source are logged as flaring (alert only for an emergency
+    flare or unusual intensity); the rest are fire alerts. Places with hotspots on 3+ days in 30 days become suggested
+    heat sources at oil and gas, chemical, plant and mine sites."""
+    g = _sat_geom(s)
+    bb = _sat.expand(_sat.bbox(g), (s.fire_km or 5) * 1000)
+    fires = _sat.firms_fires(bb, days=2)
+    heats = SatHeat.query.filter_by(site_id=s.id).all()
+    n = 0
+    for f in fires:
+        d = _sat.distance_m(g, f['lon'], f['lat'])
+        if d > (s.fire_km or 5) * 1000:
+            continue
+        try:
+            obs = datetime.strptime(f'{f["date"]} {f["time"]}', '%Y-%m-%d %H%M')
+        except (TypeError, ValueError):
+            obs = None
+        h = _satp_heat_match(heats, f['lat'], f['lon'])
+        if h and h.kind in ('routine_flare', 'emergency_flare', 'process_heat', 'other'):
+            rec = _satp_heat_log(s, h, f)
+            if rec is None:
+                continue
+            if h.kind == 'emergency_flare':
+                _sat_alert(s, 'flare', f'flare:{h.id}:{f["date"]}', 'amber', f'{s.name}: {h.name} (emergency flare) lit on {f["date"]}',
+                           {**f, 'source': h.name, 'rule': 'A hotspot at a flare you marked as emergency / non-routine.',
+                            'check': 'Find the cause (trip, upset, blowdown); record the volume flared and the reason for the flaring report.'},
+                           lat=f['lat'], lon=f['lon'], observed=obs)
+            else:
+                hist = sorted(x['frp_max'] for x in _satp_flare_series(s, h, 60) if x['date'] != f['date'] and x['frp_max'])
+                if len(hist) >= 5 and (f.get('frp_mw') or 0) >= 3 * hist[len(hist) // 2] and (f.get('frp_mw') or 0) >= 10:
+                    _sat_alert(s, 'flare', f'flareup:{h.id}:{f["date"]}', 'amber',
+                               f'{s.name}: unusual flaring at {h.name} ({f["frp_mw"]:g} MW, usually {hist[len(hist) // 2]:g} MW)',
+                               {**f, 'source': h.name, 'usual_frp_mw': hist[len(hist) // 2],
+                                'rule': 'Fire radiative power at least 3x the median daily maximum of the last 60 days (and 10 MW).',
+                                'check': 'Check for a process upset or high flaring rate; record the reason and the volume for the flaring report.'},
+                               lat=f['lat'], lon=f['lon'], observed=obs)
+            continue
+        if h:                      # unconfirmed recurring source: log it and still alert
+            _satp_heat_log(s, h, f)
+        where = 'inside the site' if d == 0 else f'{d / 1000:.1f} km from the boundary'
+        a = _sat_alert(s, 'fire', f'fire:{s.id}:{f["date"]}:{f["time"]}:{f["lat"]:.3f}:{f["lon"]:.3f}', 'red' if d <= 1000 else 'amber',
+                       f'{s.name}: fire detected {where}' + (f' (at {h.name}: confirm what it is)' if h else ''),
+                       {**f, 'distance_m': round(d), 'rule': f'Hotspots within {s.fire_km:g} km; red within 1 km or inside.',
+                        'check': 'Confirm with the site; check fuel stores, explosives magazines, vegetation and evacuation routes. If it is a flare or '
+                                 'kiln, mark it as a heat source so it is logged as flaring instead.'},
+                       lat=f['lat'], lon=f['lon'], observed=obs)
+        n += 1 if a else 0
+    if s.kind in ('oil_gas', 'chemical', 'plant', 'mine', 'port'):
+        since = datetime.utcnow() - timedelta(days=30)
+        pts = []
+        for a in SatAlert.query.filter(SatAlert.site_id == s.id, SatAlert.kind == 'fire', SatAlert.detected_at >= since).all():
+            if a.lat is not None and _sat.distance_m(g, a.lon, a.lat) <= 1000:
+                pts.append((a.lat, a.lon, (a.observed_at or a.detected_at).date().isoformat()))
+        for k, spot in enumerate(_sat.recurring_spots(pts)):
+            if _satp_heat_match(heats, spot['lat'], spot['lon']):
+                continue
+            h = SatHeat(company_id=s.company_id, site_id=s.id, name=f'Recurring heat source {len(heats) + 1}', kind='unconfirmed', lat=spot['lat'],
+                        lon=spot['lon'], radius_m=400, auto=True, first_seen=datetime.strptime(spot['first'], '%Y-%m-%d').date(),
+                        last_seen=datetime.strptime(spot['last'], '%Y-%m-%d').date())
+            db.session.add(h)
+            heats.append(h)
+    s.last_fire_at = datetime.utcnow()
+    db.session.commit()
+    return n
+
+
+def _satp_heat_backfill(site_id, heat_id):
+    """Log the last 60 days of hotspots at a heat source (FIRMS NRT, 5-day calls)."""
+    s, h = db.session.get(SatSite, site_id), db.session.get(SatHeat, heat_id)
+    if not s or not h or not _sat.configured()['firms']:
+        return 0
+    bb = _sat.point_box(h.lat, h.lon, h.radius_m + 200)
+    n = 0
+    day = datetime.utcnow().date()
+    for k in range(12):
+        end = day - timedelta(days=5 * k)
+        for f in _sat.firms_day(bb, end.isoformat()):
+            if _sat.haversine_m(f['lat'], f['lon'], h.lat, h.lon) <= h.radius_m and _satp_heat_log(s, h, f):
+                n += 1
+        db.session.commit()
+    return n
+
+
+def _satp_async(fn, *args):
+    if os.environ.get('SAT_SYNC') == '1':
+        return fn(*args)
+
+    def go():
+        with app.app_context():
+            try:
+                fn(*args)
+            except Exception as e:
+                logger.error(f'satellite pro task: {e}')
+            finally:
+                db.session.remove()
+    threading.Thread(target=go, daemon=True).start()
+    return 'started'
+
+
+# ---------------------------------------------------------------------------------------------- yearly history
+SATP_MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
+
+
+def _satp_history_month(s):
+    """Last month of the yearly 3-month window: the site setting, else the month whose window had the clearest view."""
+    if s.history_month:
+        return s.history_month
+    best = {}
+    for o in _satp_obs(s, 'land', 24):
+        d = _tbt_json(o.data, {})
+        c = (d.get('inside') or {}).get('clear_pct')
+        if isinstance(c, (int, float)):
+            best.setdefault(o.period_to.month, []).append(c)
+    if best:
+        return max(best, key=lambda m: sum(best[m]) / len(best[m]))
+    return 1
+
+
+def _satp_season(m):
+    return '-'.join(SATP_MONTHS[(m - 1 - k) % 12] for k in (2, 0))
+
+
+def _satp_history(s, force=False):
+    now = datetime.utcnow()
+    today = now.date()
+    m = _satp_history_month(s)
+    have = {o.period_to.year: o for o in _satp_obs(s, 'year')}
+    want = []
+    for y in range(SATP_HISTORY_FROM, today.year + 1):
+        end = _sat_month_end(_xdate(y, m, 1))
+        if end > today - timedelta(days=3):
+            continue
+        o = have.get(y)
+        if o and (o.period_to.month == m) and not force:
+            continue
+        want.append((y, _sat_month(_xdate(y, m, 1), -2), end))
+    if not want:
+        return
+    if not force and s.last_history_at and s.last_history_at > now - timedelta(days=1) and len(want) < 2:
+        return
+    g, bb = _sat_area_box(s)
+    w, h, res, pxha = _sat.grid(bb, min_res=20)
+    msk = _sat.mask(g, bb, w, h)
+    w2, h2, _r2, _p2 = _sat.grid(bb, min_res=10)
+    for y, d_from, d_to in want:
+        old = have.get(y)
+        if old and old.period_to != d_to:        # season changed: replace the year
+            for im in SatImage.query.filter(SatImage.site_id == s.id, SatImage.kind.in_(('hist_raw', 'hist_cls', 'hist_rgb')),
+                                            SatImage.period_from == old.period_from, SatImage.period_to == old.period_to).all():
+                db.session.delete(im)
+            db.session.delete(old)
+            db.session.flush()
+        cls, pu = _sat.s2_classes(bb, w, h, d_from, d_to)
+        areas = _sat.class_areas(cls, msk, pxha)
+        rgb, pu2 = _sat.s2_truecolor(bb, w2, h2, d_from, d_to)
+        _satp_file_image(s, 'hist_raw', d_from, d_to, _sat.png_bytes(cls))
+        _sat_save_image(s, 'hist_cls', d_from, d_to, bb, _sat.classes_png(cls))
+        _sat_save_image(s, 'hist_rgb', d_from, d_to, bb, rgb)
+        _sat_save_obs(s, 'year', d_from, d_to, {'year': y, 'season': _satp_season(m), 'res_m': res, **areas, 'satellite': 'Sentinel-2 L2A',
+                                                'method': 'median of cloud-free passes in the 3-month window'}, pu + pu2)
+        db.session.commit()
+    s = db.session.get(SatSite, s.id)
+    s.last_history_at = now
+    db.session.commit()
+
+
+def _satp_history_dict(s):
+    obs = _satp_obs(s, 'year', desc=False)
+    imgs = {}
+    for im in SatImage.query.filter(SatImage.site_id == s.id, SatImage.kind.in_(('hist_cls', 'hist_rgb'))).all():
+        imgs[(im.kind, im.period_to)] = {'id': im.id, 'bbox': json.loads(im.bbox)}
+    years, prev = [], None
+    for o in obs:
+        d = _tbt_json(o.data, {})
+        i = d.get('inside') or {}
+        row = {'year': d.get('year'), 'season': d.get('season'), 'from': o.period_from.isoformat(), 'to': o.period_to.isoformat(), 'bare': i.get('bare'),
+               'sparse': i.get('sparse'), 'dense': i.get('dense'), 'water': i.get('water'), 'clear_pct': i.get('clear_pct'),
+               'out_bare': (d.get('outside') or {}).get('bare'), 'out_dense': (d.get('outside') or {}).get('dense'),
+               'rgb': imgs.get(('hist_rgb', o.period_to)), 'classes': imgs.get(('hist_cls', o.period_to)), 'pu': round(o.pu or 0, 1)}
+        reliable = (i.get('clear_pct') or 0) >= SATX_CLEAR_MIN
+        if prev and reliable and prev['reliable'] and prev['bare']:
+            row['bare_change_pct'] = round(100 * ((i.get('bare') or 0) - prev['bare']) / prev['bare'], 1)
+        row['reliable'] = reliable
+        years.append(row)
+        prev = row
+    rel = [y for y in years if y['reliable'] and y['bare'] is not None]
+    trend = None
+    if len(rel) >= 3:
+        t = _satx_trend([(y['year'], y['bare']) for y in rel])
+        if t:
+            trend = {'ha_per_year': round(t['slope'], 2), 'r2': round(t['r2'], 2), 'years_used': t['n']}
+    return {'years': years, 'trend': trend, 'season_month': _satp_history_month(s), 'season': _satp_season(_satp_history_month(s)),
+            'from_year': SATP_HISTORY_FROM, 'clear_min': SATX_CLEAR_MIN}
+
+
+# ---------------------------------------------------------------------------------------------- routes
+def _satp_site_or_404(user, sid):
+    s = _sat_get_site(user, sid)
+    return s
+
+
+@app.route('/api/satellite/sites/<int:sid>/pro', methods=['GET'])
+@jwt_required
+@limiter.limit('60 per minute')
+def satp_site_route(sid):
+    user, err = _esgx_user()
+    if err:
+        return err
+    s = _sat_get_site(user, sid)
+    if not s:
+        return jsonify({'success': False, 'error': 'Site not found.'}), 404
+    fc = _satp_obs(s, 'rain_fc', 1)
+    flood = _tbt_json(fc[0].data, {}) if fc else None
+    zones = [_satp_zone_dict(z) for z in SatZone.query.filter_by(site_id=s.id).order_by(SatZone.distance_m.asc().nullslast(), SatZone.name).all()]
+    zd = _satp_obs(s, 'zone_dist', 1)
+    heats = SatHeat.query.filter_by(site_id=s.id).order_by(SatHeat.name).all()
+    since = datetime.utcnow().date() - timedelta(days=365)
+    flare_days = {}
+    for o in SatObs.query.filter(SatObs.site_id == s.id, SatObs.kind == 'heat', SatObs.period_to >= since).all():
+        for hid, r in _tbt_json(o.data, {}).items():
+            flare_days.setdefault(hid, {})[o.period_to.strftime('%Y-%m')] = flare_days.get(hid, {}).get(o.period_to.strftime('%Y-%m'), 0) + 1
+    heat_rows = []
+    for h in heats:
+        ser = _satp_flare_series(s, h, 90)
+        frps = sorted(x['frp_max'] for x in ser if x['frp_max'])
+        heat_rows.append(_satp_heat_dict(h, {'days_90': len(ser), 'series': ser, 'median_frp_mw': frps[len(frps) // 2] if frps else None,
+                                             'days_by_month': [{'month': k, 'days': v} for k, v in sorted(flare_days.get(str(h.id), {}).items())]}))
+    imgs = {}
+    for im in SatImage.query.filter(SatImage.site_id == s.id, SatImage.kind.in_(('methane', 'slick'))).order_by(SatImage.period_to).all():
+        imgs[(im.kind, im.period_to)] = {'id': im.id, 'bbox': json.loads(im.bbox)}
+    emis = {}
+    for k in ('methane', 'slick'):
+        rows = []
+        for o in _satp_obs(s, k, 12):
+            d = _tbt_json(o.data, {})
+            d['image'] = imgs.get((k, o.period_to))
+            rows.append({'day': o.period_to.isoformat(), 'pu': round(o.pu or 0, 1), 'data': d})
+        emis[k] = rows
+    try:
+        insar = _satp_insar_summary(s) if _sat_insar_on(s) else None
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f'insar summary {s.id}: {e}')
+        insar = None
+    jobs = [_tbt_json(o.data, {}) for o in _satp_obs(s, 'insar_job', 60)]
+    js = {}
+    for j in jobs:
+        js[j.get('status') or '?'] = js.get(j.get('status') or '?', 0) + 1
+    return jsonify({'success': True, 'data': {
+        'site': _sat_site_dict(s, brief=True), 'flood': flood, 'insar': insar, 'insar_jobs': js, 'zones': zones,
+        'zone_disturbance': _tbt_json(zd[0].data, {}) if zd else None, 'heat': heat_rows, 'emissions': emis, 'history': _satp_history_dict(s),
+        'options': {'target_kinds': SATP_TARGET_KINDS, 'heat_kinds': SATP_HEAT_KINDS, 'zone_kinds': _sat.ZONE_KINDS, 'months': SATP_MONTHS,
+                    'runoff_default': SATP_RUNOFF_DEFAULT.get(s.kind, 0.5), 'insar_rate_default': SATP_INSAR_RATE_DEFAULT},
+        'methods': {'methane': CH4_METHOD, 'slick': SLICK_METHOD, 'insar': INSAR_RULE},
+        'configured': _sat.configured(), 'attribution': {**SAT_ATTRIB, **SATP_ATTRIB}}}), 200
+
+
+@app.route('/api/satellite/sites/<int:sid>/targets', methods=['POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def satp_targets_route(sid):
+    user, err = _esgx_user()
+    if err:
+        return err
+    s = _sat_get_site(user, sid)
+    if not s:
+        return jsonify({'success': False, 'error': 'Site not found.'}), 404
+    if SatTarget.query.filter_by(site_id=s.id).count() >= 50:
+        return jsonify({'success': False, 'error': 'Up to 50 points per site.'}), 400
+    t = SatTarget(company_id=s.company_id, site_id=s.id, created_by=user.id)
+    try:
+        _satp_target_apply(s, t, _in_body())
+    except ValueError as ex:
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    db.session.add(t)
+    db.session.flush()
+    _esgx_log(user, 'sat_target', t.id, 'create', f'Ground movement point "{t.name}" at {s.name}')
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'id': t.id}}), 201
+
+
+def _satp_target_apply(s, t, d):
+    t.name = _rc_text(d.get('name'), 120)
+    if len(t.name or '') < 2:
+        raise ValueError('Name the point (for example: Tank T-101, Quay wall berth 3).')
+    t.kind = d.get('kind') if d.get('kind') in SATP_TARGET_KINDS else 'other'
+    t.lat = _gx_num(d.get('lat'), 'the latitude', -90, 90)
+    t.lon = _gx_num(d.get('lon'), 'the longitude', -180, 180)
+    t.radius_m = int(_gx_num(d.get('radius_m', 40), 'the radius (m)', 10, 500))
+    t.rate_alert_mm_yr = _gx_num(d.get('rate_alert_mm_yr'), 'the alert rate (mm/year)', 2, 500, allow_none=True)
+    g, bb = _sat_area_box(s)
+    if not (bb[0] <= t.lon <= bb[2] and bb[1] <= t.lat <= bb[3]):
+        raise ValueError('The point must be inside the watched area of the site (the dashed box on the map).')
+
+
+@app.route('/api/satellite/targets/<int:tid>', methods=['PUT', 'DELETE'])
+@jwt_required
+@limiter.limit('60 per minute')
+def satp_target_route(tid):
+    user, err = _esgx_user()
+    if err:
+        return err
+    t = db.session.get(SatTarget, tid)
+    if not t or t.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Point not found.'}), 404
+    s = db.session.get(SatSite, t.site_id)
+    if request.method == 'DELETE':
+        _esgx_log(user, 'sat_target', t.id, 'delete', f'Ground movement point "{t.name}" deleted')
+        db.session.delete(t)
+        db.session.commit()
+        return jsonify({'success': True}), 200
+    try:
+        _satp_target_apply(s, t, {**{'name': t.name, 'kind': t.kind, 'lat': t.lat, 'lon': t.lon, 'radius_m': t.radius_m,
+                                     'rate_alert_mm_yr': t.rate_alert_mm_yr}, **_in_body()})
+    except ValueError as ex:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    for o in _satp_obs(s, 'insar'):        # moved or resized: measure again from the grids
+        d = _tbt_json(o.data, {})
+        if str(t.id) in (d.get('targets') or {}):
+            d['targets'].pop(str(t.id))
+            o.data = json.dumps(d)
+    _esgx_log(user, 'sat_target', t.id, 'update', f'Ground movement point "{t.name}" changed')
+    db.session.commit()
+    return jsonify({'success': True}), 200
+
+
+@app.route('/api/satellite/sites/<int:sid>/zones', methods=['POST'])
+@jwt_required
+@limiter.limit('30 per minute')
+def satp_zones_route(sid):
+    user, err = _esgx_user()
+    if err:
+        return err
+    s = _sat_get_site(user, sid)
+    if not s:
+        return jsonify({'success': False, 'error': 'Site not found.'}), 404
+    if SatZone.query.filter_by(site_id=s.id, source='upload').count() >= 30:
+        return jsonify({'success': False, 'error': 'Up to 30 uploaded areas per site.'}), 400
+    d = _in_body()
+    z = SatZone(company_id=s.company_id, site_id=s.id, source='upload', created_by=user.id)
+    try:
+        z.name = _rc_text(d.get('name'), 160)
+        if len(z.name or '') < 2:
+            raise ValueError('Name the area.')
+        z.kind = d.get('kind') if d.get('kind') in _sat.ZONE_KINDS else 'other'
+        z.alert_m = int(_gx_num(d.get('alert_m', 1000), 'the alert distance (m)', 0, 20000))
+        src = d.get('geometry') if d.get('geometry') is not None else (d.get('kml') or d.get('geojson'))
+        if not src:
+            raise ValueError('Upload the area as GeoJSON or KML, or draw it on the map.')
+        if isinstance(src, str) and len(src) > 3_000_000:
+            raise ValueError('The file is too big (3 MB max).')
+        try:
+            zg = _sat.parse_geometry(src)
+        except _sat.SatError as e:
+            raise ValueError(str(e))
+        z.geometry = json.dumps(zg)
+        _satp_zone_measure(s, z)
+    except ValueError as ex:
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    db.session.add(z)
+    db.session.flush()
+    _esgx_log(user, 'sat_zone', z.id, 'create', f'Sensitive area "{z.name}" added at {s.name}')
+    db.session.commit()
+    return jsonify({'success': True, 'data': _satp_zone_dict(z)}), 201
+
+
+@app.route('/api/satellite/zones/<int:zid>', methods=['PUT', 'DELETE'])
+@jwt_required
+@limiter.limit('60 per minute')
+def satp_zone_route(zid):
+    user, err = _esgx_user()
+    if err:
+        return err
+    z = db.session.get(SatZone, zid)
+    if not z or z.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Area not found.'}), 404
+    if request.method == 'DELETE':
+        if z.source != 'upload':
+            return jsonify({'success': False, 'error': 'Areas from OpenStreetMap cannot be deleted: switch them off instead.'}), 400
+        _esgx_log(user, 'sat_zone', z.id, 'delete', f'Sensitive area "{z.name}" deleted')
+        db.session.delete(z)
+        db.session.commit()
+        return jsonify({'success': True}), 200
+    d = _in_body()
+    try:
+        if 'alert_m' in d:
+            z.alert_m = int(_gx_num(d.get('alert_m'), 'the alert distance (m)', 0, 20000))
+        if 'active' in d:
+            z.active = bool(d.get('active'))
+        if z.source == 'upload':
+            if d.get('name'):
+                z.name = _rc_text(d.get('name'), 160)
+            if d.get('kind') in _sat.ZONE_KINDS:
+                z.kind = d['kind']
+    except ValueError as ex:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    _esgx_log(user, 'sat_zone', z.id, 'update', f'Sensitive area "{z.name}": alert within {z.alert_m} m, {"on" if z.active else "off"}')
+    db.session.commit()
+    return jsonify({'success': True, 'data': _satp_zone_dict(z)}), 200
+
+
+@app.route('/api/satellite/sites/<int:sid>/heat', methods=['POST'])
+@jwt_required
+@limiter.limit('30 per minute')
+def satp_heats_route(sid):
+    user, err = _esgx_user()
+    if err:
+        return err
+    s = _sat_get_site(user, sid)
+    if not s:
+        return jsonify({'success': False, 'error': 'Site not found.'}), 404
+    if SatHeat.query.filter_by(site_id=s.id).count() >= 30:
+        return jsonify({'success': False, 'error': 'Up to 30 heat sources per site.'}), 400
+    h = SatHeat(company_id=s.company_id, site_id=s.id, created_by=user.id, auto=False)
+    try:
+        _satp_heat_apply(h, _in_body())
+    except ValueError as ex:
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    db.session.add(h)
+    db.session.flush()
+    _esgx_log(user, 'sat_heat', h.id, 'create', f'Heat source "{h.name}" ({h.kind}) at {s.name}')
+    db.session.commit()
+    _satp_async(_satp_heat_backfill, s.id, h.id)
+    return jsonify({'success': True, 'data': _satp_heat_dict(h)}), 201
+
+
+def _satp_heat_apply(h, d):
+    h.name = _rc_text(d.get('name'), 120)
+    if len(h.name or '') < 2:
+        raise ValueError('Name the heat source (for example: HP flare, LP flare, kiln 2).')
+    if d.get('kind') not in SATP_HEAT_KINDS:
+        raise ValueError('Choose what the heat source is.')
+    h.kind = d['kind']
+    h.lat = _gx_num(d.get('lat'), 'the latitude', -90, 90)
+    h.lon = _gx_num(d.get('lon'), 'the longitude', -180, 180)
+    h.radius_m = int(_gx_num(d.get('radius_m', 400), 'the radius (m)', 100, 2000))
+
+
+@app.route('/api/satellite/heat/<int:hid>', methods=['PUT', 'DELETE'])
+@jwt_required
+@limiter.limit('60 per minute')
+def satp_heat_route(hid):
+    user, err = _esgx_user()
+    if err:
+        return err
+    h = db.session.get(SatHeat, hid)
+    if not h or h.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Heat source not found.'}), 404
+    if request.method == 'DELETE':
+        _esgx_log(user, 'sat_heat', h.id, 'delete', f'Heat source "{h.name}" deleted')
+        db.session.delete(h)
+        db.session.commit()
+        return jsonify({'success': True}), 200
+    before = h.kind
+    try:
+        _satp_heat_apply(h, {**{'name': h.name, 'kind': h.kind, 'lat': h.lat, 'lon': h.lon, 'radius_m': h.radius_m}, **_in_body()})
+    except ValueError as ex:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    h.auto = False
+    _esgx_log(user, 'sat_heat', h.id, 'update', f'Heat source "{h.name}": {before} -> {h.kind}')
+    db.session.commit()
+    if before == 'unconfirmed' and h.kind != 'unconfirmed':
+        _satp_async(_satp_heat_backfill, h.site_id, h.id)
+    return jsonify({'success': True, 'data': _satp_heat_dict(h)}), 200
+
+
+@app.route('/api/satellite/sites/<int:sid>/history/compare', methods=['GET'])
+@jwt_required
+@limiter.limit('30 per minute')
+def satp_history_compare_route(sid):
+    user, err = _esgx_user()
+    if err:
+        return err
+    s = _sat_get_site(user, sid)
+    if not s:
+        return jsonify({'success': False, 'error': 'Site not found.'}), 404
+    ya, yb = _rc_int(request.args.get('a'), 2000, 2100), _rc_int(request.args.get('b'), 2000, 2100)
+    if not ya or not yb or ya >= yb:
+        return jsonify({'success': False, 'error': 'Choose an earlier and a later year.'}), 400
+    obs = {_tbt_json(o.data, {}).get('year'): o for o in _satp_obs(s, 'year')}
+    oa, ob = obs.get(ya), obs.get(yb)
+    if not oa or not ob:
+        return jsonify({'success': False, 'error': 'Build the history for both years first.'}), 400
+    ra = SatImage.query.filter_by(site_id=s.id, kind='hist_raw', period_from=oa.period_from, period_to=oa.period_to).first()
+    rb = SatImage.query.filter_by(site_id=s.id, kind='hist_raw', period_from=ob.period_from, period_to=ob.period_to).first()
+    ba, bb_ = _satp_read(ra) if ra else None, _satp_read(rb) if rb else None
+    if not ba or not bb_:
+        return jsonify({'success': False, 'error': 'The yearly pictures are missing: build the history again.'}), 400
+    ia, ib = Image.open(io.BytesIO(ba)).convert('L'), Image.open(io.BytesIO(bb_)).convert('L')
+    if ia.size != ib.size:
+        ib = ib.resize(ia.size, Image.NEAREST)
+    g, bb = _sat_area_box(s)
+    w, h = ia.size
+    lat = (bb[1] + bb[3]) / 2
+    pxha = ((bb[2] - bb[0]) * 111320 * math.cos(math.radians(lat)) / w) * ((bb[3] - bb[1]) * 110574 / h) / 1e4
+    res, png = _sat.change(ia, ib, _sat.mask(g, bb, w, h), pxha)
+    im = _sat_save_image(s, 'hist_chg', oa.period_from, ob.period_to, bb, png)
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'a': ya, 'b': yb, **res, 'image': {'id': im.id, 'bbox': json.loads(im.bbox)}}}), 200
+
+
+# ---------------------------------------------------------------------------------------------- ESG evidence
+_envq_materiality_evidence_before_satp = _envq_materiality_evidence
+
+
+def _satp_materiality(cid, year):
+    ev = {}
+    start, end = datetime(year, 1, 1), datetime(year + 1, 1, 1)
+    near = [z for z in SatZone.query.filter(SatZone.company_id == cid, SatZone.active.is_(True)).all() if z.distance_m is not None and z.distance_m <= 5000]
+    if near:
+        inside = [z for z in near if z.distance_m == 0]
+        ev.setdefault('E4', []).append({'text': f'{len(near)} protected / sensitive area(s) within 5 km of your sites'
+                                                + (f', {len(inside)} touching a site boundary' if inside else '') + ' (GRI 304-1, ESRS E4).',
+                                        'link': '/environmental-management?tab=satellite', 'w': 3 if inside else 2})
+    cnt = {}
+    for a in SatAlert.query.filter(SatAlert.company_id == cid, SatAlert.kind.in_(('protected_area', 'methane', 'flare', 'oil_slick', 'flood_risk')),
+                                   SatAlert.detected_at >= start, SatAlert.detected_at < end).all():
+        cnt[a.kind] = cnt.get(a.kind, 0) + 1
+    if cnt.get('protected_area'):
+        ev.setdefault('E4', []).append({'text': f'{cnt["protected_area"]} satellite alert(s) about protected areas (overlap or disturbance nearby).',
+                                        'link': '/environmental-management?tab=satellite', 'w': 2})
+    if cnt.get('methane'):
+        ev.setdefault('E1', []).append({'text': f'{cnt["methane"]} possible methane plume(s) seen by satellite near your sites (to verify).',
+                                        'link': '/environmental-management?tab=satellite', 'w': 2})
+    days = SatObs.query.filter(SatObs.company_id == cid, SatObs.kind == 'heat', SatObs.period_to >= start.date(), SatObs.period_to < end.date()).count()
+    if days:
+        ev.setdefault('E1', []).append({'text': f'Flaring seen by satellite on {days} site-day(s) in {year} (greenhouse gas and flaring disclosure).',
+                                        'link': '/environmental-management?tab=satellite', 'w': 1})
+    if cnt.get('oil_slick'):
+        ev.setdefault('E2', []).append({'text': f'{cnt["oil_slick"]} possible oil slick(s) near your sites seen by radar (to verify).',
+                                        'link': '/environmental-management?tab=satellite', 'w': 2})
+        ev.setdefault('E3', []).append({'text': 'Possible oil slicks near your sites: marine / water pollution risk.', 'link': '/environmental-management?tab=satellite', 'w': 1})
+    if cnt.get('flood_risk'):
+        ev.setdefault('E1', []).append({'text': f'{cnt["flood_risk"]} heavy-rain / flood risk warning(s) at your sites (physical climate risk).',
+                                        'link': '/environmental-management?tab=satellite', 'w': 1})
+    return ev
+
+
+def _envq_materiality_evidence(cid, year):
+    ev = _envq_materiality_evidence_before_satp(cid, year)
+    try:
+        for k, items in _satp_materiality(cid, year).items():
+            ev.setdefault(k, []).extend(items)
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f'satellite pro evidence: {e}')
+    return ev
+
+
+
+
+# ---------------------------------------------------------------------------------------------- analytics: differences (2026-12-19)
+_satx_site_before_pro = _satx_site
+_satx_alert_stats_before_pro = _satx_alert_stats
+
+
+def _satx_site(s, obs, alerts, tsf, today):
+    """Adds the yearly change maps, the 5-year history, flood-risk days, and ground movement rates (site and points)."""
+    out = _satx_site_before_pro(s, obs, alerts, tsf, today)
+    out['changes'] = [{'to': o.period_to.isoformat(), 'inside': (_tbt_json(o.data, {}).get('inside') or {}), 'outside': (_tbt_json(o.data, {}).get('outside') or {})}
+                      for o in obs if o.kind == 'change'][-6:]
+    try:
+        h = _satp_history_dict(s)
+        out['years'] = [{k: y.get(k) for k in ('year', 'bare', 'sparse', 'dense', 'water', 'clear_pct', 'bare_change_pct', 'reliable')} for y in h['years']]
+        out['years_trend'] = h['trend']
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f'satellite analytics history {s.id}: {e}')
+        out['years'], out['years_trend'] = [], None
+    since = today - timedelta(days=365)
+    by = {}
+    latest = None
+    for o in SatObs.query.filter(SatObs.site_id == s.id, SatObs.kind == 'rain_fc', SatObs.period_to >= since).order_by(SatObs.period_to).all():
+        lvl = ((_tbt_json(o.data, {}).get('assess') or {}).get('level'))
+        latest = lvl or latest
+        if lvl in ('medium', 'high'):
+            m = by.setdefault(o.period_to.strftime('%Y-%m'), {'medium': 0, 'high': 0})
+            m[lvl] += 1
+    out['flood'] = {'by_month': [{'month': k, **v} for k, v in sorted(by.items())], 'latest_level': latest}
+    out['insar_rate'], out['targets'], out['insar_threshold'] = None, [], s.insar_rate_mm_yr or SATP_INSAR_RATE_DEFAULT
+    if out.get('insar') and len(out['insar']) >= 2:
+        try:
+            summ = _satp_insar_summary(s)
+            out['insar_rate'] = summ['rate']
+            out['targets'] = [{'name': t['name'], 'kind': t['kind'], 'rate': t['rate'], 'threshold_mm_yr': t['threshold_mm_yr'], 'state': t['state']} for t in summ.get('targets', [])]
+        except Exception as e:
+            db.session.rollback()
+            logger.warning(f'satellite analytics insar {s.id}: {e}')
+    return out
+
+
+SATX_RESPONSE_BUCKETS = ((6, 'Under 6 h'), (24, '6-24 h'), (72, '1-3 days'), (168, '3-7 days'), (None, 'Over a week'))
+
+
+def _satx_alert_stats(alerts):
+    out = _satx_alert_stats_before_pro(alerts)
+    names = {x.id: x.name for x in SatSite.query.filter(SatSite.id.in_({a.site_id for a in alerts} or {0})).all()}
+    by_site, status, lvl = {}, {}, {}
+    buckets = [0] * len(SATX_RESPONSE_BUCKETS)
+    for a in alerts:
+        row = by_site.setdefault(a.site_id, {'site': names.get(a.site_id, f'Site {a.site_id}'), 'total': 0})
+        row[a.kind] = row.get(a.kind, 0) + 1
+        row['total'] += 1
+        st = status.setdefault(a.kind, {'kind': a.kind, 'kind_text': SAT_ALERT_KINDS.get(a.kind, a.kind), 'open': 0, 'reviewed': 0, 'dismissed': 0, 'action': 0})
+        st['action' if a.capa_id else a.status if a.status in ('open', 'dismissed') else 'reviewed'] += 1
+        m = lvl.setdefault(a.detected_at.strftime('%Y-%m'), {'red': 0, 'amber': 0})
+        m['red' if a.level == 'red' else 'amber'] += 1
+        if a.status != 'open' and a.reviewed_at:
+            hrs = (a.reviewed_at - a.detected_at).total_seconds() / 3600
+            for i, (lim, _l) in enumerate(SATX_RESPONSE_BUCKETS):
+                if lim is None or hrs <= lim:
+                    buckets[i] += 1
+                    break
+    out['by_site'] = sorted(by_site.values(), key=lambda r: -r['total'])
+    out['status_by_kind'] = sorted(status.values(), key=lambda r: -(r['open'] + r['reviewed'] + r['dismissed'] + r['action']))
+    out['level_by_month'] = [{'month': k, **v} for k, v in sorted(lvl.items())]
+    out['response_buckets'] = [{'label': l, 'n': n} for (_x, l), n in zip(SATX_RESPONSE_BUCKETS, buckets)]
+    return out
 
 
 # =====================================================================================================
