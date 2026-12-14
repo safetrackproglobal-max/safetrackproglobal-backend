@@ -188482,7 +188482,8 @@ def _envm_status(pt, results, today=None):
     """Due date, status, missed periods in the last 12 months and baseline progress. results: this point's, oldest first."""
     today = today or datetime.utcnow().date()
     freq = max(1, pt.frequency_days or 30)
-    start = (pt.baseline_start or pt.created_at.date())
+    first = results[0].sampled_at.date() if results else None
+    start = pt.baseline_start or min(pt.created_at.date(), first or pt.created_at.date())   # results may be entered after the fact
     last = results[-1].sampled_at.date() if results else None
     due = (last + timedelta(days=freq)) if last else start
     state = 'overdue' if due < today else 'due_soon' if (due - today).days <= min(7, max(1, freq // 4)) else 'ok'
@@ -188936,6 +188937,14 @@ def envc_one_route(cid_):
     d = _in_body()
     act = d.get('action') or 'update'
     now = datetime.utcnow()
+    if act in ('acknowledge', 'respond') and d.get('at'):       # recorded after the fact: the date it really happened
+        try:
+            when = datetime.fromisoformat(str(d['at'])[:19])
+        except ValueError:
+            return jsonify({'success': False, 'error': 'The date is not valid.'}), 400
+        if when < c.received_at - timedelta(minutes=1) or when > now + timedelta(minutes=5):
+            return jsonify({'success': False, 'error': 'The date must be between the date received and now.'}), 400
+        now = min(when, datetime.utcnow())
     if act == 'update':
         if 'category' in d:
             if d['category'] not in ENVC_CATEGORIES:
