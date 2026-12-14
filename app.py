@@ -179894,7 +179894,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -183313,6 +183313,22 @@ def _td_build(user, tz_min=0):
                                        SatAlert.detected_at >= now - timedelta(hours=72)).order_by(SatAlert.detected_at.desc()).limit(8).all():
             item(site, a.level if a.level in ('red', 'amber') else 'amber', a.title, SAT_ALERT_KINDS.get(a.kind, a.kind) + ' · satellite',
                  '/environmental-management?tab=satellite', a.detected_at, 'satellite')
+    except Exception:
+        db.session.rollback()
+    try:   # environmental monitoring samples overdue or due today; community complaints past their deadline
+        pts = EnvMonPoint.query.filter(EnvMonPoint.company_id == cid, EnvMonPoint.active.is_(True)).limit(500).all()
+        rs = _envm_results_by_point(cid, [p.id for p in pts])
+        for p in pts:
+            st = _envm_status(p, rs.get(p.id, []), day)
+            if st['state'] == 'overdue' or st['days_to_due'] == 0:
+                item(site, 'red' if st['state'] == 'overdue' else 'amber', f"{p.name}: sample {'overdue since' if st['state'] == 'overdue' else 'due'} "
+                     f"{datetime.strptime(st['due'], '%Y-%m-%d'):%d %b}", f"{ENVM_KINDS.get(p.kind, p.kind)} · monitoring plan",
+                     f'/environmental-management?tab=monitoring-plan&point={p.id}', None, 'monitoring')
+        for c in EnvComplaint.query.filter(EnvComplaint.company_id == cid, EnvComplaint.status.notin_(('responded', 'closed'))).limit(200).all():
+            late = _envc_due(c)[2]
+            if late:
+                item(site, 'red', f"Complaint {c.ref}: {'acknowledgement' if late == 'ack' else 'response'} late",
+                     f"{ENVC_CATEGORIES.get(c.category, c.category)} · community complaint", f'/environmental-management?tab=complaints&open={c.id}', c.received_at, 'complaint')
     except Exception:
         db.session.rollback()
     tb = ToolboxTalk.query.filter(ToolboxTalk.company_id == cid, ToolboxTalk.talk_date == day).order_by(ToolboxTalk.id.desc()).first()
@@ -188296,6 +188312,830 @@ def _envq_materiality_evidence(cid, year):
     tf = sum(t['count'] for t in a['test_failures'])
     if tf:
         ev.setdefault('E2', []).append({'text': f'{tf} field or laboratory result(s) outside the guideline values.', 'link': link, 'w': 2})
+    return ev
+
+
+# =====================================================================================================
+# ENVIRONMENTAL MONITORING PLAN + COMMUNITY COMPLAINTS (2026-12-14)
+# Monitoring plan (Environmental > Monitor > Monitoring plan): points to sample (surface water, groundwater, effluent,
+# ambient air, dust fallout, noise, stack, other) with a frequency and the permit's limits. Due / overdue status, missed
+# sampling periods in the last 12 months, 12-month baseline progress, results against the limits, trends per parameter.
+# Reminders to the person responsible before a sample is due; supervisors are told once when it is overdue.
+# Default limits are only filled where a published guideline exists (WHO 2021 air, WHO 1999 community noise, South
+# Africa National Dust Control Regulations 2013 for dust fallout) and are labelled; permits set their own values.
+# Community complaints (Environmental > Respond > Community complaints): the grievance register. Category, place, wind at
+# the time (Open-Meteo), linked monitoring point, owner, acknowledge within ENVC_ACK_DAYS and respond within
+# ENVC_RESPOND_DAYS (overdue alerts), outcome (substantiated or not), CAPA (source env_complaint), analysis, ESG S3 evidence.
+# Complainant contact details are shown to supervisors and the owner only.
+# DB: env_mon_points, env_mon_results, env_complaints -> sql/2026-12-18_env_monitoring_complaints.sql (auto migration)
+# =====================================================================================================
+ENVM_KINDS = {'surface_water': 'Surface water', 'groundwater': 'Groundwater', 'effluent': 'Effluent / discharge', 'air_ambient': 'Ambient air',
+              'dust_fallout': 'Dust fallout', 'noise': 'Noise', 'stack': 'Stack emissions', 'other': 'Other'}
+# (key, label, unit, max, min, source of the default limit or '')
+ENVM_PRESETS = {
+    'surface_water': [('ph', 'pH', '', None, None, ''), ('turbidity', 'Turbidity', 'NTU', None, None, ''), ('tss', 'Suspended solids', 'mg/L', None, None, ''),
+                      ('dissolved_oxygen', 'Dissolved oxygen', 'mg/L', None, None, ''), ('conductivity', 'Conductivity', 'µS/cm', None, None, ''),
+                      ('e_coli', 'E. coli', 'CFU/100 mL', None, None, '')],
+    'groundwater': [('water_level', 'Water level below ground', 'm', None, None, ''), ('ph', 'pH', '', None, None, ''), ('conductivity', 'Conductivity', 'µS/cm', None, None, ''),
+                    ('nitrate', 'Nitrate (as NO3)', 'mg/L', None, None, ''), ('arsenic', 'Arsenic', 'mg/L', None, None, ''), ('lead', 'Lead', 'mg/L', None, None, '')],
+    'effluent': [('flow', 'Flow', 'm³/day', None, None, ''), ('ph', 'pH', '', None, None, ''), ('tss', 'Suspended solids', 'mg/L', None, None, ''),
+                 ('bod', 'BOD5', 'mg/L', None, None, ''), ('cod', 'COD', 'mg/L', None, None, ''), ('oil_grease', 'Oil and grease', 'mg/L', None, None, ''),
+                 ('temperature', 'Temperature', '°C', None, None, '')],
+    'air_ambient': [('pm25', 'PM2.5 (24-hour)', 'µg/m³', 15, None, 'WHO 2021 guideline'), ('pm10', 'PM10 (24-hour)', 'µg/m³', 45, None, 'WHO 2021 guideline'),
+                    ('no2', 'NO2 (24-hour)', 'µg/m³', 25, None, 'WHO 2021 guideline'), ('so2', 'SO2 (24-hour)', 'µg/m³', 40, None, 'WHO 2021 guideline')],
+    'dust_fallout': [('dust_deposition', 'Dust deposition (30-day average)', 'mg/m²/day', 600, None,
+                      'South Africa National Dust Control Regulations 2013, residential (non-residential 1200)')],
+    'noise': [('laeq_day', 'LAeq day', 'dB(A)', 55, None, 'WHO Guidelines for Community Noise 1999, outdoor living areas'),
+              ('laeq_night', 'LAeq night', 'dB(A)', 45, None, 'WHO Guidelines for Community Noise 1999, outside bedrooms')],
+    'stack': [('pm', 'Particulate matter', 'mg/Nm³', None, None, ''), ('nox', 'NOx', 'mg/Nm³', None, None, ''), ('so2', 'SO2', 'mg/Nm³', None, None, ''),
+              ('co', 'CO', 'mg/Nm³', None, None, '')],
+    'other': []}
+ENVM_FREQ = {1: 'Daily', 7: 'Weekly', 14: 'Every 2 weeks', 30: 'Monthly', 91: 'Quarterly', 182: 'Twice a year', 365: 'Yearly'}
+ENVC_CATEGORIES = {'dust': 'Dust', 'noise': 'Noise', 'odour': 'Odour', 'water': 'Water', 'vibration': 'Vibration / blasting', 'traffic': 'Traffic',
+                   'light': 'Light', 'waste': 'Waste', 'land': 'Land / access', 'other': 'Other'}
+ENVC_CHANNELS = {'phone': 'Phone', 'walk_in': 'In person', 'email': 'Email', 'meeting': 'Community meeting', 'regulator': 'Regulator',
+                 'social': 'Social media', 'letter': 'Letter', 'other': 'Other'}
+ENVC_STATUS = ('new', 'acknowledged', 'investigating', 'responded', 'closed')
+ENVC_ACK_DAYS = 2
+ENVC_RESPOND_DAYS = 10
+
+
+class EnvMonPoint(db.Model):
+    __tablename__ = 'env_mon_points'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    name = db.Column(db.String(160), nullable=False)
+    kind = db.Column(db.String(20), nullable=False)
+    lat = db.Column(db.Float)
+    lon = db.Column(db.Float)
+    site_label = db.Column(db.String(160))
+    permit_ref = db.Column(db.String(120))
+    frequency_days = db.Column(db.Integer, nullable=False, default=30)
+    params = db.Column(db.Text, nullable=False, default='[]')
+    baseline_start = db.Column(db.Date)
+    responsible_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    notes = db.Column(db.Text)
+    reminded_for = db.Column(db.Date)
+    overdue_alerted_for = db.Column(db.Date)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class EnvMonResult(db.Model):
+    __tablename__ = 'env_mon_results'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    point_id = db.Column(db.Integer, db.ForeignKey('env_mon_points.id', ondelete='CASCADE'), nullable=False, index=True)
+    sampled_at = db.Column(db.DateTime, nullable=False)
+    readings = db.Column(db.Text, nullable=False)
+    exceed = db.Column(db.Integer, nullable=False, default=0)
+    lab_ref = db.Column(db.String(80))
+    notes = db.Column(db.Text)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class EnvComplaint(db.Model):
+    __tablename__ = 'env_complaints'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    ref = db.Column(db.String(24), nullable=False)
+    received_at = db.Column(db.DateTime, nullable=False)
+    channel = db.Column(db.String(20), nullable=False)
+    category = db.Column(db.String(20), nullable=False)
+    description = db.Column(db.Text, nullable=False)
+    location_text = db.Column(db.String(200))
+    lat = db.Column(db.Float)
+    lon = db.Column(db.Float)
+    complainant_name = db.Column(db.String(160))
+    complainant_contact = db.Column(db.String(200))
+    anonymous = db.Column(db.Boolean, nullable=False, default=False)
+    point_id = db.Column(db.Integer)
+    severity = db.Column(db.String(10), nullable=False, default='medium')
+    status = db.Column(db.String(16), nullable=False, default='new')
+    owner_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    ack_at = db.Column(db.DateTime)
+    investigation = db.Column(db.Text)
+    response = db.Column(db.Text)
+    responded_at = db.Column(db.DateTime)
+    outcome = db.Column(db.String(16))                             # substantiated | not_substantiated | unclear
+    closed_at = db.Column(db.DateTime)
+    wind = db.Column(db.Text)
+    history = db.Column(db.Text, nullable=False, default='[]')
+    overdue_alerted = db.Column(db.String(10))                     # '', 'ack', 'respond'
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+# ---------------------------------------------------------------------------------------------- monitoring plan
+def _envm_params(kind, raw):
+    """Validated parameter list [{key,label,unit,max,min,source}]; presets when none given."""
+    if not raw:
+        return [{'key': k, 'label': l, 'unit': u, 'max': mx, 'min': mn, 'source': src} for k, l, u, mx, mn, src in ENVM_PRESETS.get(kind, [])]
+    out, seen = [], set()
+    for p in raw[:30] if isinstance(raw, list) else []:
+        if not isinstance(p, dict):
+            continue
+        label = _rc_text(p.get('label'), 80)
+        key = re.sub(r'[^a-z0-9_]', '_', (str(p.get('key') or label).lower()))[:40].strip('_')
+        if not label or not key or key in seen:
+            continue
+        lim = {}
+        for b in ('max', 'min'):
+            v = p.get(b)
+            if v in (None, ''):
+                lim[b] = None
+                continue
+            try:
+                lim[b] = float(v)
+            except (TypeError, ValueError):
+                raise ValueError(f'The {b} limit of {label} must be a number.')
+            if not math.isfinite(lim[b]):
+                raise ValueError(f'The {b} limit of {label} must be a number.')
+        if lim['max'] is not None and lim['min'] is not None and lim['min'] > lim['max']:
+            raise ValueError(f'{label}: the minimum is above the maximum.')
+        seen.add(key)
+        out.append({'key': key, 'label': label, 'unit': _rc_text(p.get('unit'), 20), 'max': lim['max'], 'min': lim['min'],
+                    'source': _rc_text(p.get('source'), 160)})
+    return out
+
+
+def _envm_eval(params, readings):
+    by = {p['key']: p for p in params}
+    out = []
+    for k, v in (readings or {}).items():
+        p = by.get(k)
+        if not p or not isinstance(v, (int, float)):
+            continue
+        st = 'record'
+        if p['max'] is not None or p['min'] is not None:
+            st = 'over' if p['max'] is not None and v > p['max'] else 'under' if p['min'] is not None and v < p['min'] else 'ok'
+        out.append({'key': k, 'label': p['label'], 'unit': p['unit'], 'value': v, 'max': p['max'], 'min': p['min'], 'status': st})
+    return out
+
+
+def _envm_status(pt, results, today=None):
+    """Due date, status, missed periods in the last 12 months and baseline progress. results: this point's, oldest first."""
+    today = today or datetime.utcnow().date()
+    freq = max(1, pt.frequency_days or 30)
+    start = (pt.baseline_start or pt.created_at.date())
+    last = results[-1].sampled_at.date() if results else None
+    due = (last + timedelta(days=freq)) if last else start
+    state = 'overdue' if due < today else 'due_soon' if (due - today).days <= min(7, max(1, freq // 4)) else 'ok'
+    if not pt.active:
+        state = 'paused'
+    # missed: whole periods since max(start, 1 year ago) with no sample
+    w0 = max(start, today - timedelta(days=365))
+    dates = sorted(r.sampled_at.date() for r in results)
+    expected = missed = 0
+    a = w0
+    while a + timedelta(days=freq) <= today:
+        b = a + timedelta(days=freq)
+        expected += 1
+        if not any(a <= d < b for d in dates):
+            missed += 1
+        a = b
+    base = None
+    if pt.baseline_start:
+        months = []
+        y, m = pt.baseline_start.year, pt.baseline_start.month
+        for _ in range(12):
+            months.append((y, m))
+            m += 1
+            if m > 12:
+                m, y = 1, y + 1
+        have = {(d.year, d.month) for d in dates}
+        covered = [f'{yy}-{mm:02d}' for yy, mm in months if (yy, mm) in have]
+        gaps = [f'{yy}-{mm:02d}' for yy, mm in months if (yy, mm) not in have and datetime(yy, mm, 1).date() <= today]
+        base = {'start': pt.baseline_start.isoformat(), 'covered': len(covered), 'needed': 12, 'gaps': gaps, 'complete': len(covered) == 12}
+    return {'due': due.isoformat(), 'state': state, 'days_to_due': (due - today).days, 'last': last.isoformat() if last else None,
+            'expected_12m': expected, 'missed_12m': missed, 'baseline': base}
+
+
+def _envm_point_dict(pt, results, names=None, full=False):
+    params = _tbt_json(pt.params, [])
+    st = _envm_status(pt, results)
+    yr = datetime.utcnow() - timedelta(days=365)
+    recent = [r for r in results if r.sampled_at >= yr]
+    d = {'id': pt.id, 'name': pt.name, 'kind': pt.kind, 'kind_label': ENVM_KINDS.get(pt.kind, pt.kind), 'lat': pt.lat, 'lon': pt.lon,
+         'site_label': pt.site_label or '', 'permit_ref': pt.permit_ref or '', 'frequency_days': pt.frequency_days,
+         'frequency_label': ENVM_FREQ.get(pt.frequency_days, f'Every {pt.frequency_days} days'), 'params': params,
+         'baseline_start': pt.baseline_start.isoformat() if pt.baseline_start else None, 'responsible_id': pt.responsible_id,
+         'responsible': (names or {}).get(pt.responsible_id), 'active': bool(pt.active), 'notes': pt.notes or '', **st,
+         'samples_12m': len(recent), 'exceed_12m': sum(1 for r in recent if r.exceed), 'latest': None}
+    if results:
+        d['latest'] = {'at': _in_iso(results[-1].sampled_at), 'results': _envm_eval(params, _tbt_json(results[-1].readings, {}))}
+    if full:
+        d['results'] = [{'id': r.id, 'at': _in_iso(r.sampled_at), 'results': _envm_eval(params, _tbt_json(r.readings, {})), 'exceed': r.exceed,
+                         'lab_ref': r.lab_ref or '', 'notes': r.notes or '', 'by': (names or {}).get(r.user_id), 'user_id': r.user_id}
+                        for r in reversed(results)]
+        d['series'] = {p['key']: [{'at': r.sampled_at.date().isoformat(), 'value': _tbt_json(r.readings, {}).get(p['key'])}
+                                  for r in results if isinstance(_tbt_json(r.readings, {}).get(p['key']), (int, float))] for p in params}
+    return d
+
+
+def _envm_results_by_point(cid, ids=None):
+    q = EnvMonResult.query.filter(EnvMonResult.company_id == cid)
+    if ids is not None:
+        q = q.filter(EnvMonResult.point_id.in_(list(ids) or [0]))
+    out = {}
+    for r in q.order_by(EnvMonResult.sampled_at).all():
+        out.setdefault(r.point_id, []).append(r)
+    return out
+
+
+def _envm_company(user):
+    if not getattr(user, 'company_id', None):
+        return jsonify({'success': False, 'error': COMPANY_REQUIRED_TEXT, 'code': 'COMPANY_REQUIRED'}), 403
+    return None
+
+
+def _envm_apply(pt, d, user):
+    name = _rc_text(d.get('name'), 160)
+    if 'name' in d or not pt.name:
+        if len(name) < 2:
+            raise ValueError('Give the monitoring point a name.')
+        pt.name = name
+    if 'kind' in d or not pt.kind:
+        if d.get('kind') not in ENVM_KINDS:
+            raise ValueError('Choose what is monitored.')
+        pt.kind = d['kind']
+    if 'frequency_days' in d or not pt.frequency_days:
+        try:
+            f = int(d.get('frequency_days') or 30)
+        except (TypeError, ValueError):
+            raise ValueError('Frequency must be a number of days.')
+        if not 1 <= f <= 730:
+            raise ValueError('Frequency must be between 1 and 730 days.')
+        pt.frequency_days = f
+    for k in ('lat', 'lon'):
+        if k in d:
+            v = d.get(k)
+            if v in (None, ''):
+                setattr(pt, k, None)
+                continue
+            try:
+                v = float(v)
+            except (TypeError, ValueError):
+                raise ValueError('The location is not valid.')
+            if (k == 'lat' and not -90 <= v <= 90) or (k == 'lon' and not -180 <= v <= 180):
+                raise ValueError('The location is not valid.')
+            setattr(pt, k, v)
+    for k, n in (('site_label', 160), ('permit_ref', 120)):
+        if k in d:
+            setattr(pt, k, _rc_text(d.get(k), n) or None)
+    if 'notes' in d:
+        pt.notes = _rc_text(d.get('notes'), 2000) or None
+    if 'params' in d or pt.params in (None, '', '[]'):
+        pt.params = json.dumps(_envm_params(pt.kind, d.get('params')))
+    if 'baseline_start' in d:
+        v = d.get('baseline_start')
+        try:
+            pt.baseline_start = datetime.strptime(str(v)[:10], '%Y-%m-%d').date() if v else None
+        except ValueError:
+            raise ValueError('Baseline start is not a valid date.')
+    if 'responsible_id' in d:
+        uid = d.get('responsible_id')
+        if uid in (None, ''):
+            pt.responsible_id = None
+        else:
+            pt.responsible_id = _in_user_in_company(user.company_id, uid)
+            if not pt.responsible_id:
+                raise ValueError('The person responsible must be in your company.')
+    if 'active' in d:
+        pt.active = bool(d['active'])
+
+
+@app.route('/api/env/monitoring/presets', methods=['GET'])
+@jwt_required
+def envm_presets_route():
+    return jsonify({'success': True, 'kinds': ENVM_KINDS, 'frequencies': ENVM_FREQ,
+                    'presets': {k: _envm_params(k, None) for k in ENVM_KINDS}}), 200
+
+
+@app.route('/api/env/monitoring/points', methods=['GET', 'POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def envm_points_route():
+    user = request.user
+    deny = _envm_company(user)
+    if deny:
+        return deny
+    if request.method == 'GET':
+        pts = EnvMonPoint.query.filter_by(company_id=user.company_id).order_by(EnvMonPoint.name).all()
+        res = _envm_results_by_point(user.company_id, [p.id for p in pts])
+        names = _in_names([p.responsible_id for p in pts])
+        data = [_envm_point_dict(p, res.get(p.id, []), names) for p in pts]
+        act = [x for x in data if x['active']]
+        n_res = sum(x['samples_12m'] for x in act)
+        stats = {'points': len(act), 'overdue': sum(1 for x in act if x['state'] == 'overdue'), 'due_soon': sum(1 for x in act if x['state'] == 'due_soon'),
+                 'missed_12m': sum(x['missed_12m'] for x in act), 'expected_12m': sum(x['expected_12m'] for x in act), 'samples_12m': n_res,
+                 'exceed_12m': sum(x['exceed_12m'] for x in act),
+                 'compliance_pct': round(100 * (n_res - sum(x['exceed_12m'] for x in act)) / n_res) if n_res else None,
+                 'on_schedule_pct': round(100 * (1 - sum(x['missed_12m'] for x in act) / max(1, sum(x['expected_12m'] for x in act))))
+                 if sum(x['expected_12m'] for x in act) else None,
+                 'baselines_running': sum(1 for x in act if x['baseline'] and not x['baseline']['complete'])}
+        return jsonify({'success': True, 'data': data, 'stats': stats, 'can_manage': _rc_staff(user), 'me': user.id,
+                        'kinds': ENVM_KINDS, 'frequencies': ENVM_FREQ}), 200
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Only supervisors and admins add monitoring points.'}), 403
+    d = _in_body()
+    if EnvMonPoint.query.filter_by(company_id=user.company_id).count() >= 500:
+        return jsonify({'success': False, 'error': 'Up to 500 monitoring points per company.'}), 400
+    pt = EnvMonPoint(company_id=user.company_id, created_by=user.id, active=True, params='[]')
+    try:
+        _envm_apply(pt, d, user)
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    db.session.add(pt)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _envm_point_dict(pt, [], _in_names([pt.responsible_id]))}), 201
+
+
+def _envm_get(user, pid):
+    return EnvMonPoint.query.filter_by(id=pid, company_id=getattr(user, 'company_id', None) or -1).first()
+
+
+@app.route('/api/env/monitoring/points/<int:pid>', methods=['GET', 'PUT', 'DELETE'])
+@jwt_required
+def envm_point_route(pid):
+    user = request.user
+    pt = _envm_get(user, pid)
+    if not pt:
+        return jsonify({'success': False, 'error': 'Monitoring point not found.'}), 404
+    if request.method != 'GET' and not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Only supervisors and admins change monitoring points.'}), 403
+    if request.method == 'DELETE':
+        EnvMonResult.query.filter_by(point_id=pt.id).delete(synchronize_session=False)
+        EnvComplaint.query.filter_by(company_id=pt.company_id, point_id=pt.id).update({'point_id': None}, synchronize_session=False)
+        db.session.delete(pt)
+        db.session.commit()
+        return jsonify({'success': True}), 200
+    if request.method == 'PUT':
+        try:
+            _envm_apply(pt, _in_body(), user)
+        except ValueError as e:
+            db.session.rollback()
+            return jsonify({'success': False, 'error': str(e)}), 400
+        rs = EnvMonResult.query.filter_by(point_id=pt.id).all()
+        params = _tbt_json(pt.params, [])
+        for r in rs:                                   # limits changed: recount exceedances
+            r.exceed = sum(1 for x in _envm_eval(params, _tbt_json(r.readings, {})) if x['status'] in ('over', 'under'))
+        db.session.commit()
+    res = _envm_results_by_point(user.company_id, [pt.id]).get(pt.id, [])
+    names = _in_names([pt.responsible_id] + [r.user_id for r in res])
+    return jsonify({'success': True, 'data': _envm_point_dict(pt, res, names, full=True), 'can_manage': _rc_staff(user)}), 200
+
+
+@app.route('/api/env/monitoring/points/<int:pid>/results', methods=['POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def envm_results_route(pid):
+    user = request.user
+    pt = _envm_get(user, pid)
+    if not pt:
+        return jsonify({'success': False, 'error': 'Monitoring point not found.'}), 404
+    d = _in_body()
+    params = _tbt_json(pt.params, [])
+    keys = {p['key']: p for p in params}
+    readings = {}
+    for k, v in (d.get('readings') or {}).items() if isinstance(d.get('readings'), dict) else []:
+        if k in keys and v not in (None, ''):
+            try:
+                f = float(v)
+            except (TypeError, ValueError):
+                return jsonify({'success': False, 'error': f"{keys[k]['label']} must be a number."}), 400
+            if not math.isfinite(f) or abs(f) > 1e9:
+                return jsonify({'success': False, 'error': f"{keys[k]['label']} is out of range."}), 400
+            readings[k] = f
+    if not readings:
+        return jsonify({'success': False, 'error': 'Enter at least one result.'}), 400
+    try:
+        at = datetime.fromisoformat(str(d.get('sampled_at'))[:19]) if d.get('sampled_at') else datetime.utcnow()
+    except ValueError:
+        return jsonify({'success': False, 'error': 'Sample date is not valid.'}), 400
+    if at > datetime.utcnow() + timedelta(days=1) or at < datetime.utcnow() - timedelta(days=3650):
+        return jsonify({'success': False, 'error': 'The sample date must be in the last 10 years and not in the future.'}), 400
+    ev = _envm_eval(params, readings)
+    bad = [x for x in ev if x['status'] in ('over', 'under')]
+    r = EnvMonResult(company_id=user.company_id, point_id=pt.id, sampled_at=at, readings=json.dumps(readings), exceed=len(bad),
+                     lab_ref=_rc_text(d.get('lab_ref'), 80) or None, notes=_rc_text(d.get('notes'), 2000) or None, user_id=user.id)
+    db.session.add(r)
+    pt.overdue_alerted_for = None
+    db.session.commit()
+    if bad:
+        _in_notify([(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(user.company_id, exclude=user.id)],
+                   f'Monitoring result over the limit: {pt.name}'[:200],
+                   '; '.join(f"{x['label']} {x['value']:g} {x['unit']} ({'above' if x['status'] == 'over' else 'below'} "
+                             f"{x['max'] if x['status'] == 'over' else x['min']:g})" for x in bad)[:800],
+                   f'/environmental-management?tab=monitoring-plan&point={pt.id}', 'high', email=True)
+    return jsonify({'success': True, 'data': {'id': r.id, 'results': ev, 'exceed': len(bad)}}), 201
+
+
+@app.route('/api/env/monitoring/results/<int:rid>', methods=['DELETE'])
+@jwt_required
+def envm_result_delete_route(rid):
+    user = request.user
+    r = EnvMonResult.query.filter_by(id=rid, company_id=getattr(user, 'company_id', None) or -1).first()
+    if not r:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    if not _rc_staff(user) and r.user_id != user.id:
+        return jsonify({'success': False, 'error': 'Only the person who entered it, or a supervisor, can delete it.'}), 403
+    db.session.delete(r)
+    db.session.commit()
+    return jsonify({'success': True}), 200
+
+
+def _envm_reminders(today=None):
+    """Due soon: tell the person responsible once per due date. Overdue: tell the supervisors once per due date."""
+    today = today or datetime.utcnow().date()
+    pts = EnvMonPoint.query.filter(EnvMonPoint.active.is_(True)).limit(5000).all()
+    res = {}
+    for r in EnvMonResult.query.filter(EnvMonResult.point_id.in_([p.id for p in pts] or [0])).order_by(EnvMonResult.sampled_at).all():
+        res.setdefault(r.point_id, []).append(r)
+    n = 0
+    for p in pts:
+        st = _envm_status(p, res.get(p.id, []), today)
+        due = datetime.strptime(st['due'], '%Y-%m-%d').date()
+        url = f'/environmental-management?tab=monitoring-plan&point={p.id}'
+        if st['state'] == 'due_soon' and p.responsible_id and p.reminded_for != due:
+            u = db.session.get(_TbtUser, p.responsible_id)
+            _in_notify([(p.responsible_id, getattr(u, 'email', None))], f'Sample due {due:%d %b}: {p.name}'[:200],
+                       f'{ENVM_KINDS.get(p.kind, p.kind)} at {p.site_label or p.name}. Record the result in Environmental > Monitoring plan.', url, 'medium', email=True)
+            p.reminded_for = due
+            n += 1
+        elif st['state'] == 'overdue' and p.overdue_alerted_for != due:
+            targets = [(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(p.company_id)]
+            if p.responsible_id and p.responsible_id not in [t[0] for t in targets]:
+                u = db.session.get(_TbtUser, p.responsible_id)
+                targets.append((p.responsible_id, getattr(u, 'email', None)))
+            _in_notify(targets, f'Sample overdue: {p.name}'[:200], f'Due {due:%d %b %Y}. A missed sample is a gap in the monitoring record and may breach the permit.',
+                       url, 'high', email=True)
+            p.overdue_alerted_for = due
+            n += 1
+    db.session.commit()
+    return n
+
+
+# ---------------------------------------------------------------------------------------------- community complaints
+def _envc_ref():
+    return f'CMP-{datetime.utcnow():%y%m}-{secrets.token_hex(2).upper()}'
+
+
+def _envc_log(c, uid, what):
+    h = _tbt_json(c.history, [])
+    h.append({'at': _in_iso(datetime.utcnow()), 'by': uid, 'what': what[:300]})
+    c.history = json.dumps(h[-100:])
+
+
+def _envc_due(c):
+    ack_due = c.received_at + timedelta(days=ENVC_ACK_DAYS)
+    resp_due = c.received_at + timedelta(days=ENVC_RESPOND_DAYS)
+    now = datetime.utcnow()
+    late = None
+    if c.status not in ('responded', 'closed'):
+        if not c.ack_at and now > ack_due:
+            late = 'ack'
+        elif now > resp_due:
+            late = 'respond'
+    return ack_due, resp_due, late
+
+
+def _envc_dict(c, user, names=None, full=False):
+    ack_due, resp_due, late = _envc_due(c)
+    see_contact = _rc_staff(user) or c.owner_id == user.id
+    d = {'id': c.id, 'ref': c.ref, 'received_at': _in_iso(c.received_at), 'channel': c.channel, 'channel_label': ENVC_CHANNELS.get(c.channel, c.channel),
+         'category': c.category, 'category_label': ENVC_CATEGORIES.get(c.category, c.category), 'description': c.description,
+         'location_text': c.location_text or '', 'lat': c.lat, 'lon': c.lon, 'anonymous': bool(c.anonymous), 'point_id': c.point_id,
+         'severity': c.severity, 'status': c.status, 'owner_id': c.owner_id, 'owner': (names or {}).get(c.owner_id),
+         'ack_at': _in_iso(c.ack_at) if c.ack_at else None, 'responded_at': _in_iso(c.responded_at) if c.responded_at else None,
+         'closed_at': _in_iso(c.closed_at) if c.closed_at else None, 'outcome': c.outcome, 'ack_due': _in_iso(ack_due), 'respond_due': _in_iso(resp_due),
+         'late': late, 'wind': _tbt_json(c.wind, None), 'by': (names or {}).get(c.created_by), 'at': _in_iso(c.created_at)}
+    if see_contact and not c.anonymous:
+        d['complainant_name'] = c.complainant_name or ''
+        d['complainant_contact'] = c.complainant_contact or ''
+    if full:
+        d.update(investigation=c.investigation or '', response=c.response or '', history=_tbt_json(c.history, []))
+    return d
+
+
+def _envc_wind(lat, lon, when):
+    """Wind on the day of the complaint (daily dominant direction and max speed); None if out of range or offline."""
+    if lat is None or lon is None or os.environ.get('ENVQ_OPEN_METEO', '1') != '1':
+        return None
+    day = when.date()
+    if day < datetime.utcnow().date() - timedelta(days=89) or day > datetime.utcnow().date():
+        return None
+    try:
+        wx = _sat.om_weather_past(lat, lon, day, day)
+    except Exception:
+        return None
+    row = (wx.get('days') or [None])[0]
+    if not row or not isinstance(row.get('wind_from_deg'), (int, float)):
+        return None
+    return {'date': row['date'], 'from_deg': round(row['wind_from_deg']), 'from': _sat.compass(row['wind_from_deg']), 'max_kmh': row.get('wind_max_kmh'),
+            'rain_mm': row.get('rain_mm')}
+
+
+def _envc_apply_place(c, d):
+    for k in ('lat', 'lon'):
+        v = d.get(k)
+        if v in (None, ''):
+            setattr(c, k, None)
+            continue
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            raise ValueError('The location is not valid.')
+        if (k == 'lat' and not -90 <= v <= 90) or (k == 'lon' and not -180 <= v <= 180):
+            raise ValueError('The location is not valid.')
+        setattr(c, k, v)
+
+
+@app.route('/api/env/complaints', methods=['GET', 'POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def envc_route():
+    user = request.user
+    deny = _envm_company(user)
+    if deny:
+        return deny
+    cid = user.company_id
+    if request.method == 'GET':
+        rows = EnvComplaint.query.filter_by(company_id=cid).order_by(EnvComplaint.received_at.desc()).limit(2000).all()
+        names = _in_names([r.owner_id for r in rows] + [r.created_by for r in rows])
+        return jsonify({'success': True, 'data': [_envc_dict(r, user, names) for r in rows], 'stats': _envc_stats(rows),
+                        'categories': ENVC_CATEGORIES, 'channels': ENVC_CHANNELS, 'can_manage': _rc_staff(user), 'me': user.id,
+                        'ack_days': ENVC_ACK_DAYS, 'respond_days': ENVC_RESPOND_DAYS}), 200
+    d = _in_body()
+    desc = _rc_text(d.get('description'), 4000)
+    if len(desc) < 10:
+        return jsonify({'success': False, 'error': 'Describe the complaint: what, where and when.'}), 400
+    if d.get('category') not in ENVC_CATEGORIES:
+        return jsonify({'success': False, 'error': 'Choose a category.'}), 400
+    try:
+        at = datetime.fromisoformat(str(d.get('received_at'))[:19]) if d.get('received_at') else datetime.utcnow()
+    except ValueError:
+        return jsonify({'success': False, 'error': 'The date received is not valid.'}), 400
+    if at > datetime.utcnow() + timedelta(hours=12) or at < datetime.utcnow() - timedelta(days=730):
+        return jsonify({'success': False, 'error': 'The date received must be in the last two years and not in the future.'}), 400
+    c = EnvComplaint(company_id=cid, ref=_envc_ref(), received_at=at, channel=d.get('channel') if d.get('channel') in ENVC_CHANNELS else 'other',
+                     category=d['category'], description=desc, location_text=_rc_text(d.get('location_text'), 200) or None,
+                     anonymous=bool(d.get('anonymous')), severity=d.get('severity') if d.get('severity') in ('low', 'medium', 'high') else 'medium',
+                     status='new', created_by=user.id, history='[]')
+    if not c.anonymous:
+        c.complainant_name = _rc_text(d.get('complainant_name'), 160) or None
+        c.complainant_contact = _rc_text(d.get('complainant_contact'), 200) or None
+    try:
+        _envc_apply_place(c, d)
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    if str(d.get('point_id') or '').isdigit() and _envm_get(user, int(d['point_id'])):
+        c.point_id = int(d['point_id'])
+    owner = _in_user_in_company(cid, d.get('owner_id')) if d.get('owner_id') else None
+    c.owner_id = owner
+    c.wind = json.dumps(_envc_wind(c.lat, c.lon, at)) if c.lat is not None else None
+    _envc_log(c, user.id, 'Received')
+    db.session.add(c)
+    db.session.commit()
+    targets = [(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(cid, exclude=user.id)]
+    if owner and owner not in [t[0] for t in targets] and owner != user.id:
+        u = db.session.get(_TbtUser, owner)
+        targets.append((owner, getattr(u, 'email', None)))
+    _in_notify(targets, f'Community complaint {c.ref}: {ENVC_CATEGORIES[c.category]}'[:200],
+               f'{desc[:300]} Acknowledge within {ENVC_ACK_DAYS} days, respond within {ENVC_RESPOND_DAYS}.',
+               f'/environmental-management?tab=complaints&open={c.id}', 'high' if c.severity == 'high' else 'medium', email=c.severity == 'high')
+    return jsonify({'success': True, 'data': _envc_dict(c, user, _in_names([c.owner_id, user.id]), full=True)}), 201
+
+
+@app.route('/api/env/complaints/<int:cid_>', methods=['GET', 'PUT', 'DELETE'])
+@jwt_required
+def envc_one_route(cid_):
+    """PUT action: update {category, severity, owner_id, point_id, location_text, lat, lon, investigation} | acknowledge |
+    respond {response} | close {outcome} | reopen."""
+    user = request.user
+    c = EnvComplaint.query.filter_by(id=cid_, company_id=getattr(user, 'company_id', None) or -1).first()
+    if not c:
+        return jsonify({'success': False, 'error': 'Complaint not found.'}), 404
+    staff = _rc_staff(user)
+    names = lambda: _in_names([c.owner_id, c.created_by] + [h.get('by') for h in _tbt_json(c.history, [])])
+    if request.method == 'GET':
+        return jsonify({'success': True, 'data': _envc_dict(c, user, names(), full=True), 'can_manage': staff or c.owner_id == user.id}), 200
+    if request.method == 'DELETE':
+        if not staff:
+            return jsonify({'success': False, 'error': 'Only supervisors and admins delete complaints.'}), 403
+        db.session.delete(c)
+        db.session.commit()
+        return jsonify({'success': True}), 200
+    if not (staff or c.owner_id == user.id):
+        return jsonify({'success': False, 'error': 'Only the owner or a supervisor can update this complaint.'}), 403
+    d = _in_body()
+    act = d.get('action') or 'update'
+    now = datetime.utcnow()
+    if act == 'update':
+        if 'category' in d:
+            if d['category'] not in ENVC_CATEGORIES:
+                return jsonify({'success': False, 'error': 'Choose a category.'}), 400
+            c.category = d['category']
+        if d.get('severity') in ('low', 'medium', 'high'):
+            c.severity = d['severity']
+        if 'owner_id' in d:
+            if not staff:
+                return jsonify({'success': False, 'error': 'Only supervisors change the owner.'}), 403
+            o = _in_user_in_company(c.company_id, d.get('owner_id')) if d.get('owner_id') else None
+            if d.get('owner_id') and not o:
+                return jsonify({'success': False, 'error': 'The owner must be in your company.'}), 400
+            if o and o != c.owner_id:
+                u = db.session.get(_TbtUser, o)
+                _in_notify([(o, getattr(u, 'email', None))], f'Complaint {c.ref} assigned to you'[:200], c.description[:300],
+                           f'/environmental-management?tab=complaints&open={c.id}', 'medium')
+            c.owner_id = o
+        if 'point_id' in d:
+            c.point_id = int(d['point_id']) if str(d.get('point_id') or '').isdigit() and _envm_get(user, int(d['point_id'])) else None
+        if 'location_text' in d:
+            c.location_text = _rc_text(d.get('location_text'), 200) or None
+        if 'lat' in d or 'lon' in d:
+            try:
+                _envc_apply_place(c, d)
+            except ValueError as e:
+                return jsonify({'success': False, 'error': str(e)}), 400
+            c.wind = json.dumps(_envc_wind(c.lat, c.lon, c.received_at)) if c.lat is not None else None
+        if 'investigation' in d:
+            c.investigation = _rc_text(d.get('investigation'), 6000) or None
+            if c.investigation and c.status in ('new', 'acknowledged'):
+                c.status = 'investigating'
+                c.ack_at = c.ack_at or now
+        _envc_log(c, user.id, 'Updated')
+    elif act == 'acknowledge':
+        if c.status != 'new':
+            return jsonify({'success': False, 'error': 'Already acknowledged.'}), 400
+        c.status, c.ack_at = 'acknowledged', now
+        _envc_log(c, user.id, 'Acknowledged to the complainant')
+    elif act == 'respond':
+        text = _rc_text(d.get('response'), 6000)
+        if len(text) < 10:
+            return jsonify({'success': False, 'error': 'Write the response given to the complainant.'}), 400
+        if c.status == 'closed':
+            return jsonify({'success': False, 'error': 'Reopen the complaint first.'}), 400
+        c.response, c.responded_at, c.status = text, now, 'responded'
+        c.ack_at = c.ack_at or now
+        _envc_log(c, user.id, 'Response given')
+    elif act == 'close':
+        if d.get('outcome') not in ('substantiated', 'not_substantiated', 'unclear'):
+            return jsonify({'success': False, 'error': 'Say whether the complaint was substantiated.'}), 400
+        if not c.response:
+            return jsonify({'success': False, 'error': 'Record the response to the complainant before closing.'}), 400
+        c.outcome, c.status, c.closed_at = d['outcome'], 'closed', now
+        _envc_log(c, user.id, f"Closed: {d['outcome'].replace('_', ' ')}")
+    elif act == 'reopen':
+        if c.status != 'closed':
+            return jsonify({'success': False, 'error': 'Only closed complaints can be reopened.'}), 400
+        c.status, c.closed_at = 'investigating', None
+        _envc_log(c, user.id, 'Reopened')
+    else:
+        return jsonify({'success': False, 'error': 'Unknown action.'}), 400
+    db.session.commit()
+    return jsonify({'success': True, 'data': _envc_dict(c, user, names(), full=True)}), 200
+
+
+def _envc_stats(rows, year=None):
+    now = datetime.utcnow()
+    rows = [r for r in rows if year is None or r.received_at.year == year]
+    open_ = [r for r in rows if r.status != 'closed']
+    late = [r for r in open_ if _envc_due(r)[2]]
+    resp_days = sorted((r.responded_at - r.received_at).total_seconds() / 86400 for r in rows if r.responded_at)
+    on_time = sum(1 for r in rows if r.responded_at and r.responded_at <= r.received_at + timedelta(days=ENVC_RESPOND_DAYS))
+    closed = [r for r in rows if r.status == 'closed']
+    by_cat, by_month = {}, {}
+    for r in rows:
+        by_cat[r.category] = by_cat.get(r.category, 0) + 1
+        k = f'{r.received_at:%Y-%m}'
+        by_month.setdefault(k, {}).setdefault(r.category, 0)
+        by_month[k][r.category] += 1
+    months = []
+    for i in range(11, -1, -1):
+        y, m = now.year, now.month - i
+        while m <= 0:
+            m += 12
+            y -= 1
+        k = f'{y}-{m:02d}'
+        months.append({'month': k, **by_month.get(k, {}), 'total': sum(by_month.get(k, {}).values())})
+    return {'total': len(rows), 'open': len(open_), 'late': len(late), 'closed': len(closed),
+            'substantiated': sum(1 for r in closed if r.outcome == 'substantiated'),
+            'median_response_days': round(resp_days[len(resp_days) // 2], 1) if resp_days else None,
+            'on_time_pct': round(100 * on_time / len(resp_days)) if resp_days else None,
+            'by_category': [{'key': k, 'label': ENVC_CATEGORIES.get(k, k), 'count': v} for k, v in sorted(by_cat.items(), key=lambda x: -x[1])],
+            'by_month': months}
+
+
+def _envc_reminders(today=None):
+    """Once per stage: owner (or supervisors) told when acknowledgement or response is late."""
+    n = 0
+    for c in EnvComplaint.query.filter(EnvComplaint.status.notin_(('responded', 'closed'))).limit(5000).all():
+        late = _envc_due(c)[2]
+        if not late or c.overdue_alerted == late:
+            continue
+        targets = [(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(c.company_id)]
+        if c.owner_id and c.owner_id not in [t[0] for t in targets]:
+            u = db.session.get(_TbtUser, c.owner_id)
+            targets.append((c.owner_id, getattr(u, 'email', None)))
+        _in_notify(targets, f"Complaint {c.ref}: {'acknowledgement' if late == 'ack' else 'response'} overdue"[:200],
+                   f"{ENVC_CATEGORIES.get(c.category, c.category)} complaint received {c.received_at:%d %b}. "
+                   f"{'Acknowledge it' if late == 'ack' else 'Respond'} to the complainant now.", f'/environmental-management?tab=complaints&open={c.id}', 'high', email=True)
+        c.overdue_alerted = late
+        n += 1
+    db.session.commit()
+    return n
+
+
+_ENVM_LAST_DAY = {'d': None}
+_envq_watch_due_before_envm = _envq_watch_due
+
+
+def _envq_watch_due(today=None):
+    """The hourly location-watch loop also runs the monitoring and complaint reminders once a day."""
+    done = _envq_watch_due_before_envm(today)
+    d = today or datetime.utcnow().date()
+    if _ENVM_LAST_DAY['d'] != d:
+        try:
+            _envm_reminders(d)
+            _envc_reminders(d)
+            _ENVM_LAST_DAY['d'] = d
+        except Exception as e:
+            db.session.rollback()
+            logger.error(f'monitoring / complaint reminders: {e}')
+    return done
+
+
+CAPA_RAISE_SOURCES = CAPA_RAISE_SOURCES + ('env_complaint', 'env_monitoring')
+CAPA_SOURCE_NAMES.update({'env_complaint': 'Community complaint', 'env_monitoring': 'Monitoring result over the limit'})
+_capa_source_text_before_envc = _capa_source_text
+
+
+def _capa_source_text(user, kind, sid, key):
+    if kind == 'env_complaint':
+        c = EnvComplaint.query.filter_by(id=sid, company_id=user.company_id).first() if sid else None
+        if not c:
+            return None
+        return (f"Community complaint {c.ref} ({ENVC_CATEGORIES.get(c.category, c.category)}, received {c.received_at:%d %b %Y}"
+                f"{', ' + c.location_text if c.location_text else ''}): {c.description}"
+                f"{' Investigation: ' + c.investigation if c.investigation else ''}")[:4000], c.id
+    if kind == 'env_monitoring':
+        r = EnvMonResult.query.filter_by(id=sid, company_id=user.company_id).first() if sid else None
+        pt = db.session.get(EnvMonPoint, r.point_id) if r else None
+        if not pt:
+            return None
+        bad = [x for x in _envm_eval(_tbt_json(pt.params, []), _tbt_json(r.readings, {})) if x['status'] in ('over', 'under')]
+        return (f"Monitoring point {pt.name} ({ENVM_KINDS.get(pt.kind, pt.kind)}{', permit ' + pt.permit_ref if pt.permit_ref else ''}), sample "
+                f"{r.sampled_at:%d %b %Y}: " + '; '.join(f"{x['label']} {x['value']:g} {x['unit']} against limit "
+                                                         f"{x['max'] if x['status'] == 'over' else x['min']:g}" for x in bad))[:4000], r.id
+    return _capa_source_text_before_envc(user, kind, sid, key)
+
+
+def _envmc_materiality(cid, year):
+    """ESG materiality evidence from the monitoring plan and complaints."""
+    ev = {}
+    start, end = datetime(year, 1, 1), datetime(year + 1, 1, 1)
+    cs = EnvComplaint.query.filter(EnvComplaint.company_id == cid, EnvComplaint.received_at >= start, EnvComplaint.received_at < end).all()
+    if cs:
+        sub = sum(1 for c in cs if c.outcome == 'substantiated')
+        cats = {}
+        for c in cs:
+            cats[c.category] = cats.get(c.category, 0) + 1
+        top = ', '.join(f'{ENVC_CATEGORIES.get(k, k).lower()} ({v})' for k, v in sorted(cats.items(), key=lambda x: -x[1])[:3])
+        ev['S3'] = [{'text': f'{len(cs)} community complaint(s) in {year}, {sub} substantiated; most about {top}.',
+                     'link': '/environmental-management?tab=complaints', 'w': 3 if sub else 2}]
+        if cats.get('dust') or cats.get('noise') or cats.get('odour'):
+            ev['E2'] = [{'text': f"Community complaints about dust, noise or odour: {cats.get('dust', 0) + cats.get('noise', 0) + cats.get('odour', 0)}.",
+                         'link': '/environmental-management?tab=complaints', 'w': 1}]
+    pts = EnvMonPoint.query.filter_by(company_id=cid, active=True).all()
+    if pts:
+        rs = EnvMonResult.query.filter(EnvMonResult.company_id == cid, EnvMonResult.sampled_at >= start, EnvMonResult.sampled_at < end).all()
+        ex = sum(1 for r in rs if r.exceed)
+        water = sum(1 for p in pts if p.kind in ('surface_water', 'groundwater', 'effluent'))
+        if rs:
+            ev.setdefault('E2', []).append({'text': f'{len(rs)} monitoring result(s) at {len(pts)} point(s) in {year}; {ex} over a permit or guideline limit.',
+                                            'link': '/environmental-management?tab=monitoring-plan', 'w': 2 if ex else 1})
+        if water:
+            ev.setdefault('E3', []).append({'text': f'{water} water / effluent monitoring point(s) in the monitoring plan.', 'link': '/environmental-management?tab=monitoring-plan', 'w': 1})
+    return ev
+
+
+_envq_materiality_evidence_before_envm = _envq_materiality_evidence
+
+
+def _envq_materiality_evidence(cid, year):
+    ev = _envq_materiality_evidence_before_envm(cid, year)
+    try:
+        for k, items in _envmc_materiality(cid, year).items():
+            ev.setdefault(k, []).extend(items)
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f'monitoring / complaint evidence: {e}')
     return ev
 
 
