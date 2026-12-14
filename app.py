@@ -159048,9 +159048,20 @@ def _rc_lessons(user, task_key):
 def rc_tasks_route():
     user = request.user
     cid = getattr(user, 'company_id', None)
+    tasks = [{'key': k, 'name': v[0], 'controls': [{'id': c[0], 'text': c[1], 'optional': c[2]} for c in v[2]]} for k, v in RC_TASKS.items()]
+    rain = None
+    try:
+        for t in tasks:
+            lvl, place, qs = _fl_rc_rain(cid, t['key'])
+            if qs:
+                t['controls'] += [{'id': q[0], 'text': q[1], 'optional': q[2], 'rain': True} for q in qs]
+                t['rain_level'] = lvl
+                rain = {'level': lvl, 'place': place}
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f'ready check rain questions: {e}')
     return jsonify({'success': True, 'data': {
-        'tasks': [{'key': k, 'name': v[0], 'controls': [{'id': c[0], 'text': c[1], 'optional': c[2]} for c in v[2]]}
-                  for k, v in RC_TASKS.items()],
+        'tasks': tasks, 'rain': rain,
         'is_staff': _rc_staff(user), 'has_company': bool(cid), 'supervisors': len(_rc_staff_users(cid, user.id))}}), 200
 
 
@@ -159132,6 +159143,14 @@ def rc_create_route():
                 needed += 1
             if a == 'no':
                 missing.append((c, text))
+        try:
+            _fl_rc_apply(cid, key, raw, answers, missing, data.get('location'))
+        except ValueError as ex:
+            return jsonify({'success': False, 'error': str(ex)}), 400
+        except Exception as e:
+            db.session.rollback()
+            logger.warning(f'ready check rain answers: {e}')
+        needed = sum(1 for k_, v_ in answers.items() if v_ in ('yes', 'no'))
         if key == 'height' and answers['edge'] == 'na' and answers['harness'] == 'na':
             return jsonify({'success': False, 'error': 'Work at height needs edge protection or a harness. One of them cannot be "not needed".'}), 400
         rec.task_key, rec.task_name = key, RC_TASKS[key][0]
@@ -179894,7 +179913,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -189390,6 +189409,7 @@ def _satp_flood(s, force=False):
     except _sat.SatError as e:
         logger.info(f'past rain site {s.id}: {e}')
     pred = _sat.flood_prediction(fc.get('daily') or [], kind, catch, runoff, s.storage_m3, s.pump_m3_day, s.rain_alert_mm or 50.0, past=past)
+    a = _sat.flood_merge(a, pred, kind, rain_alert_mm=s.rain_alert_mm or 50.0)
     _sat_save_obs(s, 'rain_fc', today, today, {'forecast': fc, 'river': river, 'river_clim': clim, 'pond': pond, 'assess': a, 'at': now.isoformat() + 'Z',
                                               'past': past, 'prediction': pred,
                                               'used': {'catchment_ha': catch, 'catchment_is_site': not s.catchment_ha, 'runoff_coef': runoff,
@@ -190712,6 +190732,683 @@ def sds_check_reference_route(sid):
            'note': ('Hazards in the reference but not on the sheet are worth a question to the supplier, unless the product is diluted or a '
                     'mixture. Extra hazards on the sheet are usually fine (suppliers may classify more strictly).')}
     return jsonify({'success': True, 'data': out}), 200
+
+
+# =====================================================================================================
+# FLOOD PLANNING (2026-12-20): one rain / flood level per place and day, used by the modules where rain changes the
+# decision about today's work.
+#   places   : every satellite site (its own forecast, settings and pond, see SATELLITE PRO) plus pins the company adds for
+#              places without a satellite boundary (yard, depot, plant, project). One place is the company default; words
+#              in a place ("match words", or a satellite site's name) link permits and Ready Checks by their location text.
+#   level    : Low / Medium / High per day for the next 7 days (sat_engine.flood_prediction: rain against the place's alert
+#              level, and the spare storage when one is entered) and for the next 3 days overall (flood_assess, which also
+#              reads the nearest modelled river and the tailings pond).
+#   permits  : rain-sensitive permit types get the level for their own dates: High stops activation on excavation,
+#              confined space, diving, work at height, scaffolding and lifting (a supervisor can still start it with a reason,
+#              through the existing start-of-work gate); Medium, or High on other types, is a warning. Each type lists its
+#              rain controls.
+#   Ready    : on Medium / High days the rain questions for the task are added to the Ready Check; a "no" is a STOP like any
+#   Check      other control. Phones that cached the list before the rain was forecast still save (marked unanswered).
+#   Today    : /api/flood/outlook: places x days, the permits planned on Medium / High days, rain answers in Ready Checks.
+#   toolbox  : the daily talk gets the outlook; a Medium / High day in the next 2 days makes heavy rain a theme.
+# DB: flood_places, flood_forecasts -> sql/2026-12-20_flood_planning.sql
+# =====================================================================================================
+FL_EVERY = timedelta(minutes=150)
+FL_STALE = timedelta(hours=8)
+FL_MAX_PLACES = 30
+FL_LEVELS = ('low', 'medium', 'high')
+FL_RANK = {'low': 0, 'medium': 1, 'high': 2}
+FL_KINDS = {'mine': 'Mine / quarry', 'tailings': 'Tailings / pond', 'construction': 'Construction site', 'plant': 'Plant / factory',
+            'oil_gas': 'Oil and gas facility', 'port': 'Port / terminal', 'warehouse': 'Warehouse / depot', 'office': 'Office / camp', 'other': 'Other'}
+# permit type -> 'block' (High stops activation unless a supervisor gives a reason) or 'warn'
+FL_PERMIT_MODE = {'excavation': 'block', 'confined_space': 'block', 'diving': 'block', 'work_at_height': 'block', 'scaffolding': 'block',
+                  'lifting': 'block', 'electrical': 'warn', 'isolation': 'warn', 'line_breaking': 'warn', 'general': 'warn', 'hot_work': 'warn',
+                  'radiography': 'warn', 'custom': 'warn'}
+FL_PERMIT_CONTROLS = {
+    'excavation': ['Pumps on standby at the excavation, with fuel', 'Bunds or edge protection keep running water out', 'Competent person inspects after rain before anyone re-enters',
+                   'Stop work and get out of the trench in heavy rain'],
+    'confined_space': ['Openings covered or bunded so water cannot flow in', 'Water level watched by the attendant', 'No entry while heavy rain is falling or forecast during the work'],
+    'diving': ['Check visibility and current after runoff', 'Agree a stop rule for heavy rain and rising water'],
+    'work_at_height': ['Platforms, ladders and walkways checked for slippery surfaces', 'Stop work at height in heavy rain or lightning'],
+    'scaffolding': ['Scaffold and its base inspected after rain before use', 'No erection or dismantling in heavy rain or strong wind'],
+    'lifting': ['Ground under the crane and outriggers checked after rain', 'Rain and wind limits from the lift plan briefed'],
+    'electrical': ['Equipment and leads kept dry; RCD protection tested', 'No live work in rain'],
+    'isolation': ['Isolation points protected from water'],
+    'line_breaking': ['Drains and bunds can take rain plus any release'],
+    'general': ['Drains clear; materials kept off low ground', 'Way out stays above flood water'],
+    'hot_work': ['Wet ground and leads checked before welding'], 'radiography': ['Exclusion zone barriers secure in wind and rain'], 'custom': ['Rain controls agreed for this work'],
+}
+# Ready Check task -> rain questions (id, text, optional), asked on Medium / High days
+FL_RC_RAIN = {
+    'excavation': (('rain_pump', 'A pump is ready and the trench edges are protected from running water', False),
+                   ('rain_inspect', 'The trench was checked after the last rain before we went in', False)),
+    'confined': (('rain_water', 'Water cannot flow into the space (covers, bunds, drains checked)', False),),
+    'height': (('rain_surface', 'Platforms, ladders and walkways are checked for slippery spots', False),),
+    'lifting': (('rain_ground', 'The ground under the crane and outriggers is firm after the rain', False),),
+    'vehicle': (('rain_road', 'Roads and ramps are checked; we drive slower on wet ground', False),),
+    'energy': (('rain_dry', 'Electrical equipment and leads are dry and protected from water', False),),
+    'machinery': (('rain_dry', 'Power tools and leads are dry and protected from water', True),),
+    'chemical': (('rain_contain', 'Chemicals are kept where flood water cannot reach them', True),),
+    'general': (('rain_route', 'My way out stays above flood water', True),),
+}
+FL_RC_STOP_RULE = ('rain_stop', 'We know the stop rule: we stop and get out if heavy rain starts or water comes in', False)
+FL_RUNOFF_DEFAULT = {'tailings': 0.9, 'mine': 0.6, 'construction': 0.5}
+
+
+class FloodPlace(db.Model):
+    """A place without a satellite boundary that gets a rain / flood forecast (yard, depot, plant, project)."""
+    __tablename__ = 'flood_places'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    name = db.Column(db.String(120), nullable=False)
+    kind = db.Column(db.String(20), nullable=False, default='other')
+    lat = db.Column(db.Float, nullable=False)
+    lon = db.Column(db.Float, nullable=False)
+    match_words = db.Column(db.String(300))                  # comma separated words found in permit / check locations
+    rain_alert_mm = db.Column(db.Float)
+    catchment_ha = db.Column(db.Float)
+    runoff_coef = db.Column(db.Float)
+    storage_m3 = db.Column(db.Float)
+    pump_m3_day = db.Column(db.Float)
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class FloodForecast(db.Model):
+    """The latest forecast of a pin for a day (one row per place and day, overwritten by later runs that day)."""
+    __tablename__ = 'flood_forecasts'
+    __table_args__ = (db.UniqueConstraint('place_id', 'day', name='uq_flood_forecast_day'), {'extend_existing': True})
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    place_id = db.Column(db.Integer, db.ForeignKey('flood_places.id', ondelete='CASCADE'), nullable=False, index=True)
+    day = db.Column(db.Date, nullable=False)
+    level = db.Column(db.String(8))
+    data = db.Column(db.Text, nullable=False)
+    notified = db.Column(db.String(8))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+# ---------------------------------------------------------------------------------------------- settings + places
+def _fl_settings(cid):
+    s = _dm_setting_get('flood_settings', cid, {})
+    return dict(s) if isinstance(s, dict) else {}
+
+
+def _fl_words(text):
+    return [w.strip().lower() for w in re.split(r'[,;]', text or '') if len(w.strip()) >= 3][:12]
+
+
+def _fl_compute_pin(p, now=None):
+    """Forecast for a pin: rain windows and days, river, past 14 days, level and day-by-day prediction."""
+    now = now or datetime.utcnow()
+    fc = _sat.om_rain_forecast(p.lat, p.lon)
+    river = clim = past = None
+    try:
+        river = _sat.om_river(p.lat, p.lon)
+        prev = FloodForecast.query.filter(FloodForecast.place_id == p.id).order_by(FloodForecast.day.desc()).first()
+        pd_ = _tbt_json(prev.data, {}) if prev else {}
+        clim = pd_.get('river_clim') if pd_.get('river_clim_month') == now.strftime('%Y-%m') else _sat.om_river_climate(p.lat, p.lon)
+    except _sat.SatError as e:
+        logger.info(f'flood pin river {p.id}: {e}')
+    try:
+        past = [{'date': d['date'], 'rain_mm': d['rain_mm']} for d in _sat.om_weather_past(p.lat, p.lon, now.date() - timedelta(days=14), now.date() - timedelta(days=1))['days']]
+    except _sat.SatError as e:
+        logger.info(f'flood pin past rain {p.id}: {e}')
+    kind = p.kind if p.kind in ('tailings', 'mine', 'construction') else 'other'
+    runoff = p.runoff_coef or FL_RUNOFF_DEFAULT.get(p.kind, 0.5)
+    alert = p.rain_alert_mm or 50.0
+    a = _sat.flood_assess(fc['windows'], kind, p.catchment_ha, runoff if p.catchment_ha else None, p.storage_m3, p.pump_m3_day, alert, river, clim, None)
+    pred = _sat.flood_prediction(fc.get('daily') or [], kind, p.catchment_ha, runoff if p.catchment_ha else None, p.storage_m3, p.pump_m3_day, alert, past=past)
+    a = _sat.flood_merge(a, pred, kind, rain_alert_mm=alert)
+    data = {'forecast': fc, 'river': river, 'river_clim': clim, 'river_clim_month': now.strftime('%Y-%m'), 'past': past, 'assess': a, 'prediction': pred,
+            'at': now.isoformat() + 'Z', 'used': {'rain_alert_mm': alert, 'storage_m3': p.storage_m3, 'pump_m3_day': p.pump_m3_day,
+                                                 'catchment_ha': p.catchment_ha, 'runoff_coef': runoff if p.catchment_ha else None}}
+    row = FloodForecast.query.filter_by(place_id=p.id, day=now.date()).first()
+    if not row:
+        row = FloodForecast(company_id=p.company_id, place_id=p.id, day=now.date(), data='{}')
+        db.session.add(row)
+    before = row.level
+    row.data, row.level, row.created_at = json.dumps(data), a['level'], now
+    db.session.flush()
+    if a['level'] == 'high' and row.notified != 'high':
+        row.notified = 'high'
+        try:
+            _in_notify([(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(p.company_id)], f'Flood risk High at {p.name}'[:200],
+                       ('; '.join(a['reasons'][:2]) or 'Heavy rain forecast.') + ' ' + ' '.join(a['actions'][:2]), '/today', 'high', email=True)
+        except Exception as e:
+            logger.warning(f'flood notify {p.id}: {e}')
+    elif before != a['level'] and a['level'] != 'high':
+        row.notified = row.notified if row.notified == 'high' else None
+    return data
+
+
+def _fl_place_out(key, name, kind, lat, lon, source, data, default_key, words, link, sid=None, pid=None):
+    a = (data or {}).get('assess') or {}
+    pr = (data or {}).get('prediction') or {}
+    at = (data or {}).get('at')
+    stale = True
+    if at:
+        try:
+            stale = datetime.utcnow() - datetime.fromisoformat(at.rstrip('Z')) > FL_STALE
+        except ValueError:
+            stale = True
+    days = [{'date': d['date'], 'level': d['level'], 'rain_mm': d['rain_mm'], 'chance_pct': d.get('chance_pct'), 'storage_used_pct': d.get('storage_used_pct')}
+            for d in pr.get('days') or []]
+    return {'key': key, 'name': name, 'kind': kind, 'kind_text': FL_KINDS.get(kind) or SAT_KINDS.get(kind, kind), 'lat': lat, 'lon': lon, 'source': source,
+            'site_id': sid, 'place_id': pid, 'is_default': key == default_key, 'match_words': words, 'link': link,
+            'level': a.get('level'), 'reasons': a.get('reasons') or [], 'actions': a.get('actions') or [], 'days': days, 'at': at, 'stale': stale,
+            'has_forecast': bool(data), 'rain_24h': ((((data or {}).get('forecast') or {}).get('windows') or {}).get('24h') or {}).get('rain_mm'),
+            'rain_72h': ((((data or {}).get('forecast') or {}).get('windows') or {}).get('72h') or {}).get('rain_mm'),
+            'full_on': pr.get('full_on'), 'fill_rain_mm': pr.get('fill_rain_mm'), 'antecedent': pr.get('antecedent'),
+            'rain_alert_mm': ((data or {}).get('used') or {}).get('rain_alert_mm')}
+
+
+def _fl_outlook(cid, refresh=False, max_refresh=4):
+    """Every place of the company with its level and 7 days. Stale pin forecasts are refreshed (a few per call)."""
+    gg = _fl_g()
+    cache = getattr(gg, '_fl_outlook', None) if gg is not None else None
+    if cache is not None and cache.get(cid) is not None and not refresh:
+        return cache[cid]
+    st = _fl_settings(cid)
+    default_key = st.get('default')
+    out, done = [], 0
+    now = datetime.utcnow()
+    for s in SatSite.query.filter(SatSite.company_id == cid, SatSite.active.is_(True)).order_by(SatSite.name).all():
+        o = SatObs.query.filter_by(site_id=s.id, kind='rain_fc').order_by(SatObs.period_to.desc()).first()
+        data = _tbt_json(o.data, {}) if o else None
+        if refresh and done < max_refresh and (not s.last_flood_at or s.last_flood_at < now - FL_EVERY):
+            try:
+                _satp_flood(s, force=True)
+                done += 1
+                o = SatObs.query.filter_by(site_id=s.id, kind='rain_fc').order_by(SatObs.period_to.desc()).first()
+                data = _tbt_json(o.data, {}) if o else data
+            except Exception as e:
+                db.session.rollback()
+                logger.info(f'flood outlook site {s.id}: {e}')
+        out.append(_fl_place_out(f's{s.id}', s.name, s.kind, s.centroid_lat, s.centroid_lon, 'satellite', data, default_key, _fl_words(s.name),
+                                 f'/environmental-management?tab=satellite&site={s.id}', sid=s.id))
+    for p in FloodPlace.query.filter(FloodPlace.company_id == cid, FloodPlace.active.is_(True)).order_by(FloodPlace.name).all():
+        row = FloodForecast.query.filter_by(place_id=p.id).order_by(FloodForecast.day.desc()).first()
+        data = _tbt_json(row.data, {}) if row else None
+        if (refresh or not row) and done < max_refresh and (not row or row.created_at < now - FL_EVERY):
+            try:
+                data = _fl_compute_pin(p, now)
+                db.session.commit()
+                done += 1
+            except Exception as e:
+                db.session.rollback()
+                logger.info(f'flood outlook pin {p.id}: {e}')
+        out.append(_fl_place_out(f'p{p.id}', p.name, p.kind, p.lat, p.lon, 'pin', data, default_key,
+                                 _fl_words(p.match_words) or _fl_words(p.name), '/environmental-management?tab=flood-plan', pid=p.id))
+        out[-1]['raw'] = {'name': p.name, 'kind': p.kind, 'match_words': p.match_words, 'rain_alert_mm': p.rain_alert_mm, 'storage_m3': p.storage_m3,
+                          'pump_m3_day': p.pump_m3_day, 'catchment_ha': p.catchment_ha, 'runoff_coef': p.runoff_coef}
+    if out and not any(x['is_default'] for x in out):
+        out[0]['is_default'] = True
+    if gg is not None:
+        if getattr(gg, '_fl_outlook', None) is None:
+            gg._fl_outlook = {}
+        gg._fl_outlook[cid] = out
+    return out
+
+
+def _fl_place_for(cid, text, places=None):
+    """(place, how) for a location text: a place whose words appear in it, else the default place."""
+    places = places if places is not None else _fl_outlook(cid)
+    if not places:
+        return None, None
+    t = (text or '').lower()
+    if t:
+        for p in places:
+            if any(w in t for w in p['match_words']):
+                return p, 'matched'
+    d = next((p for p in places if p['is_default']), places[0])
+    return d, 'default' if len(places) > 1 else 'only'
+
+
+def _fl_window(place, start, end):
+    """Worst day level in [start, end] within the forecast (the days of the work only)."""
+    if not place or not place['days']:
+        return None
+    today = datetime.utcnow().date()
+    s_d = (start or datetime.utcnow()).date()
+    e_d = (end or (start or datetime.utcnow()) + timedelta(hours=12)).date()
+    days = [d for d in place['days'] if s_d.isoformat() <= d['date'] <= e_d.isoformat()]
+    if not days:
+        return {'level': None, 'days': [], 'beyond': s_d > today + timedelta(days=6)}
+    lvl = max((d['level'] for d in days), key=lambda l: FL_RANK.get(l, 0))      # only the work's own days count
+    return {'level': lvl, 'days': days, 'beyond': False}
+
+
+def _fl_permit_info(p, places=None, from_now=False):
+    if not p.company_id or p.status in ('closed', 'cancelled', 'rejected'):
+        return None
+    places = places if places is not None else _fl_outlook(p.company_id)
+    place, how = _fl_place_for(p.company_id, ' '.join(filter(None, [p.location, p.title])), places)
+    if not place:
+        return None
+    start = p.start_at or datetime.utcnow()
+    if from_now:
+        start = max(start, datetime.utcnow())
+    w = _fl_window(place, start, p.end_at or start + timedelta(hours=12))
+    if not w:
+        return None
+    mode = FL_PERMIT_MODE.get(p.permit_type, 'warn')
+    return {'place': place['name'], 'place_key': place['key'], 'how': how, 'level': w['level'], 'beyond_forecast': w['beyond'],
+            'days': w['days'], 'mode': mode, 'controls': FL_PERMIT_CONTROLS.get(p.permit_type) or FL_PERMIT_CONTROLS['general'],
+            'stale': place['stale'], 'reasons': place['reasons'][:2]}
+
+
+# ---------------------------------------------------------------------------------------------- permits
+def _fl_g():
+    """The current request object (one outlook per company per request), else None (watchers, scripts)."""
+    try:
+        from flask import has_request_context
+        return request._get_current_object() if has_request_context() else None
+    except Exception:
+        return None
+
+_og_gate_before_flood = _og_gate
+
+
+def _og_gate(p, user):
+    """Start-of-work gate plus the rain / flood level for the permit's place over the rest of its dates."""
+    g = _og_gate_before_flood(p, user)
+    try:
+        fl = _fl_permit_info(p, from_now=True)
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f'flood gate permit {p.id}: {e}')
+        fl = None
+    g['flood'] = fl
+    if fl and fl['level'] in ('medium', 'high'):
+        when = ', '.join(sorted({d['date'][5:] for d in fl['days'] if d['level'] in ('medium', 'high')})) or 'the next 3 days'
+        msg = (f"Flood risk {fl['level'].upper()} at {fl['place']} ({when}). Rain controls: " + '; '.join(fl['controls']) + '.')
+        (g['blockers'] if fl['level'] == 'high' and fl['mode'] == 'block' else g['warnings']).append(msg)
+    elif fl and fl['level'] == 'low':
+        g['passed'].append(f"Rain forecast checked: Low at {fl['place']}.")
+    g['ready'] = not g['blockers']
+    return g
+
+
+_pt_dict_before_flood = _pt_dict
+
+
+def _pt_dict(p, full=True):
+    out = _pt_dict_before_flood(p, full)
+    try:
+        fl = _fl_permit_info(p)
+        out['flood'] = {k: fl[k] for k in ('level', 'place', 'how', 'mode', 'beyond_forecast', 'controls')} if fl else None
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f'flood permit {p.id}: {e}')
+        out['flood'] = None
+    return out
+
+
+# ---------------------------------------------------------------------------------------------- Ready Check
+def _fl_rc_rain(cid, task_key, location=None):
+    """(level, place name, rain questions) for a Ready Check task today, or (None, None, ())."""
+    if not cid or task_key not in FL_RC_RAIN:
+        return None, None, ()
+    place, _how = _fl_place_for(cid, location)
+    if not place:
+        return None, None, ()
+    w = _fl_window(place, datetime.utcnow(), datetime.utcnow())
+    lvl = (w or {}).get('level') or place.get('level')
+    if lvl not in ('medium', 'high'):
+        return lvl, place['name'], ()
+    qs = tuple(FL_RC_RAIN[task_key]) + ((FL_RC_STOP_RULE,) if lvl == 'high' else ())
+    return lvl, place['name'], qs
+
+
+def _fl_rc_apply(cid, key, raw, answers, missing, location):
+    """Rain questions in a Ready Check: answered ones count like any control; unanswered (old cached list) are marked."""
+    lvl, place, qs = _fl_rc_rain(cid, key, location)
+    asked = {q[0]: q for q in qs}
+    for c, text, optional in tuple(FL_RC_RAIN.get(key, ())) + (FL_RC_STOP_RULE,):
+        a = raw.get(c)
+        if a is None:
+            if c in asked:
+                answers[c] = 'unanswered'
+            continue
+        if a not in ('yes', 'no') and not (a == 'na' and optional):
+            raise ValueError('Answer every question.')
+        answers[c] = a
+        if a == 'no':
+            missing.append((c, text))
+    return lvl, place
+
+
+# ---------------------------------------------------------------------------------------------- toolbox talk
+_tbt_context_before_flood = _tbt_context
+
+
+def _tbt_context(user, lat=None, lng=None, city=None, with_weather=True):
+    ctx = _tbt_context_before_flood(user, lat, lng, city, with_weather)
+    cid = getattr(user, 'company_id', None)
+    if not cid:
+        return ctx
+    try:
+        places = _fl_outlook(cid)
+        soon = (datetime.utcnow().date() + timedelta(days=1)).isoformat()
+        rows = []
+        for p in places:
+            near = [d for d in p['days'] if d['date'] <= soon]
+            worst = max([d['level'] for d in near] + ([p['level']] if p['level'] else []), key=lambda l: FL_RANK.get(l, 0), default=None)
+            if worst:
+                rows.append({'place': p['name'], 'level_next_2_days': worst, 'rain_24h_mm': p['rain_24h'], 'rain_72h_mm': p['rain_72h'],
+                             'reasons': p['reasons'][:2], 'actions': p['actions'][:3]})
+        if rows:
+            ctx['flood'] = rows
+            if any(r['level_next_2_days'] in ('medium', 'high') for r in rows):
+                ctx['themes'] = ['heavy rain and flooding'] + [t for t in (ctx.get('themes') or []) if t != 'heavy rain and flooding']
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f'toolbox flood context: {e}')
+    return ctx
+
+
+_tbt_prompt_before_flood = _tbt_prompt
+
+
+def _tbt_prompt(ctx, mode, topic, duration, language, audience):
+    txt = _tbt_prompt_before_flood(ctx, mode, topic, duration, language, audience)
+    if ctx.get('flood'):
+        txt = txt.replace('\nEND DATA', '\nFLOOD OUTLOOK (our sites, next 2 days; Medium or High means heavy rain affects work - use it when relevant): '
+                          + json.dumps(ctx['flood'], default=str)[:2500] + '\nEND DATA')
+    return txt
+
+
+_tbt_context_summary_before_flood = _tbt_context_summary
+
+
+def _tbt_context_summary(ctx):
+    out = _tbt_context_summary_before_flood(ctx)
+    out['flood'] = [{k: r[k] for k in ('place', 'level_next_2_days', 'rain_24h_mm')} for r in ctx.get('flood') or []] or None
+    return out
+
+
+TBT_LIBRARY['flood'] = ('Heavy rain and flooding', [
+    'Check the forecast at the start of the shift and agree the stop rule for heavy rain',
+    'Pumps ready and fuelled at excavations, pits and sumps; drains and culverts clear',
+    'Keep out of trenches, pits and low ground while water is rising; inspect after rain before going back',
+    'Slow down on wet roads and ramps; check the ground under cranes and outriggers',
+    'Keep electrical equipment and leads dry; move chemicals and fuel off low ground',
+    'Know the way out to high ground and the muster point'])
+
+
+# ---------------------------------------------------------------------------------------------- watcher
+def _fl_watch_loop():
+    time.sleep(780)
+    while True:
+        try:
+            with app.app_context():
+                now = datetime.utcnow()
+                for p in FloodPlace.query.filter(FloodPlace.active.is_(True)).order_by(FloodPlace.id).limit(2000).all():
+                    row = FloodForecast.query.filter_by(place_id=p.id).order_by(FloodForecast.day.desc()).first()
+                    if row and row.created_at > now - FL_EVERY:
+                        continue
+                    try:
+                        _fl_compute_pin(p, now)
+                        db.session.commit()
+                    except Exception as e:
+                        db.session.rollback()
+                        logger.info(f'flood watcher pin {p.id}: {e}')
+                FloodForecast.query.filter(FloodForecast.day < now.date() - timedelta(days=400)).delete()
+                db.session.commit()
+        except Exception as e:
+            logger.error(f'flood watcher: {e}')
+        finally:
+            try:
+                with app.app_context():
+                    db.session.remove()
+            except Exception:
+                pass
+        time.sleep(1800)
+
+
+if os.environ.get('SATELLITE_WATCHER', '1') == '1':
+    threading.Thread(target=_fl_watch_loop, name='flood-watcher', daemon=True).start()
+
+
+# ---------------------------------------------------------------------------------------------- routes
+def _fl_user(write=False):
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return None, deny
+    if write and not _rc_staff(user):
+        return None, (jsonify({'success': False, 'error': 'Only supervisors and admins can change flood planning.'}), 403)
+    return user, None
+
+
+def _fl_pin_apply(p, d):
+    p.name = _rc_text(d.get('name', p.name), 120)
+    if len(p.name or '') < 2:
+        raise ValueError('Name the place (for example: Main yard, Pump station 2).')
+    p.kind = d.get('kind') if d.get('kind') in FL_KINDS else (p.kind or 'other')
+    if 'lat' in d or p.lat is None:
+        p.lat = _gx_num(d.get('lat'), 'the latitude', -90, 90)
+    if 'lon' in d or p.lon is None:
+        p.lon = _gx_num(d.get('lon'), 'the longitude', -180, 180)
+    if 'match_words' in d:
+        p.match_words = _rc_text(d.get('match_words'), 300) or None
+    for k, label, lo, hi in (('rain_alert_mm', 'the rain alert level (mm in 24 h)', 5, 500), ('catchment_ha', 'the catchment area (ha)', 0.01, 1e6),
+                             ('runoff_coef', 'the runoff coefficient', 0.05, 1.0), ('storage_m3', 'the spare storage (m³)', 1, 1e10),
+                             ('pump_m3_day', 'the pumping capacity (m³/day)', 0, 1e9)):
+        if k in d:
+            setattr(p, k, _gx_num(d.get(k), label, lo, hi, allow_none=True))
+    if 'active' in d:
+        p.active = bool(d.get('active'))
+
+
+def _fl_affected(cid, places):
+    """Permits in the next 7 days on Medium / High days, permits per day by level, rain answers in Ready Checks."""
+    now = datetime.utcnow()
+    horizon = now + timedelta(days=7)
+    rows, per_day = [], {}
+    q = WorkPermit.query.filter(WorkPermit.company_id == cid, WorkPermit.status.in_(('draft', 'in_approval', 'approved', 'active', 'suspended')),
+                                or_(WorkPermit.end_at.is_(None), WorkPermit.end_at >= now), or_(WorkPermit.start_at.is_(None), WorkPermit.start_at <= horizon))
+    for p in q.order_by(WorkPermit.start_at).limit(400).all():
+        fl = _fl_permit_info(p, places)
+        if not fl:
+            continue
+        for d in fl['days']:
+            pd = per_day.setdefault(d['date'], {'date': d['date'], 'low': 0, 'medium': 0, 'high': 0})
+            pd[d['level']] += 1
+        if fl['level'] in ('medium', 'high'):
+            rows.append({'id': p.id, 'number': p.permit_number, 'title': p.title, 'type': p.permit_type, 'status': p.status, 'location': p.location,
+                         'start_at': _in_iso(p.start_at), 'end_at': _in_iso(p.end_at), 'level': fl['level'], 'place': fl['place'], 'how': fl['how'],
+                         'blocks': fl['level'] == 'high' and fl['mode'] == 'block', 'controls': fl['controls']})
+    rows.sort(key=lambda r: (-FL_RANK[r['level']], r['start_at'] or ''))
+    since = now - timedelta(days=30)
+    yes = no = un = 0
+    by_q = {}
+    stops = []
+    for r in ReadyCheck.query.filter(ReadyCheck.company_id == cid, ReadyCheck.kind == 'check', ReadyCheck.done_at >= since).limit(5000).all():
+        ans = _tbt_json(r.answers, {})
+        rain = {k: v for k, v in ans.items() if k.startswith('rain_')}
+        if not rain:
+            continue
+        for k, v in rain.items():
+            b = by_q.setdefault(k, {'id': k, 'yes': 0, 'no': 0, 'unanswered': 0})
+            if v in ('yes', 'no', 'unanswered'):
+                b[v] += 1
+            yes, no, un = yes + (v == 'yes'), no + (v == 'no'), un + (v == 'unanswered')
+        if any(v == 'no' for v in rain.values()) and r.done_at >= now - timedelta(hours=24):
+            stops.append({'id': r.id, 'worker': r.worker_name, 'task': r.task_name, 'location': r.location, 'at': _in_iso(r.done_at),
+                          'missing': [k for k, v in rain.items() if v == 'no']})
+    texts = {c[0]: c[1] for qs in FL_RC_RAIN.values() for c in qs}
+    texts[FL_RC_STOP_RULE[0]] = FL_RC_STOP_RULE[1]
+    for b in by_q.values():
+        b['text'] = texts.get(b['id'], b['id'])
+    return {'permits': rows[:60], 'per_day': [per_day[k] for k in sorted(per_day)],
+            'ready_checks': {'yes': yes, 'no': no, 'unanswered': un, 'by_question': sorted(by_q.values(), key=lambda b: -(b['no'] * 100 + b['yes'])),
+                             'rain_stops_24h': stops[:20]}}
+
+
+# ---------------------------------------------------------------------------------------------- Today on site
+_td_build_before_flood = _td_build
+
+
+def _td_build(user, tz_min=0):
+    """Today board plus the flood level of each place today and the permits planned on a High / Medium rain day."""
+    d = _td_build_before_flood(user, tz_min)
+    cid = user.company_id
+    try:
+        places = _fl_outlook(cid)
+        today = datetime.utcnow().date().isoformat()
+        url = '/environmental-management?tab=flood-plan'
+        worst = None
+        for p in places:
+            t = next((x for x in p['days'] if x['date'] == today), None)
+            lvl = t['level'] if t else None
+            if lvl and (worst is None or FL_RANK[lvl] > FL_RANK[worst]):
+                worst = lvl
+            if lvl == 'high':
+                d['act_now'].append({'level': 'red', 'title': f"Flood risk HIGH today at {p['name']}"[:200], 'kind': 'flood', 'url': url, 'at': None,
+                                     'sub': (f"{t['rain_mm']:g} mm forecast. " + ' '.join(p['actions'][:2]))[:300]})
+            elif lvl == 'medium':
+                d['site'].append({'level': 'amber', 'title': f"Flood risk Medium today at {p['name']}"[:200], 'kind': 'flood', 'url': url, 'at': None,
+                                  'sub': (f"{t['rain_mm']:g} mm forecast. Rain questions are added to Ready Checks.")[:300]})
+        start, end = datetime.utcnow() - timedelta(hours=12), datetime.utcnow() + timedelta(hours=24)
+        for pm in WorkPermit.query.filter(WorkPermit.company_id == cid, WorkPermit.status.in_(('approved', 'active', 'suspended')),
+                                          or_(WorkPermit.start_at.is_(None), WorkPermit.start_at <= end), or_(WorkPermit.end_at.is_(None), WorkPermit.end_at >= start)).limit(300).all():
+            fl = _fl_permit_info(pm, places, from_now=True)
+            if fl and fl['level'] in ('medium', 'high'):
+                blocks = fl['level'] == 'high' and fl['mode'] == 'block'
+                d['work'].append({'level': 'red' if blocks else 'amber', 'kind': 'flood', 'url': '/document-management?tab=ptw', 'at': _in_iso(pm.start_at) if pm.start_at else None,
+                                  'title': f"{pm.permit_number}: flood risk {fl['level'].upper()} at {fl['place']}"[:200],
+                                  'sub': (('Cannot start without a supervisor\'s reason. ' if blocks else '') + 'Rain controls: ' + '; '.join(fl['controls']))[:300]})
+        lists = (d['act_now'], d['work'], d['people'], d['site'])
+        order = {'red': 0, 'amber': 1, 'green': 2, 'info': 3}
+        for lst in lists:
+            lst.sort(key=lambda x: (order.get(x['level'], 9), x['at'] or ''))
+        d['headline'] = {'red': sum(1 for lst in lists for x in lst if x['level'] == 'red'), 'amber': sum(1 for lst in lists for x in lst if x['level'] == 'amber')}
+        d['flood'] = {'worst_today': worst, 'places': len(places)}
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f'today flood: {e}')
+    return d
+
+@app.route('/api/flood/outlook', methods=['GET'])
+@jwt_required
+@limiter.limit('60 per minute')
+def fl_outlook_route():
+    user, err = _fl_user()
+    if err:
+        return err
+    places = _fl_outlook(user.company_id, refresh=request.args.get('refresh') == '1' and _rc_staff(user))
+    db.session.commit()
+    staff = _rc_staff(user)
+    counts = {l: sum(1 for p in places if p['level'] == l) for l in FL_LEVELS}
+    out = {'places': places, 'counts': counts, 'can_manage': staff, 'kinds': FL_KINDS, 'permit_modes': FL_PERMIT_MODE,
+           'legend': {'low': 'Normal work.', 'medium': 'Heavy rain expected or storage over half full: rain controls on permits and Ready Checks.',
+                      'high': 'Very heavy rain, storage full or a river flood: excavation, confined space, height, scaffold, lifting and diving permits '
+                              'need a supervisor\'s reason to start.'},
+           'basis': 'Rain: weather model forecast for each place (Open-Meteo). Levels per day: rain against the place\'s alert level and, where entered, '
+                    'the spare storage; the 3-day level also reads the nearest modelled river and the tailings pond. A planning aid: check the sky and '
+                    'the ground before work.'}
+    if staff:
+        out['affected'] = _fl_affected(user.company_id, places)
+    return jsonify({'success': True, 'data': out}), 200
+
+
+@app.route('/api/flood/places', methods=['POST'])
+@jwt_required
+@limiter.limit('30 per minute')
+def fl_places_route():
+    user, err = _fl_user(write=True)
+    if err:
+        return err
+    if FloodPlace.query.filter_by(company_id=user.company_id).count() >= FL_MAX_PLACES:
+        return jsonify({'success': False, 'error': f'Up to {FL_MAX_PLACES} places.'}), 400
+    p = FloodPlace(company_id=user.company_id, created_by=user.id, kind='other')
+    try:
+        _fl_pin_apply(p, _in_body())
+    except ValueError as ex:
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    db.session.add(p)
+    db.session.flush()
+    _esgx_log(user, 'flood_place', p.id, 'create', f'Flood planning place "{p.name}"')
+    try:
+        _fl_compute_pin(p)
+    except Exception as e:
+        logger.info(f'flood first forecast {p.id}: {e}')
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'id': p.id, 'key': f'p{p.id}'}}), 201
+
+
+@app.route('/api/flood/places/<int:pid>', methods=['PUT', 'DELETE'])
+@jwt_required
+@limiter.limit('60 per minute')
+def fl_place_route(pid):
+    user, err = _fl_user(write=True)
+    if err:
+        return err
+    p = db.session.get(FloodPlace, pid)
+    if not p or p.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Place not found.'}), 404
+    if request.method == 'DELETE':
+        _esgx_log(user, 'flood_place', p.id, 'delete', f'Flood planning place "{p.name}" deleted')
+        FloodForecast.query.filter_by(place_id=p.id).delete()
+        db.session.delete(p)
+        db.session.commit()
+        return jsonify({'success': True}), 200
+    try:
+        _fl_pin_apply(p, _in_body())
+    except ValueError as ex:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    _esgx_log(user, 'flood_place', p.id, 'update', f'Flood planning place "{p.name}" changed')
+    try:
+        _fl_compute_pin(p)
+    except Exception as e:
+        logger.info(f'flood forecast {p.id}: {e}')
+    db.session.commit()
+    return jsonify({'success': True}), 200
+
+
+@app.route('/api/flood/settings', methods=['PUT'])
+@jwt_required
+def fl_settings_route():
+    user, err = _fl_user(write=True)
+    if err:
+        return err
+    key = str(_in_body().get('default') or '')
+    places = _fl_outlook(user.company_id)
+    if key not in {p['key'] for p in places}:
+        return jsonify({'success': False, 'error': 'Choose one of your places.'}), 400
+    st = _fl_settings(user.company_id)
+    st['default'] = key
+    _dm_setting_put('flood_settings', user.company_id, st, user.id)
+    db.session.commit()
+    return jsonify({'success': True, 'data': st}), 200
+
+
+@app.route('/api/flood/check', methods=['GET'])
+@jwt_required
+@limiter.limit('120 per minute')
+def fl_check_route():
+    """The level for planned work (permit form): ?start=&end=&location=&permit_type="""
+    user, err = _fl_user()
+    if err:
+        return err
+    start = _pt_parse_dt(request.args.get('start')) if request.args.get('start') else datetime.utcnow()
+    end = _pt_parse_dt(request.args.get('end')) if request.args.get('end') else None
+    ptype = request.args.get('permit_type') or 'general'
+    place, how = _fl_place_for(user.company_id, _rc_text(request.args.get('location'), 255))
+    if not place:
+        return jsonify({'success': True, 'data': None}), 200
+    w = _fl_window(place, start, end or (start + timedelta(hours=12)))
+    mode = FL_PERMIT_MODE.get(ptype, 'warn')
+    return jsonify({'success': True, 'data': {'place': place['name'], 'how': how, 'level': (w or {}).get('level'), 'days': (w or {}).get('days') or [],
+                                              'beyond_forecast': (w or {}).get('beyond'), 'mode': mode, 'stale': place['stale'],
+                                              'controls': FL_PERMIT_CONTROLS.get(ptype) or FL_PERMIT_CONTROLS['general'],
+                                              'will_block': (w or {}).get('level') == 'high' and mode == 'block'}}), 200
 
 
 # =====================================================================================================

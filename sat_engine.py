@@ -2044,3 +2044,18 @@ def flood_prediction(daily, kind, catchment_ha=None, runoff=None, storage_m3=Non
                                       'damp': 'Some rain in the last week: runoff may be a little higher than assumed.',
                                       'dry': 'Little rain in the last week: the ground can soak up some of the next rain.'}[wet]}
     return out
+
+
+def flood_merge(a, pred, kind, days=3, rain_alert_mm=50.0):
+    """The 3-day level is never lower than the worst single day in the next 3 days (a very wet day after a dry one)."""
+    order = {'low': 0, 'medium': 1, 'high': 2}
+    near = (pred or {}).get('days', [])[:days]
+    if not near:
+        return a
+    worst = max(near, key=lambda d: (order[d['level']], d.get('storage_used_pct') or 0, d['rain_mm']))
+    if order[worst['level']] > order[a['level']]:
+        why = (f"{worst['storage_used_pct']:g}% of the storage would be used on {worst['date']}." if (worst.get('storage_used_pct') or 0) >= 50
+               else f"{worst['rain_mm']:g} mm of rain forecast on {worst['date']} (your alert level is {rain_alert_mm:g} mm).")
+        a = dict(a, level=worst['level'], reasons=[why] + list(a.get('reasons') or []))
+        a['actions'] = (FLOOD_ACTIONS.get(kind) or FLOOD_ACTIONS['other'])[worst['level']]
+    return a
