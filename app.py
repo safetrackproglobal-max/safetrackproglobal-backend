@@ -156074,7 +156074,8 @@ WV_GROUPS = {
     'suggestions': ['safety_idea', 'environmental_idea', 'cost_saving', 'innovation'],
 }
 WV_CATEGORY_GROUP = {c: g for g, cs in WV_GROUPS.items() for c in cs}
-WV_LANGS = ('en', 'ar', 'hi', 'ur', 'ne', 'bn', 'ta', 'ml', 'tl', 'fr', 'sw', 'es', 'pt', 'zh', 'ha', 'yo', 'tw', 'am')
+WV_LANGS = ('en', 'ar', 'hi', 'ur', 'ne', 'bn', 'ta', 'ml', 'tl', 'fr', 'sw', 'es', 'pt', 'zh', 'ha', 'yo', 'tw', 'am',
+            'fat', 'gaa', 'ee', 'dag', 'gur', 'kus', 'ki', 'mer', 'luo', 'ig', 'pcm')
 WV_STATUSES = ('received', 'under_review', 'action_taken', 'shared', 'closed', 'not_valid', 'duplicate')
 WV_STATUS_LABEL = {'received': 'Received', 'under_review': 'Under review', 'action_taken': 'Action taken',
                    'shared': 'Shared with the workforce', 'closed': 'Closed', 'not_valid': 'Reviewed - no action needed',
@@ -156379,7 +156380,77 @@ WV_SCHEMA = (
 
 WV_LANG_NAMES = {'en': 'English', 'ar': 'Arabic', 'hi': 'Hindi', 'ur': 'Urdu', 'ne': 'Nepali', 'bn': 'Bengali', 'ta': 'Tamil',
                  'ml': 'Malayalam', 'tl': 'Tagalog', 'fr': 'French', 'sw': 'Swahili', 'es': 'Spanish', 'pt': 'Portuguese',
-                 'zh': 'Chinese', 'ha': 'Hausa', 'yo': 'Yoruba', 'tw': 'Twi', 'am': 'Amharic'}
+                 'zh': 'Chinese', 'ha': 'Hausa', 'yo': 'Yoruba', 'tw': 'Twi', 'am': 'Amharic', 'fat': 'Fante', 'gaa': 'Ga',
+                 'ee': 'Ewe', 'dag': 'Dagbani', 'gur': 'Gurene', 'kus': 'Kusaal', 'ki': 'Kikuyu', 'mer': 'Kimeru', 'luo': 'Luo',
+                 'ig': 'Igbo', 'pcm': 'Nigerian Pidgin'}
+# African languages: speech recognition by the Khaya service (KHAYA_API_KEY); rough English by Khaya where it translates
+WV_KHAYA_ASR = {'tw': 'twi', 'fat': 'fat', 'gaa': 'gaa', 'ee': 'ewe', 'dag': 'dag', 'gur': 'gur', 'kus': 'kus', 'yo': 'yor', 'ha': 'hau',
+                'ig': 'ibo', 'sw': 'swa', 'ki': 'kik', 'mer': 'mer', 'luo': 'luo', 'pcm': 'pcm'}
+WV_KHAYA_TR = {'tw': 'twi', 'fat': 'fat', 'gaa': 'gaa', 'ee': 'ewe', 'dag': 'dag', 'gur': 'gur', 'kus': 'kus', 'yo': 'yor', 'ki': 'kik',
+               'mer': 'mer', 'luo': 'luo'}
+
+
+def _wv_khaya_on():
+    return bool(os.environ.get('KHAYA_API_KEY'))
+
+
+def _wv_to_wav(path):
+    """Phone recordings (webm/ogg/mp4/mp3) -> 16 kHz mono WAV bytes, using PyAV. None when it cannot be read."""
+    import io, wave
+    try:
+        import av
+        pcm = bytearray()
+        with av.open(path) as box:
+            st = next((x for x in box.streams if x.type == 'audio'), None)
+            if st is None:
+                return None
+            rs = av.AudioResampler(format='s16', layout='mono', rate=16000)
+            for frame in box.decode(st):
+                for f in rs.resample(frame):
+                    pcm += bytes(f.planes[0])[: f.samples * 2]
+            for f in rs.resample(None):
+                pcm += bytes(f.planes[0])[: f.samples * 2]
+        if len(pcm) < 3200:
+            return None
+        buf = io.BytesIO()
+        with wave.open(buf, 'wb') as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000); w.writeframes(bytes(pcm[: 16000 * 2 * 300]))
+        return buf.getvalue()
+    except Exception as e:
+        logger.info(f'workplace voice wav convert: {e}')
+        return None
+
+
+def _wv_khaya_asr(path, lang):
+    """African-language speech -> text in that language. None when not possible."""
+    code = WV_KHAYA_ASR.get(lang)
+    if not code or not _wv_khaya_on() or not os.path.exists(path) or _kh_paused():
+        return None
+    wav = _wv_to_wav(path)
+    if not wav:
+        return None
+    r = requests.post(f'https://api.khaya.ai/asr/v1/transcribe?language={code}', data=wav, timeout=180,
+                      headers={'Authorization': f'Bearer {os.environ["KHAYA_API_KEY"]}', 'Content-Type': 'audio/wav'})
+    if r.status_code == 429:
+        _kh_note_429(r)
+    if r.status_code != 200:
+        raise RuntimeError(f'African speech service {r.status_code}')
+    return ((r.json() or {}).get('text') or '').strip() or None
+
+
+def _wv_khaya_english(text, lang):
+    """Rough English from the African-language service, used only as a hint for the AI (it can be wrong)."""
+    code = WV_KHAYA_TR.get(lang)
+    if not code or not _wv_khaya_on() or not (text or '').strip():
+        return None
+    try:
+        out = []
+        for part in _kh_chunks(text[:4000]):
+            out.append(_kh_post('/translate/v1/translate', {'text': part, 'source_language': code, 'target_language': 'eng'}) or '')
+        return ' '.join(x for x in out if x).strip() or None
+    except Exception as e:
+        logger.info(f'workplace voice rough english: {e}')
+        return None
 
 
 def _wv_ai_user(cid):
@@ -156389,7 +156460,7 @@ def _wv_ai_user(cid):
     return u
 
 
-def _wv_triage(report, text, findings, channel):
+def _wv_triage(report, text, findings, channel, hint=None):
     """AI translation + summary + risk. Returns dict or raises."""
     company = db.session.get(Company, report.company_id)
     project = db.session.get(_WvProject, report.project_id) if report.project_id else None
@@ -156398,6 +156469,8 @@ def _wv_triage(report, text, findings, channel):
             'ui_language': report.language_selected, 'anonymity': report.anonymity,
             'industry': (company.industry if company else None), 'project': project.name if project else None,
             'photo_and_video_detector_findings': findings or None, 'worker_report': text[:8000]}
+    if hint:
+        data['rough_machine_english_may_be_wrong'] = hint[:6000]
     prompt = (f"Triage this workforce report. PREFERRED language: {WV_LANG_NAMES.get(pref, pref)}.\nJSON shape: {WV_SCHEMA}\n\n"
               f"DATA:\n{json.dumps(data, default=str)}\nEND DATA")
     user = _wv_ai_user(report.company_id)
@@ -156476,7 +156549,22 @@ def _wv_process(report_id):
     text = report.original_text or ''
     detected = None
     # 1) speech-to-text (voice note first, else the video's own audio)
-    if folder and _wv_stt_configured():
+    hint = None
+    kh_lang = report.language_selected if report.language_selected in WV_KHAYA_ASR else None
+    if folder and kh_lang and _wv_khaya_on():
+        for kind in ('audio', 'video'):
+            m = next((x for x in media if x['kind'] == kind), None)
+            if not m:
+                continue
+            try:
+                spoken = _wv_khaya_asr(os.path.join(_wv_dir(report.company_id, folder), m['file']), kh_lang)
+                if spoken:
+                    text = (text + '\n' + spoken).strip() if text and spoken not in text else spoken
+                    detected = WV_LANG_NAMES.get(kh_lang)
+                    break
+            except Exception as e:
+                errors.append(f'speech ({WV_LANG_NAMES.get(kh_lang)}): {e}'[:120])
+    if folder and _wv_stt_configured() and not detected:
         for kind in ('audio', 'video'):
             m = next((x for x in media if x['kind'] == kind), None)
             if not m:
@@ -156503,7 +156591,9 @@ def _wv_process(report_id):
     ai_ok = False
     if text.strip():
         try:
-            t = _wv_triage(report, text, findings, channel)
+            if kh_lang in WV_KHAYA_TR:
+                hint = _wv_khaya_english(text, kh_lang)
+            t = _wv_triage(report, text, findings, channel, hint=hint)
             report.language_detected = _wv_clean(t.get('language_name') or detected or '', 40) or None
             report.english_text = _wv_clean(t.get('english_text'), 20000) or None
             report.translated_text = _wv_clean(t.get('preferred_text'), 20000) or None
@@ -156748,9 +156838,10 @@ def wv_public_channel(slug):
         'company': {'name': company.name, 'industry': company.industry, 'logo_url': _wv_public_logo(company)},
         'channel': {'slug': ch.slug, 'welcome_message': ch.welcome_message,
                     'languages': [l for l in _wv_json(ch.languages, []) if l in WV_LANGS] or ['en'],
+                    'more_languages': list(WV_LANGS),
                     'allow_anonymous': ch.allow_anonymous, 'allow_protected': ch.allow_protected, 'allow_open': ch.allow_open},
         'project': {'id': project.id, 'name': project.name} if project else None,
-        'projects': projects, 'groups': WV_GROUPS, 'server_speech_to_text': _wv_stt_configured(),
+        'projects': projects, 'groups': WV_GROUPS, 'server_speech_to_text': _wv_stt_configured(), 'server_speech_langs': list(WV_KHAYA_ASR) if _wv_khaya_on() else [],
         'rewards': {'enabled': bool(ch.rewards_enabled), 'note': ch.rewards_note,
                     'points': {k: v[0] for k, v in WV_REWARDS.items()}, 'levels': [{'min': m, 'name': n} for m, n in WV_LEVELS]},
         'form_token': _wv_form_token(ch.slug),
@@ -191835,17 +191926,71 @@ def _kh_chunks(text, size=KH_MAX_CHARS):
     return parts
 
 
-def _kh_api_translate(text, lang):
+_KH_PAUSE = {'until': 0.0}     # the African-language service allows only a few calls a minute: pause after a 429
+
+
+def _kh_paused():
+    return time.time() < _KH_PAUSE['until']
+
+
+def _kh_note_429(r):
+    try:
+        wait = float(((r.json() or {}).get('detail') or {}).get('retry_after_seconds') or 30)
+    except Exception:
+        wait = 30.0
+    _KH_PAUSE['until'] = time.time() + min(3600.0, max(5.0, wait))   # the service has per-minute and per-hour limits
+
+
+def _kh_post(path, body):
     import requests as _rq
-    out = []
-    for part in _kh_chunks(text):
-        r = _rq.post(f'{KH_BASE}/translate/v1/translate', headers={'Authorization': f'Bearer {os.environ["KHAYA_API_KEY"]}', 'Content-Type': 'application/json'},
-                     json={'text': part, 'source_language': 'eng', 'target_language': lang}, timeout=60)
-        if r.status_code != 200:
-            raise RuntimeError(f'translation service {r.status_code}')
-        j = r.json()
-        out.append(j.get('text') if isinstance(j, dict) else str(j))
+    if _kh_paused():
+        raise RuntimeError('translation service busy')
+    r = _rq.post(f'{KH_BASE}{path}', headers={'Authorization': f'Bearer {os.environ["KHAYA_API_KEY"]}', 'Content-Type': 'application/json'},
+                 json=body, timeout=60)
+    if r.status_code == 429:
+        _kh_note_429(r)
+        raise RuntimeError('translation service busy')
+    if r.status_code != 200:
+        raise RuntimeError(f'translation service {r.status_code}')
+    j = r.json()
+    return j.get('text') if isinstance(j, dict) else str(j)
+
+
+def _kh_api_translate(text, lang):
+    out = [_kh_post('/translate/v1/translate', {'text': part, 'source_language': 'eng', 'target_language': lang}) for part in _kh_chunks(text)]
     return ' '.join(x for x in out if x)
+
+
+def _kh_api_translate_batch(texts, lang):
+    """Several short strings in one call as '<1> a <2> b'; the service keeps the markers. Falls back to None per item."""
+    if len(texts) == 1:
+        return [_kh_api_translate(texts[0], lang)]
+    raw = _kh_post('/translate/v1/translate', {'text': '\n'.join(f'<{i + 1}> {t}' for i, t in enumerate(texts)),
+                                               'source_language': 'eng', 'target_language': lang}) or ''
+    parts = re.split(r'<\s*(\d+)\s*>', raw)
+    got = {}
+    for i in range(1, len(parts) - 1, 2):
+        try:
+            got[int(parts[i])] = parts[i + 1].strip()
+        except ValueError:
+            pass
+    if sorted(got) != list(range(1, len(texts) + 1)):
+        return [None] * len(texts)
+    return [got[i + 1] or None for i in range(len(texts))]
+
+
+def _kh_pack(texts, limit=KH_MAX_CHARS):
+    """Groups of short strings that fit one call; long ones go alone (split by sentence later)."""
+    groups, cur, size = [], [], 0
+    for t in texts:
+        if len(t) > 300:
+            groups.append([t]); continue
+        if cur and (size + len(t) + 8 > limit or len(cur) >= 25):
+            groups.append(cur); cur, size = [], 0
+        cur.append(t); size += len(t) + 8
+    if cur:
+        groups.append(cur)
+    return groups
 
 
 def _kh_translate_many(texts, lang, cid=None, fetch=True):
@@ -191885,20 +192030,21 @@ def _kh_translate_many(texts, lang, cid=None, fetch=True):
         except Exception as e:
             db.session.rollback()
             logger.warning(f'translation cache save: {e}')
-    elif missing and fetch and lang in KH_LANGS and _kh_on():
+    elif missing and fetch and lang in KH_LANGS and _kh_on() and not _kh_paused():
         from concurrent.futures import ThreadPoolExecutor
 
-        def one(t):
+        def one(group):
             try:
-                return t, _kh_api_translate(t, lang)
+                return group, _kh_api_translate_batch(group, lang)
             except Exception as e:
                 logger.warning(f'khaya translate {lang}: {e}')
-                return t, None
-        with ThreadPoolExecutor(6) as ex:
-            for t, tr in ex.map(one, missing[:120]):
-                if tr:
-                    out[t] = tr
-                    db.session.add(TrCache(company_id=None, lang=lang, sha=shas[t], src=t[:20000], out=tr[:20000], verified=False))
+                return group, [None] * len(group)
+        with ThreadPoolExecutor(2) as ex:
+            for group, trs in ex.map(one, _kh_pack(missing[:200])[:12]):
+                for t, tr in zip(group, trs):
+                    if tr:
+                        out[t] = tr
+                        db.session.add(TrCache(company_id=None, lang=lang, sha=shas[t], src=t[:20000], out=tr[:20000], verified=False))
         try:
             db.session.commit()
         except Exception as e:
@@ -191952,8 +192098,12 @@ def _kh_audio(text, lang, cid):
     path = os.path.join(d, _kh_sha(f'{lang}|female|{text}') + '.mp3')
     if os.path.exists(path):
         return open(path, 'rb').read()
+    if _kh_paused():
+        return None
     r = _rq.post(f'{KH_BASE}/tts/v1/synthesize', headers={'Authorization': f'Bearer {os.environ["KHAYA_API_KEY"]}', 'Content-Type': 'application/json'},
                  json={'text': text[:1500], 'language': lang, 'format': 'mp3', 'speaker_id': 'female'}, timeout=120)
+    if r.status_code == 429:
+        _kh_note_429(r)
     if r.status_code != 200 or not r.content:
         logger.warning(f'khaya tts {lang}: {r.status_code}')
         return None
