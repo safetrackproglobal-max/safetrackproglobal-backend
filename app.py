@@ -163925,7 +163925,7 @@ def cs_lookup_route():
         props = _cs_get(f'/pug/compound/cid/{",".join(str(int(c)) for c in cids)}/property/Title,MolecularFormula,MolecularWeight/JSON')
     except Exception as e:
         logger.error(f'pubchem lookup: {e}')
-        return jsonify({'success': False, 'error': 'The chemical database (PubChem) could not be reached. Try again, or add the chemical by hand.'}), 502
+        return jsonify({'success': False, 'error': 'The chemical database could not be reached. Try again, or add the chemical by hand.'}), 502
     out = [{'cid': p['CID'], 'name': p.get('Title'), 'formula': p.get('MolecularFormula'), 'molecular_weight': p.get('MolecularWeight')}
            for p in (props or {}).get('PropertyTable', {}).get('Properties', [])]
     return jsonify({'success': True, 'data': out}), 200
@@ -163939,9 +163939,9 @@ def cs_substance_route(cid):
     except Exception as e:
         db.session.rollback()
         logger.error(f'pubchem substance {cid}: {e}')
-        return jsonify({'success': False, 'error': 'The chemical database (PubChem) could not be reached. Try again in a minute.'}), 502
+        return jsonify({'success': False, 'error': 'The chemical database could not be reached. Try again in a minute.'}), 502
     if not s:
-        return jsonify({'success': False, 'error': 'Chemical not found in PubChem.'}), 404
+        return jsonify({'success': False, 'error': 'Chemical not found in the chemical database.'}), 404
     return jsonify({'success': True, 'data': _cs_substance_dict(s)}), 200
 
 
@@ -174162,7 +174162,7 @@ def pt_chem_lookup():
         props = _cs_get(f'/pug/compound/cid/{",".join(str(int(c)) for c in cids)}/property/Title,MolecularFormula/JSON')
     except Exception as e:
         logger.warning(f'public pubchem lookup: {e}')
-        return jsonify({'success': False, 'error': 'The chemical database (PubChem) could not be reached. Pick the reactivity group by hand.'}), 502
+        return jsonify({'success': False, 'error': 'The chemical database could not be reached. Pick the reactivity group by hand.'}), 502
     return jsonify({'success': True, 'data': [{'cid': p['CID'], 'name': p.get('Title'), 'formula': p.get('MolecularFormula')}
                                               for p in (props or {}).get('PropertyTable', {}).get('Properties', [])]}), 200
 
@@ -174174,9 +174174,9 @@ def pt_chem_substance(cid):
     except Exception as e:
         db.session.rollback()
         logger.warning(f'public pubchem substance {cid}: {e}')
-        return jsonify({'success': False, 'error': 'The chemical database (PubChem) could not be reached. Try again in a minute.'}), 502
+        return jsonify({'success': False, 'error': 'The chemical database could not be reached. Try again in a minute.'}), 502
     if not s:
-        return jsonify({'success': False, 'error': 'Chemical not found in PubChem.'}), 404
+        return jsonify({'success': False, 'error': 'Chemical not found in the chemical database.'}), 404
     d = _cs_substance_dict(s)
     ghs = d.get('ghs') or {}
     return jsonify({'success': True, 'data': {'cid': d['cid'], 'name': d['name'], 'cas': d['cas'], 'formula': d['formula'], 'pubchem_url': d['pubchem_url'],
@@ -179913,7 +179913,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -190547,9 +190547,9 @@ def _satx_alert_stats(alerts):
 # mixture or a different concentration can be classified differently. The supplier's SDS stays the document of record.
 # =====================================================================================================
 SDS_PROVIDER = (os.environ.get('SDS_PROVIDER') or 'pubchem').strip().lower()
-SDS_LOOKUP_NOTE = ('Suggested from PubChem (US National Library of Medicine), which gathers classifications from ECHA, Japan NITE, Safe Work '
-                   'Australia and others. It describes the pure substance: your product, a mixture or a different concentration can be '
-                   'classified differently. Check every field against the supplier\'s SDS; the supplier\'s sheet is the document of record.')
+SDS_LOOKUP_NOTE = ('Suggested from a public chemical database that gathers classifications from several regulators. It describes the pure '
+                   'substance: your product, a mixture or a different concentration can be classified differently. Check every field against '
+                   'the supplier\'s SDS; the supplier\'s sheet is the document of record.')
 
 
 def _sdsl_transport(record):
@@ -190635,7 +190635,7 @@ def _sdsl_pubchem_prefill(cid):
             'note': SDS_LOOKUP_NOTE}
 
 
-SDS_PROVIDERS = {'pubchem': {'name': 'PubChem', 'prefill': _sdsl_pubchem_prefill}}
+SDS_PROVIDERS = {'pubchem': {'name': 'chemical database', 'prefill': _sdsl_pubchem_prefill}}
 
 
 def _sdsl_provider():
@@ -190665,7 +190665,7 @@ def sds_lookup_route():
         props = _cs_get(f'/pug/compound/cid/{",".join(str(int(c)) for c in cids)}/property/Title,MolecularFormula,MolecularWeight/JSON') if cids else None
     except Exception as e:
         logger.warning(f'sds lookup: {e}')
-        return jsonify({'success': False, 'error': 'The chemical database (PubChem) could not be reached. Try again, or fill in the fields from the sheet.'}), 502
+        return jsonify({'success': False, 'error': 'The chemical database could not be reached. Try again, or fill in the fields from the sheet.'}), 502
     out = [{'cid': p['CID'], 'name': p.get('Title'), 'formula': p.get('MolecularFormula'), 'molecular_weight': p.get('MolecularWeight')}
            for p in (props or {}).get('PropertyTable', {}).get('Properties', [])]
     return jsonify({'success': True, 'data': out, 'provider': _sdsl_provider()['name'],
@@ -190685,9 +190685,9 @@ def sds_lookup_detail_route(cid):
     except Exception as e:
         db.session.rollback()
         logger.warning(f'sds lookup {cid}: {e}')
-        return jsonify({'success': False, 'error': 'The chemical database (PubChem) could not be reached. Try again in a minute.'}), 502
+        return jsonify({'success': False, 'error': 'The chemical database could not be reached. Try again in a minute.'}), 502
     if not d:
-        return jsonify({'success': False, 'error': 'Not found in PubChem.'}), 404
+        return jsonify({'success': False, 'error': 'Not found in the chemical database.'}), 404
     return jsonify({'success': True, 'data': d}), 200
 
 
@@ -190718,9 +190718,9 @@ def sds_check_reference_route(sid):
     except Exception as e:
         db.session.rollback()
         logger.warning(f'sds check reference {sid}: {e}')
-        return jsonify({'success': False, 'error': 'The chemical database (PubChem) could not be reached. Try again in a minute.'}), 502
+        return jsonify({'success': False, 'error': 'The chemical database could not be reached. Try again in a minute.'}), 502
     if not ref:
-        return jsonify({'success': True, 'data': {'checked': False, 'reason': f'CAS {cas[0]} was not found in PubChem.'}}), 200
+        return jsonify({'success': True, 'data': {'checked': False, 'reason': f'CAS {cas[0]} was not found in the chemical database.'}}), 200
     f = ref['fields']
     sh_h, rf_h = set(_sdsl_split(s.hazard_statements)), set(_sdsl_split(f.get('hazard_statements')))
     sh_p, rf_p = set(_sdsl_split(s.pictograms)), set(_sdsl_split(f.get('pictograms')))
@@ -191726,6 +191726,413 @@ def ssi_route():
     kind = 'month' if request.args.get('cycle') == 'month' else 'week'
     n = _rc_int(request.args.get('n') or (6 if kind == 'month' else 8), 3, 12) or 8
     return jsonify({'success': True, 'data': _ssi_compute(user.company_id, kind, n)}), 200
+
+
+# =====================================================================================================
+# AFRICAN LANGUAGES + VOICE + OFFLINE QR FOR SAFETY DATA SHEETS (2026-12-22)
+#   languages : the public SDS pages (/sds/:token, /sds-site/:token) show the sheet in 11 African languages through the
+#               Khaya AI API (KHAYA_API_KEY, https://api.khaya.ai, Bearer key). Machine translation of safety text can be
+#               wrong: the English text stays on the page, every translated page says so, translations are cached and a
+#               supervisor can correct and approve them (company wording wins over the machine one).
+#   voice     : a spoken summary (product, signal word, hazards, first aid) in English or the chosen language, for people
+#               who cannot read; cached as MP3 on the volume so each text is paid for once.
+#   offline QR: a QR code that carries the safety text itself, so a phone camera shows it with no signal, no login and no
+#               app; sized to what a printed QR can hold.
+# DB: tr_cache -> sql/2026-12-22_tr_cache.sql
+# =====================================================================================================
+KH_BASE = 'https://api.khaya.ai'
+KH_LANGS = {'twi': 'Twi (Asante)', 'fat': 'Fante', 'gaa': 'Ga', 'ewe': 'Ewe', 'dag': 'Dagbani', 'gur': 'Gurene', 'kus': 'Kusaal',
+            'yor': 'Yoruba', 'kik': 'Kikuyu', 'mer': 'Kimeru', 'luo': 'Luo'}
+KH_NOTE = 'Machine translation: check with someone who speaks the language. The English text is the reference.'
+KH_MAX_CHARS = 900
+QR_MAX_BYTES = 1150
+KH_UI = ['Safety data sheet', 'First aid', 'Protective equipment', 'Storage', 'Hazard statements', 'Precautionary statements',
+         'Supplier emergency phone', 'Listen', 'Open the full supplier safety data sheet', 'Danger', 'Warning']
+# International languages: translated by the AI service (same machine-translation note); voice is the phone's own reader.
+AI_LANGS = {'ar': 'العربية (Arabic)', 'hi': 'हिन्दी (Hindi)', 'ne': 'नेपाली (Nepali)', 'fil': 'Filipino (Tagalog)', 'zh': '中文 (Chinese)',
+            'ur': 'اردو (Urdu)', 'bn': 'বাংলা (Bengali)', 'ta': 'தமிழ் (Tamil)', 'si': 'සිංහල (Sinhala)', 'th': 'ไทย (Thai)',
+            'vi': 'Tiếng Việt (Vietnamese)', 'id': 'Bahasa Indonesia', 'ms': 'Bahasa Melayu (Malay)', 'my': 'မြန်မာ (Burmese)',
+            'es': 'Español (Spanish)', 'pt': 'Português (Portuguese)', 'ru': 'Русский (Russian)', 'tr': 'Türkçe (Turkish)',
+            'fa': 'فارسی (Persian)', 'de': 'Deutsch (German)', 'it': 'Italiano (Italian)', 'pl': 'Polski (Polish)', 'ro': 'Română (Romanian)',
+            'uk': 'Українська (Ukrainian)', 'sw': 'Kiswahili (Swahili)', 'ha': 'Hausa', 'am': 'አማርኛ (Amharic)', 'so': 'Soomaali (Somali)',
+            'zu': 'isiZulu (Zulu)', 'ig': 'Igbo'}
+AI_LANG_PROMPT = {'zh': 'Simplified Chinese', 'fil': 'Filipino (Tagalog)', 'pt': 'Portuguese', 'es': 'Spanish', 'ms': 'Malay', 'my': 'Burmese (Myanmar)', 'fa': 'Persian (Farsi)'}
+RTL_LANGS = {'ar', 'ur', 'fa'}
+ALL_TR_LANGS = {**KH_LANGS, **AI_LANGS}
+
+
+class TrCache(db.Model):
+    """Cached translations: company_id NULL = machine translation for everyone; a company row = that company's approved wording."""
+    __tablename__ = 'tr_cache'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=True, index=True)
+    lang = db.Column(db.String(8), nullable=False)
+    sha = db.Column(db.String(64), nullable=False, index=True)
+    src = db.Column(db.Text, nullable=False)
+    out = db.Column(db.Text, nullable=False)
+    verified = db.Column(db.Boolean, nullable=False, default=False)
+    verified_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+def _kh_on():
+    return bool(os.environ.get('KHAYA_API_KEY'))
+
+
+def _ai_tr_on():
+    return bool(os.environ.get('DEEPSEEK_API_KEY'))
+
+
+def _tr_on(lang):
+    return (lang in KH_LANGS and _kh_on()) or (lang in AI_LANGS and _ai_tr_on())
+
+
+def _tr_langs():
+    """Machine-translated languages this server can offer now (African first, then international)."""
+    return {**(KH_LANGS if _kh_on() else {}), **(AI_LANGS if _ai_tr_on() else {})}
+
+
+def _ai_translate_batch(texts, lang):
+    """One AI call for a list of strings -> list of translations (None where it failed)."""
+    name = AI_LANG_PROMPT.get(lang) or re.sub(r'.*\((.+)\)$', r'\1', AI_LANGS[lang])
+    prompt = (f'Translate each English string in this JSON array into {name}. The text is chemical safety data sheet wording that workers '
+              'read to stay safe: keep the meaning exact and plain, do not add or drop warnings, keep hazard codes (H225, P210), numbers, units, '
+              'phone numbers, product and chemical names unchanged. Return ONLY a JSON array of translated strings, same length and order.\n\n'
+              + json.dumps(texts, ensure_ascii=False))
+    raw = call_deepseek_api(prompt) or ''
+    raw = re.sub(r'^```(?:json)?\s*|\s*```$', '', raw.strip())
+    try:
+        arr = json.loads(raw[raw.find('['): raw.rfind(']') + 1])
+    except Exception:
+        return [None] * len(texts)
+    if not isinstance(arr, list) or len(arr) != len(texts):
+        return [None] * len(texts)
+    return [(a.strip() if isinstance(a, str) and a.strip() else None) for a in arr]
+
+
+def _kh_sha(text):
+    import hashlib
+    return hashlib.sha256((text or '').strip().encode('utf-8')).hexdigest()
+
+
+def _kh_chunks(text, size=KH_MAX_CHARS):
+    """Split long text on sentence ends so each call stays under the API's input limit."""
+    text = (text or '').strip()
+    if len(text) <= size:
+        return [text] if text else []
+    parts, cur = [], ''
+    for sent in re.split(r'(?<=[.!?;])\s+', text):
+        while len(sent) > size:
+            parts.append(sent[:size]); sent = sent[size:]
+        if len(cur) + len(sent) + 1 > size:
+            parts.append(cur); cur = sent
+        else:
+            cur = f'{cur} {sent}'.strip()
+    if cur:
+        parts.append(cur)
+    return parts
+
+
+def _kh_api_translate(text, lang):
+    import requests as _rq
+    out = []
+    for part in _kh_chunks(text):
+        r = _rq.post(f'{KH_BASE}/translate/v1/translate', headers={'Authorization': f'Bearer {os.environ["KHAYA_API_KEY"]}', 'Content-Type': 'application/json'},
+                     json={'text': part, 'source_language': 'eng', 'target_language': lang}, timeout=60)
+        if r.status_code != 200:
+            raise RuntimeError(f'translation service {r.status_code}')
+        j = r.json()
+        out.append(j.get('text') if isinstance(j, dict) else str(j))
+    return ' '.join(x for x in out if x)
+
+
+def _kh_translate_many(texts, lang, cid=None, fetch=True):
+    """{english: translation} using the company's approved wording, then the shared cache, then the API (in parallel)."""
+    uniq = [t for t in dict.fromkeys((t or '').strip() for t in texts) if t]
+    if not uniq or lang not in ALL_TR_LANGS:
+        return {}, set()
+    shas = {t: _kh_sha(t) for t in uniq}
+    rows = TrCache.query.filter(TrCache.lang == lang, TrCache.sha.in_(list(shas.values())),
+                                or_(TrCache.company_id.is_(None), TrCache.company_id == cid)).all()
+    best = {}
+    for r in rows:
+        cur = best.get(r.sha)
+        if cur is None or (r.company_id is not None and cur.company_id is None):
+            best[r.sha] = r
+    out, verified = {}, set()
+    missing = []
+    for t, h in shas.items():
+        if h in best:
+            out[t] = best[h].out
+            if best[h].verified:
+                verified.add(t)
+        else:
+            missing.append(t)
+    if missing and fetch and lang in AI_LANGS and _ai_tr_on():
+        from concurrent.futures import ThreadPoolExecutor
+        missing = missing[:400]
+        batches = [missing[i:i + 25] for i in range(0, len(missing), 25)]
+        with ThreadPoolExecutor(6) as ex:
+            for b, res in zip(batches, ex.map(lambda b: _ai_translate_batch(b, lang), batches)):
+                for t, tr in zip(b, res):
+                    if tr:
+                        out[t] = tr
+                        db.session.add(TrCache(company_id=None, lang=lang, sha=shas[t], src=t[:20000], out=tr[:20000], verified=False))
+        try:
+            db.session.commit()
+        except Exception as e:
+            db.session.rollback()
+            logger.warning(f'translation cache save: {e}')
+    elif missing and fetch and lang in KH_LANGS and _kh_on():
+        from concurrent.futures import ThreadPoolExecutor
+
+        def one(t):
+            try:
+                return t, _kh_api_translate(t, lang)
+            except Exception as e:
+                logger.warning(f'khaya translate {lang}: {e}')
+                return t, None
+        with ThreadPoolExecutor(6) as ex:
+            for t, tr in ex.map(one, missing[:120]):
+                if tr:
+                    out[t] = tr
+                    db.session.add(TrCache(company_id=None, lang=lang, sha=shas[t], src=t[:20000], out=tr[:20000], verified=False))
+        try:
+            db.session.commit()
+        except Exception as e:
+            db.session.rollback()
+            logger.warning(f'translation cache save: {e}')
+    return out, verified
+
+
+def _kh_texts(out):
+    return list(out.get('statements', {}).values()) + [out.get('signal_word') or '', out.get('first_aid') or '', out.get('ppe') or '',
+                                                       out.get('storage') or ''] + list((out.get('pictogram_names') or {}).values()) + KH_UI
+
+
+def _kh_localise(out, lang, cid):
+    """Adds translated fields to a public SDS reply (English stays in place)."""
+    texts = _kh_texts(out)
+    tr, verified = _kh_translate_many(texts, lang, cid)
+    out['local'] = {'lang': lang, 'name': ALL_TR_LANGS[lang], 'note': KH_NOTE, 'machine': True, 'rtl': lang in RTL_LANGS,
+                    'statements': {c: tr.get(t) for c, t in (out.get('statements') or {}).items()},
+                    'signal_word': tr.get(out.get('signal_word') or ''), 'first_aid': tr.get((out.get('first_aid') or '').strip()),
+                    'ppe': tr.get((out.get('ppe') or '').strip()), 'storage': tr.get((out.get('storage') or '').strip()),
+                    'pictogram_names': {k: tr.get(v) or v for k, v in (out.get('pictogram_names') or {}).items()},
+                    'ui': {u: tr.get(u) or u for u in KH_UI}, 'approved_share': round(len(verified) / max(1, len([t for t in texts if t])), 2),
+                    'available': bool(tr)}
+    return out
+
+
+def _kh_summary_en(d):
+    """The spoken summary in English (product, signal word, hazards, first aid)."""
+    parts = [d.get('product_name') or 'This chemical']
+    if d.get('signal_word'):
+        parts.append(d['signal_word'] + '.')
+    hz = [v for v in (d.get('statements') or {}).values() if v][:5]
+    if hz:
+        parts.append('Hazards: ' + '; '.join(hz) + '.')
+    if d.get('first_aid'):
+        parts.append('First aid: ' + (d['first_aid'] or '')[:350])
+    return ' '.join(parts)[:800]
+
+
+def _kh_audio(text, lang, cid):
+    """MP3 bytes for the text, cached on the volume by text and language."""
+    import requests as _rq
+    if lang != 'eng':
+        tr, _v = _kh_translate_many([text], lang, cid)
+        text = tr.get(text.strip())
+        if not text:
+            return None
+    d = os.path.join(os.environ.get('RAILWAY_VOLUME_MOUNT_PATH', '/app/data'), 'tts')
+    os.makedirs(d, exist_ok=True)
+    path = os.path.join(d, _kh_sha(f'{lang}|female|{text}') + '.mp3')
+    if os.path.exists(path):
+        return open(path, 'rb').read()
+    r = _rq.post(f'{KH_BASE}/tts/v1/synthesize', headers={'Authorization': f'Bearer {os.environ["KHAYA_API_KEY"]}', 'Content-Type': 'application/json'},
+                 json={'text': text[:1500], 'language': lang, 'format': 'mp3', 'speaker_id': 'female'}, timeout=120)
+    if r.status_code != 200 or not r.content:
+        logger.warning(f'khaya tts {lang}: {r.status_code}')
+        return None
+    open(path, 'wb').write(r.content)
+    return r.content
+
+
+def _kh_public_sheet(token):
+    if not re.fullmatch(r'[A-Za-z0-9_-]{16,40}', token or ''):
+        return None
+    s = SdsSheet.query.filter_by(public_token=token).first()
+    return s if s and s.status == 'current' else None
+
+
+def _kh_sheet_public_dict(s):
+    import ghs_labels
+    d = _sds_dict(s, datetime.utcnow().date(), [], full=True)
+    d['statements'] = {c: ghs_labels.statement(c, 'en') for c in d['hazard_statements'] + d['precautionary']}
+    d['pictogram_names'] = {k: SDS_GHS[k] for k in d['pictograms'] if k in SDS_GHS}
+    return d
+
+
+def _kh_mp3(data):
+    from flask import Response
+    r = Response(data, mimetype='audio/mpeg')
+    r.headers['Cache-Control'] = 'public, max-age=86400'
+    return r
+
+
+@app.route('/api/public/sds/<token>/audio', methods=['GET'])
+@limiter.limit("20 per minute")
+def kh_public_audio_route(token):
+    s = _kh_public_sheet(token)
+    if not s:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    lang = request.args.get('lang') or 'eng'
+    if lang not in KH_LANGS and lang != 'eng':
+        return jsonify({'success': False, 'error': 'Choose a language.'}), 400
+    if not _kh_on():
+        return jsonify({'success': False, 'error': 'Voice is not set up yet.'}), 503
+    data = _kh_audio(_kh_summary_en(_kh_sheet_public_dict(s)), lang, s.company_id)
+    if not data:
+        return jsonify({'success': False, 'error': 'The voice could not be made right now. Try again in a minute.'}), 502
+    return _kh_mp3(data)
+
+
+@app.route('/api/public/sds-site/<token>/audio/<int:sid>', methods=['GET'])
+@limiter.limit("20 per minute")
+def kh_public_site_audio_route(token, sid):
+    if not re.fullmatch(r'[A-Za-z0-9_-]{16,40}', token or ''):
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    row = SdsLocation.query.filter_by(token=token).first()
+    if not row:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    s = next((x for x in _sds_current_for_location(row.company_id, row.location) if x.id == sid), None)
+    if not s:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    lang = request.args.get('lang') or 'eng'
+    if lang not in KH_LANGS and lang != 'eng':
+        return jsonify({'success': False, 'error': 'Choose a language.'}), 400
+    if not _kh_on():
+        return jsonify({'success': False, 'error': 'Voice is not set up yet.'}), 503
+    data = _kh_audio(_kh_summary_en(_kh_sheet_public_dict(s)), lang, s.company_id)
+    if not data:
+        return jsonify({'success': False, 'error': 'The voice could not be made right now. Try again in a minute.'}), 502
+    return _kh_mp3(data)
+
+
+# ---------------------------------------------------------------------------------------------- supervisor review
+def _kh_company_strings(cid):
+    import ghs_labels
+    texts = list(KH_UI)
+    for s in SdsSheet.query.filter(SdsSheet.company_id == cid, SdsSheet.status == 'current').limit(500).all():
+        d = _sds_dict(s, datetime.utcnow().date(), [], full=True)
+        texts += [ghs_labels.statement(c, 'en') for c in d['hazard_statements'] + d['precautionary']]
+        texts += [d.get('first_aid') or '', d.get('ppe') or '', d.get('storage') or '', d.get('signal_word') or '']
+        texts += [SDS_GHS[k] for k in d['pictograms'] if k in SDS_GHS]
+    return [t for t in dict.fromkeys((t or '').strip() for t in texts) if t]
+
+
+@app.route('/api/sds/translations', methods=['GET', 'PUT'])
+@jwt_required
+@limiter.limit('30 per minute')
+def kh_translations_route():
+    user = request.user
+    deny = _in_company_403(user) or _cs_staff_403(user)
+    if deny:
+        return deny
+    if request.method == 'PUT':
+        d = _in_body()
+        lang, src, out = d.get('lang'), (d.get('src') or '').strip(), _rc_text(d.get('out'), 20000)
+        if lang not in ALL_TR_LANGS or not src or len(out) < 1:
+            return jsonify({'success': False, 'error': 'Choose a language and type the wording.'}), 400
+        h = _kh_sha(src)
+        row = TrCache.query.filter_by(company_id=user.company_id, lang=lang, sha=h).first()
+        if not row:
+            row = TrCache(company_id=user.company_id, lang=lang, sha=h, src=src[:20000], out=out)
+            db.session.add(row)
+        row.out, row.verified, row.verified_by = out, True, user.id
+        _esgx_log(user, 'translation', None, 'update', f'{ALL_TR_LANGS[lang]} wording approved for: {src[:80]}')
+        db.session.commit()
+        return jsonify({'success': True}), 200
+    lang = request.args.get('lang')
+    if lang not in ALL_TR_LANGS:
+        return jsonify({'success': True, 'data': {'languages': _tr_langs(), 'enabled': bool(_tr_langs()), 'rows': []}}), 200
+    texts = _kh_company_strings(user.company_id)
+    tr, verified = _kh_translate_many(texts, lang, user.company_id, fetch=request.args.get('fetch') == '1')
+    rows = [{'src': t, 'out': tr.get(t), 'approved': t in verified} for t in texts]
+    return jsonify({'success': True, 'data': {'languages': _tr_langs(), 'enabled': _tr_on(lang), 'rows': rows, 'note': KH_NOTE,
+                                              'approved': len(verified), 'translated': len(tr), 'total': len(texts)}}), 200
+
+
+# ---------------------------------------------------------------------------------------------- offline QR (text inside the code)
+def _qr_text(d, lang, cid):
+    """Plain text that fits in a printable QR: what a phone camera shows with no internet."""
+    loc = None
+    if lang in ALL_TR_LANGS:
+        loc = _kh_localise(dict(d), lang, cid)['local']
+    T = (lambda k: (loc['ui'].get(k) or k)) if loc else (lambda k: k)
+    sig = (loc['signal_word'] if loc and loc.get('signal_word') else d.get('signal_word')) or ''
+    hz = [((loc['statements'].get(c) if loc else None) or v) for c, v in (d.get('statements') or {}).items() if c.startswith(('H', 'EUH'))]
+
+    def build(fa_n, ppe_n, st_n, hz_n):
+        lines = [f"{T('Safety data sheet').upper()}: {d.get('product_name')}"]
+        if sig:
+            lines.append(sig.upper())
+        if hz:
+            lines.append(f"{T('Hazard statements')}: " + '; '.join(h for h in hz[:hz_n] if h))
+        fa = (loc['first_aid'] if loc and loc.get('first_aid') else d.get('first_aid')) or ''
+        if fa and fa_n:
+            lines.append(f"{T('First aid')}: {fa[:fa_n]}")
+        pp = (loc['ppe'] if loc and loc.get('ppe') else d.get('ppe')) or ''
+        if pp and ppe_n:
+            lines.append(f"{T('Protective equipment')}: {pp[:ppe_n]}")
+        st = (loc['storage'] if loc and loc.get('storage') else d.get('storage')) or ''
+        if st and st_n:
+            lines.append(f"{T('Storage')}: {st[:st_n]}")
+        if d.get('emergency_phone'):
+            lines.append(f"{T('Supplier emergency phone')}: {d['emergency_phone']}")
+        if d.get('un_number'):
+            lines.append(f"{d['un_number']}{' class ' + d['transport_class'] if d.get('transport_class') else ''}")
+        lines.append(f"SDS rev {d.get('revision_date') or '-'}" + (f' | {ALL_TR_LANGS[lang]} (machine translation)' if loc else ''))
+        return '\n'.join(lines)
+    for fa_n, ppe_n, st_n, hz_n in ((400, 200, 160, 6), (300, 150, 100, 5), (220, 110, 0, 4), (160, 80, 0, 3), (110, 0, 0, 3), (60, 0, 0, 2)):
+        txt = build(fa_n, ppe_n, st_n, hz_n)
+        if len(txt.encode('utf-8')) <= QR_MAX_BYTES:
+            return txt
+    return build(0, 0, 0, 2)[:400]
+
+
+@app.route('/api/sds/register/<int:sid>/offline-qr', methods=['GET'])
+@jwt_required
+@limiter.limit('30 per minute')
+def kh_offline_qr_route(sid):
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    s = _sds_get(user, sid)
+    if not s or s.status != 'current':
+        return jsonify({'success': False, 'error': 'Only an approved, current sheet can be printed as an offline QR.'}), 404
+    lang = request.args.get('lang') or 'en'
+    if lang != 'en' and lang not in ALL_TR_LANGS:
+        return jsonify({'success': False, 'error': 'Choose a language.'}), 400
+    txt = _qr_text(_kh_sheet_public_dict(s), lang, user.company_id)
+    if request.args.get('format') == 'text':
+        return jsonify({'success': True, 'data': {'text': txt, 'bytes': len(txt.encode('utf-8'))}}), 200
+    import qrcode
+    from flask import Response
+    q = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=8, border=3)
+    q.add_data(txt.encode('utf-8'))
+    q.make(fit=True)
+    buf = io.BytesIO()
+    q.make_image(fill_color='black', back_color='white').save(buf, format='PNG')
+    r = Response(buf.getvalue(), mimetype='image/png')
+    r.headers['X-QR-Version'] = str(q.version)
+    r.headers['X-QR-Bytes'] = str(len(txt.encode('utf-8')))
+    r.headers['Cache-Control'] = 'private, no-store'
+    return r
 
 
 # =====================================================================================================
@@ -195433,7 +195840,8 @@ def sds_register_route():
                    'request_overdue': sum(1 for d in live if any(f['kind'] == 'request_overdue' for f in d['flags'])),
                    'chemicals_without_sds': len(gaps)}
         return jsonify({'success': True, 'data': data, 'summary': summary, 'gaps': gaps[:300], 'can_manage': _rc_staff(user),
-                        'pictograms': SDS_GHS, 'review_months': SDS_REVIEW_MONTHS}), 200
+                        'pictograms': SDS_GHS, 'review_months': SDS_REVIEW_MONTHS,
+                        'languages_machine': _tr_langs() if '_tr_langs' in globals() else {}}), 200
     deny = _cs_staff_403(user)
     if deny:
         return deny
@@ -195745,12 +196153,18 @@ def sds_public_route(token):
     out['company'] = getattr(company, 'name', '') or ''
     out['pictogram_names'] = {k: SDS_GHS[k] for k in d['pictograms'] if k in SDS_GHS}
     import ghs_labels
-    lang = request.args.get('lang') if request.args.get('lang') in ghs_labels.LANGS else 'en'
+    req_lang = request.args.get('lang') or 'en'
+    lang = req_lang if req_lang in ghs_labels.LANGS else 'en'
     out['statements'] = {c: ghs_labels.statement(c, lang) for c in d['hazard_statements'] + d['precautionary']}
     out['languages'] = ghs_labels.LANGS
+    out['languages_machine'] = _tr_langs()
+    out['voice'] = _kh_on()
+    out['voice_langs'] = (['eng'] + list(KH_LANGS)) if _kh_on() else []
     if lang != 'en':
         out['pictogram_names'] = {k: ghs_labels.GHS_PICTO_NAMES[lang].get(k, v) for k, v in out['pictogram_names'].items()}
         out['signal_word_local'] = ghs_labels.GHS_SIGNAL.get(lang, {}).get(out['signal_word'], out['signal_word'])
+    if req_lang in ALL_TR_LANGS and _tr_on(req_lang):
+        _kh_localise(out, req_lang, s.company_id)
     return jsonify({'success': True, 'data': out}), 200
 
 
@@ -195973,12 +196387,20 @@ def sds_public_site_route(token):
     data = [{k: v for k, v in _sds_dict(s, today, [], full=True).items() if k in keep} for s in sheets]
     import ghs_labels
     lang = request.args.get('lang') if request.args.get('lang') in ghs_labels.LANGS else 'en'
+    req_lang = request.args.get('lang') or 'en'
+    tr_ok = req_lang in ALL_TR_LANGS and _tr_on(req_lang)
     for d in data:
         d['pictogram_names'] = {k: (ghs_labels.GHS_PICTO_NAMES[lang].get(k) if lang != 'en' else None) or SDS_GHS[k] for k in d['pictograms'] if k in SDS_GHS}
         d['statements'] = {c: ghs_labels.statement(c, lang) for c in d['hazard_statements'] + d['precautionary']}
         if lang != 'en':
             d['signal_word_local'] = ghs_labels.GHS_SIGNAL.get(lang, {}).get(d['signal_word'], d['signal_word'])
-    return jsonify({'success': True, 'data': {'company': company, 'location': row.location, 'sheets': data, 'languages': ghs_labels.LANGS}}), 200
+    if tr_ok and data:      # translate every sheet's wording in one go, then each sheet reads from the cache
+        _kh_translate_many([t for d in data for t in _kh_texts(d)], req_lang, row.company_id)
+        for d in data:
+            _kh_localise(d, req_lang, row.company_id)
+    return jsonify({'success': True, 'data': {'company': company, 'location': row.location, 'sheets': data, 'languages': ghs_labels.LANGS,
+                                              'languages_machine': _tr_langs(), 'voice': _kh_on(),
+                                              'voice_langs': (['eng'] + list(KH_LANGS)) if _kh_on() else []}}), 200
 
 
 @app.route('/api/public/sds-site/<token>/file/<int:sid>', methods=['GET'])
