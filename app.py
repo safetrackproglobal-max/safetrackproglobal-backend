@@ -191412,6 +191412,323 @@ def fl_check_route():
 
 
 # =====================================================================================================
+# SITE SAFETY INDEX (2026-12-21): the conditions that come before harm, per site and cycle (week or month).
+# Sites = the flood planning places (satellite sites + pins); a record belongs to a site when the site's words appear in
+# its location (Ready Check location, permit location / title, inspection site, incident location; corrective actions
+# through the record they came from). Everything else is "Unassigned" (never pushed onto the default site).
+# Seven parts, each 0-100 (higher = better), from fixed rules; the index is their weighted mean over the parts that have
+# data in the cycle. Under 40 % of the weight with data -> "not enough data" (no misleading score).
+#   controls   25  Ready Check controls in place (controls_ok / controls_total); -10 per stop-work still open after 24 h
+#   inspections 20 mean inspection score (score / max score); -10 per critical item failed
+#   permits    15  share of permits without a problem (left open past their end, started with an override)
+#   actions    15  share of open corrective actions not overdue at the end of the cycle
+#   reporting  10  near misses against injuries/incidents: min(100, 100 x near misses / (near misses + 3 x incidents))
+#   harm       10  100 - 30 per serious incident - 10 per other incident in the cycle
+#   conditions  5  100 - 15 per High flood day - 5 per Medium day in the cycle
+# Trend: "weakening" when the index fell 10 points or more since the previous cycle, sits 15 points or more below the
+# site's own baseline (mean of up to 4 earlier cycles), or fell three times in a row by 8 or more; "improving" when it rose
+# 10 points back to the baseline or more, or rose three times in a row. Drivers = parts furthest below their baseline. A measure of conditions, not a prediction.
+# =====================================================================================================
+SSI_PARTS = (('controls', 'Controls in place (Ready Check)', 25, '/ready-check'),
+             ('inspections', 'Inspections', 20, '/inspections'),
+             ('permits', 'Permit discipline', 15, '/document-management?tab=ptw'),
+             ('actions', 'Corrective actions on time', 15, '/capa'),
+             ('reporting', 'Reporting culture (near misses)', 10, '/incidents'),
+             ('harm', 'Incidents', 10, '/incidents'),
+             ('conditions', 'Weather and flood conditions', 5, '/environmental-management?tab=flood-plan'))
+SSI_MIN_COVERAGE = 0.4
+SSI_SERIOUS = ('high', 'critical', 'major', 'severe', 'fatal', 'serious')
+SSI_ACTIONS = {'controls': 'Look at the missing controls in Ready Checks and resolve open stop-work calls.',
+               'inspections': 'Close the failed inspection items, critical ones first, and do the overdue inspections.',
+               'permits': 'Close permits past their end and review why permits were started with an override.',
+               'actions': 'Chase the overdue corrective actions with their owners.',
+               'reporting': 'Encourage near-miss reporting: few near misses against incidents means problems go unreported.',
+               'harm': 'Investigate the incidents and check the controls for the same work.',
+               'conditions': 'Plan around the heavy-rain days: rain controls on permits and Ready Checks.'}
+
+
+def _ssi_cycles(kind, n, today=None):
+    """[(label, start date, end date exclusive)] oldest first; the last cycle is the current one."""
+    today = today or datetime.utcnow().date()
+    out = []
+    if kind == 'month':
+        first = today.replace(day=1)
+        for k in range(n - 1, -1, -1):
+            y, m = divmod(first.year * 12 + first.month - 1 - k, 12)
+            s = _xdate(y, m + 1, 1)
+            y2, m2 = divmod(s.year * 12 + s.month, 12)
+            out.append((s.strftime('%b %Y'), s, _xdate(y2, m2 + 1, 1)))
+    else:
+        mon = today - timedelta(days=today.weekday())
+        for k in range(n - 1, -1, -1):
+            s = mon - timedelta(days=7 * k)
+            out.append((f'Week of {s.day} {s.strftime("%b")}', s, s + timedelta(days=7)))
+    return out
+
+
+def _ssi_site_of(places, *texts):
+    t = ' '.join(x for x in texts if x).lower()
+    if not t:
+        return None
+    for p in places:
+        if any(w in t for w in p['match_words']):
+            return p['key']
+    return None
+
+
+def _ssi_flood_days(cid, places, d0, d1):
+    """{place key: {'high': n, 'medium': n}} for the days in [d0, d1) (the forecast made on each day for that day)."""
+    out = {}
+    for p in places:
+        rows = []
+        if p.get('site_id'):
+            for o in SatObs.query.filter(SatObs.site_id == p['site_id'], SatObs.kind == 'rain_fc', SatObs.period_to >= d0, SatObs.period_to < d1).all():
+                d = _tbt_json(o.data, {})
+                day = next((x for x in ((d.get('prediction') or {}).get('days') or []) if x['date'] == o.period_to.isoformat()), None)
+                rows.append(day['level'] if day else (d.get('assess') or {}).get('level'))
+        elif p.get('place_id'):
+            for o in FloodForecast.query.filter(FloodForecast.place_id == p['place_id'], FloodForecast.day >= d0, FloodForecast.day < d1).all():
+                d = _tbt_json(o.data, {})
+                day = next((x for x in ((d.get('prediction') or {}).get('days') or []) if x['date'] == o.day.isoformat()), None)
+                rows.append(day['level'] if day else o.level)
+        if rows:
+            out[p['key']] = {'high': rows.count('high'), 'medium': rows.count('medium'), 'days': len(rows)}
+    return out
+
+
+def _ssi_compute(cid, kind='week', n=8, today=None):
+    places = _fl_outlook(cid)
+    cycles = _ssi_cycles(kind, n, today)
+    t_from = datetime.combine(cycles[0][1], datetime.min.time())
+    t_to = datetime.combine(cycles[-1][2], datetime.min.time())
+    keys = [p['key'] for p in places] + ['_none']
+
+    def blank():
+        return {k: {'controls': [0, 0, 0], 'inspections': [], 'permits': [0, 0], 'actions': [0, 0], 'nm': 0, 'inc': 0, 'serious': 0} for k in keys}
+    acc = [blank() for _ in cycles]
+
+    def ci(dt):
+        if not dt:
+            return None
+        d = dt.date() if isinstance(dt, datetime) else dt
+        for i, (_l, a, b) in enumerate(cycles):
+            if a <= d < b:
+                return i
+        return None
+    now = datetime.utcnow()
+    # Ready Check
+    for r in ReadyCheck.query.filter(ReadyCheck.company_id == cid, ReadyCheck.done_at >= t_from, ReadyCheck.done_at < t_to).limit(50000).all():
+        i = ci(r.done_at)
+        if i is None:
+            continue
+        k = _ssi_site_of(places, r.location) or '_none'
+        a = acc[i][k]['controls']
+        if r.kind == 'check':
+            a[0] += r.controls_ok or 0
+            a[1] += r.controls_total or 0
+        if r.status == 'stopped' and (r.resolved_at is None or r.resolved_at - r.done_at > timedelta(hours=24)) and (now - r.done_at) > timedelta(hours=24):
+            a[2] += 1
+    # inspections
+    for x in Inspection.query.filter(Inspection.company_id == cid, Inspection.status == 'completed', Inspection.completed_at >= t_from, Inspection.completed_at < t_to).limit(20000).all():
+        i = ci(x.completed_at)
+        if i is None or not x.max_score:
+            continue
+        k = _ssi_site_of(places, x.site, x.title) or '_none'
+        acc[i][k]['inspections'].append(max(0.0, 100.0 * (x.score or 0) / x.max_score - 10 * (x.critical_failed or 0)))
+    # permits: a problem = left open past its end, or started with an override
+    for p in WorkPermit.query.filter(WorkPermit.company_id == cid, WorkPermit.status.notin_(('draft', 'cancelled', 'rejected')),
+                                     or_(WorkPermit.start_at.is_(None), WorkPermit.start_at < t_to), or_(WorkPermit.end_at.is_(None), WorkPermit.end_at >= t_from)).limit(20000).all():
+        when = p.start_at or p.created_at
+        i = ci(when)
+        if i is None:
+            continue
+        k = _ssi_site_of(places, p.location, p.title) or '_none'
+        data = _pt_data(p) if p.data else {}
+        overridden = bool(data.get('activation_overrides')) if isinstance(data, dict) else False
+        left_open = p.status in ('active', 'suspended') and p.end_at and p.end_at < now - timedelta(hours=2)
+        acc[i][k]['permits'][0] += 1
+        acc[i][k]['permits'][1] += 1 if (overridden or left_open) else 0
+    # corrective actions: site from the record they came from
+    caps = _TdCAPA.query.filter(_TdCAPA.company_id == cid, _TdCAPA.created_at < t_to,
+                                or_(_TdCAPA.completion_date.is_(None), _TdCAPA.completion_date >= t_from)).limit(20000).all()
+    inc_ids = {c.source_id for c in caps if (c.source_type or '').startswith('incident') and c.source_id}
+    ins_ids = {c.source_id for c in caps if (c.source_type or '').startswith('inspection') and c.source_id}
+    inc_loc = {i.id: i.location for i in Incident.query.filter(Incident.id.in_(inc_ids or {0})).all()}
+    ins_loc = {i.id: f'{i.site or ""} {i.title}' for i in Inspection.query.filter(Inspection.id.in_(ins_ids or {0})).all()}
+    for c in caps:
+        src = c.source_type or ''
+        text = inc_loc.get(c.source_id) if src.startswith('incident') else ins_loc.get(c.source_id) if src.startswith('inspection') else None
+        k = _ssi_site_of(places, text, c.title) or '_none'
+        for i, (_l, a, b) in enumerate(cycles):
+            end = datetime.combine(b, datetime.min.time())
+            if c.created_at >= end or (c.completion_date and c.completion_date < datetime.combine(a, datetime.min.time())):
+                continue
+            open_at_end = c.completion_date is None or c.completion_date >= end
+            if not open_at_end:
+                continue
+            acc[i][k]['actions'][0] += 1
+            acc[i][k]['actions'][1] += 1 if c.due_date and c.due_date < min(end, now) else 0
+    # incidents and near misses
+    for x in Incident.query.filter(Incident.company_id == cid, Incident.date_reported >= t_from, Incident.date_reported < t_to).limit(20000).all():
+        i = ci(x.date_reported)
+        if i is None:
+            continue
+        k = _ssi_site_of(places, x.location, x.title) or '_none'
+        if 'near' in (x.incident_type or '').lower():
+            acc[i][k]['nm'] += 1
+        else:
+            acc[i][k]['inc'] += 1
+            acc[i][k]['serious'] += 1 if (x.severity or '').lower() in SSI_SERIOUS else 0
+    floods = [_ssi_flood_days(cid, places, a, b) for _l, a, b in cycles]
+
+    def score(c, k, i):
+        parts = {}
+        ctl = c['controls']
+        parts['controls'] = max(0.0, 100.0 * ctl[0] / ctl[1] - 10 * ctl[2]) if ctl[1] else (max(0.0, 100 - 10 * ctl[2]) if ctl[2] else None)
+        parts['inspections'] = sum(c['inspections']) / len(c['inspections']) if c['inspections'] else None
+        parts['permits'] = 100.0 * (1 - c['permits'][1] / c['permits'][0]) if c['permits'][0] else None
+        parts['actions'] = 100.0 * (1 - c['actions'][1] / c['actions'][0]) if c['actions'][0] else None
+        parts['reporting'] = min(100.0, 100.0 * c['nm'] / (c['nm'] + 3 * c['inc'])) if (c['nm'] + c['inc']) else None
+        active = any(v is not None for v in parts.values())
+        parts['harm'] = max(0.0, 100 - 30 * c['serious'] - 10 * (c['inc'] - c['serious'])) if (c['inc'] or active) else None
+        fl = floods[i].get(k)
+        parts['conditions'] = max(0.0, 100 - 15 * fl['high'] - 5 * fl['medium']) if fl else None
+        w = {p[0]: p[2] for p in SSI_PARTS}
+        have = [p for p, v in parts.items() if v is not None]
+        cov = sum(w[p] for p in have) / 100
+        idx = round(sum(w[p] * parts[p] for p in have) / sum(w[p] for p in have), 1) if have and cov >= SSI_MIN_COVERAGE else None
+        return {'index': idx, 'coverage': round(cov, 2), 'parts': {p: (round(v, 1) if v is not None else None) for p, v in parts.items()},
+                'counts': {'checks_controls': ctl[1], 'stops_open': ctl[2], 'inspections': len(c['inspections']), 'permits': c['permits'][0],
+                           'permit_problems': c['permits'][1], 'actions_open': c['actions'][0], 'actions_overdue': c['actions'][1],
+                           'near_misses': c['nm'], 'incidents': c['inc'], 'serious': c['serious'], 'flood_high_days': (fl or {}).get('high', 0)}}
+    names = {p['key']: p['name'] for p in places}
+    names['_none'] = 'Unassigned (no site words in the location)'
+    sites = []
+    for k in keys:
+        series = [{'cycle': cycles[i][0], 'from': cycles[i][1].isoformat(), **score(acc[i][k], k, i)} for i in range(len(cycles))]
+        if not any(s['coverage'] > 0 for s in series):
+            continue
+        vals = [s['index'] for s in series]
+        last = next((j for j in range(len(vals) - 1, -1, -1) if vals[j] is not None), None)
+        prev = next((j for j in range((last or 0) - 1, -1, -1) if vals[j] is not None), None) if last is not None else None
+        state, change, drivers = 'not_enough_data', None, []
+        if last is not None:
+            state = 'steady'
+            if prev is not None:
+                change = round(vals[last] - vals[prev], 1)
+                known = [v for v in vals[:last + 1] if v is not None][-4:]
+                earlier = [j for j in range(last) if vals[j] is not None][-4:]
+                baseline = sum(vals[j] for j in earlier) / len(earlier)
+                falls = len(known) == 4 and all(b < a for a, b in zip(known, known[1:])) and known[0] - known[-1] >= 8
+                rises = len(known) == 4 and all(b > a for a, b in zip(known, known[1:])) and known[-1] - known[0] >= 8
+                if change <= -10 or falls or vals[last] <= baseline - 15:
+                    state = 'weakening'
+                elif (change >= 10 and vals[last] >= baseline) or rises:
+                    state = 'improving'
+                base_parts = {}
+                for p_ in SSI_PARTS:
+                    xs = [series[j]['parts'][p_[0]] for j in earlier if series[j]['parts'].get(p_[0]) is not None]
+                    base_parts[p_[0]] = round(sum(xs) / len(xs), 1) if xs else None
+                pa, pb = base_parts, series[last]['parts']
+                for p_ in SSI_PARTS:
+                    a_, b_ = pa.get(p_[0]), pb.get(p_[0])
+                    if a_ is not None and b_ is not None and b_ < a_ - 0.5:
+                        drivers.append({'part': p_[0], 'name': p_[1], 'from': a_, 'to': b_, 'weighted_drop': round((a_ - b_) * p_[2] / 100, 1),
+                                        'action': SSI_ACTIONS[p_[0]], 'link': p_[3]})
+                drivers.sort(key=lambda d: -d['weighted_drop'])
+            low = sorted([(v, p_) for p_, v in series[last]['parts'].items() if v is not None and v < 70], key=lambda x: x[0])[:3]
+            weakest = [{'part': p_, 'name': dict((x[0], x[1]) for x in SSI_PARTS)[p_], 'score': v, 'action': SSI_ACTIONS[p_],
+                        'link': dict((x[0], x[3]) for x in SSI_PARTS)[p_]} for v, p_ in low]
+        else:
+            weakest = []
+        sites.append({'key': k, 'name': names[k], 'series': series, 'latest': vals[last] if last is not None else None, 'latest_cycle': series[last]['cycle'] if last is not None else None,
+                      'change': change, 'state': state, 'drivers': drivers[:3], 'weakest': weakest,
+                      'baseline': round(baseline, 1) if last is not None and prev is not None else None})
+    order = {'weakening': 0, 'steady': 1, 'improving': 2, 'not_enough_data': 3}
+    sites.sort(key=lambda s: (order[s['state']], s['latest'] if s['latest'] is not None else 999))
+    comp = []
+    for i in range(len(cycles)):
+        v = [s['series'][i]['index'] for s in sites if s['series'][i]['index'] is not None and s['key'] != '_none']
+        comp.append({'cycle': cycles[i][0], 'index': round(sum(v) / len(v), 1) if v else None, 'sites': len(v)})
+    return {'cycles': [c[0] for c in cycles], 'kind': kind, 'sites': sites, 'company': comp,
+            'parts': [{'key': p[0], 'name': p[1], 'weight': p[2], 'link': p[3]} for p in SSI_PARTS],
+            'rules': {'controls': 'Ready Check controls in place, -10 per stop-work open after 24 h',
+                      'inspections': 'mean inspection score, -10 per critical item failed',
+                      'permits': 'share of permits not left open past their end and not started with an override',
+                      'actions': 'share of open corrective actions not overdue at the end of the cycle',
+                      'reporting': '100 x near misses / (near misses + 3 x incidents), at most 100',
+                      'harm': '100 - 30 per serious incident - 10 per other incident',
+                      'conditions': '100 - 15 per High flood day - 5 per Medium day'},
+            'note': ('A measure of the conditions that come before harm, worked out from your records with fixed rules and weights. It is not a prediction '
+                     'that an incident will happen. A site needs data covering at least 40% of the weight in a cycle to get a score.'),
+            'has_places': bool(places)}
+
+
+def _ssi_notify(today=None):
+    """Once a cycle: tell supervisors about sites whose index is weakening."""
+    today = today or datetime.utcnow().date()
+    sent = 0
+    for cid in sorted({r[0] for r in db.session.query(FloodPlace.company_id).distinct().all() + db.session.query(SatSite.company_id).distinct().all()}):
+        try:
+            d = _ssi_compute(cid, 'week', 8, today)
+        except Exception as e:
+            db.session.rollback()
+            logger.warning(f'site index {cid}: {e}')
+            continue
+        st = _dm_setting_get('ssi_notified', cid, {}) or {}
+        for s in d['sites']:
+            if s['state'] != 'weakening' or s['key'] == '_none':
+                continue
+            tag = f"{s['key']}:{s['latest_cycle']}"
+            if st.get(tag):
+                continue
+            why = '; '.join(f"{x['name']} {x['from']:g} -> {x['to']:g}" for x in s['drivers']) or 'see the site page'
+            _in_notify([(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(cid)], f"Site safety index weakening: {s['name']} {s['latest']:g} ({s['change']:+g})"[:200],
+                       f'Conditions weakening. {why}.'[:900], '/site-index', 'high', email=True)
+            st[tag] = today.isoformat()
+            sent += 1
+        _dm_setting_put('ssi_notified', cid, dict(list(st.items())[-200:]), None)
+        db.session.commit()
+    return sent
+
+
+def _ssi_watch_loop():
+    time.sleep(900)
+    while True:
+        try:
+            with app.app_context():
+                _ssi_notify()
+        except Exception as e:
+            logger.error(f'site index watcher: {e}')
+        finally:
+            try:
+                with app.app_context():
+                    db.session.remove()
+            except Exception:
+                pass
+        time.sleep(6 * 3600)
+
+
+if os.environ.get('READY_CHECK_WATCHER', '1') == '1':
+    threading.Thread(target=_ssi_watch_loop, name='site-index-watcher', daemon=True).start()
+
+
+@app.route('/api/site-index', methods=['GET'])
+@jwt_required
+@limiter.limit('30 per minute')
+def ssi_route():
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'The site safety index is for supervisors, managers and admins.'}), 403
+    kind = 'month' if request.args.get('cycle') == 'month' else 'week'
+    n = _rc_int(request.args.get('n') or (6 if kind == 'month' else 8), 3, 12) or 8
+    return jsonify({'success': True, 'data': _ssi_compute(user.company_id, kind, n)}), 200
+
+
+# =====================================================================================================
 # ESG CHANGE HISTORY FOR SAFETY DATA (2026-12-12): every create / change / delete of incidents, injury outcomes and
 # hours worked goes into the hash-chained ESG change log, whatever screen or import made it (SQLAlchemy before_flush
 # hook, so no route can skip it). These records drive the injury rates of the ESG report (GRI 403-9, ESRS S1-14).
