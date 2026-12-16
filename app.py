@@ -191979,9 +191979,9 @@ def _kh_api_translate_batch(texts, lang):
         except ValueError:
             pass
     if sorted(got) != list(range(1, len(texts) + 1)):
-        # some languages (Fante) drop the markers: split in halves until each part comes back whole
-        h = len(texts) // 2
-        return _kh_api_translate_batch(texts[:h], lang) + _kh_api_translate_batch(texts[h:], lang)
+        # some languages (Fante) drop the markers: from now on send that language one line per call
+        _KH_NOPACK.add(lang)
+        return [None] * len(texts)
     return [got[i + 1] or None for i in range(len(texts))]
 
 
@@ -192036,27 +192036,81 @@ def _kh_translate_many(texts, lang, cid=None, fetch=True):
         except Exception as e:
             db.session.rollback()
             logger.warning(f'translation cache save: {e}')
-    elif missing and fetch and lang in KH_LANGS and _kh_on() and not _kh_paused():
-        from concurrent.futures import ThreadPoolExecutor
+    elif missing and fetch and lang in KH_LANGS and _kh_on():
+        # the African-language service allows only a few calls a minute: queue the lines and translate them in the
+        # background at its pace; this view shows English, the next ones the translation
+        _kh_enqueue(lang, missing[:200])
+        if not KH_BACKGROUND:
+            _kh_fill(once=True)
+            again = {r.sha: r.out for r in TrCache.query.filter(TrCache.lang == lang, TrCache.company_id.is_(None),
+                                                                  TrCache.sha.in_([shas[t] for t in missing])).all()}
+            for t in missing:
+                if shas[t] in again:
+                    out[t] = again[shas[t]]
+    return out, verified
 
-        def one(group):
+
+KH_BACKGROUND = True
+KH_PACE_SECONDS = 7.0            # spacing between calls so the per-minute limit is not hit
+_KH_QUEUE = {}                   # lang -> list of English strings waiting
+_KH_NOPACK = set()               # languages whose replies lose the <n> markers: one line per call
+_KH_WORKER = {'running': False}
+
+
+def _kh_enqueue(lang, texts):
+    q = _KH_QUEUE.setdefault(lang, [])
+    for t in texts:
+        if t not in q:
+            q.append(t)
+    if KH_BACKGROUND and not _KH_WORKER['running']:
+        _KH_WORKER['running'] = True
+        import threading
+        threading.Thread(target=_kh_fill, daemon=True).start()
+
+
+def _kh_pending(lang):
+    return bool(_KH_QUEUE.get(lang))
+
+
+def _kh_fill(once=False):
+    """Works through the queue: one call at a time, waits when the service says busy, saves every line it gets."""
+    try:
+        while True:
+            lang = next((l for l, q in _KH_QUEUE.items() if q), None)
+            if not lang or not _kh_on():
+                return
+            if _kh_paused():
+                if once:
+                    return
+                time.sleep(min(600.0, max(1.0, _KH_PAUSE['until'] - time.time())))
+                continue
+            q = _KH_QUEUE[lang]
+            group = q[:1] if lang in _KH_NOPACK else _kh_pack(q[:25])[0]
             try:
-                return group, _kh_api_translate_batch(group, lang)
+                res = _kh_api_translate_batch(group, lang)
             except Exception as e:
                 logger.warning(f'khaya translate {lang}: {e}')
-                return group, [None] * len(group)
-        with ThreadPoolExecutor(2) as ex:
-            for group, trs in ex.map(one, _kh_pack(missing[:200])[:12]):
-                for t, tr in zip(group, trs):
-                    if tr:
-                        out[t] = tr
-                        db.session.add(TrCache(company_id=None, lang=lang, sha=shas[t], src=t[:20000], out=tr[:20000], verified=False))
-        try:
-            db.session.commit()
-        except Exception as e:
-            db.session.rollback()
-            logger.warning(f'translation cache save: {e}')
-    return out, verified
+                if once:
+                    return
+                time.sleep(KH_PACE_SECONDS)
+                continue
+            with app.app_context():
+                try:
+                    for t, tr in zip(group, res):
+                        if tr and not TrCache.query.filter_by(company_id=None, lang=lang, sha=_kh_sha(t)).first():
+                            db.session.add(TrCache(company_id=None, lang=lang, sha=_kh_sha(t), src=t[:20000], out=tr[:20000], verified=False))
+                    db.session.commit()
+                except Exception as e:
+                    db.session.rollback()
+                    logger.warning(f'translation cache save: {e}')
+            for t, tr in zip(group, res):
+                if (tr or len(group) == 1) and t in q:     # lines lost with the markers stay queued for one-by-one calls
+                    q.remove(t)
+            if not once:
+                time.sleep(KH_PACE_SECONDS)
+    finally:
+        if not once:
+            _KH_WORKER['running'] = False
 
 
 def _kh_texts(out):
@@ -192074,7 +192128,7 @@ def _kh_localise(out, lang, cid):
                     'ppe': tr.get((out.get('ppe') or '').strip()), 'storage': tr.get((out.get('storage') or '').strip()),
                     'pictogram_names': {k: tr.get(v) or v for k, v in (out.get('pictogram_names') or {}).items()},
                     'ui': {u: tr.get(u) or u for u in KH_UI}, 'approved_share': round(len(verified) / max(1, len([t for t in texts if t])), 2),
-                    'available': bool(tr)}
+                    'available': bool(tr), 'pending': _kh_pending(lang) if lang in KH_LANGS else False}
     return out
 
 
