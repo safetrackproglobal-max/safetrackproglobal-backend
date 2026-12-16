@@ -191979,7 +191979,9 @@ def _kh_api_translate_batch(texts, lang):
         except ValueError:
             pass
     if sorted(got) != list(range(1, len(texts) + 1)):
-        return [None] * len(texts)
+        # some languages (Fante) drop the markers: split in halves until each part comes back whole
+        h = len(texts) // 2
+        return _kh_api_translate_batch(texts[:h], lang) + _kh_api_translate_batch(texts[h:], lang)
     return [got[i + 1] or None for i in range(len(texts))]
 
 
