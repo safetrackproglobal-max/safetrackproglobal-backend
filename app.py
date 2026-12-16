@@ -156431,7 +156431,7 @@ def _wv_khaya_asr(path, lang):
         return None
     r = requests.post(f'https://api.khaya.ai/asr/v1/transcribe?language={code}', data=wav, timeout=180,
                       headers={'Authorization': f'Bearer {os.environ["KHAYA_API_KEY"]}', 'Content-Type': 'audio/wav'})
-    if r.status_code == 429:
+    if r.status_code in (402, 429):
         _kh_note_429(r)
     if r.status_code != 200:
         raise RuntimeError(f'African speech service {r.status_code}')
@@ -191934,6 +191934,10 @@ def _kh_paused():
 
 
 def _kh_note_429(r):
+    if r.status_code == 402:          # account out of credits: stop calling for an hour (pages show English meanwhile)
+        _KH_PAUSE['until'] = time.time() + 3600.0
+        logger.warning('Khaya: out of credits - African languages paused for an hour')
+        return
     try:
         wait = float(((r.json() or {}).get('detail') or {}).get('retry_after_seconds') or 30)
     except Exception:
@@ -191947,7 +191951,7 @@ def _kh_post(path, body):
         raise RuntimeError('translation service busy')
     r = _rq.post(f'{KH_BASE}{path}', headers={'Authorization': f'Bearer {os.environ["KHAYA_API_KEY"]}', 'Content-Type': 'application/json'},
                  json=body, timeout=60)
-    if r.status_code == 429:
+    if r.status_code in (402, 429):
         _kh_note_429(r)
         raise RuntimeError('translation service busy')
     if r.status_code != 200:
@@ -192102,7 +192106,7 @@ def _kh_audio(text, lang, cid):
         return None
     r = _rq.post(f'{KH_BASE}/tts/v1/synthesize', headers={'Authorization': f'Bearer {os.environ["KHAYA_API_KEY"]}', 'Content-Type': 'application/json'},
                  json={'text': text[:1500], 'language': lang, 'format': 'mp3', 'speaker_id': 'female'}, timeout=120)
-    if r.status_code == 429:
+    if r.status_code in (402, 429):
         _kh_note_429(r)
     if r.status_code != 200 or not r.content:
         logger.warning(f'khaya tts {lang}: {r.status_code}')
