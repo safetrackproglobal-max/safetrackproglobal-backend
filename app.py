@@ -194300,6 +194300,148 @@ def mnp_push_route():
     return jsonify({'success': True, 'stored': res['ok'], 'skipped': res['skipped'], 'bad': res['bad'], 'levels': res['levels']}), 200
 
 
+# ============================================================================
+# SATELLITE MINING CHECKS (2026-12-28)
+# - Seepage (tailings): wet ground / open water in the ring around the facility against the same month a year earlier
+#   (or, until a year of data exists, the median of earlier clear months). Uses the stored monthly land figures: no new
+#   satellite request. Rain ponding looks the same from space, so it is a prompt to check the dam toe, never a verdict.
+# - River turbidity (mines and tailings): Sentinel-2 turbidity index (NDTI) of open water around the site, the site itself
+#   left out, against the same weeks a year earlier. Muddy rivers next to a mine are the typical sign of unlicensed
+#   small-scale mining upstream / downstream or a sediment release. At most once every 25 days a site, within the budget.
+# ============================================================================
+
+SATM_SEEP_MIN_HA = 0.5
+SATM_SEEP_RATIO = 1.5
+SATM_TURB_EVERY = timedelta(days=25)
+SATM_TURB_RING_M = 3000
+SATM_TURB_RISE = 0.08              # NDTI median rise that is worth a look
+SAT_KIND_PROFILE['tailings']['check'].update({
+    'seepage': 'Walk the dam toe and the downstream slope: look for wet patches, boils, flowing water or lush green growth; '
+               'read the toe piezometers and the seepage weirs; tell the Engineer of Record. Rain ponding looks the same from space.',
+    'river_turbidity': 'Check the decant, spillway and any pipe or channel leaving the facility; sample the river up and downstream.'})
+SAT_KIND_PROFILE['mine']['check'].update({
+    'river_turbidity': 'Sample the river upstream and downstream; check your sediment ponds and discharge points; look for unlicensed '
+                       'small-scale mining on the river (pits, sluices, washing plants). Report illegal mining to the authority.'})
+
+
+def _satm_clear(o):
+    d = _tbt_json(o.data, {})
+    out = d.get('outside') or {}
+    return out if (out.get('clear_pct') or 0) >= 60 and out.get('area_ha') else None
+
+
+def _satm_seepage(s):
+    """Tailings: open water outside the facility against last year (same month) or the earlier median. Free: stored data."""
+    if s.kind != 'tailings':
+        return None
+    obs = SatObs.query.filter_by(site_id=s.id, kind='land').order_by(SatObs.period_to).all()
+    good = [(o, _satm_clear(o)) for o in obs]
+    good = [(o, d) for o, d in good if d]
+    if len(good) < 4:
+        return None
+    last_o, last = good[-1]
+    month = _tbt_json(last_o.data, {}).get('month') or last_o.period_to.strftime('%Y-%m')
+    same = [d for o, d in good[:-1] if (_tbt_json(o.data, {}).get('month') or '')[5:7] == month[5:7]]
+    if same:
+        base, basis = same[-1]['water'], f'the same month a year earlier ({len(same)} year(s) of data)'
+    else:
+        ws = sorted(d['water'] for _, d in good[:-1])
+        base, basis = ws[len(ws) // 2], f'the median of {len(ws)} earlier clear months (a year of data gives a same-season comparison)'
+    now = last['water']
+    grow = now - (base or 0)
+    res = {'month': month, 'water_ha': now, 'baseline_ha': base, 'basis': basis, 'dense_ha': last.get('dense')}
+    hit = grow >= SATM_SEEP_MIN_HA and (base <= 0 or now / base >= SATM_SEEP_RATIO)
+    res['flag'] = bool(hit)
+    if hit:
+        _sat_alert(s, 'seepage', f'seep:{s.id}:{month}', 'amber', f'{s.name}: {grow:g} ha more wet ground / water around the facility ({month})',
+                   {'water_ha': now, 'baseline_ha': base, 'basis': basis,
+                    'rule': f'Open water in the ring around the facility (Sentinel-2 monthly land figures) at least {SATM_SEEP_MIN_HA:g} ha and '
+                            f'{SATM_SEEP_RATIO:g} times {basis}.'})
+        db.session.commit()
+    return res
+
+
+def _satm_wq_outside(png, msk):
+    """Water-quality raster with the site itself removed (tailings ponds are always muddy)."""
+    im = Image.open(io.BytesIO(png)).convert('RGBA')
+    m = msk.resize(im.size)
+    px = list(im.getdata()); mk = list(m.getdata())
+    im.putdata([(r, g, b, 0) if k else (r, g, b, a) for (r, g, b, a), k in zip(px, mk)])
+    out = io.BytesIO(); im.save(out, 'PNG')
+    return out.getvalue()
+
+
+def _satm_turbidity(s, today=None, force=False):
+    """NDTI of open water around the site (site removed), last 30 days against the same 30 days a year earlier."""
+    if s.kind not in ('mine', 'tailings') or not _sat.configured().get('sentinel'):
+        return None
+    today = today or datetime.utcnow().date()
+    last = SatObs.query.filter_by(site_id=s.id, kind='turbidity').order_by(SatObs.period_to.desc()).first()
+    if last and not force and last.created_at > datetime.utcnow() - SATM_TURB_EVERY:
+        return _tbt_json(last.data, {})
+    if _sat_budget(s.company_id)['over']:
+        return None
+    g = _sat_geom(s)
+    bb = _sat.expand(_sat.bbox(g), SATM_TURB_RING_M)
+    w, h, res, pxha = _sat.grid(bb, min_res=20)
+    msk = _sat.mask(g, bb, w, h)
+    d1, d0 = today, today - timedelta(days=30)
+    y1, y0 = d1 - timedelta(days=365), d0 - timedelta(days=365)
+    now_png, pu1 = _sat.s2_water_quality(bb, w, h, d0, d1)
+    then_png, pu2 = _sat.s2_water_quality(bb, w, h, y0, y1)
+    now, _ov = _sat.wq_stats(_satm_wq_outside(now_png, msk), pxha)
+    then, _ov2 = _sat.wq_stats(_satm_wq_outside(then_png, msk), pxha)
+    out = {'period': [d0.isoformat(), d1.isoformat()], 'year_ago': [y0.isoformat(), y1.isoformat()], 'ring_m': SATM_TURB_RING_M, 'res_m': res,
+           'now': {'water_ha': now.get('water_ha'), 'ndti': now.get('ndti')}, 'year_ago_stats': {'water_ha': then.get('water_ha'), 'ndti': then.get('ndti')},
+           'satellite': 'Sentinel-2 L2A (NDTI = (red - green) / (red + green) on open water)'}
+    rise = None
+    if now.get('ndti') and then.get('ndti') and (now.get('water_px') or 0) >= 20 and (then.get('water_px') or 0) >= 20:
+        rise = round(now['ndti']['median'] - then['ndti']['median'], 3)
+    out['rise'] = rise
+    out['flag'] = bool(rise is not None and rise >= SATM_TURB_RISE and now['ndti']['class'] in ('turbid', 'very_turbid'))
+    _sat_save_obs(s, 'turbidity', d0, d1, out, (pu1 or 0) + (pu2 or 0))
+    if out['flag']:
+        _sat_alert(s, 'river_turbidity', f'turb:{s.id}:{d1.isoformat()}', 'amber',
+                   f'{s.name}: rivers and ponds around the site are muddier than a year ago ({now["ndti"]["class"].replace("_", " ")})',
+                   {'ndti_now': now['ndti']['median'], 'ndti_year_ago': then['ndti']['median'], 'rise': rise, 'water_ha': now.get('water_ha'),
+                    'rule': f'Median turbidity index of open water within {SATM_TURB_RING_M / 1000:g} km (site removed) up by at least {SATM_TURB_RISE:g} '
+                            'against the same weeks a year earlier, and now turbid or very turbid.'})
+    db.session.commit()
+    return out
+
+
+_sat_run_before_mining = _sat_run
+def _sat_run(site_id, what='all', *a, **kw):
+    r = _sat_run_before_mining(site_id, what, *a, **kw)
+    if what in ('all', 'water', 'mining'):
+        try:
+            with app.app_context():
+                s = db.session.get(SatSite, site_id)
+                if s is not None and s.kind in ('mine', 'tailings'):
+                    _satm_seepage(s)
+                    _satm_turbidity(s)
+        except Exception as e:
+            db.session.rollback()
+            logger.warning(f'satellite mining checks: {e}')
+    return r
+
+
+@app.route('/api/satellite/sites/<int:sid>/mining', methods=['GET'])
+@jwt_required
+@limiter.limit('30 per minute')
+def satm_route(sid):
+    user, err = _esgx_user()
+    if err:
+        return err
+    s = _sat_get_site(user, sid)
+    if not s:
+        return jsonify({'success': False, 'error': 'Site not found.'}), 404
+    turb = [dict(_tbt_json(o.data, {}), at=_in_iso(o.created_at)) for o in
+            SatObs.query.filter_by(site_id=s.id, kind='turbidity').order_by(SatObs.period_to.desc()).limit(12).all()]
+    return jsonify({'success': True, 'data': {'seepage': _satm_seepage(s) if s.kind == 'tailings' else None, 'turbidity': turb,
+                                              'applies': s.kind in ('mine', 'tailings')}}), 200
+
+
 # =====================================================================================================
 # ESG CHANGE HISTORY FOR SAFETY DATA (2026-12-12): every create / change / delete of incidents, injury outcomes and
 # hours worked goes into the hash-chained ESG change log, whatever screen or import made it (SQLAlchemy before_flush
