@@ -895,7 +895,8 @@ S5P_PRODUCTS = {'NO2': (1e-7, 0, 'mol/m²', 'Nitrogen dioxide (traffic, combusti
                 'SO2': (1e-6, 20000, 'mol/m²', 'Sulphur dioxide (smelters, power plants, diesel, volcanoes)'),
                 'CO': (1e-5, 0, 'mol/m²', 'Carbon monoxide (burning, combustion)'),
                 'HCHO': (1e-7, 10000, 'mol/m²', 'Formaldehyde (fires, industry, vegetation)'),
-                'AER_AI_340_380': (1e-3, 20000, 'index', 'Aerosol index (smoke, dust)')}
+                'AER_AI_340_380': (1e-3, 20000, 'index', 'Aerosol index (smoke, dust)'),
+                'CH4': (0.1, 0, 'ppb', 'Methane (oil and gas, landfills, livestock, rice, wetlands); about 7 km pixels, regional only')}
 _CDSE_TOK = {'v': None, 'exp': 0}
 
 

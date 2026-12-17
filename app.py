@@ -186718,7 +186718,7 @@ def sat_home_route():
         out.append(d)
     return jsonify({'success': True, 'data': {
         'configured': _sat.configured(), 'sites': out, 'alerts': [_sat_alert_dict(a) for a in alerts], 'kinds': SAT_KINDS,
-        'usage': {'processing_units_this_month': round(float(pu), 1)}, 'limits': {'sites': SAT_MAX_SITES, 'max_ha': SAT_MAX_HA},
+        'usage': {'processing_units_this_month': round(float(pu), 1)}, 'limits': {'sites': SAT_MAX_SITES, 'max_ha': SAT_MAX_HA, 'pu_month_cap': SAT_PU_MONTH_CAP},
         'attribution': SAT_ATTRIB, 'can_manage': True,
         'method': 'Land: Sentinel-2 (10-20 m), median of cloud-free passes in 3-month windows; classes from vegetation (NDVI) and water (NDWI) '
                   'indices. Change: the same 3 months a year apart, pixel by pixel. Water: Sentinel-1 radar, which sees through cloud. Fires: NASA '
@@ -186874,6 +186874,9 @@ def sat_refresh_route(sid):
         return jsonify({'success': False, 'error': 'Satellite keys are not set on the server yet.'}), 503
     if s.running_since and s.running_since > datetime.utcnow() - SAT_STALE_RUN:
         return jsonify({'success': False, 'error': 'An analysis is already running for this site.'}), 409
+    if what not in SAT_FREE_RUNS and _sat_budget(s.company_id)['over']:
+        return jsonify({'success': False, 'code': 'SAT_BUDGET', 'error': 'The monthly satellite budget is used: paid analyses are paused until next month. '
+                        'Fire hotspots, flood forecasts and protected areas still update.'}), 429
     st = _sat_run_async(s.id, what)
     return jsonify({'success': True, 'data': {'status': st}}), 202
 
@@ -187276,6 +187279,7 @@ ENVQ_WATCH_MAX = 20
 ENVQ_FIRE_DAYS = 5                       # NASA FIRMS area API: 1-5 days
 # Below these column amounts (mol/m²) a month or period median is mostly retrieval noise (TROPOMI precision); no ratio is shown.
 ENVQ_S5P_FLOOR = {'NO2': 5e-6, 'SO2': 1.5e-4, 'CO': 1e-3, 'HCHO': 5e-5}
+ENVQ_CH4_DIFF_PPB = 20      # methane: a local excess this large over the 60 km surroundings is worth a look
 ENVQ_SERIES_PRODUCTS = ('NO2', 'CO', 'AER_AI_340_380')
 ENVQ_TEXT = {
     'ndci': {'low': 'Low chlorophyll: little algae.', 'moderate': 'Moderate chlorophyll.', 'high': 'High chlorophyll: plenty of algae; nutrients (sewage, fertiliser) likely.',
@@ -187554,7 +187558,7 @@ def _envq_air(lat, lon, d_from, d_to, trend=True):
                 continue
             here, around = med(got[('now', p)][0]), med(got[('now', p)][1])
             last = None if isinstance(got[('last', p)], Exception) else med(got[('last', p)][0])
-            index = p.startswith('AER')                  # the aerosol index can be negative: compare by difference, not ratio
+            index = p.startswith('AER') or p == 'CH4'    # aerosol index (can be negative) and methane (ppb, ~1 900 background): compare by difference
             floor = ENVQ_S5P_FLOOR.get(p, 0)
             below = not index and here is not None and here < floor
             ratio = (here / around) if not index and not below and here is not None and around is not None and around > floor else None
@@ -187563,6 +187567,10 @@ def _envq_air(lat, lon, d_from, d_to, trend=True):
                       'diff_to_around': round(here - around, 3) if index and here is not None and around is not None else None,
                       'change_vs_year_pct': round(100.0 * (here - last) / last, 1) if not index and not below and here is not None and last is not None and last > floor else None,
                       'change_vs_year': round(here - last, 3) if index and here is not None and last is not None else None}
+            if p == 'CH4' and here is not None and around is not None and here - around >= ENVQ_CH4_DIFF_PPB:
+                out['findings'].append(f'Methane over this area is {here - around:.0f} ppb above the surrounding 60 km: a regional source is possible '
+                                       f'(oil and gas, landfill, livestock, rice, wetlands). The satellite pixel is about 7 km wide: it cannot point '
+                                       f'to one site. Use the site methane checks or a leak survey to find the source.')
             if ratio is not None and ratio >= 1.3 and p in ('NO2', 'SO2', 'CO', 'HCHO'):
                 out['findings'].append(f'{label.split(" (")[0]} over this area is {ratio:.1f} times the surrounding 60 km: a local source is likely '
                                        f'(traffic, generators, burning, industry). Check with a ground monitor.')
@@ -193163,6 +193171,257 @@ def _c4_loop():
 
 if os.environ.get('READY_CHECK_WATCHER', '1') == '1':
     threading.Thread(target=_c4_loop, name='chem-health-checks', daemon=True).start()
+
+
+# ============================================================================
+# SATELLITE BY SITE TYPE + METHANE RECONCILIATION + MONTHLY BUDGET (2026-12-25)
+# - Each site type (mine, tailings, oil & gas, chemical, port, plant, construction) gets its own advice wording on alerts and
+#   its own list of standards, so a port or chemical plant manager never reads mining language.
+# - Methane reconciliation: satellite plume passes (Sentinel-2) for oil & gas / chemical sites against the company's own
+#   methane inventory (flaring / venting log, LDAR leaks) month by month. Satellite results never enter Scope 1 by
+#   themselves: an unexplained plume is a prompt to survey and, if confirmed, record the source (OGMP 2.0 level 5 idea:
+#   reconcile site-level observations with the source-level inventory).
+# - Abuse limits: processing units per company per month (SAT_PU_MONTH_CAP, default 10 000) and optional platform-wide
+#   cap (SAT_PU_PLATFORM_CAP). Over the cap, paid analyses pause until next month; free checks (fires, flood forecast,
+#   protected areas) continue. Admins are told at 80 % and 100 %.
+# ============================================================================
+
+SAT_KIND_PROFILE = {
+    'mine': {'label': 'Mine / quarry', 'industry': 'mining', 'insar_title': 'Pit and wall stability from space',
+             'standards': ['ICMM Mining Principles', 'Mine health and safety regulations of your country', 'Ground control / slope management plan'],
+             'check': {'ground_movement': 'Check survey prisms and slope radar at that wall with the geotechnical engineer; apply the slope TARP.',
+                       'outside_disturbance': 'Check the mining lease boundary: was this clearing done by you, a contractor or a third party (illegal mining)?',
+                       'flood': 'Check pit dewatering, sumps and access roads; keep people away from flooded benches.'}},
+    'tailings': {'label': 'Tailings / waste facility', 'industry': 'mining', 'insar_title': 'Ground movement of the facility',
+                 'standards': ['Global Industry Standard on Tailings Management (GISTM)', 'ANCOLD / CDA dam safety guidelines',
+                               'Trigger Action Response Plan (TARP) of the facility'],
+                 'check': {'ground_movement': 'Check survey prisms, piezometers and the embankment with the Engineer of Record; apply the TARP.',
+                           'flood': 'Check pond level, freeboard and spillway against the design; inform the Engineer of Record.'}},
+    'oil_gas': {'label': 'Oil and gas facility', 'industry': 'oil_gas', 'insar_title': 'Tank, pipeline and pad ground movement',
+                'standards': ['OGMP 2.0 (methane reporting)', 'API 653 tank inspection / settlement', 'IOGP Life-Saving Rules',
+                              'Process safety (OSHA PSM / Seveso III where applicable)'],
+                'check': {'ground_movement': 'Check tank settlement surveys (API 653), pipeline supports and wellpad levels; '
+                                             'inspect for leaks at flanges and connections where the ground moved.',
+                          'flood': 'Check bund walls, drains and oil interceptors; secure chemicals and isolate equipment at risk.',
+                          'outside_disturbance': 'Check the right of way: third-party digging near pipelines is a leading cause of pipeline failure.'}},
+    'chemical': {'label': 'Chemical plant / refinery', 'industry': 'chemical', 'insar_title': 'Plant foundations and tank ground movement',
+                 'standards': ['Seveso III / national major-hazard rules', 'OSHA PSM 1910.119', 'Bund and secondary containment rules',
+                               'Responsible Care'],
+                 'check': {'ground_movement': 'Check tank and pipe-rack foundations, bund walls and buried lines; inspect for cracks and leaks.',
+                           'flood': 'Check bunds, drains and firewater containment; move reactive chemicals (water-reactive, oxidisers) out of reach.',
+                           'outside_disturbance': 'Check the land-use planning zone around the site: new buildings or crowds near a major-hazard site.'}},
+    'port': {'label': 'Port / terminal', 'industry': 'maritime', 'insar_title': 'Quay wall and terminal ground movement',
+             'standards': ['MARPOL Annex I (oil)', 'OPRC 1990 oil spill contingency plan', 'ISGOTT (tanker and terminal safety)',
+                           'ISPS Code (port facility security)'],
+             'check': {'ground_movement': 'Check quay wall and jetty levels, crane rails and tank foundations; survey settlement at the berths.',
+                       'flood': 'Check quay drainage, tank bunds and stored cargo; tide and storm surge can add to the rain.',
+                       'oil_slick': 'Check the berth and outfall; activate the oil spill contingency plan (Tier 1 response) if confirmed.'}},
+    'plant': {'label': 'Plant / factory', 'industry': 'general', 'insar_title': 'Building and foundation ground movement',
+              'standards': ['ISO 14001 environmental management', 'Factory / workplace safety regulations of your country'],
+              'check': {'ground_movement': 'Check building foundations, floor slabs and crane rails for cracks or settlement.',
+                        'flood': 'Check drains, stores and electrical rooms; protect stock and switchgear.'}},
+    'construction': {'label': 'Construction site', 'industry': 'construction', 'insar_title': 'Ground and structure settlement',
+                     'standards': ['Construction (Design and Management) duties', 'Temporary works procedure', 'Excavation / ground support rules'],
+                     'check': {'ground_movement': 'Check settlement monitoring points, excavation support and nearby buildings with the temporary works engineer.',
+                               'flood': 'Check excavations, dewatering and site drainage; keep people out of flooded trenches.'}},
+    'other': {'label': 'Other', 'industry': None, 'insar_title': 'Ground movement', 'standards': [], 'check': {}},
+}
+SAT_PU_MONTH_CAP = int(os.environ.get('SAT_PU_MONTH_CAP', '10000') or 10000)
+SAT_PU_PLATFORM_CAP = int(os.environ.get('SAT_PU_PLATFORM_CAP', '0') or 0)          # 0 = no platform-wide cap
+SAT_FREE_RUNS = ('fires', 'flood', 'zones')                                         # no processing units spent
+CH4_RECON_EXPLAIN_DAYS = 31
+
+
+def _sat_profile(kind):
+    return SAT_KIND_PROFILE.get(kind) or SAT_KIND_PROFILE['other']
+
+
+_sat_alert_before_kinds = _sat_alert
+def _sat_alert(s, kind, key, level, title, payload=None, *a, **kw):
+    """Same alert, with advice and standards that match the type of site."""
+    p = dict(payload or {})
+    prof = _sat_profile(getattr(s, 'kind', None))
+    tip = prof['check'].get(kind)
+    if tip:
+        p['check'] = tip
+    if prof['standards'] and 'standards' not in p:
+        p['standards'] = prof['standards']
+    p.setdefault('site_type', prof['label'])
+    return _sat_alert_before_kinds(s, kind, key, level, title, p, *a, **kw)
+
+
+_sat_site_dict_before_kinds = _sat_site_dict
+def _sat_site_dict(s, *a, **kw):
+    d = _sat_site_dict_before_kinds(s, *a, **kw)
+    prof = _sat_profile(s.kind)
+    d['profile'] = {'label': prof['label'], 'industry': prof['industry'], 'insar_title': prof['insar_title'], 'standards': prof['standards']}
+    return d
+
+
+# ---------------------------------------------------------------------------------------------- budget
+def _sat_month0():
+    return datetime.utcnow().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+
+def _sat_pu_month(cid=None):
+    q = db.session.query(func.coalesce(func.sum(SatObs.pu), 0)).filter(SatObs.created_at >= _sat_month0())
+    if cid is not None:
+        q = q.filter(SatObs.company_id == cid)
+    return float(q.scalar() or 0)
+
+
+def _sat_budget(cid):
+    used = _sat_pu_month(cid)
+    plat = _sat_pu_month() if SAT_PU_PLATFORM_CAP else 0
+    over = used >= SAT_PU_MONTH_CAP or (SAT_PU_PLATFORM_CAP and plat >= SAT_PU_PLATFORM_CAP)
+    return {'used': round(used, 1), 'cap': SAT_PU_MONTH_CAP, 'pct': round(100 * used / max(1, SAT_PU_MONTH_CAP), 1), 'over': bool(over),
+            'platform_paused': bool(SAT_PU_PLATFORM_CAP and plat >= SAT_PU_PLATFORM_CAP)}
+
+
+_SAT_BUDGET_TOLD = {}
+
+
+def _sat_budget_notice(s, b):
+    """A satellite alert once at 80 % and once at 100 % each month (the alert key keeps it to one, whatever the workers)."""
+    stage = 100 if b['over'] else 80 if b['pct'] >= 80 else 0
+    if not stage:
+        return
+    key = f'budget:{s.company_id}:{_sat_month0():%Y-%m}:{stage}'
+    if _SAT_BUDGET_TOLD.get(key):
+        return
+    _SAT_BUDGET_TOLD[key] = True
+    title = ('Monthly satellite budget used: paid analyses paused until next month' if stage == 100
+             else f'{b["pct"]:.0f}% of the monthly satellite budget used')
+    detail = {'used': b['used'], 'cap': b['cap'], 'rule': f'Each company has {b["cap"]:,} processing units a month.',
+              'check': 'Fire hotspots, flood forecasts and protected-area checks continue. Ask SafeTrack Pro to raise the budget if you need more.'}
+    try:
+        _sat_alert_before_kinds(s, 'budget', key, 'red' if stage == 100 else 'amber', title, detail)
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        logger.info(f'satellite budget notice: {e}')
+
+
+_sat_run_before_budget = _sat_run
+def _sat_run(site_id, what='all', *a, **kw):
+    """Paid analyses stop when the company (or the platform) is over its monthly budget; free checks still run."""
+    try:
+        s = db.session.get(SatSite, site_id)
+        if s is not None and what not in SAT_FREE_RUNS:
+            b = _sat_budget(s.company_id)
+            _sat_budget_notice(s, b)
+            if b['over']:
+                logger.info(f'satellite budget reached for company {s.company_id}: site {site_id} runs free checks only')
+                what = 'fires'
+    except Exception as e:
+        logger.info(f'satellite budget check skipped: {e}')
+    return _sat_run_before_budget(site_id, what, *a, **kw)
+
+
+@app.route('/api/satellite/budget', methods=['GET'])
+@jwt_required
+@limiter.limit('60 per minute')
+def sat_budget_route():
+    user, err = _esgx_user()
+    if err:
+        return err
+    return jsonify({'success': True, 'data': {**_sat_budget(user.company_id), 'free_checks': list(SAT_FREE_RUNS)}}), 200
+
+
+# ---------------------------------------------------------------------------------------------- methane reconciliation
+def _ch4_norm(x):
+    return re.sub(r'[^a-z0-9]+', ' ', str(x or '').lower()).strip()
+
+
+def _ch4_same_place(a, b):
+    a, b = _ch4_norm(a), _ch4_norm(b)
+    if not a or not b:
+        return False
+    if a == b or (len(a) > 3 and a in b) or (len(b) > 3 and b in a):
+        return True
+    wa, wb = set(a.split()) - {'site', 'the', 'demo', 'facility', 'plant'}, set(b.split()) - {'site', 'the', 'demo', 'facility', 'plant'}
+    return bool(wa and wb and len(wa & wb) >= max(1, min(len(wa), len(wb)) - 1))
+
+
+def _ch4_reconcile(cid, months=12):
+    today = datetime.utcnow().date()
+    since = (today.replace(day=1) - timedelta(days=31 * (months - 1))).replace(day=1)
+    sites = SatSite.query.filter(SatSite.company_id == cid, SatSite.kind.in_(['oil_gas', 'chemical'])).order_by(SatSite.name).all()
+    flares = OgFlareLog.query.filter(OgFlareLog.company_id == cid, OgFlareLog.period >= since).all() if 'OgFlareLog' in globals() else []
+    leaks = []
+    if 'OgLeak' in globals():
+        leaks = db.session.query(OgLeak, OgLdarSurvey).join(OgLdarSurvey, OgLdarSurvey.id == OgLeak.survey_id) \
+            .filter(OgLeak.company_id == cid, OgLeak.detected_on >= since - timedelta(days=CH4_RECON_EXPLAIN_DAYS)).all()
+    out = []
+    for s in sites:
+        fl = [f for f in flares if _ch4_same_place(f.site, s.name)]
+        lk = [(l, sv) for l, sv in leaks if _ch4_same_place(sv.area, s.name)]
+        inv_month = {}
+        for f in fl:
+            ch4_kg = _og_flare_calc(f, {})[0] if '_og_flare_calc' in globals() else None
+            m = f.period.strftime('%Y-%m')
+            e = inv_month.setdefault(m, {'vent_kg': 0.0, 'flare_kg': 0.0, 'entries': 0})
+            e['entries'] += 1
+            e['vent_kg' if f.kind == 'vent' else 'flare_kg'] += float(ch4_kg or 0)
+        passes = []
+        for o in SatObs.query.filter(SatObs.site_id == s.id, SatObs.kind == 'methane', SatObs.period_to >= since).order_by(SatObs.period_to.desc()).limit(400).all():
+            d = _tbt_json(o.data, {})
+            day = o.period_to
+            near = [p for p in (d.get('plumes') or []) if (p.get('distance_m') or 0) <= 2000]
+            usable = d.get('usable') is not False
+            row = {'day': day.isoformat(), 'usable': usable, 'plumes': len(near)}
+            if near and usable:
+                m = day.strftime('%Y-%m')
+                why = []
+                if inv_month.get(m, {}).get('vent_kg'):
+                    why.append(f'venting recorded in {m} ({inv_month[m]["vent_kg"]:.0f} kg CH4)')
+                if inv_month.get(m, {}).get('flare_kg'):
+                    why.append(f'flaring recorded in {m} ({inv_month[m]["flare_kg"]:.0f} kg CH4 unburnt)')
+                for l, sv in lk:
+                    open_then = l.detected_on <= day + timedelta(days=CH4_RECON_EXPLAIN_DAYS) and (not l.repaired_on or l.repaired_on >= day - timedelta(days=3))
+                    if open_then and abs((l.detected_on - day).days) <= CH4_RECON_EXPLAIN_DAYS:
+                        why.append(f'leak {l.tag} found {l.detected_on:%d %b %Y}' + (f' ({l.rate_kg_h:g} kg/h)' if l.rate_kg_h else ''))
+                row.update({'status': 'explained' if why else 'unexplained', 'explained_by': why[:4],
+                            'action': None if why else 'Not in your inventory: send a leak survey (gas detector or optical gas imaging) to the plume '
+                                                       'location. If a source is confirmed, record the leak or the vent volume so the inventory includes it.'})
+            passes.append(row)
+        flagged = [p for p in passes if p.get('status')]
+        months_l = []
+        m = since
+        while m <= today:
+            k = m.strftime('%Y-%m')
+            mp = [p for p in passes if p['day'][:7] == k]
+            iv = inv_month.get(k, {})
+            months_l.append({'month': k, 'passes': len(mp), 'usable': sum(1 for p in mp if p['usable']),
+                             'plumes_explained': sum(1 for p in mp if p.get('status') == 'explained'),
+                             'plumes_unexplained': sum(1 for p in mp if p.get('status') == 'unexplained'),
+                             'inventory_ch4_t': round((iv.get('vent_kg', 0) + iv.get('flare_kg', 0)) / 1000, 3), 'inventory_entries': iv.get('entries', 0)})
+            m = (m.replace(day=28) + timedelta(days=4)).replace(day=1)
+        out.append({'site_id': s.id, 'site': s.name, 'kind': s.kind, 'methane_on': bool(_satp_on(s, 'methane')) if '_satp_on' in globals() else True,
+                    'passes': len(passes), 'usable': sum(1 for p in passes if p['usable']),
+                    'plumes': len(flagged), 'unexplained': sum(1 for p in flagged if p['status'] == 'unexplained'),
+                    'inventory_sources': {'flare_vent_entries': len(fl), 'leaks': len(lk)},
+                    'flagged': flagged[:50], 'months': months_l})
+    return out
+
+
+@app.route('/api/satellite/methane-reconciliation', methods=['GET'])
+@jwt_required
+@limiter.limit('30 per minute')
+def sat_ch4_recon_route():
+    user, err = _esgx_user()
+    if err:
+        return err
+    try:
+        months = max(1, min(24, int(request.args.get('months') or 12)))
+    except ValueError:
+        months = 12
+    return jsonify({'success': True, 'data': {
+        'sites': _ch4_reconcile(user.company_id, months), 'months': months,
+        'note': 'Satellite plumes are screening results, never emission quantities: they are not added to Scope 1 by themselves. '
+                'An unexplained plume is a prompt to survey; record what you confirm in the flaring / venting log or the LDAR register '
+                '(Oil & Gas > Methane) and it is counted in the GHG inventory from there. This follows the OGMP 2.0 level 5 idea of '
+                'reconciling site-level observations with the source-level inventory.'}}), 200
 
 
 # =====================================================================================================
