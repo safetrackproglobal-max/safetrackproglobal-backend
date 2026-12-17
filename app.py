@@ -163451,6 +163451,7 @@ class ChemItem(db.Model):
     cas = db.Column(db.String(40))
     location = db.Column(db.String(160))
     quantity = db.Column(db.Float)
+    min_quantity = db.Column(db.Float)                                       # reorder level (same unit)
     unit = db.Column(db.String(12))
     containers = db.Column(db.Integer)
     supplier = db.Column(db.String(160))
@@ -180039,7 +180040,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -192509,6 +192510,659 @@ def _digest_loop():
 
 if os.environ.get('EMAIL_DIGEST_WATCHER', '1') == '1':
     threading.Thread(target=_digest_loop, name='email-digest', daemon=True).start()
+
+
+# ============================================================================
+# CHEMICAL SAFETY PART 4 (2026-12-24): task risk assessment with control banding, analysis charts, health checks for
+# exposed workers, chemical training in the competence matrix, minimum stock / reorder, spill kit and eyewash cover.
+# DB: chem_assessments, chem_health_checks, chem_items.min_quantity -> sql/2026-12-24_chemical_part4.sql (auto migration)
+# Control banding follows the published approach used by the ILO International Chemical Control Toolkit / COSHH
+# Essentials (hazard group from H statements x amount x dustiness or volatility -> control approach 1-4). It is a
+# screening method: a competent person checks the result.
+# ============================================================================
+
+from datetime import date as _c4_date
+
+C4_GROUPS = [   # most severe first
+    ('E', {'H340', 'H350', 'H334'}),
+    ('D', {'H300', 'H310', 'H330', 'H341', 'H351', 'H360', 'H361', 'H362', 'H372'}),
+    ('C', {'H301', 'H311', 'H314', 'H317', 'H318', 'H331', 'H335', 'H370', 'H373'}),
+    ('B', {'H302', 'H312', 'H332', 'H371'}),
+]
+C4_SKIN = {'H310', 'H311', 'H312', 'H314', 'H315', 'H317', 'H318', 'H319', 'EUH066'}
+C4_MATRIX = {   # group -> amount -> [low, medium, high] dustiness / volatility -> control approach
+    'A': {'small': [1, 1, 1], 'medium': [1, 1, 2], 'large': [1, 2, 2]},
+    'B': {'small': [1, 1, 1], 'medium': [1, 2, 2], 'large': [1, 2, 3]},
+    'C': {'small': [1, 2, 2], 'medium': [2, 3, 3], 'large': [2, 4, 4]},
+    'D': {'small': [2, 3, 2], 'medium': [3, 4, 4], 'large': [3, 4, 4]},
+}
+C4_APPROACH = {
+    1: ('Low', 'General ventilation and good working practice',
+        ['Good general (room) ventilation', 'Keep containers closed when not in use', 'Wash hands before eating, drinking or smoking',
+         'Clean up spills straight away']),
+    2: ('Medium', 'Engineering control (local exhaust ventilation)',
+        ['Local exhaust ventilation at the point of release (hood, extracted booth or bench)', 'Test the extraction at least every 14 months',
+         'Keep containers closed; limit the amount out at the workplace', 'Train people to use the extraction properly']),
+    3: ('High', 'Containment (enclosed or closed system)',
+        ['Use a closed or enclosed system (glovebox, sealed transfer, closed vessel)', 'Small openings only for charging or sampling',
+         'Maintain and test the containment', 'Plan for maintenance and spills when the system is opened']),
+    4: ('Very high', 'Special: get specialist advice before work starts',
+        ['Do not start until a competent specialist (occupational hygienist) has advised', 'Consider substituting a less hazardous chemical',
+         'Exposure monitoring and health surveillance are likely to be needed']),
+}
+C4_SPECIAL = [
+    ({'H350', 'H340', 'H351', 'H341'}, 'Carcinogen or mutagen: substitute if at all possible, keep exposure as low as reasonably practicable, keep an exposure record.'),
+    ({'H360', 'H361', 'H362'}, 'Reproductive hazard: assess new and expectant mothers separately.'),
+    ({'H334'}, 'Respiratory sensitiser: respiratory protection after fit testing; health surveillance for asthma symptoms.'),
+    ({'H317'}, 'Skin sensitiser: avoid all skin contact; health surveillance (skin checks).'),
+    ({'H314', 'H318'}, 'Corrosive / serious eye damage: eyewash and emergency shower within 10 seconds of the work.'),
+    ({'H224', 'H225', 'H226', 'H220', 'H221', 'H222', 'H223', 'H228'}, 'Flammable: no ignition sources, earthing / bonding, flammables storage.'),
+    ({'H271', 'H272', 'H270'}, 'Oxidiser: keep away from flammables and combustible material.'),
+]
+C4_SURVEILLANCE = {'H334': 'Lung function / respiratory questionnaire', 'H317': 'Skin check', 'H350': 'Health record and exposure record',
+                   'H340': 'Health record and exposure record', 'H372': 'Medical check for the target organ', 'H360': 'Health record and exposure record'}
+C4_HC_TYPES = ['Skin check', 'Lung function / respiratory questionnaire', 'Biological monitoring (e.g. blood lead, urine)', 'Hearing check',
+               'Medical check for the target organ', 'Health record and exposure record', 'Other']
+C4_HC_RESULTS = ('fit', 'fit_with_restrictions', 'unfit', 'referred')
+C4_HAZ_FAMILY = [   # analytics: H statement family -> label
+    ('Explosive', r'^H20[0-9]'), ('Flammable', r'^H22[0-8]'), ('Oxidiser', r'^H27'), ('Gas under pressure', r'^H28'),
+    ('Corrosive', r'^H(290|314|318)'), ('Acute toxic', r'^H3(00|01|10|11|30|31)'), ('Health hazard', r'^H3(04|34|40|41|50|51|60|61|62|70|71|72|73)'),
+    ('Harmful / irritant', r'^H3(02|12|15|17|19|32|35|36)'), ('Environment', r'^H4'),
+]
+CM_CATALOGUE.update({
+    'chemical_handling': ('Hazardous chemicals handling (COSHH / HazCom)', 'Chemicals'),
+    'chemical_spill': ('Chemical spill response', 'Chemicals'),
+    'dangerous_goods': ('Dangerous goods (ADR / IMDG / IATA) awareness', 'Chemicals'),
+    'lev_testing': ('Local exhaust ventilation (LEV) examination', 'Chemicals'),
+})
+
+
+class ChemAssessment(db.Model):
+    __tablename__ = 'chem_assessments'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    task = db.Column(db.String(200), nullable=False)
+    location = db.Column(db.String(160))
+    item_id = db.Column(db.Integer, db.ForeignKey('chem_items.id', ondelete='SET NULL'), nullable=True)
+    substance = db.Column(db.String(200), nullable=False)
+    cas = db.Column(db.String(40))
+    h_codes = db.Column(db.String(400))                                      # comma separated
+    physical = db.Column(db.String(8), nullable=False, default='liquid')     # solid | liquid | gas
+    amount = db.Column(db.String(8), nullable=False, default='small')        # small | medium | large
+    release = db.Column(db.String(8), nullable=False, default='low')         # low | medium | high (dustiness / volatility)
+    frequency = db.Column(db.String(10))                                     # rare | weekly | daily
+    duration = db.Column(db.String(10))                                      # short | medium | long
+    people = db.Column(db.Integer)
+    hazard_group = db.Column(db.String(2))
+    approach = db.Column(db.Integer)
+    skin = db.Column(db.Boolean, nullable=False, default=False)
+    existing_controls = db.Column(db.Text)
+    extra_controls = db.Column(db.Text)
+    training = db.Column(db.Text)                                            # JSON list of competence type keys
+    surveillance = db.Column(db.Text)                                        # JSON list of health check types
+    status = db.Column(db.String(10), nullable=False, default='draft')       # draft | approved | archived
+    approved_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    approved_at = db.Column(db.DateTime)
+    review_due = db.Column(db.Date)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class ChemHealthCheck(db.Model):
+    __tablename__ = 'chem_health_checks'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    person = db.Column(db.String(120), nullable=False)
+    substance = db.Column(db.String(200), nullable=False)
+    reason = db.Column(db.String(300))
+    assessment_id = db.Column(db.Integer, db.ForeignKey('chem_assessments.id', ondelete='SET NULL'), nullable=True)
+    exposure_id = db.Column(db.Integer, db.ForeignKey('chem_exposures.id', ondelete='SET NULL'), nullable=True)
+    check_type = db.Column(db.String(80), nullable=False)
+    interval_months = db.Column(db.Integer, nullable=False, default=12)
+    last_done = db.Column(db.Date)
+    next_due = db.Column(db.Date, nullable=False)
+    result = db.Column(db.String(24))                                        # outcome only, never medical details
+    provider = db.Column(db.String(160))
+    notified_on = db.Column(db.Date)
+    archived = db.Column(db.Boolean, nullable=False, default=False)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _c4_codes(text):
+    return sorted({c.upper() for c in re.findall(r'(?:EUH|H)\d{3}', str(text or ''), re.I)})
+
+
+def _c4_band(codes, physical, amount, release):
+    codes = set(codes)
+    group = next((g for g, s in C4_GROUPS if codes & s), 'A')
+    if physical == 'gas':
+        release = 'high'
+    amount = amount if amount in ('small', 'medium', 'large') else 'small'
+    i = {'low': 0, 'medium': 1, 'high': 2}.get(release, 0)
+    approach = 4 if group == 'E' else C4_MATRIX[group][amount][i]
+    special = [t for s, t in C4_SPECIAL if codes & s]
+    surv = sorted({v for k, v in C4_SURVEILLANCE.items() if k in codes})
+    lvl, name, controls = C4_APPROACH[approach]
+    skin = bool(codes & C4_SKIN)
+    if skin:
+        controls = controls + ['Skin and eyes: chemical-resistant gloves chosen for this chemical (check the SDS section 8), eye protection, '
+                               'overalls; wash facilities nearby']
+    return {'hazard_group': group, 'approach': approach, 'level': lvl, 'approach_name': name, 'controls': controls,
+            'skin': skin, 'special': special, 'surveillance': surv,
+            'note': 'Screening result from the control-banding method (ILO International Chemical Control Toolkit / COSHH Essentials approach). '
+                    'A competent person checks it; exposure limits and the supplier SDS take precedence.'}
+
+
+def _c4_item_codes(company_id, item_ids=None):
+    """H statements per register item: current linked SDS first, then the substance record."""
+    out = {}
+    if item_ids is not None and not item_ids:
+        return out
+    try:
+        q = db.session.query(SdsLink.item_id, SdsSheet.hazard_statements).join(SdsSheet, SdsSheet.id == SdsLink.sds_id) \
+            .filter(SdsLink.company_id == company_id, SdsSheet.status == 'current')
+        if item_ids is not None:
+            q = q.filter(SdsLink.item_id.in_(list(item_ids)))
+        for iid, hs in q.all():
+            out.setdefault(iid, set()).update(_c4_codes(hs))
+    except Exception as e:
+        db.session.rollback()
+        logger.info(f'chem codes from SDS: {e}')
+    q = db.session.query(ChemItem.id, ChemSubstance.data).join(ChemSubstance, ChemSubstance.id == ChemItem.substance_id) \
+        .filter(ChemItem.company_id == company_id)
+    if item_ids is not None:
+        q = q.filter(ChemItem.id.in_(list(item_ids)))
+    for iid, data in q.all():
+        if iid not in out:
+            out[iid] = set(_c4_codes(data))
+    return out
+
+
+def _c4_training_status(company_id, keys):
+    today = datetime.utcnow().date()
+    res = []
+    for k in keys or []:
+        if k not in CM_CATALOGUE and not str(k).startswith('t:'):
+            continue
+        n = CmRecord.query.filter(CmRecord.company_id == company_id, CmRecord.type_key == k, CmRecord.archived == False,  # noqa: E712
+                                  or_(CmRecord.expires_on.is_(None), CmRecord.expires_on >= today)).count()
+        label = CM_CATALOGUE.get(k, (k,))[0]
+        if str(k).startswith('t:'):
+            t = db.session.get(CmType, int(k[2:])) if k[2:].isdigit() else None
+            label = t.name if t and t.company_id == company_id else k
+        res.append({'key': k, 'label': label, 'holders': n})
+    return res
+
+
+def _c4_dict(a, full=True):
+    codes = _c4_codes(a.h_codes)
+    band = _c4_band(codes, a.physical, a.amount, a.release)
+    today = datetime.utcnow().date()
+    d = {'id': a.id, 'task': a.task, 'location': a.location, 'item_id': a.item_id, 'substance': a.substance, 'cas': a.cas, 'h_codes': codes,
+         'physical': a.physical, 'amount': a.amount, 'release': a.release, 'frequency': a.frequency, 'duration': a.duration, 'people': a.people,
+         'hazard_group': band['hazard_group'], 'approach': band['approach'], 'level': band['level'], 'approach_name': band['approach_name'],
+         'status': a.status, 'review_due': a.review_due.isoformat() if a.review_due else None,
+         'review_overdue': bool(a.status == 'approved' and a.review_due and a.review_due < today),
+         'approved_at': a.approved_at.isoformat() if a.approved_at else None, 'updated_at': a.updated_at.isoformat() if a.updated_at else None}
+    if full:
+        d.update({'controls': band['controls'], 'special': band['special'], 'skin': band['skin'], 'note': band['note'],
+                  'existing_controls': a.existing_controls, 'extra_controls': a.extra_controls,
+                  'surveillance_needed': band['surveillance'] or _tbt_json(a.surveillance, []),
+                  'surveillance': _tbt_json(a.surveillance, []), 'training_keys': _tbt_json(a.training, []),
+                  'training': _c4_training_status(a.company_id, _tbt_json(a.training, [])),
+                  'approved_by': getattr(db.session.get(User, a.approved_by), 'name', None) if a.approved_by else None})
+    return d
+
+
+def _c4_get(user, model, oid):
+    o = db.session.get(model, oid)
+    return o if o and o.company_id == user.company_id else None
+
+
+@app.route('/api/chem/assessments/preview', methods=['POST'])
+@jwt_required
+def c4_preview_route():
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    d = _in_body()
+    codes = _c4_codes(d.get('h_codes'))
+    if not codes and d.get('item_id'):
+        it = _cs_item(user, int(d['item_id']))
+        if it:
+            codes = sorted(_c4_item_codes(user.company_id, {it.id}).get(it.id, set()))
+    return jsonify({'success': True, 'data': {**_c4_band(codes, d.get('physical'), d.get('amount'), d.get('release')), 'h_codes': codes}}), 200
+
+
+@app.route('/api/chem/assessments', methods=['GET', 'POST'])
+@app.route('/api/chem/assessments/<int:aid>', methods=['GET', 'PUT', 'DELETE'])
+@jwt_required
+def c4_assessments_route(aid=None):
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    if aid is None and request.method == 'GET':
+        rows = ChemAssessment.query.filter(ChemAssessment.company_id == user.company_id, ChemAssessment.status != 'archived') \
+            .order_by(ChemAssessment.updated_at.desc()).limit(1000).all()
+        return jsonify({'success': True, 'data': [_c4_dict(a, full=False) for a in rows], 'can_manage': not _cs_staff_403(user),
+                        'training_types': [{'key': k, 'label': v[0], 'group': v[1]} for k, v in CM_CATALOGUE.items()],
+                        'health_check_types': C4_HC_TYPES}), 200
+    a = None
+    if aid is not None:
+        a = _c4_get(user, ChemAssessment, aid)
+        if not a or a.status == 'archived':
+            return jsonify({'success': False, 'error': 'Assessment not found.'}), 404
+        if request.method == 'GET':
+            return jsonify({'success': True, 'data': _c4_dict(a)}), 200
+    deny = _cs_staff_403(user)
+    if deny:
+        return deny
+    if request.method == 'DELETE':
+        a.status = 'archived'
+        db.session.commit()
+        return jsonify({'success': True}), 200
+    d = _in_body()
+    item = None
+    if d.get('item_id'):
+        try:
+            item = _cs_item(user, int(d['item_id']))
+        except (TypeError, ValueError):
+            item = None
+        if not item:
+            return jsonify({'success': False, 'error': 'Chemical not found in your register.'}), 400
+    task = _rc_text(d.get('task'), 200) if 'task' in d else (a.task if a else '')
+    substance = _rc_text(d.get('substance'), 200) or (item.name if item else (a.substance if a else ''))
+    if not task or not substance:
+        return jsonify({'success': False, 'error': 'Enter the task and the chemical.'}), 400
+    for k, allowed in (('physical', ('solid', 'liquid', 'gas')), ('amount', ('small', 'medium', 'large')), ('release', ('low', 'medium', 'high')),
+                       ('frequency', ('rare', 'weekly', 'daily')), ('duration', ('short', 'medium', 'long'))):
+        if d.get(k) not in (None, '') and d.get(k) not in allowed:
+            return jsonify({'success': False, 'error': f'Choose a valid {k}.'}), 400
+    if a is None:
+        if ChemAssessment.query.filter_by(company_id=user.company_id).count() >= 3000:
+            return jsonify({'success': False, 'error': 'Assessment limit reached.'}), 400
+        a = ChemAssessment(company_id=user.company_id, created_by=user.id, physical='liquid', amount='small', release='low')
+        db.session.add(a)
+    a.task, a.substance = task, substance
+    if item:
+        a.item_id = item.id
+        a.cas = a.cas or item.cas
+        a.location = a.location or item.location
+    for k in ('physical', 'amount', 'release'):
+        if d.get(k):
+            setattr(a, k, d[k])
+    for k in ('frequency', 'duration'):
+        if k in d:
+            setattr(a, k, d[k] or None)
+    for k in ('location', 'cas'):
+        if k in d:
+            setattr(a, k, _rc_text(d[k], 160) or None)
+    for k in ('existing_controls', 'extra_controls'):
+        if k in d:
+            setattr(a, k, _rc_text(d[k], 4000) or None)
+    if 'people' in d:
+        try:
+            a.people = max(0, min(100000, int(d['people']))) if d['people'] not in (None, '') else None
+        except (TypeError, ValueError):
+            a.people = None
+    codes = _c4_codes(d.get('h_codes')) if 'h_codes' in d else _c4_codes(a.h_codes)
+    if not codes and item:
+        codes = sorted(_c4_item_codes(user.company_id, {item.id}).get(item.id, set()))
+    a.h_codes = ','.join(codes)[:400] or None
+    if 'training' in d:
+        a.training = json.dumps([k for k in (d.get('training') or []) if k in CM_CATALOGUE or str(k).startswith('t:')][:10])
+    if 'surveillance' in d:
+        a.surveillance = json.dumps([t for t in (d.get('surveillance') or []) if t in C4_HC_TYPES][:6])
+    band = _c4_band(codes, a.physical or 'liquid', a.amount or 'small', a.release or 'low')
+    a.hazard_group, a.approach, a.skin = band['hazard_group'], band['approach'], band['skin']
+    if a.status == 'approved':
+        a.status = 'draft'                    # a change needs approving again
+        a.approved_at = None
+        a.approved_by = None
+    db.session.commit()
+    return jsonify({'success': True, 'data': _c4_dict(a)}), 201 if aid is None else 200
+
+
+@app.route('/api/chem/assessments/<int:aid>/approve', methods=['POST'])
+@jwt_required
+def c4_approve_route(aid):
+    user = request.user
+    deny = _in_company_403(user) or _cs_staff_403(user)
+    if deny:
+        return deny
+    a = _c4_get(user, ChemAssessment, aid)
+    if not a or a.status == 'archived':
+        return jsonify({'success': False, 'error': 'Assessment not found.'}), 404
+    d = _in_body()
+    note = _rc_text(d.get('note'), 500)
+    if a.approach == 4 and not note:
+        return jsonify({'success': False, 'error': 'Approach 4 needs specialist advice: say what advice was taken before approving.'}), 400
+    if (a.approach or 1) >= 2 and not (a.existing_controls or a.extra_controls):
+        return jsonify({'success': False, 'error': 'Describe the controls in place (or to be put in place) before approving.'}), 400
+    a.status = 'approved'
+    a.approved_by = user.id
+    a.approved_at = datetime.utcnow()
+    a.review_due = datetime.utcnow().date() + timedelta(days=183 if (a.approach or 1) >= 3 else 365)
+    if note:
+        a.extra_controls = ((a.extra_controls or '') + f'\nApproval note: {note}').strip()
+    db.session.commit()
+    return jsonify({'success': True, 'data': _c4_dict(a)}), 200
+
+
+def _c4_hc_dict(h, today):
+    days = (h.next_due - today).days
+    return {'id': h.id, 'person': h.person, 'user_id': h.user_id, 'substance': h.substance, 'reason': h.reason, 'check_type': h.check_type,
+            'interval_months': h.interval_months, 'last_done': h.last_done.isoformat() if h.last_done else None, 'next_due': h.next_due.isoformat(),
+            'result': h.result, 'provider': h.provider, 'assessment_id': h.assessment_id, 'exposure_id': h.exposure_id,
+            'state': 'overdue' if days < 0 else 'due_soon' if days <= 30 else 'ok', 'days': days}
+
+
+def _c4_add_months(dd, m):
+    import calendar
+    y, mo = divmod(dd.month - 1 + m, 12)
+    return _c4_date(dd.year + y, mo + 1, min(dd.day, calendar.monthrange(dd.year + y, mo + 1)[1]))
+
+
+def _c4_suggestions(company_id):
+    """People who probably need a health check: high exposure results, and approved assessments with sensitisers / CMRs."""
+    have = {(h.person.lower(), h.substance.lower()) for h in ChemHealthCheck.query.filter_by(company_id=company_id, archived=False).all()}
+    have_a = {h.assessment_id for h in ChemHealthCheck.query.filter_by(company_id=company_id, archived=False).all() if h.assessment_id}
+    since = datetime.utcnow().date() - timedelta(days=365)
+    out = []
+    for e in ChemExposure.query.filter(ChemExposure.company_id == company_id, ChemExposure.sampled_on >= since,
+                                       ChemExposure.result.in_(['action', 'over'])).order_by(ChemExposure.sampled_on.desc()).limit(200).all():
+        if (e.person.lower(), e.substance.lower()) not in have:
+            have.add((e.person.lower(), e.substance.lower()))
+            out.append({'person': e.person, 'user_id': e.user_id, 'substance': e.substance, 'exposure_id': e.id,
+                        'reason': f'Exposure {"over" if e.result == "over" else "at the action level of"} the limit on {e.sampled_on:%d %b %Y} '
+                                  f'({round(e.ratio * 100)}% of the limit)'})
+    for a in ChemAssessment.query.filter_by(company_id=company_id, status='approved').limit(500).all():
+        if a.id in have_a:
+            continue
+        surv = _c4_band(_c4_codes(a.h_codes), a.physical, a.amount, a.release)['surveillance'] or _tbt_json(a.surveillance, [])
+        if surv:
+            out.append({'person': None, 'substance': a.substance, 'assessment_id': a.id, 'check_type': surv[0],
+                        'reason': f'Assessment "{a.task}": {", ".join(surv)} for everyone doing this task'})
+    return out[:100]
+
+
+@app.route('/api/chem/health-checks', methods=['GET', 'POST'])
+@app.route('/api/chem/health-checks/<int:hid>', methods=['PUT', 'DELETE'])
+@jwt_required
+def c4_health_route(hid=None):
+    user = request.user
+    deny = _in_company_403(user) or _cs_staff_403(user)       # health data: staff only
+    if deny:
+        return deny
+    today = datetime.utcnow().date()
+    if request.method == 'GET':
+        rows = ChemHealthCheck.query.filter_by(company_id=user.company_id, archived=False).order_by(ChemHealthCheck.next_due).limit(2000).all()
+        return jsonify({'success': True, 'data': [_c4_hc_dict(h, today) for h in rows], 'suggested': _c4_suggestions(user.company_id),
+                        'types': C4_HC_TYPES, 'results': list(C4_HC_RESULTS)}), 200
+    h = None
+    if hid is not None:
+        h = _c4_get(user, ChemHealthCheck, hid)
+        if not h or h.archived:
+            return jsonify({'success': False, 'error': 'Health check not found.'}), 404
+        if request.method == 'DELETE':
+            h.archived = True
+            db.session.commit()
+            return jsonify({'success': True}), 200
+    d = _in_body()
+    if h is None:
+        person = _rc_text(d.get('person'), 120)
+        substance = _rc_text(d.get('substance'), 200)
+        if not person or not substance:
+            return jsonify({'success': False, 'error': 'Enter the person and the chemical.'}), 400
+        uid = d.get('user_id') or None
+        if uid:
+            u = db.session.get(User, int(uid))
+            if not u or u.company_id != user.company_id:
+                return jsonify({'success': False, 'error': 'Person not in your company.'}), 400
+        if d.get('check_type') not in C4_HC_TYPES:
+            return jsonify({'success': False, 'error': 'Choose the type of check.'}), 400
+        h = ChemHealthCheck(company_id=user.company_id, created_by=user.id, person=person, substance=substance, user_id=uid,
+                            check_type=d['check_type'], next_due=today)
+        for k, m in (('assessment_id', ChemAssessment), ('exposure_id', ChemExposure)):
+            if d.get(k):
+                o = _c4_get(user, m, int(d[k]))
+                if o:
+                    setattr(h, k, o.id)
+        db.session.add(h)
+    elif 'check_type' in d:
+        if d['check_type'] not in C4_HC_TYPES:
+            return jsonify({'success': False, 'error': 'Choose the type of check.'}), 400
+        h.check_type = d['check_type']
+    if 'reason' in d:
+        h.reason = _rc_text(d.get('reason'), 300) or None
+    if 'provider' in d:
+        h.provider = _rc_text(d.get('provider'), 160) or None
+    if 'interval_months' in d:
+        try:
+            h.interval_months = max(1, min(60, int(d['interval_months'])))
+        except (TypeError, ValueError):
+            pass
+    if d.get('next_due'):
+        try:
+            h.next_due = _c4_date.fromisoformat(str(d['next_due'])[:10])
+        except ValueError:
+            pass
+    if d.get('done_on'):                      # record a check: outcome only, never medical details
+        try:
+            done = _c4_date.fromisoformat(str(d['done_on'])[:10])
+        except ValueError:
+            db.session.rollback()
+            return jsonify({'success': False, 'error': 'Enter the date of the check.'}), 400
+        if done > today:
+            db.session.rollback()
+            return jsonify({'success': False, 'error': 'The check cannot be in the future.'}), 400
+        if d.get('result') not in C4_HC_RESULTS:
+            db.session.rollback()
+            return jsonify({'success': False, 'error': 'Choose the outcome.'}), 400
+        h.last_done, h.result = done, d['result']
+        h.next_due = _c4_add_months(done, h.interval_months or 12)
+        h.notified_on = None
+    db.session.commit()
+    return jsonify({'success': True, 'data': _c4_hc_dict(h, today)}), 201 if hid is None else 200
+
+
+def _c4_low_stock(it):
+    q, m = getattr(it, 'quantity', None), getattr(it, 'min_quantity', None)
+    return bool(it.status == 'in_use' and m is not None and q is not None and q <= m)
+
+
+_cs_apply_before_c4 = _cs_apply
+def _cs_apply(it, data, user):
+    _cs_apply_before_c4(it, data, user)
+    if 'min_quantity' in data:
+        v = data.get('min_quantity')
+        if v in (None, ''):
+            it.min_quantity = None
+        else:
+            v = float(v)
+            if v < 0 or v > 1e9:
+                raise ValueError('Minimum stock must be zero or more.')
+            it.min_quantity = v
+
+
+_cs_item_dict_before_c4 = _cs_item_dict
+def _cs_item_dict(it, today, last_test=None, sub=None):
+    d = _cs_item_dict_before_c4(it, today, last_test, sub)
+    d['min_quantity'] = getattr(it, 'min_quantity', None)
+    d['low_stock'] = _c4_low_stock(it)
+    return d
+
+
+_cs_item_state_before_c4 = _cs_item_state
+def _cs_item_state(it, last_test, today):
+    issues = _cs_item_state_before_c4(it, last_test, today)
+    if _c4_low_stock(it):
+        issues.append({'kind': 'low_stock', 'level': 'medium', 'date': None,
+                       'text': f'Low stock: {it.quantity:g} {it.unit or ""} left (minimum {it.min_quantity:g}). Reorder.'.replace('  ', ' ')})
+    return issues
+
+
+C4_KIT_RE = {'spill_kit': re.compile(r'spill', re.I), 'eyewash': re.compile(r'eye\s*-?\s*wash|eye\s*bath', re.I),
+             'shower': re.compile(r'shower|drench', re.I)}
+
+
+def _c4_norm_loc(s):
+    return re.sub(r'[^a-z0-9]+', ' ', str(s or '').lower()).strip()
+
+
+def _c4_emergency(company_id, codes=None):
+    """For every place where chemicals are kept: is there a spill kit / eyewash / shower in the equipment register, and is it in date?"""
+    today = datetime.utcnow().date()
+    items = ChemItem.query.filter_by(company_id=company_id, status='in_use').all()
+    codes = codes if codes is not None else _c4_item_codes(company_id, {i.id for i in items})
+    eq = EquipmentItem.query.filter(EquipmentItem.company_id == company_id, EquipmentItem.status != 'retired').all()
+    places = {}
+    for it in items:
+        k = _c4_norm_loc(it.location) or '(no location)'
+        p = places.setdefault(k, {'location': it.location or '(no location)', 'chemicals': 0, 'corrosive': False, 'flammable': False})
+        p['chemicals'] += 1
+        cs = codes.get(it.id, set())
+        p['corrosive'] = p['corrosive'] or bool(cs & {'H314', 'H318'})
+        p['flammable'] = p['flammable'] or any(c.startswith('H22') for c in cs)
+    rows = []
+    for k, p in sorted(places.items()):
+        have = {}
+        for e in eq:
+            el = _c4_norm_loc(e.location)
+            if not el or not (el == k or (len(k) > 3 and len(el) > 3 and (k in el or el in k))):
+                continue
+            for kind, rx in C4_KIT_RE.items():
+                if rx.search(f'{e.name} {e.category}'):
+                    ok = e.status == 'in_service' and (not e.next_due or e.next_due >= today) and e.last_result not in ('fail', 'critical')
+                    cur = have.get(kind)
+                    if not cur or (ok and not cur['ok']):
+                        have[kind] = {'tag_no': e.tag_no, 'id': e.id, 'name': e.name, 'ok': ok,
+                                      'next_due': e.next_due.isoformat() if e.next_due else None, 'status': e.status, 'last_result': e.last_result}
+        needs = ['spill_kit'] + (['eyewash'] if p['corrosive'] else [])
+        gaps = [n for n in needs if n not in have or not have[n]['ok']]
+        rows.append({**p, 'equipment': have, 'needs': needs, 'gaps': gaps})
+    return rows
+
+
+@app.route('/api/chem/emergency-cover', methods=['GET'])
+@jwt_required
+def c4_emergency_route():
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    return jsonify({'success': True, 'data': _c4_emergency(user.company_id)}), 200
+
+
+@app.route('/api/chem/analytics', methods=['GET'])
+@jwt_required
+def c4_analytics_route():
+    import collections as _col
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    cid = user.company_id
+    today = datetime.utcnow().date()
+    items = ChemItem.query.filter_by(company_id=cid, status='in_use').all()
+    codes = _c4_item_codes(cid, {i.id for i in items})
+    fam = _col.Counter()
+    for it in items:
+        cs = codes.get(it.id, set())
+        hit = {lbl for lbl, rx in C4_HAZ_FAMILY if any(re.match(rx, c) for c in cs)}
+        for h in hit or {'No hazard data'}:
+            fam[h] += 1
+    exp = _col.Counter()
+    for it in items:
+        if not it.expires_on:
+            exp['No expiry date'] += 1
+        else:
+            dd = (it.expires_on - today).days
+            exp['Expired' if dd < 0 else 'Within 30 days' if dd <= 30 else 'Within 90 days' if dd <= 90 else 'Later'] += 1
+    months = []
+    m = today.replace(day=1)
+    for _ in range(12):
+        months.insert(0, m)
+        m = (m - timedelta(days=1)).replace(day=1)
+    mkey = lambda dd: dd.strftime('%Y-%m')
+    ex = {mkey(m): {'month': mkey(m), 'below': 0, 'action': 0, 'over': 0} for m in months}
+    for e in ChemExposure.query.filter(ChemExposure.company_id == cid, ChemExposure.sampled_on >= months[0]).all():
+        k = mkey(e.sampled_on)
+        if k in ex and e.result in ('below', 'action', 'over'):
+            ex[k][e.result] += 1
+    sp = {mkey(m): {'month': mkey(m), 'small': 0, 'large': 0} for m in months}
+    for s in ChemSpill.query.filter(ChemSpill.company_id == cid).all():
+        when = s.reported_at
+        if when:
+            k = mkey(when)
+            if k in sp and s.size in ('small', 'large'):
+                sp[k][s.size] += 1
+    ass = ChemAssessment.query.filter(ChemAssessment.company_id == cid, ChemAssessment.status != 'archived').all()
+    hcs = ChemHealthCheck.query.filter_by(company_id=cid, archived=False).all()
+    hstate = _col.Counter(_c4_hc_dict(h, today)['state'] for h in hcs)
+    cover = _c4_emergency(cid, codes)
+    try:
+        conflicts = len(_cs_storage_conflicts(items))
+    except Exception:
+        conflicts = None
+    return jsonify({'success': True, 'data': {
+        'totals': {'chemicals': len(items), 'storage_conflicts': conflicts, 'without_sds': sum(1 for i in items if not i.sds_file),
+                   'low_stock': sum(1 for i in items if _c4_low_stock(i)), 'expired': exp.get('Expired', 0),
+                   'assessments': len(ass), 'assessments_approved': sum(1 for a in ass if a.status == 'approved'),
+                   'assessments_review_overdue': sum(1 for a in ass if a.status == 'approved' and a.review_due and a.review_due < today),
+                   'health_overdue': hstate.get('overdue', 0), 'places': len(cover), 'places_with_gaps': sum(1 for c in cover if c['gaps'])},
+        'hazard_families': [{'name': k, 'count': v} for k, v in fam.most_common()],
+        'expiry': [{'name': k, 'count': exp.get(k, 0)} for k in ('Expired', 'Within 30 days', 'Within 90 days', 'Later', 'No expiry date')],
+        'exposures_by_month': list(ex.values()), 'spills_by_month': list(sp.values()),
+        'assessment_bands': [{'approach': n, 'level': C4_APPROACH[n][0], 'count': sum(1 for a in ass if a.approach == n)} for n in (1, 2, 3, 4)],
+        'health_checks': [{'name': k, 'count': hstate.get(k, 0)} for k in ('overdue', 'due_soon', 'ok')],
+        'training': _c4_training_status(cid, ['chemical_handling', 'chemical_spill', 'dangerous_goods', 'lev_testing']),
+    }}), 200
+
+
+def _c4_daily(today=None):
+    """Health checks due within 14 days or overdue: staff are told, then again a week later if still not done."""
+    today = today or datetime.utcnow().date()
+    told = 0
+    rows = ChemHealthCheck.query.filter(ChemHealthCheck.archived == False, ChemHealthCheck.next_due <= today + timedelta(days=14),  # noqa: E712
+                                        or_(ChemHealthCheck.notified_on.is_(None), ChemHealthCheck.notified_on <= today - timedelta(days=7))).limit(500).all()
+    for h in rows:
+        staff = [(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(h.company_id)]
+        late = h.next_due < today
+        _in_notify(staff, f'Health check {"overdue" if late else "due"}: {h.person} ({h.substance})'[:200],
+                   f'{h.check_type} due {h.next_due:%d %b %Y}.', '/hse-management/industry/chemical?tab=health', 'high' if late else 'medium', email=True)
+        h.notified_on = today
+        told += 1
+    db.session.commit()
+    return told
+
+
+def _c4_loop():
+    time.sleep(300)
+    while True:
+        try:
+            with app.app_context():
+                _c4_daily()
+        except Exception as e:
+            logger.error(f'chemical health check reminders: {e}')
+        finally:
+            try:
+                with app.app_context():
+                    db.session.remove()
+            except Exception:
+                pass
+        time.sleep(6 * 3600)
+
+
+if os.environ.get('READY_CHECK_WATCHER', '1') == '1':
+    threading.Thread(target=_c4_loop, name='chem-health-checks', daemon=True).start()
 
 
 # =====================================================================================================
