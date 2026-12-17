@@ -404,6 +404,7 @@ def evaluate(data, cranes_state=None, accessories_state=None, people_state=None)
         for o in slew['over']:
             check('slew_over', 'stop', f"Over capacity from bearing {o['from']:.0f}° to {o['to']:.0f}° ({o['zone']} zone). Slew the other way or re-plan.")
     util = util2 = share1 = None
+    tandem_live = None
     if not cap or cap <= 0:
         if not (chart and gov_r):
             missing.append('Rated capacity from the load chart')
@@ -422,7 +423,10 @@ def evaluate(data, cranes_state=None, accessories_state=None, people_state=None)
         if not cap2 or cap2 <= 0:
             missing.append('Rated capacity of the second crane')
         l1 = load_t * share1 + hook + rigging_t / 2
-        l2 = load_t * (1 - share1) + (_f(rig.get('hook_block2_t'), hook) or 0.0) + rigging_t / 2
+        hook2 = _f(rig.get('hook_block2_t'), hook) or 0.0
+        l2 = load_t * (1 - share1) + hook2 + rigging_t / 2
+        tandem_live = {'cap1': _r(cap, 2) if cap else None, 'cap2': _r(cap2, 2) if cap2 else None, 'share1': _r(share1, 3), 'hook1': _r(hook, 3),
+                       'hook2': _r(hook2, 3), 'rigging_t': _r(rigging_t, 3), 'load_t': _r(load_t, 3), 'limit_pct': TANDEM_EACH_MAX}
         if cap and cap > 0:
             util = 100.0 * l1 / cap
         if cap2 and cap2 > 0:
@@ -701,6 +705,7 @@ def evaluate(data, cranes_state=None, accessories_state=None, people_state=None)
         'deflection_pct': _r(defl, 1), 'model': model_info, 'slew': slew, 'lift_path': lift_path, 'ground_est': ground_est,
         'rose': LC.rose(mcfg, boom_m, (gov_r or 0) * kdef, heading or 0.0) if mcfg and boom_m and gov_r else [],
         'live_chart': _live_chart(mcfg, boom_m, heading, pb, defl) if mcfg and boom_m and method != 'tandem' else None,
+        'tandem_live': tandem_live,
     }
 
 

@@ -180077,7 +180077,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -200601,6 +200601,201 @@ def _sds_approve(s, user, note=None, *a, **kw):
     except Exception as e:
         logger.info(f'sds ahead after approval: {e}')
     return r
+
+
+# ============================================================================
+# LIFT 3D: RIGGING CHECKS + PRACTICE SESSIONS (2026-12-30)
+# - Rigging checks from the 3D operate mode are kept with the lift plan (history), optionally tied to an equipment-register
+#   item (the plan's accessories): a defect is written to that item's log and staff are told; a supervisor can take the item
+#   out of service from the same step.
+# - Practice sessions: the moves, warnings and stops of an operate session, recorded for briefings / toolbox talks and
+#   replayed in the 3D view. Limits: 20 sessions a plan, 3 000 frames a session, 2 MB.
+# DB: lift_rig_checks, lift_sessions -> sql/2026-12-30_lift3d.sql
+# ============================================================================
+
+LIFT_RIG_STATUSES = ('checked', 'defect', 'fixed')
+LIFT_SESSION_MAX = 20
+LIFT_SESSION_FRAMES = 3000
+
+
+class LiftRigCheck(db.Model):
+    __tablename__ = 'lift_rig_checks'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    plan_id = db.Column(db.Integer, db.ForeignKey('lift_plans.id', ondelete='CASCADE'), nullable=False, index=True)
+    part_key = db.Column(db.String(30), nullable=False)
+    part_label = db.Column(db.String(80))
+    status = db.Column(db.String(10), nullable=False)
+    note = db.Column(db.String(300))
+    equipment_id = db.Column(db.Integer, db.ForeignKey('equipment_items.id', ondelete='SET NULL'), nullable=True)
+    out_of_service = db.Column(db.Boolean, nullable=False, default=False)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class LiftSession(db.Model):
+    __tablename__ = 'lift_sessions'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    plan_id = db.Column(db.Integer, db.ForeignKey('lift_plans.id', ondelete='CASCADE'), nullable=False, index=True)
+    title = db.Column(db.String(160), nullable=False)
+    frames = db.Column(db.Text, nullable=False)
+    duration_s = db.Column(db.Float)
+    stops = db.Column(db.Integer, nullable=False, default=0)
+    warnings = db.Column(db.Integer, nullable=False, default=0)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _l3_plan(user, pid):
+    if not getattr(user, 'company_id', None):
+        return None
+    p = _lift_get(user, pid)
+    return p if p is not None and getattr(p, 'company_id', None) == getattr(user, 'company_id', None) else None
+
+
+def _l3_accessories(user, p):
+    d = _tbt_json(p.data, {}) if isinstance(p.data, str) else (p.data or {})
+    ids = ((d.get('rigging') or {}).get('accessory_ids') or [])[:20] + ((d.get('crane') or {}).get('equipment_ids') or [])[:2]
+    out = []
+    for raw in ids:
+        try:
+            e = _eq_get(user, int(raw))
+        except (TypeError, ValueError):
+            e = None
+        if e is not None:
+            out.append({'id': e.id, 'tag_no': e.tag_no, 'name': e.name, 'status': e.status})
+    return out
+
+
+def _l3_check_dict(c):
+    return {'id': c.id, 'part_key': c.part_key, 'part_label': c.part_label, 'status': c.status, 'note': c.note, 'equipment_id': c.equipment_id,
+            'out_of_service': c.out_of_service, 'at': _in_iso(c.created_at),
+            'by': getattr(db.session.get(User, c.created_by), 'name', None) if c.created_by else None}
+
+
+@app.route('/api/lifting/<int:pid>/rig-checks', methods=['GET', 'POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def l3_rig_checks_route(pid):
+    user = request.user
+    if not getattr(user, 'company_id', None):
+        return jsonify({'success': False, 'error': 'Saving checks and practice sessions is for company accounts.'}), 403
+    p = _l3_plan(user, pid)
+    if not p:
+        return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+    if request.method == 'GET':
+        rows = LiftRigCheck.query.filter_by(plan_id=p.id).order_by(LiftRigCheck.created_at).all()
+        latest = {}
+        for c in rows:
+            latest[c.part_key] = _l3_check_dict(c)
+        return jsonify({'success': True, 'data': {'latest': latest, 'history': [_l3_check_dict(c) for c in rows[-200:]][::-1],
+                                                  'accessories': _l3_accessories(user, p), 'can_take_out': bool(_rc_staff(user))}}), 200
+    d = _in_body()
+    key = str(d.get('part_key') or '')[:30]
+    if not re.fullmatch(r'(hook|load|spreader|sling:\d{1,2}|extra:\d{1,2})', key):
+        return jsonify({'success': False, 'error': 'Unknown part.'}), 400
+    st = d.get('status')
+    if st not in LIFT_RIG_STATUSES:
+        return jsonify({'success': False, 'error': 'Choose checked, defect or fixed.'}), 400
+    note = _rc_text(d.get('note'), 300) or None
+    if st == 'defect' and not note:
+        return jsonify({'success': False, 'error': 'Say what is wrong.'}), 400
+    eq = None
+    if d.get('equipment_id'):
+        try:
+            eq = _eq_get(user, int(d['equipment_id']))
+        except (TypeError, ValueError):
+            eq = None
+        if eq is None:
+            return jsonify({'success': False, 'error': 'Equipment not found in your register.'}), 400
+    oos = bool(d.get('out_of_service')) and st == 'defect' and eq is not None
+    if oos and not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Only supervisors can take equipment out of service.'}), 403
+    c = LiftRigCheck(company_id=user.company_id, plan_id=p.id, part_key=key, part_label=_rc_text(d.get('part_label'), 80) or key, status=st,
+                     note=note, equipment_id=eq.id if eq else None, out_of_service=oos, created_by=user.id)
+    db.session.add(c)
+    if eq is not None and st in ('defect', 'fixed'):
+        txt = (f'Defect found while planning lift {p.ref}: {note}' if st == 'defect' else f'Defect marked fixed / replaced in lift plan {p.ref}')
+        if oos:
+            eq.status, eq.status_reason = 'out_of_service', f'Rigging defect (lift plan {p.ref}): {note}'[:500]
+            txt += ' - taken out of service'
+        db.session.add(EquipmentLog(company_id=user.company_id, equipment_id=eq.id, kind='status' if oos else 'edit', text=txt[:600], user_id=user.id))
+    db.session.commit()
+    if st == 'defect':
+        try:
+            _in_notify([(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(user.company_id, user.id)],
+                       f'Rigging defect on lift {p.ref}: {c.part_label}'[:200], f'{note}{" (" + eq.tag_no + " taken out of service)" if oos else ""}',
+                       f'/lifting/{p.id}', 'high', email=False)
+        except Exception as e:
+            logger.info(f'rig defect notice: {e}')
+    return jsonify({'success': True, 'data': _l3_check_dict(c)}), 201
+
+
+@app.route('/api/lifting/<int:pid>/sessions', methods=['GET', 'POST'])
+@app.route('/api/lifting/<int:pid>/sessions/<int:sid>', methods=['GET', 'DELETE'])
+@jwt_required
+@limiter.limit('60 per minute')
+def l3_sessions_route(pid, sid=None):
+    user = request.user
+    if not getattr(user, 'company_id', None):
+        return jsonify({'success': False, 'error': 'Saving checks and practice sessions is for company accounts.'}), 403
+    p = _l3_plan(user, pid)
+    if not p:
+        return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+    if sid is not None:
+        s = db.session.get(LiftSession, sid)
+        if not s or s.plan_id != p.id:
+            return jsonify({'success': False, 'error': 'Session not found.'}), 404
+        if request.method == 'DELETE':
+            if s.created_by != user.id and not _rc_staff(user):
+                return jsonify({'success': False, 'error': 'Only the person who recorded it or a supervisor can delete it.'}), 403
+            db.session.delete(s)
+            db.session.commit()
+            return jsonify({'success': True}), 200
+        return jsonify({'success': True, 'data': {'id': s.id, 'title': s.title, 'frames': json.loads(s.frames), 'duration_s': s.duration_s}}), 200
+    if request.method == 'GET':
+        rows = LiftSession.query.filter_by(plan_id=p.id).order_by(LiftSession.created_at.desc()).all()
+        return jsonify({'success': True, 'data': [{'id': s.id, 'title': s.title, 'duration_s': s.duration_s, 'stops': s.stops, 'warnings': s.warnings,
+                                                   'at': _in_iso(s.created_at), 'by': getattr(db.session.get(User, s.created_by), 'name', None)} for s in rows]}), 200
+    if LiftSession.query.filter_by(plan_id=p.id).count() >= LIFT_SESSION_MAX:
+        return jsonify({'success': False, 'error': f'Up to {LIFT_SESSION_MAX} sessions a plan: delete an old one first.'}), 400
+    if (request.content_length or 0) > 2 * 1024 * 1024:
+        return jsonify({'success': False, 'error': 'Session too large.'}), 413
+    d = _in_body()
+    frames = d.get('frames')
+    if not isinstance(frames, list) or not (2 <= len(frames) <= LIFT_SESSION_FRAMES):
+        return jsonify({'success': False, 'error': f'A session needs between 2 and {LIFT_SESSION_FRAMES} frames.'}), 400
+    keep = ('t', 'slew', 'r', 'h', 'turn', 'hook', 'extras', 'st', 'stops', 'util', 'warn')
+    clean = []
+    for f in frames:
+        if not isinstance(f, dict):
+            return jsonify({'success': False, 'error': 'Frames must be objects.'}), 400
+        g = {k: f[k] for k in keep if k in f}
+        try:
+            g['t'] = round(float(g.get('t', 0)), 2)
+            for k in ('slew', 'r', 'h', 'turn', 'util'):
+                if g.get(k) is not None:
+                    g[k] = round(float(g[k]), 2)
+        except (TypeError, ValueError):
+            return jsonify({'success': False, 'error': 'Frame values must be numbers.'}), 400
+        if isinstance(g.get('stops'), list):
+            g['stops'] = [str(x)[:200] for x in g['stops'][:5]]
+        if isinstance(g.get('warn'), list):
+            g['warn'] = [str(x)[:200] for x in g['warn'][:5]]
+        if isinstance(g.get('extras'), list):
+            g['extras'] = [{'name': str(x.get('name', ''))[:60], 't': float(x.get('t') or 0)} for x in g['extras'][:6] if isinstance(x, dict)]
+        clean.append(g)
+    if any(b['t'] < a['t'] for a, b in zip(clean, clean[1:])):
+        return jsonify({'success': False, 'error': 'Frames must be in time order.'}), 400
+    s = LiftSession(company_id=user.company_id, plan_id=p.id, title=_rc_text(d.get('title'), 160) or f'Practice {datetime.utcnow():%d %b %H:%M}',
+                    frames=json.dumps(clean), duration_s=clean[-1]['t'] - clean[0]['t'],
+                    stops=sum(1 for f in clean if f.get('stops')), warnings=sum(1 for f in clean if f.get('warn')), created_by=user.id)
+    db.session.add(s)
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'id': s.id, 'title': s.title, 'duration_s': s.duration_s, 'stops': s.stops}}), 201
 
 
 if __name__ == '__main__':
