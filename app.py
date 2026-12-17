@@ -200475,6 +200475,122 @@ def generate_module_insights(module, recent_incidents, recent_documents, user_id
             'by_type': dict(typ.most_common(5)), 'insights': facts or ['No incidents or documents in the period.']}
 
 
+# ============================================================================
+# SDS LANGUAGES TRANSLATED AHEAD (2026-12-29): the company lists the languages its workers use (up to 8); every current
+# sheet is translated into them in the background (African languages through the paced Khaya queue, others through the
+# AI service), and each newly approved sheet a few seconds after approval. The first worker to scan a QR then never waits.
+# Abuse limits: 8 languages, one background job per company at a time, 300 sheets per run.
+# ============================================================================
+
+SDSA_MAX_LANGS = 8
+SDSA_MAX_SHEETS = 300
+_SDSA_RUNNING = set()
+
+
+def _sdsa_langs(cid):
+    return [l for l in _dm_setting_get('sds_langs', cid, {'langs': []}).get('langs', []) if l in ALL_TR_LANGS][:SDSA_MAX_LANGS]
+
+
+def _sdsa_texts(sheets):
+    out = []
+    for s in sheets:
+        try:
+            out += _kh_texts(_kh_sheet_public_dict(s))
+        except Exception as e:
+            logger.info(f'sds ahead texts: {e}')
+    return list(dict.fromkeys(t for t in out if t and t.strip()))
+
+
+def _sdsa_warm(cid, sheet_ids=None, langs=None):
+    """Translate current sheets into the company's languages (runs in a background thread)."""
+    if cid in _SDSA_RUNNING:
+        return 'busy'
+    _SDSA_RUNNING.add(cid)
+    try:
+        with app.app_context():
+            langs = langs or _sdsa_langs(cid)
+            if not langs:
+                return 'none'
+            q = SdsSheet.query.filter(SdsSheet.company_id == cid, SdsSheet.status == 'current')
+            if sheet_ids:
+                q = q.filter(SdsSheet.id.in_(list(sheet_ids)))
+            texts = _sdsa_texts(q.limit(SDSA_MAX_SHEETS).all())
+            for l in langs:
+                if not _tr_on(l):
+                    continue
+                if l in KH_LANGS:
+                    have = {r.sha for r in TrCache.query.filter(TrCache.lang == l, TrCache.company_id.is_(None)).all()}
+                    missing = [t for t in texts if _kh_sha(t) not in have]
+                    if missing:
+                        _kh_enqueue(l, missing[:600])                  # paced queue: the service allows only a few calls a minute
+                else:
+                    for i in range(0, len(texts), 300):
+                        _kh_translate_many(texts[i:i + 300], l, cid)   # AI: cached, only missing lines are sent
+            db.session.remove()
+            return 'done'
+    except Exception as e:
+        logger.warning(f'sds languages ahead: {e}')
+        return 'error'
+    finally:
+        _SDSA_RUNNING.discard(cid)
+
+
+def _sdsa_start(cid, sheet_ids=None, delay=0.0):
+    import threading as _th
+    t = _th.Timer(delay, _sdsa_warm, args=(cid, sheet_ids)) if delay else _th.Thread(target=_sdsa_warm, args=(cid, sheet_ids))
+    t.daemon = True
+    t.start()
+
+
+def _sdsa_progress(cid, langs):
+    sheets = SdsSheet.query.filter(SdsSheet.company_id == cid, SdsSheet.status == 'current').limit(SDSA_MAX_SHEETS).all()
+    texts = _sdsa_texts(sheets)
+    shas = [_kh_sha(t) for t in texts]
+    out = []
+    for l in langs:
+        done = TrCache.query.filter(TrCache.lang == l, TrCache.sha.in_(shas or ['-']),
+                                    or_(TrCache.company_id.is_(None), TrCache.company_id == cid)).with_entities(TrCache.sha).distinct().count() if shas else 0
+        out.append({'lang': l, 'name': ALL_TR_LANGS.get(l, l), 'lines': len(shas), 'done': min(done, len(shas)),
+                    'pending': _kh_pending(l) if l in KH_LANGS else False, 'available': _tr_on(l)})
+    return {'sheets': len(sheets), 'languages': out}
+
+
+@app.route('/api/sds/languages', methods=['GET', 'PUT'])
+@jwt_required
+@limiter.limit('20 per minute')
+def sdsa_route():
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    if request.method == 'GET':
+        langs = _sdsa_langs(user.company_id)
+        return jsonify({'success': True, 'data': {'langs': langs, 'options': _tr_langs(), 'max': SDSA_MAX_LANGS,
+                                                  'progress': _sdsa_progress(user.company_id, langs), 'running': user.company_id in _SDSA_RUNNING}}), 200
+    deny = _cs_staff_403(user)
+    if deny:
+        return deny
+    want = [l for l in dict.fromkeys(_in_body().get('langs') or []) if l in ALL_TR_LANGS]
+    if len(want) > SDSA_MAX_LANGS:
+        return jsonify({'success': False, 'error': f'Choose up to {SDSA_MAX_LANGS} languages.'}), 400
+    _dm_setting_put('sds_langs', user.company_id, {'langs': want}, user.id)
+    db.session.commit()
+    if want:
+        _sdsa_start(user.company_id)
+    return jsonify({'success': True, 'data': {'langs': want, 'started': bool(want)}}), 200
+
+
+_sds_approve_before_ahead = _sds_approve
+def _sds_approve(s, user, note=None, *a, **kw):
+    r = _sds_approve_before_ahead(s, user, note, *a, **kw)
+    try:
+        if _sdsa_langs(s.company_id):
+            _sdsa_start(s.company_id, [s.id], delay=5.0)               # after the approval is committed
+    except Exception as e:
+        logger.info(f'sds ahead after approval: {e}')
+    return r
+
+
 if __name__ == '__main__':
     print("\n" + "="*60)
     print("🚀 Starting SafeTrack Pro Application")
