@@ -61044,7 +61044,7 @@ class SafetyCameraDetector:
         self.previous_detections, self.last_people = [], 0
 
     # -- detection
-    def _movement(self, camera_id, dets, w, h, t):
+    def _movement(self, camera_id, dets, w, h, t, site_type=None, required=None):
         """Near misses, collisions, falling objects, unstable stacks: one engine per camera, events shown for 4 s."""
         try:
             from detector import safety_rules as _sr
@@ -61055,8 +61055,11 @@ class SafetyCameraDetector:
         if key.startswith('video-'):
             return []                                     # uploaded video: frames are not in real time, speeds would be wrong
         eng = self._engines.get(key)
-        if eng is None or (eng.w, eng.h) != (w, h):
-            eng = self._engines[key] = _sr.CameraEngine(w, h, self.site_type, required=list(VI_SITE_PPE[self.site_type]))
+        st_ = site_type or self.site_type
+        req_ = list(required) if required is not None else list(VI_SITE_PPE[st_])
+        if eng is None or (eng.w, eng.h) != (w, h) or getattr(eng, '_cfg', None) != (st_, tuple(req_)):
+            eng = self._engines[key] = _sr.CameraEngine(w, h, st_, required=req_)
+            eng._cfg = (st_, tuple(req_))
         keep = ('near_miss_vehicle_person', 'vehicle_collision_risk', 'possible_collision', 'vehicle_near_hazard', 'falling_object',
                 'unstable_stack', 'vehicle_speeding', 'running', 'person_down', 'person_under_load', 'vehicle_in_walkway', 'person_in_vehicle_lane',
                 'restricted_zone', 'blocked_exit')
@@ -61067,7 +61070,7 @@ class SafetyCameraDetector:
         self._recent[key] = rec
         return rec
 
-    def detect_safety_hazards(self, image, iou_threshold=None, enable_nms=True, camera_id='default'):
+    def detect_safety_hazards(self, image, iou_threshold=None, enable_nms=True, camera_id='default', site_type=None, required=None):
         """BGR image -> problems in the old hazard format (type, class, confidence, bbox, color, risk_level, ...).
         Frames of one camera in time order also give movement events (near misses, collisions ...)."""
         if self.model is None or image is None or getattr(image, 'ndim', 0) < 2:
@@ -61076,7 +61079,9 @@ class SafetyCameraDetector:
         if now - self.last_detection_time < self.detection_stats['min_detection_interval'] and self.previous_detections:
             return self.previous_detections
         try:
-            fs, fine = _vi_run(image, _vi_model(), self.site_type, list(VI_SITE_PPE[self.site_type]))
+            st_ = site_type if site_type in VI_SITE_PPE else self.site_type        # per camera: what this place requires
+            req_ = [k for k in required if k in VI_PPE] if required is not None else list(VI_SITE_PPE[st_])
+            fs, fine = _vi_run(image, _vi_model(), st_, req_)
         except Exception as e:
             self.detection_failures += 1
             logger.error(f'camera detection failed: {e}')
@@ -61096,7 +61101,7 @@ class SafetyCameraDetector:
                         'is_worker': False, 'is_person': False, 'bbox_area': area, 'bbox_ratio': area / float(w * h or 1),
                         'normalized_bbox': [x1 / w, y1 / h, x2 / w, y2 / h],
                         'detection_metadata': {'model_name': 'SafeTrack v5', 'model_version': '5', 'detection_time': now}})
-        for e in self._movement(camera_id, fine.get('dets') or [], w, h, now):
+        for e in self._movement(camera_id, fine.get('dets') or [], w, h, now, site_type=st_, required=req_):
             x1, y1, x2, y2 = [float(v) for v in e['box']]
             area = max(0.0, x2 - x1) * max(0.0, y2 - y1)
             out.append({'type': e['key'], 'class': e['title'], 'confidence': 0.9, 'bbox': [int(x1), int(y1), int(x2), int(y2)],
@@ -61547,7 +61552,9 @@ def camera_stream_thread_with_yolov8(camera_id, socketio, session_id):
                 try:
                     if detector:
                         frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-                        hazards = detector.detect_safety_hazards(frame_rgb, camera_id=f'cctv-{camera_id}-{session_id}')
+                        _cs = camera_sessions.get(camera_id, {})
+                        hazards = detector.detect_safety_hazards(frame_rgb, camera_id=f'cctv-{camera_id}-{session_id}',
+                                                                 site_type=_cs.get('site_type'), required=_cs.get('required_ppe'))
                         if '_mnp_from_camera' in globals():
                             try:
                                 _mnp_from_camera(camera_sessions.get(camera_id, {}).get('user_id'), camera_id, hazards)
@@ -62554,11 +62561,16 @@ def start_yolov_cctv_feed():
         camera_threads[camera_id] = thread
         thread.start()
         
+        site_type_ = data.get('site_type') if data.get('site_type') in VI_SITE_PPE else None
+        req_raw = data.get('required_ppe')
+        required_ = [k for k in req_raw if k in VI_PPE][:8] if isinstance(req_raw, list) else None
         camera_sessions[camera_id] = {
             'active': True,
             'session_id': session_id,
             'started_at': datetime.utcnow().isoformat(),
-            'user_id': request.user_id
+            'user_id': request.user_id,
+            'site_type': site_type_,            # e.g. 'office': no hard hat demanded on this camera
+            'required_ppe': required_,
         }
         
         logger.info(f"Started CCTV session: {session_id} for camera {camera_id} by user {request.user_email}")
@@ -166753,7 +166765,7 @@ class VisionReport(db.Model):
 
 VI_SITE_PPE = {      # PPE that must be seen on every person, by type of site (the user can change it per check)
     'construction': ['hardhat', 'vest'], 'industrial': ['hardhat', 'vest', 'goggles'], 'warehouse': ['vest'],
-    'lab': ['goggles', 'gloves'], 'healthcare': ['mask', 'gloves'], 'office': [],
+    'lab': ['goggles', 'gloves'], 'healthcare': ['mask', 'gloves'], 'office': [], 'mining': ['hardhat', 'vest'],
 }
 VI_PPE = {   # key -> (positive class, negative class, label)
     'hardhat': ('Hardhat', 'NO-Hardhat', 'hard hat'), 'vest': ('Safety Vest', 'NO-Safety Vest', 'high-visibility vest'),
