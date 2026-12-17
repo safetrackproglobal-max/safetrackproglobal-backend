@@ -170191,6 +170191,7 @@ class MnMonitorPoint(db.Model):
     red_level = db.Column(db.Float)
     level = db.Column(db.String(6), nullable=False, default='green')
     active = db.Column(db.Boolean, nullable=False, default=True)
+    device_ref = db.Column(db.String(80))                                    # sensor id used by a device feed
     created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
 
@@ -170838,7 +170839,7 @@ def _mn_analyse(point, readings):
 def _mn_point_dict(p, readings=None):
     readings = readings if readings is not None else MnMonitorReading.query.filter_by(point_id=p.id).order_by(MnMonitorReading.at).all()
     a = _mn_analyse(p, readings)
-    return {'id': p.id, 'name': p.name, 'kind': p.kind, 'kind_name': MN_MONITOR_KINDS.get(p.kind, (p.kind,))[0], 'structure': p.structure, 'unit': p.unit,
+    return {'device_ref': getattr(p, 'device_ref', None), 'id': p.id, 'name': p.name, 'kind': p.kind, 'kind_name': MN_MONITOR_KINDS.get(p.kind, (p.kind,))[0], 'structure': p.structure, 'unit': p.unit,
             'amber_rate': p.amber_rate, 'red_rate': p.red_rate, 'amber_level': p.amber_level, 'red_level': p.red_level, 'active': p.active,
             'level': p.level, 'analysis': a, 'last': ({'at': _in_iso(readings[-1].at), 'value': readings[-1].value} if readings else None),
             'series': [{'at': _in_iso(r.at), 'value': r.value} for r in readings[-60:]]}
@@ -170877,15 +170878,30 @@ def mn_monitoring(pid=None):
             vals[k] = None if v in (None, '') else float(v)
         except (TypeError, ValueError):
             return jsonify({'success': False, 'error': 'Trigger levels must be numbers.'}), 400
+    gd = MN_GAS_DEFAULTS.get(kind) if 'MN_GAS_DEFAULTS' in globals() else None
+    if gd:                                       # gas / air: typical alarm settings unless the company gives its own
+        vals['amber_level'] = gd[0] if vals['amber_level'] is None else vals['amber_level']
+        vals['red_level'] = gd[1] if vals['red_level'] is None else vals['red_level']
+        if not data.get('unit') and (pid is None or kind != p.kind):
+            unit = gd[2]
     if MN_MONITOR_KINDS[kind][1] == 'move':
         if vals['amber_rate'] is None or vals['red_rate'] is None or not (0 < vals['amber_rate'] < vals['red_rate']):
             return jsonify({'success': False, 'error': 'Give the amber and red movement rates per day from your ground control plan (amber below red).'}), 400
+    elif MN_MONITOR_KINDS[kind][1] == 'low':
+        if not (vals['red_level'] < vals['amber_level']):
+            return jsonify({'success': False, 'error': 'For oxygen the red alarm is the lower one (for example amber 19.5 %, red 18 %).'}), 400
     else:
         if vals['amber_level'] is None or vals['red_level'] is None or not (vals['amber_level'] < vals['red_level']):
             return jsonify({'success': False, 'error': 'Give the amber and red trigger levels from the dam design (amber below red).'}), 400
     p.kind, p.name, p.structure, p.unit = kind, name, structure, unit
     for k, v in vals.items():
         setattr(p, k, v)
+    if 'device_ref' in data:
+        ref = _rc_text(data.get('device_ref'), 80) or None
+        if ref and MnMonitorPoint.query.filter(MnMonitorPoint.company_id == user.company_id, func.lower(MnMonitorPoint.device_ref) == ref.lower(),
+                                               MnMonitorPoint.id != (p.id or 0)).first():
+            return jsonify({'success': False, 'error': 'Another point already uses that sensor id.'}), 400
+        p.device_ref = ref
     if 'active' in data:
         p.active = bool(data['active'])
     if pid is None:
@@ -170930,14 +170946,18 @@ def mn_monitor_reading(pid):
     for t, v in pairs:
         db.session.add(MnMonitorReading(company_id=p.company_id, point_id=p.id, at=t, value=v, note=note, recorded_by=user.id))
     db.session.flush()
-    readings = MnMonitorReading.query.filter_by(point_id=p.id).order_by(MnMonitorReading.at).all()
-    a = _mn_analyse(p, readings)
-    prev, p.level = p.level, a['level']
+    if '_mnf_after' in globals():
+        _mnf_after(p, user.id)                   # same analysis and alerts as device feeds (gas or ground wording)
+    else:
+        rs_ = MnMonitorReading.query.filter_by(point_id=p.id).order_by(MnMonitorReading.at).all()
+        a_ = _mn_analyse(p, rs_)
+        prev_, p.level = p.level, a_['level']
+        if a_['level'] != 'green' and (a_['level'] != prev_ or a_['level'] == 'red'):
+            _in_notify([(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(p.company_id, user.id)],
+                       f'Ground movement {a_["level"].upper()}: {p.structure} {p.name}'[:200], ' '.join(a_['reasons'])[:900],
+                       '/hse-management/industry/mining?tab=monitoring', 'critical' if a_['level'] == 'red' else 'high', email=a_['level'] == 'red')
     db.session.commit()
-    if a['level'] != 'green' and (a['level'] != prev or a['level'] == 'red'):
-        _in_notify([(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(p.company_id, user.id)],
-                   f'Ground movement {a["level"].upper()}: {p.structure} {p.name}'[:200], ' '.join(a['reasons'])[:900],
-                   '/hse-management/industry/mining?tab=monitoring', 'critical' if a['level'] == 'red' else 'high', email=a['level'] == 'red')
+    readings = MnMonitorReading.query.filter_by(point_id=p.id).order_by(MnMonitorReading.at).all()
     return jsonify({'success': True, 'added': len(pairs), 'data': _mn_point_dict(p, readings)}), 201
 
 
@@ -180040,7 +180060,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -193422,6 +193442,488 @@ def sat_ch4_recon_route():
                 'An unexplained plume is a prompt to survey; record what you confirm in the flaring / venting log or the LDAR register '
                 '(Oil & Gas > Methane) and it is counted in the GHG inventory from there. This follows the OGMP 2.0 level 5 idea of '
                 'reconciling site-level observations with the source-level inventory.'}}), 200
+
+
+# ============================================================================
+# MINING DEVICE FEEDS (2026-12-26): readings from any instrument (gas monitors, prisms, slope radar, piezometers,
+# extensometers, dust and heat sensors) into the existing monitoring points, three ways:
+#   push   - the device or its software POSTs JSON / CSV to /api/mining/feeds/push with its own key (X-Device-Key)
+#   upload - a CSV export from any device, columns detected, preview before saving
+#   link   - an https CSV / JSON address the server fetches every few minutes (private / internal addresses refused)
+# Every reading goes through the same analysis as hand entries (trigger levels, acceleration, inverse velocity) and alerts.
+# Unknown sensor ids are listed for an admin to match: points are never created by a device.
+# Abuse limits: per-device rate limit, readings per request / per company per day, body size, time window, duplicates.
+# DB: mn_devices, mn_feed_logs, mn_monitor_points.device_ref -> sql/2026-12-26_mining_feeds.sql
+# ============================================================================
+
+MN_MONITOR_KINDS.update({
+    'gas_ch4': ('Methane (CH4)', 'level'), 'gas_lel': ('Flammable gas (%LEL)', 'level'), 'gas_co': ('Carbon monoxide (CO)', 'level'),
+    'gas_h2s': ('Hydrogen sulphide (H2S)', 'level'), 'gas_no2': ('Nitrogen dioxide (NO2)', 'level'), 'gas_o2': ('Oxygen (O2)', 'low'),
+    'dust': ('Dust (respirable)', 'level'), 'heat': ('Heat (WBGT)', 'level'),
+})
+# typical alarm settings, used only when the company gives none: always shown as "set your own from your rules"
+MN_GAS_DEFAULTS = {'gas_ch4': (1.0, 1.5, '%vol'), 'gas_lel': (10.0, 20.0, '%LEL'), 'gas_co': (30.0, 100.0, 'ppm'), 'gas_h2s': (5.0, 10.0, 'ppm'),
+                   'gas_no2': (3.0, 5.0, 'ppm'), 'gas_o2': (19.5, 18.0, '%vol'), 'dust': (3.0, 5.0, 'mg/m3'), 'heat': (28.0, 31.0, 'C')}
+MN_O2_HIGH = 23.5                    # oxygen-enriched air: fire risk
+MN_FEED_MAX_ROWS = 500               # per request
+MN_FEED_DAY_CAP = int(os.environ.get('MN_FEED_DAY_CAP', '50000') or 50000)   # readings per company per day
+MN_FEED_MAX_BYTES = 512 * 1024
+MN_FEED_MAX_AGE_DAYS = 30
+MN_FEED_POLL_MIN = 5
+
+
+class MnDevice(db.Model):
+    __tablename__ = 'mn_devices'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    name = db.Column(db.String(120), nullable=False)
+    vendor = db.Column(db.String(120))
+    key_hash = db.Column(db.String(64), nullable=False, unique=True, index=True)
+    key_hint = db.Column(db.String(8))
+    url = db.Column(db.String(500))                                         # optional https link to fetch
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    last_seen = db.Column(db.DateTime)
+    last_error = db.Column(db.String(300))
+    unmatched = db.Column(db.Text)                                           # JSON list of sensor ids not matched to a point
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class MnFeedLog(db.Model):
+    __tablename__ = 'mn_feed_logs'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    device_id = db.Column(db.Integer, db.ForeignKey('mn_devices.id', ondelete='CASCADE'), nullable=True, index=True)
+    source = db.Column(db.String(8), nullable=False)                         # push | upload | link
+    rows_ok = db.Column(db.Integer, nullable=False, default=0)
+    rows_skipped = db.Column(db.Integer, nullable=False, default=0)
+    rows_bad = db.Column(db.Integer, nullable=False, default=0)
+    message = db.Column(db.String(500))
+    at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+
+
+def _mnf_hash(k):
+    import hashlib
+    return hashlib.sha256(str(k or '').encode('utf-8')).hexdigest()
+
+
+# ---- O2 (low alarm) and gas defaults in the existing analysis and point form
+_mn_analyse_before_feeds = _mn_analyse
+def _mn_analyse(point, readings):
+    if MN_MONITOR_KINDS.get(point.kind, ('', ''))[1] != 'low' or not readings:
+        return _mn_analyse_before_feeds(point, readings)
+    out = _mn_analyse_before_feeds(point, readings)
+    cur = readings[-1].value
+    lvl, reasons = 'green', []
+    if cur >= MN_O2_HIGH:
+        lvl = 'red'; reasons.append(f'Oxygen {cur:g}% is above {MN_O2_HIGH:g}%: oxygen-enriched air, fire risk.')
+    elif point.red_level is not None and cur <= point.red_level:
+        lvl = 'red'; reasons.append(f'Oxygen {cur:g}% at or below the red alarm {point.red_level:g}%: leave the area.')
+    elif point.amber_level is not None and cur <= point.amber_level:
+        lvl = 'amber'; reasons.append(f'Oxygen {cur:g}% at or below the amber alarm {point.amber_level:g}%.')
+    out['level'] = lvl
+    out['reasons'] = reasons
+    return out
+
+
+def _mnf_after(p, user_id=None):
+    """Re-analyse a point after new readings, store its level, alert on a change (or every red)."""
+    readings = MnMonitorReading.query.filter_by(point_id=p.id).order_by(MnMonitorReading.at).all()
+    a = _mn_analyse(p, readings)
+    prev, p.level = p.level, a['level']
+    if a['level'] != 'green' and (a['level'] != prev or a['level'] == 'red'):
+        what = 'Gas / air' if p.kind.startswith('gas') or p.kind in ('dust', 'heat') else 'Ground movement'
+        try:
+            _in_notify([(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(p.company_id, user_id)],
+                       f'{what} {a["level"].upper()}: {p.structure} {p.name}'[:200], ' '.join(a['reasons'])[:900],
+                       '/hse-management/industry/mining?tab=monitoring', 'critical' if a['level'] == 'red' else 'high', email=a['level'] == 'red')
+        except Exception as e:
+            logger.warning(f'mining feed alert: {e}')
+    return a
+
+
+# ---- parsing: any CSV / JSON shape
+MNF_COL = {'point': ('point', 'sensor', 'sensor_id', 'id', 'tag', 'channel', 'device', 'prism', 'name', 'location'),
+           'at': ('time', 'timestamp', 'date', 'datetime', 'date_time', 'at', 'recorded', 'reading_time', 'utc'),
+           'value': ('value', 'reading', 'val', 'measurement', 'ppm', 'mm', 'level', 'concentration', 'displacement')}
+
+
+def _mnf_parse_time(v):
+    s = str(v or '').strip()
+    if not s:
+        return None
+    if re.fullmatch(r'\d{9,13}(\.\d+)?', s):                             # unix seconds / milliseconds
+        x = float(s)
+        return datetime.utcfromtimestamp(x / 1000 if x > 1e11 else x)
+    s = s.replace('T', ' ').replace('Z', '').strip()
+    for fmt in ('%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M', '%Y-%m-%d', '%d/%m/%Y %H:%M:%S', '%d/%m/%Y %H:%M', '%d/%m/%Y', '%Y/%m/%d %H:%M:%S',
+                '%Y/%m/%d %H:%M', '%d-%m-%Y %H:%M:%S', '%d-%m-%Y %H:%M', '%d.%m.%Y %H:%M:%S', '%d.%m.%Y %H:%M'):
+        try:
+            return datetime.strptime(s[:19], fmt)
+        except ValueError:
+            continue
+    try:
+        return datetime.fromisoformat(s[:26].split('+')[0])
+    except ValueError:
+        return None
+
+
+def _mnf_rows_from_csv(text, mapping=None):
+    """-> (rows [(point_ref, at, value)], columns, bad, sample). Columns found from the header names, or `mapping`."""
+    import csv, io
+    lines = [l for l in (text or '').splitlines() if l.strip()][:MN_FEED_MAX_ROWS * 20 + 1]
+    if not lines:
+        return [], {}, 0, []
+    dialect = csv.Sniffer().sniff(lines[0], delimiters=',;\t|') if any(c in lines[0] for c in ',;\t|') else csv.excel
+    rd = list(csv.reader(io.StringIO('\n'.join(lines)), dialect))
+    head = [_mn_norm(h).replace(' ', '_') for h in rd[0]]
+    cols = {}
+    if mapping:
+        for k in ('point', 'at', 'value'):
+            if mapping.get(k) is not None and str(mapping[k]).isdigit() and int(mapping[k]) < len(head):
+                cols[k] = int(mapping[k])
+    for k, names in MNF_COL.items():
+        if k not in cols:
+            for i, h in enumerate(head):
+                if h in names or any(h.startswith(n) for n in names):
+                    if i not in cols.values():
+                        cols[k] = i
+                        break
+    has_head = len(cols) >= 2
+    if not has_head:                                                      # no header: point, time, value
+        cols = {'point': 0, 'at': 1, 'value': 2} if len(rd[0]) >= 3 else {'at': 0, 'value': 1}
+    body = rd[1:] if has_head else rd
+    rows, bad = [], 0
+    for r in body:
+        try:
+            pv = r[cols['point']].strip() if 'point' in cols else ''
+            at = _mnf_parse_time(r[cols['at']]) if 'at' in cols else None
+            val = float(str(r[cols['value']]).strip().replace(',', '.'))
+            if at is None or val != val or abs(val) > 1e9:
+                raise ValueError
+            rows.append((pv, at, val))
+        except (IndexError, ValueError, KeyError):
+            bad += 1
+    return rows, {'header': rd[0] if has_head else None, 'columns': cols}, bad, body[:5]
+
+
+def _mnf_rows_from_json(obj):
+    items = obj.get('readings') if isinstance(obj, dict) else obj
+    if isinstance(obj, dict) and not isinstance(items, list) and ('value' in obj):
+        items = [obj]
+    rows, bad = [], 0
+    for x in (items or [])[:MN_FEED_MAX_ROWS * 20]:
+        try:
+            pv = str(x.get('point') or x.get('sensor') or x.get('id') or x.get('tag') or '').strip()
+            at = _mnf_parse_time(x.get('at') or x.get('time') or x.get('timestamp')) or datetime.utcnow()
+            val = float(x.get('value') if x.get('value') is not None else x.get('reading'))
+            if val != val or abs(val) > 1e9:
+                raise ValueError
+            rows.append((pv, at, val))
+        except (AttributeError, TypeError, ValueError):
+            bad += 1
+    return rows, bad
+
+
+def _mnf_today_count(cid):
+    since = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+    return int(db.session.query(func.coalesce(func.sum(MnFeedLog.rows_ok), 0)).filter(MnFeedLog.company_id == cid, MnFeedLog.at >= since).scalar() or 0)
+
+
+def _mnf_store(cid, rows, source, device=None, user_id=None, point_id=None, dry=False):
+    """Matches rows to points (device_ref, then name), drops bad / old / future / duplicate rows, stores, re-analyses."""
+    now = datetime.utcnow()
+    pts = MnMonitorPoint.query.filter_by(company_id=cid, active=True).all()
+    by_ref = {_mn_norm(p.device_ref): p for p in pts if getattr(p, 'device_ref', None)}
+    by_name = {_mn_norm(p.name): p for p in pts}
+    fixed = next((p for p in pts if p.id == point_id), None) if point_id else None
+    room = max(0, MN_FEED_DAY_CAP - _mnf_today_count(cid))
+    ok, skipped, unmatched, touched, per_point = 0, 0, {}, {}, {}
+    seen = set()
+    for pv, at, val in rows:
+        p = fixed or by_ref.get(_mn_norm(pv)) or by_name.get(_mn_norm(pv))
+        if not p:
+            if pv:
+                unmatched[pv] = unmatched.get(pv, 0) + 1
+            skipped += 1
+            continue
+        if at > now + timedelta(minutes=10) or at < now - timedelta(days=MN_FEED_MAX_AGE_DAYS):
+            skipped += 1
+            continue
+        key = (p.id, at.replace(microsecond=0))
+        if key in seen:
+            skipped += 1
+            continue
+        seen.add(key)
+        if ok >= room:
+            skipped += 1
+            continue
+        per_point.setdefault(p.id, []).append((at, val))
+        touched[p.id] = p
+        ok += 1
+    # drop readings already stored for the same point and time
+    for pid, lst in per_point.items():
+        lo, hi = min(t for t, _ in lst), max(t for t, _ in lst)
+        have = {r.at.replace(microsecond=0) for r in MnMonitorReading.query.filter(MnMonitorReading.point_id == pid,
+                                                                                    MnMonitorReading.at >= lo, MnMonitorReading.at <= hi).all()}
+        keep = [(t, v) for t, v in lst if t.replace(microsecond=0) not in have]
+        skipped += len(lst) - len(keep)
+        ok -= len(lst) - len(keep)
+        per_point[pid] = keep
+    result = {'ok': ok, 'skipped': skipped, 'unmatched': unmatched, 'points': {touched[pid].name: len(v) for pid, v in per_point.items() if v},
+              'cap_reached': ok >= room and room < MN_FEED_DAY_CAP}
+    if dry:
+        return result
+    note = f'{source}' + (f': {device.name}' if device else '')
+    for pid, lst in per_point.items():
+        for t, v in lst:
+            db.session.add(MnMonitorReading(company_id=cid, point_id=pid, at=t, value=v, note=note[:300], recorded_by=user_id))
+    db.session.flush()
+    levels = {}
+    for pid in per_point:
+        if per_point[pid]:
+            levels[touched[pid].name] = _mnf_after(touched[pid], user_id)['level']
+    result['levels'] = levels
+    if device is not None:
+        device.last_seen = now
+        old = _tbt_json(device.unmatched, [])
+        device.unmatched = json.dumps(sorted(set(old) | set(unmatched))[:50]) if unmatched else device.unmatched
+        device.last_error = None
+    db.session.add(MnFeedLog(company_id=cid, device_id=device.id if device else None, source=source, rows_ok=ok, rows_skipped=skipped,
+                             message=(f'Not matched: {", ".join(list(unmatched)[:5])}' if unmatched else None)))
+    db.session.commit()
+    return result
+
+
+def _mnf_device_dict(d):
+    logs = MnFeedLog.query.filter_by(device_id=d.id).order_by(MnFeedLog.at.desc()).limit(10).all()
+    return {'id': d.id, 'name': d.name, 'vendor': d.vendor, 'key_hint': d.key_hint, 'url': d.url, 'active': d.active,
+            'last_seen': _in_iso(d.last_seen) if d.last_seen else None, 'last_error': d.last_error, 'unmatched': _tbt_json(d.unmatched, []),
+            'log': [{'at': _in_iso(l.at), 'source': l.source, 'ok': l.rows_ok, 'skipped': l.rows_skipped, 'message': l.message} for l in logs]}
+
+
+def _mnf_url_ok(url):
+    """https only, and the host must resolve to public addresses (stops the server being pointed at internal systems)."""
+    import ipaddress, socket
+    from urllib.parse import urlparse
+    u = urlparse(str(url or '').strip())
+    if u.scheme != 'https' or not u.hostname or u.username or u.password:
+        return False, 'Use an https:// address with no user name or password in it.'
+    try:
+        infos = socket.getaddrinfo(u.hostname, u.port or 443, proto=socket.IPPROTO_TCP)
+    except socket.gaierror:
+        return False, 'That address cannot be found.'
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0])
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified:
+            return False, 'That address points to a private or internal network: not allowed.'
+    return True, None
+
+
+def _mnf_fetch(d):
+    ok, why = _mnf_url_ok(d.url)
+    if not ok:
+        raise ValueError(why)
+    import requests as _rq
+    r = _rq.get(d.url, timeout=20, stream=True, allow_redirects=False, headers={'User-Agent': 'SafeTrackPro-feed/1.0'})
+    if r.status_code != 200:
+        raise ValueError(f'The link answered {r.status_code}.')
+    raw = r.raw.read(MN_FEED_MAX_BYTES + 1, decode_content=True)
+    if len(raw) > MN_FEED_MAX_BYTES:
+        raise ValueError('The file at the link is larger than 512 KB.')
+    text = raw.decode('utf-8', 'replace')
+    if text.lstrip()[:1] in '[{':
+        rows, bad = _mnf_rows_from_json(json.loads(text))
+    else:
+        rows, _c, bad, _s = _mnf_rows_from_csv(text)
+    return rows, bad
+
+
+# ---- device management (staff)
+@app.route('/api/mining/feeds', methods=['GET', 'POST'])
+@app.route('/api/mining/feeds/<int:did>', methods=['PUT', 'DELETE'])
+@jwt_required
+@limiter.limit('60 per minute')
+def mnf_devices_route(did=None):
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    if request.method == 'GET':
+        if not _rc_staff(user):
+            return jsonify({'success': False, 'error': 'Safety staff only.'}), 403
+        rows = MnDevice.query.filter_by(company_id=user.company_id).order_by(MnDevice.name).all()
+        return jsonify({'success': True, 'data': [_mnf_device_dict(d) for d in rows], 'kinds': {k: v[0] for k, v in MN_MONITOR_KINDS.items()},
+                        'gas_defaults': MN_GAS_DEFAULTS, 'limits': {'rows_per_request': MN_FEED_MAX_ROWS, 'per_day': MN_FEED_DAY_CAP,
+                                                                    'max_age_days': MN_FEED_MAX_AGE_DAYS, 'max_kb': MN_FEED_MAX_BYTES // 1024},
+                        'used_today': _mnf_today_count(user.company_id)}), 200
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Safety staff only.'}), 403
+    d = None
+    if did is not None:
+        d = db.session.get(MnDevice, did)
+        if not d or d.company_id != user.company_id:
+            return jsonify({'success': False, 'error': 'Device not found.'}), 404
+        if request.method == 'DELETE':
+            db.session.delete(d)
+            db.session.commit()
+            return jsonify({'success': True}), 200
+    data = _in_body()
+    new_key = None
+    if d is None:
+        if MnDevice.query.filter_by(company_id=user.company_id).count() >= 50:
+            return jsonify({'success': False, 'error': 'Up to 50 devices per company.'}), 400
+        new_key = 'mnd_' + secrets.token_urlsafe(30)
+        d = MnDevice(company_id=user.company_id, created_by=user.id, key_hash=_mnf_hash(new_key), key_hint=new_key[-4:])
+        db.session.add(d)
+    if 'name' in data or not d.name:
+        nm = _rc_text(data.get('name'), 120)
+        if not nm:
+            db.session.rollback()
+            return jsonify({'success': False, 'error': 'Give the device a name.'}), 400
+        d.name = nm
+    if 'vendor' in data:
+        d.vendor = _rc_text(data.get('vendor'), 120) or None
+    if 'url' in data:
+        url = str(data.get('url') or '').strip()[:500]
+        if url:
+            ok, why = _mnf_url_ok(url)
+            if not ok:
+                db.session.rollback()
+                return jsonify({'success': False, 'error': why}), 400
+        d.url = url or None
+    if 'active' in data:
+        d.active = bool(data['active'])
+    if data.get('new_key') and did is not None:
+        new_key = 'mnd_' + secrets.token_urlsafe(30)
+        d.key_hash, d.key_hint = _mnf_hash(new_key), new_key[-4:]
+    if 'clear_unmatched' in data:
+        d.unmatched = None
+    db.session.commit()
+    out = _mnf_device_dict(d)
+    if new_key:
+        out['key'] = new_key                     # shown once: only its hash is kept
+    return jsonify({'success': True, 'data': out}), 201 if did is None else 200
+
+
+def _mnf_device_key():
+    return 'mnd:' + _mnf_hash(request.headers.get('X-Device-Key', ''))[:16]
+
+
+@app.route('/api/mining/feeds/push', methods=['POST'])
+@limiter.limit('120 per minute', key_func=_mnf_device_key)
+@limiter.limit('600 per minute')
+def mnf_push_route():
+    """Devices send readings here. Header X-Device-Key. Body: JSON {"readings":[{"point","at","value"}]} or CSV point,time,value."""
+    key = request.headers.get('X-Device-Key', '')
+    if not key.startswith('mnd_') or len(key) > 80:
+        return jsonify({'success': False, 'error': 'Device key missing or not valid.'}), 401
+    d = MnDevice.query.filter_by(key_hash=_mnf_hash(key)).first()
+    if not d or not d.active:
+        return jsonify({'success': False, 'error': 'Device key missing or not valid.'}), 401
+    if (request.content_length or 0) > MN_FEED_MAX_BYTES:
+        return jsonify({'success': False, 'error': 'Too large: up to 512 KB per request.'}), 413
+    raw = request.get_data(cache=False, as_text=True)[:MN_FEED_MAX_BYTES]
+    try:
+        if (request.mimetype or '').endswith('json') or raw.lstrip()[:1] in '[{':
+            rows, bad = _mnf_rows_from_json(json.loads(raw or '{}'))
+        else:
+            rows, _c, bad, _s = _mnf_rows_from_csv(raw)
+    except ValueError:
+        return jsonify({'success': False, 'error': 'Could not read the body: send JSON or CSV.'}), 400
+    if len(rows) > MN_FEED_MAX_ROWS:
+        return jsonify({'success': False, 'error': f'Up to {MN_FEED_MAX_ROWS} readings per request.'}), 413
+    if not rows:
+        d.last_error = 'No readings in the last request.'
+        db.session.commit()
+        return jsonify({'success': False, 'error': 'No readings found.', 'bad_rows': bad}), 400
+    res = _mnf_store(d.company_id, rows, 'push', device=d)
+    return jsonify({'success': True, 'stored': res['ok'], 'skipped': res['skipped'] + bad, 'unmatched': list(res['unmatched'])[:20],
+                    'levels': res.get('levels', {}), 'daily_cap_reached': res['cap_reached']}), 200
+
+
+@app.route('/api/mining/feeds/upload', methods=['POST'])
+@jwt_required
+@limiter.limit('20 per minute')
+def mnf_upload_route():
+    """Staff upload a CSV export. dry_run=1 shows the columns found, sample rows and what would be stored."""
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Safety staff only.'}), 403
+    f = request.files.get('file')
+    text = None
+    if f:
+        blob = f.read(MN_FEED_MAX_BYTES * 4 + 1)
+        if len(blob) > MN_FEED_MAX_BYTES * 4:
+            return jsonify({'success': False, 'error': 'File larger than 2 MB: split it.'}), 413
+        text = blob.decode('utf-8-sig', 'replace')
+    else:
+        text = str(request.form.get('text') or (request.get_json(silent=True) or {}).get('text') or '')[:MN_FEED_MAX_BYTES * 4]
+    if not text.strip():
+        return jsonify({'success': False, 'error': 'Choose the CSV file.'}), 400
+    form = request.form if f else (request.get_json(silent=True) or {})
+    mapping = {k: form.get(f'col_{k}') for k in ('point', 'at', 'value') if form.get(f'col_{k}') not in (None, '')}
+    point_id = int(form['point_id']) if str(form.get('point_id') or '').isdigit() else None
+    if point_id:
+        p = db.session.get(MnMonitorPoint, point_id)
+        if not p or p.company_id != user.company_id:
+            return jsonify({'success': False, 'error': 'Point not found.'}), 404
+    rows, cols, bad, sample = _mnf_rows_from_csv(text, mapping)
+    dry = str(form.get('dry_run') or '') in ('1', 'true')
+    if len(rows) > MN_FEED_MAX_ROWS * 20:
+        return jsonify({'success': False, 'error': f'Up to {MN_FEED_MAX_ROWS * 20} readings per file.'}), 413
+    res = _mnf_store(user.company_id, rows, 'upload', user_id=user.id, point_id=point_id, dry=dry)
+    return jsonify({'success': True, 'dry_run': dry, 'columns': cols, 'sample': sample, 'bad_rows': bad, 'readings': len(rows),
+                    'stored' if not dry else 'would_store': res['ok'], 'skipped': res['skipped'], 'unmatched': res['unmatched'],
+                    'points': res['points'], 'levels': res.get('levels', {})}), 200 if dry else 201
+
+
+def _mnf_poll(now=None):
+    """Devices with a link: fetched every MN_FEED_POLL_MIN minutes."""
+    now = now or datetime.utcnow()
+    n = 0
+    for d in MnDevice.query.filter(MnDevice.active.is_(True), MnDevice.url.isnot(None)).limit(200).all():
+        if d.last_seen and d.last_seen > now - timedelta(minutes=MN_FEED_POLL_MIN):
+            continue
+        try:
+            rows, bad = _mnf_fetch(d)
+            _mnf_store(d.company_id, rows[:MN_FEED_MAX_ROWS * 4], 'link', device=d)
+            n += 1
+        except Exception as e:
+            db.session.rollback()
+            d = db.session.get(MnDevice, d.id)
+            if d:
+                d.last_error = str(e)[:300]
+                d.last_seen = now
+                db.session.add(MnFeedLog(company_id=d.company_id, device_id=d.id, source='link', message=str(e)[:500]))
+                db.session.commit()
+    return n
+
+
+def _mnf_loop():
+    time.sleep(240)
+    while True:
+        try:
+            with app.app_context():
+                _mnf_poll()
+        except Exception as e:
+            logger.error(f'mining feed poll: {e}')
+        finally:
+            try:
+                with app.app_context():
+                    db.session.remove()
+            except Exception:
+                pass
+        time.sleep(60)
+
+
+if os.environ.get('READY_CHECK_WATCHER', '1') == '1':
+    threading.Thread(target=_mnf_loop, name='mining-feeds', daemon=True).start()
 
 
 # =====================================================================================================
