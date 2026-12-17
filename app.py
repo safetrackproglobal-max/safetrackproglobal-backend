@@ -61548,6 +61548,11 @@ def camera_stream_thread_with_yolov8(camera_id, socketio, session_id):
                     if detector:
                         frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
                         hazards = detector.detect_safety_hazards(frame_rgb, camera_id=f'cctv-{camera_id}-{session_id}')
+                        if '_mnp_from_camera' in globals():
+                            try:
+                                _mnp_from_camera(camera_sessions.get(camera_id, {}).get('user_id'), camera_id, hazards)
+                            except Exception:
+                                pass
                         
                         ppe_violations = [h for h in hazards if h.get('is_ppe_violation', False)]
                         critical_hazards = [h for h in hazards if h['risk_level'] == 'critical']
@@ -194131,6 +194136,39 @@ def _mnp_alert(cid, crit, user_id=None):
                        '/hse-management/industry/mining?tab=proximity', 'critical', email=True)
         except Exception as ex:
             logger.warning(f'proximity alert: {ex}')
+
+
+_MNP_CAM_LAST = {}
+
+
+def _mnp_from_camera(user_id, camera_id, hazards):
+    """CCTV near misses at mining companies become proximity events (source camera), at most one per camera every 30 s."""
+    hits = [h for h in hazards or [] if h.get('type') in ('near_miss_vehicle_person', 'vehicle_near_person')]
+    if not hits or not user_id:
+        return
+    now = time.time()
+    if now - _MNP_CAM_LAST.get(camera_id, 0) < 30:
+        return
+    _MNP_CAM_LAST[camera_id] = now
+    with app.app_context():
+        try:
+            u = db.session.get(User, user_id)
+            co = db.session.get(Company, u.company_id) if u and u.company_id else None
+            if not co or 'min' not in str(getattr(co, 'industry', '') or '').lower():
+                return
+            h = max(hits, key=lambda x: 1 if x['type'] == 'near_miss_vehicle_person' else 0)
+            e = MnProxEvent(company_id=co.id, at=datetime.utcnow(), vehicle=f'Camera {camera_id}'[:80], vehicle_class='other', party='person',
+                            level='critical' if h['type'] == 'near_miss_vehicle_person' else 'warning', source='camera',
+                            note=(h.get('why') or h.get('class') or '')[:500])
+            db.session.add(e)
+            db.session.commit()
+            if e.level == 'critical':
+                _mnp_alert(co.id, [e])
+        except Exception as ex:
+            db.session.rollback()
+            logger.warning(f'camera proximity event: {ex}')
+        finally:
+            db.session.remove()
 
 
 @app.route('/api/mining/proximity', methods=['GET'])

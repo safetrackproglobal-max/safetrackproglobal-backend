@@ -211,7 +211,8 @@ def _zones_px(zones, w, h):
 
 def frame_findings(dets, w, h, site_type='construction', required=None, zones=None, conf_min=0.35, opts=None):
     """Candidate findings in one frame. Each: {'key', 'level', 'box', 'subject' (track id or None), 'why'}."""
-    o = dict(near_vehicle=0.6, under_load_pad=0.15, min_person_px=60, blocked_frac=0.25)
+    # mining: haul trucks and loaders need far more room than a forklift (and the driver sees less)
+    o = dict(near_vehicle=1.5 if site_type == 'mining' else 0.6, under_load_pad=0.15, min_person_px=60, blocked_frac=0.25)
     o.update(opts or {})
     good = [d for d in dets if d['conf'] >= conf_min]
     by = {}
