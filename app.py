@@ -41098,6 +41098,25 @@ def send_verification_email(email, verification_code, user_name=None, is_admin=F
             
         return False
 
+_MUST_SEND_RE = re.compile(r'password|verif|confirm|welcome|invit|reset|sign.?in|log.?in|security|code|receipt|payment|invoice|'
+                           r'subscription|billing|quote|account|certificate|unsubscribe|two.?factor|2fa|otp', re.I)
+
+
+def _email_switched_off(recipient, subject, category):
+    """True when the recipient is a user who switched e-mail notifications off and this is not an account e-mail."""
+    if category in ('account', 'security') or _MUST_SEND_RE.search(str(subject or '')):
+        return False
+    try:
+        u = User.query.filter(func.lower(User.email) == str(recipient).strip().lower()).first()
+        if not u:
+            return False
+        p = UserPreferences.query.filter_by(user_id=u.id).first()
+        return bool(p is not None and p.email_notifications is False)
+    except Exception as e:          # never lose an e-mail because the check itself failed
+        logger.info(f'e-mail preference check skipped: {e}')
+        return False
+
+
 def send_email(to=None, subject=None, body=None, attachments=None, category='transactional', **kwargs):
     """
     Universal email sending function.
@@ -41116,6 +41135,11 @@ def send_email(to=None, subject=None, body=None, attachments=None, category='tra
             
         if not subject:
             logger.error("❌ Email error: No subject provided")
+            return False
+
+        # The person's "Email" switch (Settings > Notifications) stops alert e-mails. Account e-mails still go out.
+        if category != 'marketing' and _email_switched_off(recipient, subject, category):
+            logger.info(f"🔕 E-mail not sent to {recipient}: e-mail notifications switched off ({str(subject)[:60]})")
             return False
             
         # ✅ NEW: Marketing Email Compliance
