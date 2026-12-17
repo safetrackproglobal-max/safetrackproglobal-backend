@@ -700,7 +700,25 @@ def evaluate(data, cranes_state=None, accessories_state=None, people_state=None)
         'standards': E.STANDARDS.get(etype, []) + E.COMMON_STANDARDS,
         'deflection_pct': _r(defl, 1), 'model': model_info, 'slew': slew, 'lift_path': lift_path, 'ground_est': ground_est,
         'rose': LC.rose(mcfg, boom_m, (gov_r or 0) * kdef, heading or 0.0) if mcfg and boom_m and gov_r else [],
+        'live_chart': _live_chart(mcfg, boom_m, heading, pb, defl) if mcfg and boom_m and method != 'tandem' else None,
     }
+
+
+def _live_chart(cfg, boom_m, heading, pick_bearing, defl):
+    """Chart columns for the chosen boom in every zone, so the 3D view can show capacity live while the crane is moved.
+    pick_rel_deg = angle of the pick from the carrier front (None when the bearings are not known: lowest zone is used)."""
+    zones = []
+    for z in cfg.get('zones') or []:
+        rows, _ = LC.column(cfg, z, boom_m)
+        if rows:
+            zones.append({'name': z['name'], 'from_deg': z.get('from_deg'), 'to_deg': z.get('to_deg'),
+                          'rows': [[_r(r, 2), _r(c, 3)] for r, c in rows if c is not None]})
+    if not zones:
+        return None
+    rel = None
+    if heading is not None and pick_bearing is not None:
+        rel = (pick_bearing - heading) % 360
+    return {'boom_m': _r(boom_m, 2), 'deflection_pct': _r(defl or 0, 1), 'pick_rel_deg': _r(rel, 1) if rel is not None else None, 'zones': zones}
 
 
 def weight_tool(items):
