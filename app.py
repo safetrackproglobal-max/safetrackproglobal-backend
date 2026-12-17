@@ -41102,19 +41102,26 @@ _MUST_SEND_RE = re.compile(r'password|verif|confirm|welcome|invit|reset|sign.?in
                            r'subscription|billing|quote|account|certificate|unsubscribe|two.?factor|2fa|otp', re.I)
 
 
-def _email_switched_off(recipient, subject, category):
-    """True when the recipient is a user who switched e-mail notifications off and this is not an account e-mail."""
-    if category in ('account', 'security') or _MUST_SEND_RE.search(str(subject or '')):
-        return False
+def _email_route(recipient, subject, category):
+    """'send' now, 'off' (person switched e-mail off) or ('queue', user) for an hourly/daily/weekly digest.
+    Account e-mails (password, codes, invitations, receipts) and the digest itself always go out now."""
+    if category in ('account', 'security', 'digest') or _MUST_SEND_RE.search(str(subject or '')):
+        return 'send'
     try:
         u = User.query.filter(func.lower(User.email) == str(recipient).strip().lower()).first()
         if not u:
-            return False
+            return 'send'
         p = UserPreferences.query.filter_by(user_id=u.id).first()
-        return bool(p is not None and p.email_notifications is False)
+        if p is None:
+            return 'send'
+        if p.email_notifications is False:
+            return 'off'
+        if (p.notification_frequency or 'realtime') in ('hourly', 'daily', 'weekly'):
+            return ('queue', u)
+        return 'send'
     except Exception as e:          # never lose an e-mail because the check itself failed
         logger.info(f'e-mail preference check skipped: {e}')
-        return False
+        return 'send'
 
 
 def send_email(to=None, subject=None, body=None, attachments=None, category='transactional', **kwargs):
@@ -41138,9 +41145,13 @@ def send_email(to=None, subject=None, body=None, attachments=None, category='tra
             return False
 
         # The person's "Email" switch (Settings > Notifications) stops alert e-mails. Account e-mails still go out.
-        if category != 'marketing' and _email_switched_off(recipient, subject, category):
+        route = _email_route(recipient, subject, category) if category != 'marketing' else 'send'
+        if route == 'off':
             logger.info(f"🔕 E-mail not sent to {recipient}: e-mail notifications switched off ({str(subject)[:60]})")
             return False
+        if isinstance(route, tuple) and _digest_queue(route[1], subject, html_content):
+            logger.info(f"🗂 E-mail to {recipient} held for the digest ({str(subject)[:60]})")
+            return True
             
         # ✅ NEW: Marketing Email Compliance
         if category == 'marketing':
@@ -180028,7 +180039,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -192367,6 +192378,137 @@ def kh_offline_qr_route(sid):
     r.headers['X-QR-Bytes'] = str(len(txt.encode('utf-8')))
     r.headers['Cache-Control'] = 'private, no-store'
     return r
+
+
+# ============================================================================
+# E-MAIL DIGESTS (2026-12-23): Settings > Notifications > "How often" = Hourly / Daily digest / Weekly holds alert
+# e-mails and sends one summary per period. E-mail switched off = nothing queued, anything waiting is dropped.
+# Changing the setting never sends anything by itself: the next digest simply follows the new choice.
+# DB: email_digest_items -> sql/2026-12-23_email_digest.sql (auto migration)
+# ============================================================================
+
+
+class EmailDigestItem(db.Model):
+    __tablename__ = 'email_digest_items'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True)
+    subject = db.Column(db.String(255), nullable=False)
+    body = db.Column(db.Text, nullable=True)
+    batch = db.Column(db.String(32), nullable=True, index=True)       # set when a worker claims the item for sending
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+DIGEST_FREQ = ('hourly', 'daily', 'weekly')
+DIGEST_HOUR_UTC = 7
+DIGEST_MAX_WAITING = 500
+
+
+def _digest_queue(user, subject, body):
+    """Holds an alert e-mail for the person's next digest. Returns True (counts as handled)."""
+    try:
+        db.session.add(EmailDigestItem(user_id=user.id, subject=str(subject)[:255], body=(body or '')[:20000]))
+        db.session.commit()
+        n = EmailDigestItem.query.filter_by(user_id=user.id, batch=None).count()
+        if n > DIGEST_MAX_WAITING:          # keep the newest; very old alerts are not worth a giant e-mail
+            old = [r.id for r in EmailDigestItem.query.filter_by(user_id=user.id, batch=None)
+                   .order_by(EmailDigestItem.id).limit(n - DIGEST_MAX_WAITING).all()]
+            EmailDigestItem.query.filter(EmailDigestItem.id.in_(old)).delete(synchronize_session=False)
+            db.session.commit()
+        return True
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f'digest queue failed, sending now instead: {e}')
+        return False
+
+
+def _digest_period_start(freq, now):
+    """Start of the current period: items created before it are due now."""
+    if freq == 'hourly':
+        return now.replace(minute=0, second=0, microsecond=0)
+    day = now.replace(hour=DIGEST_HOUR_UTC, minute=0, second=0, microsecond=0)
+    if now < day:
+        day -= timedelta(days=1)
+    if freq == 'weekly':
+        day -= timedelta(days=day.weekday())          # Monday 07:00
+        if now < day:
+            day -= timedelta(days=7)
+    return day
+
+
+def _digest_html(name, freq, items):
+    from html import escape as _esc
+    def plain(h):
+        return re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', h or '')).strip()
+    label = {'hourly': 'this hour', 'daily': 'since yesterday', 'weekly': 'this week', 'realtime': 'while e-mails were grouped'}.get(freq, '')
+    rows = ''.join(f'<tr><td style="padding:8px 0;border-bottom:1px solid #eee"><b>{_esc(i.subject)}</b><br>'
+                   f'<span style="color:#555;font-size:13px">{_esc(plain(i.body)[:300])}</span><br>'
+                   f'<span style="color:#999;font-size:12px">{i.created_at:%d %b %H:%M} UTC</span></td></tr>' for i in items[:100])
+    more = f'<p>and {len(items) - 100} more in SafeTrack Pro.</p>' if len(items) > 100 else ''
+    site = _pay_frontend() if '_pay_frontend' in globals() else 'https://www.safetrackproglobal.com'
+    return (f'<div style="font-family:Arial,sans-serif;max-width:640px"><h2 style="margin:0 0 4px">Your SafeTrack Pro summary</h2>'
+            f'<p style="color:#555">Hello {_esc(name or "")}, {len(items)} alert(s) {label}.</p><table style="width:100%;border-collapse:collapse">{rows}</table>{more}'
+            f'<p><a href="{site}/notifications">Open your notifications</a></p>'
+            f'<p style="color:#999;font-size:12px">You get this summary because "How often" is set to {freq} in Settings &gt; Notifications. '
+            f'Change it or switch e-mail off there.</p></div>')
+
+
+def _digest_run(now=None):
+    """Sends the digests that are due. Safe with several workers: each user's items are claimed before sending."""
+    now = now or datetime.utcnow()
+    sent = 0
+    uids = [r[0] for r in db.session.query(EmailDigestItem.user_id).filter(EmailDigestItem.batch.is_(None)).distinct().limit(2000).all()]
+    for uid in uids:
+        try:
+            u = db.session.get(User, uid)
+            p = UserPreferences.query.filter_by(user_id=uid).first()
+            if not u or not getattr(u, 'email', None) or not getattr(u, 'is_active', True) or (p is not None and p.email_notifications is False):
+                EmailDigestItem.query.filter_by(user_id=uid, batch=None).delete(synchronize_session=False)   # e-mail off: drop, never send
+                db.session.commit()
+                continue
+            freq = (getattr(p, 'notification_frequency', None) or 'realtime') if p else 'realtime'
+            oldest = db.session.query(func.min(EmailDigestItem.created_at)).filter(EmailDigestItem.user_id == uid, EmailDigestItem.batch.is_(None)).scalar()
+            if freq in DIGEST_FREQ and oldest and oldest >= _digest_period_start(freq, now):
+                continue                                    # not due yet
+            token = secrets.token_hex(8)
+            claimed = EmailDigestItem.query.filter(EmailDigestItem.user_id == uid, EmailDigestItem.batch.is_(None),
+                                                   EmailDigestItem.created_at < (now + timedelta(seconds=1))).update({'batch': token}, synchronize_session=False)
+            db.session.commit()
+            if not claimed:
+                continue                                    # another worker took them
+            items = EmailDigestItem.query.filter_by(batch=token).order_by(EmailDigestItem.created_at.desc()).all()
+            subj = f'SafeTrack Pro summary: {len(items)} alert(s)' if len(items) > 1 else items[0].subject
+            ok = send_email(to=u.email, subject=subj[:200], body=_digest_html(getattr(u, 'name', ''), freq, items), category='digest')
+            if ok:
+                EmailDigestItem.query.filter_by(batch=token).delete(synchronize_session=False); sent += 1
+            else:
+                EmailDigestItem.query.filter_by(batch=token).update({'batch': None}, synchronize_session=False)   # try again next run
+            db.session.commit()
+        except Exception as e:
+            db.session.rollback()
+            logger.error(f'digest for user {uid}: {e}')
+    return sent
+
+
+def _digest_loop():
+    time.sleep(120)
+    while True:
+        try:
+            with app.app_context():
+                _digest_run()
+        except Exception as e:
+            logger.error(f'digest watcher: {e}')
+        finally:
+            try:
+                with app.app_context():
+                    db.session.remove()
+            except Exception:
+                pass
+        time.sleep(60)
+
+
+if os.environ.get('EMAIL_DIGEST_WATCHER', '1') == '1':
+    threading.Thread(target=_digest_loop, name='email-digest', daemon=True).start()
 
 
 # =====================================================================================================
