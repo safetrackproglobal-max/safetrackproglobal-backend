@@ -180060,7 +180060,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -193924,6 +193924,380 @@ def _mnf_loop():
 
 if os.environ.get('READY_CHECK_WATCHER', '1') == '1':
     threading.Thread(target=_mnf_loop, name='mining-feeds', daemon=True).start()
+
+
+# ============================================================================
+# MINING PROXIMITY / COLLISION (2026-12-27): vehicle-person and vehicle-vehicle interactions, the leading cause of mining
+# deaths. Events come from any proximity / collision-avoidance system (push with a device key from Device feeds, or CSV
+# upload with preview) or are logged by supervisors. Warning / critical distances per vehicle class (company's own; typical
+# values only as a start), critical events alert supervisors (at most once per vehicle per 10 minutes), every event can be
+# reviewed with the action taken. Analysis: per day, by hour (shift pattern), repeat vehicles, hot zones.
+# DB: mn_prox_events, mn_prox_rules -> sql/2026-12-27_mining_proximity.sql
+# ============================================================================
+
+MN_VEH_CLASSES = {'haul_truck': 'Haul truck', 'loader': 'Loader / excavator', 'dozer': 'Dozer / grader', 'light_vehicle': 'Light vehicle',
+                  'drill': 'Drill rig', 'underground_loader': 'Underground loader (LHD)', 'other': 'Other mobile plant'}
+MN_PROX_DEFAULTS = {'haul_truck': (50, 30), 'loader': (30, 15), 'dozer': (25, 12), 'light_vehicle': (15, 8), 'drill': (15, 8),
+                    'underground_loader': (20, 10), 'other': (20, 10)}      # (warning m, critical m): typical start values only
+MN_PROX_ALERT_GAP = timedelta(minutes=10)
+MN_PROX_DAY_CAP = int(os.environ.get('MN_PROX_DAY_CAP', '20000') or 20000)
+
+
+class MnProxEvent(db.Model):
+    __tablename__ = 'mn_prox_events'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    device_id = db.Column(db.Integer, db.ForeignKey('mn_devices.id', ondelete='SET NULL'), nullable=True)
+    at = db.Column(db.DateTime, nullable=False, index=True)
+    vehicle = db.Column(db.String(80), nullable=False)
+    vehicle_class = db.Column(db.String(20), nullable=False, default='other')
+    party = db.Column(db.String(8), nullable=False, default='person')        # person | vehicle
+    other = db.Column(db.String(80))                                          # tag / vehicle id of the other party
+    distance_m = db.Column(db.Float)
+    speed_kmh = db.Column(db.Float)
+    zone = db.Column(db.String(120))
+    lat = db.Column(db.Float)
+    lon = db.Column(db.Float)
+    level = db.Column(db.String(8), nullable=False, default='warning')       # info | warning | critical
+    source = db.Column(db.String(8), nullable=False, default='manual')       # push | upload | manual
+    note = db.Column(db.String(500))
+    reviewed = db.Column(db.Boolean, nullable=False, default=False)
+    action = db.Column(db.String(500))
+    reviewed_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class MnProxRule(db.Model):
+    __tablename__ = 'mn_prox_rules'
+    __table_args__ = (db.UniqueConstraint('company_id', 'vehicle_class', name='uq_mn_prox_rule'), {'extend_existing': True})
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    vehicle_class = db.Column(db.String(20), nullable=False)
+    warn_m = db.Column(db.Float, nullable=False)
+    critical_m = db.Column(db.Float, nullable=False)
+    speed_kmh = db.Column(db.Float)                                           # optional speed limit near people
+    updated_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _mnp_rules(cid):
+    have = {r.vehicle_class: r for r in MnProxRule.query.filter_by(company_id=cid).all()}
+    out = {}
+    for k, (w, c) in MN_PROX_DEFAULTS.items():
+        r = have.get(k)
+        out[k] = {'class': k, 'label': MN_VEH_CLASSES[k], 'warn_m': r.warn_m if r else w, 'critical_m': r.critical_m if r else c,
+                  'speed_kmh': r.speed_kmh if r else None, 'own': bool(r)}
+    return out
+
+
+def _mnp_class(v):
+    v = _mn_norm(v).replace(' ', '_')
+    if v in MN_VEH_CLASSES:
+        return v
+    for k, words in (('haul_truck', ('haul', 'truck', 'dump')), ('loader', ('loader', 'excavator', 'shovel')), ('dozer', ('dozer', 'grader')),
+                     ('light_vehicle', ('light', 'ute', 'lv', 'pickup', 'bakkie')), ('drill', ('drill',)), ('underground_loader', ('lhd', 'scoop'))):
+        if any(w in v for w in words):
+            return k
+    return 'other'
+
+
+def _mnp_level(rules, cls, dist, speed, given=None):
+    """Level from the company's own distances (a level sent by the system is kept if it is more severe)."""
+    r = rules.get(cls) or rules['other']
+    lvl = 'info'
+    if dist is not None:
+        lvl = 'critical' if dist <= r['critical_m'] else 'warning' if dist <= r['warn_m'] else 'info'
+    if r['speed_kmh'] and speed is not None and speed > r['speed_kmh'] and lvl == 'info' and dist is not None and dist <= r['warn_m'] * 1.5:
+        lvl = 'warning'
+    rank = {'info': 0, 'warning': 1, 'critical': 2}
+    g = str(given or '').lower()
+    g = 'critical' if g in ('critical', 'stop', 'danger', 'red', '3', 'high') else 'warning' if g in ('warning', 'warn', 'amber', '2', 'medium') else None
+    return g if g and rank[g] > rank[lvl] else lvl
+
+
+def _mnp_event_dict(e):
+    return {'id': e.id, 'at': _in_iso(e.at), 'vehicle': e.vehicle, 'vehicle_class': e.vehicle_class, 'class_label': MN_VEH_CLASSES.get(e.vehicle_class, e.vehicle_class),
+            'party': e.party, 'other': e.other, 'distance_m': e.distance_m, 'speed_kmh': e.speed_kmh, 'zone': e.zone, 'lat': e.lat, 'lon': e.lon,
+            'level': e.level, 'source': e.source, 'note': e.note, 'reviewed': e.reviewed, 'action': e.action}
+
+
+MNP_COL = {'at': MNF_COL['at'], 'vehicle': ('vehicle', 'machine', 'unit', 'asset', 'truck', 'equipment', 'vehicle_id'),
+           'vehicle_class': ('class', 'type', 'vehicle_type', 'category'), 'other': ('person', 'tag', 'other', 'worker', 'pedestrian', 'target', 'object'),
+           'party': ('party', 'other_type', 'target_type', 'object_type'), 'distance_m': ('distance', 'dist', 'range', 'separation', 'distance_m'),
+           'speed_kmh': ('speed', 'velocity', 'speed_kmh'), 'zone': ('zone', 'area', 'location', 'road', 'pit'), 'level': ('level', 'severity', 'alarm', 'alert'),
+           'lat': ('lat', 'latitude'), 'lon': ('lon', 'lng', 'long', 'longitude')}
+
+
+def _mnp_parse_csv(text):
+    import csv, io
+    lines = [l for l in (text or '').splitlines() if l.strip()][:20001]
+    if len(lines) < 2:
+        return [], {}, 0
+    dialect = csv.Sniffer().sniff(lines[0], delimiters=',;\t|') if any(c in lines[0] for c in ',;\t|') else csv.excel
+    rd = list(csv.reader(io.StringIO('\n'.join(lines)), dialect))
+    head = [_mn_norm(h).replace(' ', '_') for h in rd[0]]
+    cols = {}
+    for k, names in MNP_COL.items():
+        for i, h in enumerate(head):
+            if (h in names or any(h.startswith(n) for n in names)) and i not in cols.values():
+                cols[k] = i
+                break
+    items, bad = [], 0
+    for r in rd[1:]:
+        get = lambda k: (r[cols[k]].strip() if k in cols and cols[k] < len(r) else '')
+        items.append({k: get(k) for k in MNP_COL})
+    return items, {'header': rd[0], 'columns': cols}, bad
+
+
+def _mnp_ingest(cid, items, source, device=None, user_id=None, dry=False):
+    now = datetime.utcnow()
+    rules = _mnp_rules(cid)
+    since = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    room = max(0, MN_PROX_DAY_CAP - MnProxEvent.query.filter(MnProxEvent.company_id == cid, MnProxEvent.created_at >= since).count())
+    rows, bad, skipped = [], 0, 0
+    for x in items:
+        try:
+            at = _mnf_parse_time(x.get('at') or x.get('time') or x.get('timestamp')) or (now if source == 'manual' else None)
+            veh = _rc_text(str(x.get('vehicle') or ''), 80)
+            if at is None or not veh:
+                raise ValueError
+            num = lambda v: (None if v in (None, '') else float(str(v).replace(',', '.')))
+            dist, spd = num(x.get('distance_m') if x.get('distance_m') is not None else x.get('distance')), num(x.get('speed_kmh') if x.get('speed_kmh') is not None else x.get('speed'))
+            lat, lon = num(x.get('lat')), num(x.get('lon'))
+            if dist is not None and not (0 <= dist <= 5000):
+                raise ValueError
+            if lat is not None and not (-90 <= lat <= 90) or lon is not None and not (-180 <= lon <= 180):
+                lat = lon = None
+            if at > now + timedelta(minutes=10) or at < now - timedelta(days=MN_FEED_MAX_AGE_DAYS * 3):
+                skipped += 1
+                continue
+            cls = _mnp_class(x.get('vehicle_class') or veh)
+            party = 'vehicle' if str(x.get('party') or '').lower().startswith(('veh', 'machine', 'truck')) else 'person'
+            rows.append(dict(at=at, vehicle=veh, vehicle_class=cls, party=party, other=_rc_text(str(x.get('other') or ''), 80) or None,
+                             distance_m=dist, speed_kmh=spd, zone=_rc_text(str(x.get('zone') or ''), 120) or None, lat=lat, lon=lon,
+                             level=_mnp_level(rules, cls, dist, spd, x.get('level')), note=_rc_text(str(x.get('note') or ''), 500) or None))
+        except (TypeError, ValueError, AttributeError):
+            bad += 1
+    # duplicates: same vehicle, other party and time
+    keyset = set()
+    if rows:
+        lo, hi = min(r['at'] for r in rows), max(r['at'] for r in rows)
+        keyset = {(e.vehicle, e.other or '', e.at.replace(microsecond=0)) for e in MnProxEvent.query.filter(
+            MnProxEvent.company_id == cid, MnProxEvent.at >= lo, MnProxEvent.at <= hi).all()}
+    keep = []
+    for r in rows:
+        k = (r['vehicle'], r['other'] or '', r['at'].replace(microsecond=0))
+        if k in keyset or len(keep) >= room:
+            skipped += 1
+            continue
+        keyset.add(k)
+        keep.append(r)
+    levels = {lv: sum(1 for r in keep if r['level'] == lv) for lv in ('critical', 'warning', 'info')}
+    if dry:
+        return {'ok': len(keep), 'skipped': skipped, 'bad': bad, 'levels': levels, 'sample': [{**r, 'at': _in_iso(r['at'])} for r in keep[:5]]}
+    made = []
+    for r in keep:
+        e = MnProxEvent(company_id=cid, device_id=device.id if device else None, source=source, created_by=user_id, **r)
+        db.session.add(e)
+        made.append(e)
+    if device is not None:
+        device.last_seen = now
+    db.session.add(MnFeedLog(company_id=cid, device_id=device.id if device else None, source=source if source != 'manual' else 'upload',
+                             rows_ok=len(keep), rows_skipped=skipped, rows_bad=bad, message=f'proximity events: {levels["critical"]} critical'))
+    db.session.commit()
+    _mnp_alert(cid, [e for e in made if e.level == 'critical'], user_id)
+    return {'ok': len(keep), 'skipped': skipped, 'bad': bad, 'levels': levels}
+
+
+def _mnp_alert(cid, crit, user_id=None):
+    """Critical events: supervisors told, at most once per vehicle per 10 minutes."""
+    told = set()
+    for e in sorted(crit, key=lambda x: x.at):
+        if e.vehicle in told:
+            continue
+        before = MnProxEvent.query.filter(MnProxEvent.company_id == cid, MnProxEvent.vehicle == e.vehicle, MnProxEvent.level == 'critical',
+                                          MnProxEvent.id != e.id, MnProxEvent.at >= e.at - MN_PROX_ALERT_GAP, MnProxEvent.at <= e.at).first()
+        if before:
+            continue
+        told.add(e.vehicle)
+        who = 'a person' if e.party == 'person' else 'another vehicle'
+        try:
+            _in_notify([(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(cid, user_id)],
+                       f'Critical proximity: {e.vehicle} within {e.distance_m:g} m of {who}'[:200] if e.distance_m is not None else f'Critical proximity: {e.vehicle}',
+                       f'{MN_VEH_CLASSES.get(e.vehicle_class, "")} {e.vehicle}{" at " + e.zone if e.zone else ""}, {e.at:%d %b %H:%M} UTC'
+                       f'{f", {e.speed_kmh:g} km/h" if e.speed_kmh is not None else ""}. Stop, check the people are safe, review the event.',
+                       '/hse-management/industry/mining?tab=proximity', 'critical', email=True)
+        except Exception as ex:
+            logger.warning(f'proximity alert: {ex}')
+
+
+@app.route('/api/mining/proximity', methods=['GET'])
+@jwt_required
+@limiter.limit('60 per minute')
+def mnp_summary_route():
+    import collections as _col
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    try:
+        days = max(1, min(180, int(request.args.get('days') or 30)))
+    except ValueError:
+        days = 30
+    now = datetime.utcnow()
+    since = now - timedelta(days=days)
+    ev = MnProxEvent.query.filter(MnProxEvent.company_id == user.company_id, MnProxEvent.at >= since).order_by(MnProxEvent.at.desc()).limit(20000).all()
+    per_day = {}
+    d0 = since.date()
+    for i in range(days + 1):
+        k = (d0 + timedelta(days=i)).isoformat()
+        per_day[k] = {'day': k, 'critical': 0, 'warning': 0}
+    hours = [{'hour': h, 'critical': 0, 'warning': 0} for h in range(24)]
+    veh, zones = _col.Counter(), _col.Counter()
+    vcrit = _col.Counter()
+    for e in ev:
+        if e.level not in ('critical', 'warning'):
+            continue
+        k = e.at.date().isoformat()
+        if k in per_day:
+            per_day[k][e.level] += 1
+        hours[e.at.hour][e.level] += 1
+        veh[e.vehicle] += 1
+        if e.level == 'critical':
+            vcrit[e.vehicle] += 1
+        if e.zone:
+            zones[e.zone] += 1
+    crit = [e for e in ev if e.level == 'critical']
+    return jsonify({'success': True, 'data': {
+        'days': days, 'totals': {'events': sum(1 for e in ev if e.level != 'info'), 'critical': len(crit), 'warning': sum(1 for e in ev if e.level == 'warning'),
+                                 'person': sum(1 for e in ev if e.party == 'person' and e.level != 'info'), 'unreviewed_critical': sum(1 for e in crit if not e.reviewed)},
+        'per_day': list(per_day.values()), 'by_hour': hours,
+        'vehicles': [{'vehicle': v, 'events': n, 'critical': vcrit.get(v, 0)} for v, n in veh.most_common(10)],
+        'zones': [{'zone': z, 'events': n} for z, n in zones.most_common(10)],
+        'events': [_mnp_event_dict(e) for e in ev if e.level != 'info'][:300],
+        'rules': list(_mnp_rules(user.company_id).values()), 'classes': MN_VEH_CLASSES, 'can_manage': bool(_rc_staff(user)),
+        'note': 'Distances are your company rules (typical start values until you set your own). Events come from your proximity / collision-avoidance '
+                'system or are logged by supervisors; this does not replace the system in the vehicle.'}}), 200
+
+
+@app.route('/api/mining/proximity/events', methods=['POST'])
+@app.route('/api/mining/proximity/events/<int:eid>', methods=['PUT'])
+@jwt_required
+@limiter.limit('60 per minute')
+def mnp_event_route(eid=None):
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Supervisors and safety staff only.'}), 403
+    d = _in_body()
+    if eid is None:
+        res = _mnp_ingest(user.company_id, [d], 'manual', user_id=user.id)
+        if not res['ok']:
+            return jsonify({'success': False, 'error': 'Give at least the vehicle (and the distance if known).'}), 400
+        e = MnProxEvent.query.filter_by(company_id=user.company_id, created_by=user.id).order_by(MnProxEvent.id.desc()).first()
+        return jsonify({'success': True, 'data': _mnp_event_dict(e)}), 201
+    e = db.session.get(MnProxEvent, eid)
+    if not e or e.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Event not found.'}), 404
+    if 'action' in d:
+        e.action = _rc_text(d.get('action'), 500) or None
+    if 'reviewed' in d:
+        if d['reviewed'] and e.level == 'critical' and not (e.action or '').strip():
+            return jsonify({'success': False, 'error': 'Write what was done before closing a critical event.'}), 400
+        e.reviewed = bool(d['reviewed'])
+        e.reviewed_by = user.id if e.reviewed else None
+    db.session.commit()
+    return jsonify({'success': True, 'data': _mnp_event_dict(e)}), 200
+
+
+@app.route('/api/mining/proximity/rules', methods=['PUT'])
+@jwt_required
+@limiter.limit('30 per minute')
+def mnp_rules_route():
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Safety staff only.'}), 403
+    rows = (_in_body().get('rules') or [])[:20]
+    for x in rows:
+        k = x.get('class')
+        if k not in MN_VEH_CLASSES:
+            continue
+        try:
+            w, c = float(x.get('warn_m')), float(x.get('critical_m'))
+            s_ = float(x['speed_kmh']) if x.get('speed_kmh') not in (None, '') else None
+        except (TypeError, ValueError):
+            return jsonify({'success': False, 'error': 'Distances must be numbers.'}), 400
+        if not (0 < c < w <= 1000):
+            return jsonify({'success': False, 'error': f'{MN_VEH_CLASSES[k]}: the critical distance must be smaller than the warning distance.'}), 400
+        r = MnProxRule.query.filter_by(company_id=user.company_id, vehicle_class=k).first() or MnProxRule(company_id=user.company_id, vehicle_class=k)
+        r.warn_m, r.critical_m, r.speed_kmh, r.updated_by, r.updated_at = w, c, s_, user.id, datetime.utcnow()
+        db.session.add(r)
+    db.session.commit()
+    return jsonify({'success': True, 'data': list(_mnp_rules(user.company_id).values())}), 200
+
+
+@app.route('/api/mining/proximity/upload', methods=['POST'])
+@jwt_required
+@limiter.limit('20 per minute')
+def mnp_upload_route():
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Safety staff only.'}), 403
+    f = request.files.get('file')
+    if f:
+        blob = f.read(MN_FEED_MAX_BYTES * 4 + 1)
+        if len(blob) > MN_FEED_MAX_BYTES * 4:
+            return jsonify({'success': False, 'error': 'File larger than 2 MB: split it.'}), 413
+        text = blob.decode('utf-8-sig', 'replace')
+        form = request.form
+    else:
+        form = request.get_json(silent=True) or {}
+        text = str(form.get('text') or '')[:MN_FEED_MAX_BYTES * 4]
+    items, cols, _b = _mnp_parse_csv(text)
+    if not items:
+        return jsonify({'success': False, 'error': 'No events found: the file needs a header row (time, vehicle, distance ...).'}), 400
+    if 'vehicle' not in cols.get('columns', {}) or 'at' not in cols.get('columns', {}):
+        return jsonify({'success': False, 'error': 'Columns for the time and the vehicle were not found in the header.', 'columns': cols}), 400
+    dry = str(form.get('dry_run') or '') in ('1', 'true')
+    res = _mnp_ingest(user.company_id, items, 'upload', user_id=user.id, dry=dry)
+    return jsonify({'success': True, 'dry_run': dry, 'columns': cols, **res}), 200 if dry else 201
+
+
+@app.route('/api/mining/proximity/push', methods=['POST'])
+@limiter.limit('120 per minute', key_func=_mnf_device_key)
+@limiter.limit('600 per minute')
+def mnp_push_route():
+    """Proximity / collision-avoidance systems: header X-Device-Key (from Device feeds), JSON {"events": [...]} or CSV with a header."""
+    key = request.headers.get('X-Device-Key', '')
+    d = MnDevice.query.filter_by(key_hash=_mnf_hash(key)).first() if key.startswith('mnd_') and len(key) <= 80 else None
+    if not d or not d.active:
+        return jsonify({'success': False, 'error': 'Device key missing or not valid.'}), 401
+    if (request.content_length or 0) > MN_FEED_MAX_BYTES:
+        return jsonify({'success': False, 'error': 'Too large: up to 512 KB per request.'}), 413
+    raw = request.get_data(cache=False, as_text=True)[:MN_FEED_MAX_BYTES]
+    try:
+        if raw.lstrip()[:1] in '[{':
+            obj = json.loads(raw)
+            items = obj.get('events') if isinstance(obj, dict) else obj
+            items = items if isinstance(items, list) else [obj]
+        else:
+            items, _c, _b = _mnp_parse_csv(raw)
+    except ValueError:
+        return jsonify({'success': False, 'error': 'Send JSON or CSV.'}), 400
+    if len(items) > MN_FEED_MAX_ROWS:
+        return jsonify({'success': False, 'error': f'Up to {MN_FEED_MAX_ROWS} events per request.'}), 413
+    res = _mnp_ingest(d.company_id, [x for x in items if isinstance(x, dict)], 'push', device=d)
+    return jsonify({'success': True, 'stored': res['ok'], 'skipped': res['skipped'], 'bad': res['bad'], 'levels': res['levels']}), 200
 
 
 # =====================================================================================================
