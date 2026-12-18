@@ -10105,7 +10105,7 @@ def get_user_sessions_profile():
         for session in sessions:
             session_dict = {
                 'id': session.id,
-                'device_info': session.device_info or session.user_agent or 'Unknown Device',
+                'device_info': getattr(session, 'device_info', None) or session.user_agent or 'Unknown Device',
                 'ip_address': session.ip_address,
                 'location': session.location or 'Unknown',
                 'is_active': session.is_active,
@@ -10121,7 +10121,7 @@ def get_user_sessions_profile():
         }), 200
         
     except Exception as e:
-        app.logger.error(f"Error getting user sessions: {e}")
+        app.logger.error(f"Error getting user sessions: {e}", exc_info=True)
         return jsonify({'success': False, 'error': 'Request failed. Please try again.'}), 500
 
 
@@ -12593,6 +12593,16 @@ def resend_verification():
 
 
 # Dashboard statistics endpoint
+def _api_calls_bump(user):
+    """Count one API call on the real DB row; request.user can be the read-only Redis cache object."""
+    try:
+        row = user if isinstance(user, User) else db.session.get(User, getattr(user, 'id', None))
+        if row is not None:
+            row.monthly_api_calls_used = (row.monthly_api_calls_used or 0) + 1
+    except Exception as e:
+        logger.warning(f"api call count skipped: {e}")
+
+
 @app.route('/api/dashboard/stats', methods=['GET', 'OPTIONS'])
 @jwt_required
 def dashboard_stats():
@@ -12702,7 +12712,7 @@ def dashboard_stats():
             }
         
         # Update API usage
-        user.monthly_api_calls_used += 1
+        _api_calls_bump(user)
         db.session.commit()
         
         return jsonify({
@@ -12968,7 +12978,7 @@ def analyze_document():
                 db.session.add(incident)
             
             # Update usage
-            user.monthly_api_calls_used += 1
+            _api_calls_bump(user)
             user.monthly_uploads_used += 1
             db.session.commit()
             
@@ -13041,7 +13051,7 @@ def analyze_document():
             db.session.add(document)
             
             # Still update usage even if failed
-            user.monthly_api_calls_used += 1
+            _api_calls_bump(user)
             user.monthly_uploads_used += 1
             db.session.commit()
             
@@ -13351,7 +13361,7 @@ def analyze_documents_multi():
             db.session.add(notification)
         
         # Update usage
-        user.monthly_api_calls_used += 1
+        _api_calls_bump(user)
         user.monthly_uploads_used += processed_count + failed_count  # Count all attempted uploads
         
         # Log batch analysis
@@ -14032,7 +14042,7 @@ def ai_documents_generate():
         db.session.add(ai_request)
         
         # Update usage
-        user.monthly_api_calls_used += 1
+        _api_calls_bump(user)
         user.monthly_ai_requests_used += 1
         db.session.commit()
         
@@ -14074,7 +14084,7 @@ def ai_documents_history():
             .paginate(page=page, per_page=per_page, error_out=False)
         
         # Update API usage
-        user.monthly_api_calls_used += 1
+        _api_calls_bump(user)
         db.session.commit()
         
         return jsonify({
@@ -14134,7 +14144,7 @@ def ai_insights(module):
         insights = generate_module_insights(module, recent_incidents, recent_documents, user.id)
         
         # Update usage
-        user.monthly_api_calls_used += 1
+        _api_calls_bump(user)
         user.monthly_ai_requests_used += 1
         db.session.commit()
         
@@ -14165,7 +14175,7 @@ def monitoring_alerts():
             .limit(50).all()
         
         # Update API usage
-        user.monthly_api_calls_used += 1
+        _api_calls_bump(user)
         db.session.commit()
         
         return jsonify({
@@ -14202,7 +14212,7 @@ def monitoring_cameras():
         cameras = CameraFeed.query.filter_by(user_id=user.id).all()
         
         # Update API usage
-        user.monthly_api_calls_used += 1
+        _api_calls_bump(user)
         db.session.commit()
         
         return jsonify({
@@ -14246,7 +14256,7 @@ def list_files():
             .paginate(page=page, per_page=per_page, error_out=False)
         
         # Update API usage
-        user.monthly_api_calls_used += 1
+        _api_calls_bump(user)
         db.session.commit()
         
         return jsonify({
@@ -14302,7 +14312,7 @@ def modules_hospital():
         avg_response_time = "2.5 hours"  # This would be calculated from actual data
         
         # Update API usage
-        user.monthly_api_calls_used += 1
+        _api_calls_bump(user)
         db.session.commit()
         
         return jsonify({
@@ -14349,7 +14359,7 @@ def modules_hse():
         ).count()
         
         # Update API usage
-        user.monthly_api_calls_used += 1
+        _api_calls_bump(user)
         db.session.commit()
         
         return jsonify({
@@ -14383,7 +14393,7 @@ def employee_tasks():
             .all()
         
         # Update API usage
-        user.monthly_api_calls_used += 1
+        _api_calls_bump(user)
         db.session.commit()
         
         return jsonify({
@@ -14429,7 +14439,7 @@ def templates():
         templates = query.all()
         
         # Update API usage
-        user.monthly_api_calls_used += 1
+        _api_calls_bump(user)
         db.session.commit()
         
         return jsonify({
@@ -14461,7 +14471,7 @@ def workflow():
         workflows = Workflow.query.filter_by(owner_id=user.id).all()
         
         # Update API usage
-        user.monthly_api_calls_used += 1
+        _api_calls_bump(user)
         db.session.commit()
         
         return jsonify({
@@ -154806,10 +154816,10 @@ def _sec_elevated(field, value):
 
 
 def _sec_ip():
-    """Client IP behind Railway's proxy: the right-most X-Forwarded-For hop is the one the proxy added (cannot be forged)."""
+    """Client IP behind Railway's edge (shared resolver in extensions.client_ip: X-Real-IP, then right-most non-edge XFF hop)."""
     try:
-        xff = [p.strip() for p in (request.headers.get('X-Forwarded-For') or '').split(',') if p.strip()]
-        return (xff[-1] if xff else request.remote_addr or 'unknown')[:64]
+        from extensions import client_ip as _ext_client_ip
+        return (_ext_client_ip() or 'unknown')[:64]
     except Exception:
         return 'unknown'
 
