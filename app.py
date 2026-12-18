@@ -173765,7 +173765,7 @@ def _cn_exc_apply(x, data):
     x.atmosphere_risk = bool(data.get('atmosphere_risk'))
 
 
-def _cn_last_checks(ids):
+def _cn_exc_last_checks(ids):
     out = {}
     for c in CnExcavationCheck.query.filter(CnExcavationCheck.excavation_id.in_(ids or [0])).order_by(CnExcavationCheck.checked_at).all():
         out[c.excavation_id] = c
@@ -173785,7 +173785,7 @@ def cn_excavations():
         if request.args.get('all') != '1':
             q = q.filter(CnExcavation.status == 'open')
         rows = q.order_by(CnExcavation.created_at.desc()).limit(500).all()
-        last = _cn_last_checks([x.id for x in rows])
+        last = _cn_exc_last_checks([x.id for x in rows])
         names = _in_names([c.checked_by for c in last.values()])
         return jsonify({'success': True, 'can_manage': _rc_staff(user), 'data': [_cn_exc_dict(x, last.get(x.id), names, now) for x in rows],
                         'soils': CN_SOILS, 'protections': CN_PROTECT, 'egress': CN_EGRESS, 'check_items': [{'key': k, 'text': t} for k, t in CN_CHECK_ITEMS],
@@ -173839,7 +173839,7 @@ def cn_excavation_one(xid):
         db.session.commit()
     else:
         return jsonify({'success': False, 'error': 'Unknown action.'}), 400
-    last = _cn_last_checks([x.id]).get(x.id)
+    last = _cn_exc_last_checks([x.id]).get(x.id)
     return jsonify({'success': True, 'data': _cn_exc_dict(x, last, _in_names([last.checked_by] if last else []), now)}), 200
 
 
