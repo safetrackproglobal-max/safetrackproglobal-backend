@@ -144,3 +144,30 @@ def lookup(ip):
         parts.append('Hosting / VPN network')
     out['label'] = ' · '.join(parts)[:200]
     return out
+
+
+# ---------------------------------------------------------------- country distance (impossible travel)
+# geo/country_centroids.json: label points of countries from Natural Earth (public domain), [lat, lon] per ISO code.
+_CENTROIDS = {}
+
+
+def centroid(cc):
+    if not _CENTROIDS:
+        try:
+            import json
+            with open(os.path.join(_DIR, 'country_centroids.json'), encoding='utf-8') as f:
+                _CENTROIDS.update(json.load(f))
+        except Exception:  # noqa
+            _CENTROIDS['_'] = None
+    return _CENTROIDS.get((cc or '').upper())
+
+
+def country_km(cc1, cc2):
+    """Great-circle km between two countries' centre points, or None if unknown."""
+    import math
+    a, b = centroid(cc1), centroid(cc2)
+    if not a or not b:
+        return None
+    la1, lo1, la2, lo2 = map(math.radians, (a[0], a[1], b[0], b[1]))
+    h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
+    return round(2 * 6371 * math.asin(min(1.0, math.sqrt(h))))

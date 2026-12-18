@@ -180104,7 +180104,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -204818,6 +204818,420 @@ def _lg_trace_view(*a, **kw):
 
 if _lg_trace_orig is not None:
     app.view_functions['pi_trace_route'] = _lg_trace_view
+
+
+
+# ============================================================================
+# SIGN-IN SIGNALS (2026-12-18): new devices, impossible travel, VPN code for admins
+#   * device id: random id the browser keeps (no fingerprinting); new device -> event + e-mail
+#   * impossible travel: two sign-ins in far-apart countries faster than a flight (VPN hops excluded)
+#   * admins (company + platform) signing in through a hosting / VPN network the account has not
+#     used: authenticator users get their normal code, others get a 6-digit e-mail code
+# ============================================================================
+import re as _sx_re
+import secrets as _sx_secrets
+
+SX_TRAVEL_MIN_KM = 500
+SX_TRAVEL_MAX_KMH = 900          # faster than an airliner between country centres = impossible
+SX_CODE_TTL = timedelta(minutes=10)
+SX_CODE_TRIES = 5
+SX_CODES_PER_15MIN = 3
+SX_DEVICE_RE = _sx_re.compile(r'^[A-Za-z0-9-]{16,64}$')
+
+
+class KnownDevice(db.Model):
+    __tablename__ = 'known_devices'
+    __table_args__ = (db.UniqueConstraint('user_id', 'device_key', name='uq_known_device'), {'extend_existing': True})
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True)
+    device_key = db.Column(db.String(64), nullable=False)
+    label = db.Column(db.String(120))
+    first_seen = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    last_seen = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    last_ip = db.Column(db.String(64))
+    last_country = db.Column(db.String(60))
+    sign_ins = db.Column(db.Integer, nullable=False, default=1)
+
+
+class KnownNetwork(db.Model):
+    __tablename__ = 'known_networks'
+    __table_args__ = (db.UniqueConstraint('user_id', 'asn', name='uq_known_network'), {'extend_existing': True})
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True)
+    asn = db.Column(db.Integer, nullable=False)
+    org = db.Column(db.String(120))
+    kind = db.Column(db.String(10))
+    source = db.Column(db.String(20), nullable=False, default='sign_in')
+    first_seen = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    last_seen = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class SigninChallenge(db.Model):
+    __tablename__ = 'signin_challenges'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True)
+    code_hash = db.Column(db.String(64), nullable=False)
+    ip = db.Column(db.String(64))
+    asn = db.Column(db.Integer)
+    org = db.Column(db.String(120))
+    country = db.Column(db.String(60))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    attempts = db.Column(db.Integer, nullable=False, default=0)
+    used_at = db.Column(db.DateTime)
+
+
+def _sx_hmac(v):
+    return _lg_hmac.new(str(app.config.get('SECRET_KEY') or 'st').encode(), str(v).encode(), _lg_hashlib.sha256).hexdigest()
+
+
+def _sx_device_id():
+    try:
+        d = request.get_json(silent=True) or {}
+        v = str(d.get('device_id') or '') if isinstance(d, dict) else ''
+    except Exception:  # noqa
+        v = ''
+    v = v or (request.headers.get('X-Device-Id') or '')
+    return v if SX_DEVICE_RE.match(v) else None
+
+
+def _sx_device_label(ua):
+    ua = ua or ''
+    os_ = next((n for k, n in (('Windows', 'Windows'), ('Android', 'Android'), ('iPhone', 'iPhone'), ('iPad', 'iPad'), ('Mac OS X', 'Mac'),
+                                ('Macintosh', 'Mac'), ('CrOS', 'Chromebook'), ('Linux', 'Linux')) if k in ua), 'Unknown system')
+    br = next((n for k, n in (('Edg/', 'Edge'), ('OPR/', 'Opera'), ('SamsungBrowser', 'Samsung Internet'), ('Firefox/', 'Firefox'),
+                                ('Chrome/', 'Chrome'), ('Safari/', 'Safari')) if k in ua), 'browser')
+    return f'{br} on {os_}'[:120]
+
+
+def _sx_is_admin(u):
+    return bool(getattr(u, 'is_super_admin', False) or getattr(u, 'is_platform_owner', False) or getattr(u, 'is_system_team', False)
+                or (getattr(u, 'user_type', '') or '') in ('admin', 'company_admin', 'super_admin'))
+
+
+def _sx_has_totp(u):
+    return bool(getattr(u, 'mfa_enabled', False) and getattr(u, 'mfa_secret', None))
+
+
+def _sx_known_asns(user):
+    asns = set()
+    try:
+        asns |= {r[0] for r in db.session.query(KnownNetwork.asn).filter(KnownNetwork.user_id == user.id).all()}
+    except Exception:  # noqa
+        db.session.rollback()
+    for ip in _lg_known_ips(user):
+        a = _ipi_info(ip).get('asn')
+        if a:
+            asns.add(a)
+    return asns
+
+
+def _sx_mask_email(e):
+    name, _, dom = (e or '').partition('@')
+    return f'{name[:1]}***@{dom}'
+
+
+def _sx_send(user, subject, lines):
+    try:
+        html = f'<p>Hello {_dm_html.escape(user.name or "")},</p>' + ''.join(f'<p>{l}</p>' for l in lines) + \
+               '<p>SafeTrack Pro support: info@safetrackproglobal.com</p>'
+        send_email(to=user.email, subject=subject, body=html, category='security')
+    except Exception as e:  # noqa
+        logger.warning(f"sign-in e-mail not sent: {e}")
+
+
+# ---------------------------------------------------------------- after every successful sign-in
+def _sx_after_signin(user, via):
+    """Record network + device, detect new device and impossible travel. Never raises."""
+    try:
+        now = datetime.utcnow()
+        ip = _sec_ip()
+        info = _ipi_info(ip)
+        ua = request.headers.get('User-Agent') or ''
+        site = 'https://www.safetrackproglobal.com'
+        where = info.get('country') or 'an unknown location'
+        # network
+        if info.get('asn') and info.get('kind') != 'private':
+            n = KnownNetwork.query.filter_by(user_id=user.id, asn=info['asn']).first()
+            if n:
+                n.last_seen = now
+            else:
+                db.session.add(KnownNetwork(user_id=user.id, asn=info['asn'], org=(info.get('org') or '')[:120] or None, kind=info.get('kind'),
+                                            source='sign_in', first_seen=now, last_seen=now))
+        # impossible travel against the previous successful sign-in
+        travel = None
+        cutoff = request.environ.get('sx.t0') or now
+        prev = LoginAttempt.query.filter(LoginAttempt.user_id == user.id, LoginAttempt.success.is_(True), LoginAttempt.timestamp < cutoff,
+                                         or_(LoginAttempt.failure_reason.is_(None), LoginAttempt.failure_reason != 'password_ok_mfa_pending')
+                                         ).order_by(LoginAttempt.timestamp.desc()).first()
+        if prev and prev.ip_address and prev.ip_address != ip:
+            pi = _ipi_info(prev.ip_address)
+            if (pi.get('cc') and info.get('cc') and pi['cc'] != info['cc'] and pi.get('kind') == 'isp' and info.get('kind') == 'isp'):
+                km = _ipi.country_km(pi['cc'], info['cc'])
+                hours = max((now - prev.timestamp).total_seconds() / 3600, 0.05)
+                if km and km >= SX_TRAVEL_MIN_KM and km / hours > SX_TRAVEL_MAX_KMH:
+                    travel = {'from': pi.get('country'), 'to': info.get('country'), 'km': km, 'hours': round(hours, 1), 'from_ip': prev.ip_address}
+        # device
+        dev_id = _sx_device_id()
+        new_device = None
+        if dev_id:
+            key = _sx_hmac('dev:' + dev_id)
+            d = KnownDevice.query.filter_by(user_id=user.id, device_key=key).first()
+            if d:
+                d.last_seen, d.last_ip, d.last_country, d.sign_ins = now, ip, info.get('country'), (d.sign_ins or 0) + 1
+            else:
+                had_any = db.session.query(KnownDevice.id).filter(KnownDevice.user_id == user.id).first() is not None
+                label = _sx_device_label(ua)
+                db.session.add(KnownDevice(user_id=user.id, device_key=key, label=label, first_seen=now, last_seen=now, last_ip=ip,
+                                           last_country=info.get('country'), sign_ins=1))
+                if had_any:      # the first device recorded for an account is enrolled quietly
+                    new_device = label
+        db.session.commit()
+        if travel:
+            _sec_record('impossible_travel', 'high',
+                        f'{user.email}: signed in from {travel["to"]} {travel["hours"]} h after {travel["from"]} (about {travel["km"]} km)',
+                        dict(travel, via=via, device=new_device or _sx_device_label(ua)), user_id=user.id)
+        if new_device:
+            _sec_record('new_device_login', 'medium' if info.get('kind') == 'hosting' else 'low',
+                        f'{user.email}: first sign-in from {new_device} in {where}' + (' through a hosting / VPN network' if info.get('kind') == 'hosting' else ''),
+                        {'device': new_device, 'country': info.get('country'), 'kind': info.get('kind'), 'via': via}, user_id=user.id)
+        if travel or new_device:
+            when_txt = now.strftime('%d %b %Y %H:%M UTC')
+            lines = [f'Your SafeTrack Pro account was just signed in from <b>{_dm_html.escape(new_device or _sx_device_label(ua))}</b> in '
+                     f'<b>{_dm_html.escape(where)}</b> ({when_txt}).']
+            if travel:
+                lines.append(f'Your previous sign-in was from {_dm_html.escape(travel["from"] or "another country")} only {travel["hours"]} hours earlier, '
+                             f'which is further than anyone could travel in that time.')
+            lines.append('If this was you, there is nothing to do.')
+            lines.append(f'If it was not you, <a href="{site}/forgot-password">reset your password</a> now and turn on two-step sign-in in your profile. '
+                         f'Resetting the password signs the other person out.')
+            _sx_send(user, 'Sign-in from an unusual place' if travel else 'New sign-in to your SafeTrack Pro account', lines)
+    except Exception as e:  # noqa
+        db.session.rollback()
+        logger.warning(f"sign-in signals skipped: {e}")
+
+
+def _sx_signed_in_user(resp):
+    """The user a 200 sign-in response issued a full token for, else None."""
+    if resp.status_code != 200:
+        return None
+    b = resp.get_json(silent=True) or {}
+    if not isinstance(b, dict) or b.get('mfa_required') or b.get('stage') == 'needs_consent':
+        return None
+    if not (b.get('access_token') or b.get('token')):
+        return None
+    uid = (b.get('user') or {}).get('id') if isinstance(b.get('user'), dict) else None
+    try:
+        return db.session.get(User, int(uid)) if uid else None
+    except Exception:  # noqa
+        return None
+
+
+# ---------------------------------------------------------------- VPN rule for admins (inside the sign-in guard)
+def _sx_vpn_gate(email, password, ip, info):
+    """For admins signing in through an unfamiliar hosting / VPN network without an authenticator app:
+    return the e-mail code challenge response, else None (normal sign-in continues)."""
+    if info.get('kind') != 'hosting':
+        return None
+    user = User.query.filter(func.lower(User.email) == email).first()
+    if not user or not _sx_is_admin(user) or user.is_active is False or _sx_has_totp(user):
+        return None
+    if not check_password_hash(user.password_hash or '', password):
+        return None                       # wrong password: the normal flow answers and counts it
+    if info.get('asn') and info['asn'] in _sx_known_asns(user):
+        return None
+    if ip in _lg_known_ips(user):
+        return None
+    now = datetime.utcnow()
+    recent = SigninChallenge.query.filter(SigninChallenge.user_id == user.id, SigninChallenge.created_at >= now - timedelta(minutes=15)).count()
+    if recent >= SX_CODES_PER_15MIN:
+        return jsonify({'success': False, 'code': 'VPN_CODE_LIMIT',
+                        'error': 'Too many sign-in codes requested. Wait 15 minutes, or turn off your VPN and sign in.'}), 429
+    code = f'{_sx_secrets.randbelow(1000000):06d}'
+    ch = SigninChallenge(user_id=user.id, code_hash=_sx_hmac(f'code:{code}'), ip=ip, asn=info.get('asn'), org=(info.get('org') or '')[:120] or None,
+                         country=info.get('country'), created_at=now, expires_at=now + SX_CODE_TTL, attempts=0)
+    db.session.add(ch)
+    db.session.flush()
+    token = create_access_token(identity=str(user.id), additional_claims={'user_id': user.id, 'purpose': 'vpn_email', 'cid': ch.id},
+                                expires_delta=SX_CODE_TTL)     # before the e-mail: if this fails, no useless code is sent
+    if not isinstance(token, str) or not token:
+        raise RuntimeError('sign-in code token could not be created')
+    db.session.commit()
+    _sx_send(user, f'{code} is your SafeTrack Pro sign-in code', [
+        f'Your sign-in code is <b style="font-size:20px;letter-spacing:3px">{code}</b> (valid for 10 minutes).',
+        f'We ask for it because this administrator account is signing in through a VPN or hosting network '
+        f'({_dm_html.escape(info.get("org") or "unknown network")}, {_dm_html.escape(info.get("country") or "unknown country")}) it has not used before.',
+        'If you did not try to sign in, someone knows your password: reset it now and turn on two-step sign-in.'])
+    _sec_record('vpn_signin_challenge', 'medium', f'{user.email}: e-mail code required for sign-in through {info.get("org") or "a hosting network"} '
+                f'({info.get("country") or "?"})', {'challenge_id': ch.id}, user_id=user.id)
+    return jsonify({'success': True, 'stage': 'needs_mfa', 'mfa_required': True, 'mfa_method': 'email', 'mfa_token': token, 'user_id': user.id,
+                    'message': f'You are signing in through a VPN or hosting network this administrator account has not used before. '
+                               f'We sent a 6-digit code to {_sx_mask_email(user.email)}. If it does not arrive, turn off the VPN and sign in again.'}), 200
+
+
+_sx_login_before = app.view_functions.get('login')
+
+
+def _sx_login_view(*a, **kw):
+    request.environ['sx.t0'] = datetime.utcnow()
+    if request.method != 'OPTIONS':
+        try:
+            data = request.get_json(silent=True) or {}
+            email = str(data.get('email', '') if isinstance(data, dict) else '').lower().strip()[:254]
+            pw = str(data.get('password', '') if isinstance(data, dict) else '')
+            if email and pw:
+                ip = _sec_ip()
+                info = _ipi_info(ip)
+                g = LoginGuard.query.filter_by(email_key=_lg_key(email)).first()
+                locked = bool(g and g.locked_until and g.locked_until > datetime.utcnow())
+                if not locked:
+                    gate = _sx_vpn_gate(email, pw, ip, info)
+                    if gate is not None:
+                        return gate
+        except Exception as e:  # noqa: never block a normal sign-in on this check
+            db.session.rollback()
+            logger.warning(f"vpn gate skipped: {e}")
+    resp = app.make_response(_sx_login_before(*a, **kw))
+    u = _sx_signed_in_user(resp)
+    if u is not None:
+        _sx_after_signin(u, 'password')
+    return resp
+
+
+if _sx_login_before is not None:
+    app.view_functions['login'] = _sx_login_view
+
+
+# the sign-in guard records the current success after the original view: travel must compare with the one BEFORE it,
+# so the guard's success row is written after these signals (the guard wraps the original; we wrap the guard).
+
+
+# ---------------------------------------------------------------- e-mail code + authenticator code + social sign-in
+_sx_mfa_before = app.view_functions.get('mfa_verify')
+
+
+def _sx_mfa_view(*a, **kw):
+    request.environ['sx.t0'] = datetime.utcnow()
+    data = request.get_json(silent=True) or {}
+    tok = data.get('mfa_token') if isinstance(data, dict) else None
+    claims = None
+    if tok:
+        try:
+            claims = pyjwt.decode(tok, current_app.config['JWT_SECRET_KEY'], algorithms=['HS256'])
+        except Exception:  # noqa
+            claims = None
+    if claims and claims.get('purpose') == 'vpn_email':
+        code = str(data.get('code', '')).strip()
+        if not (code.isdigit() and len(code) == 6):
+            return jsonify({'error': 'Enter the 6-digit code from the e-mail.'}), 400
+        ch = db.session.get(SigninChallenge, int(claims.get('cid') or 0))
+        user = db.session.get(User, int(claims.get('user_id') or 0))
+        now = datetime.utcnow()
+        if not ch or not user or ch.user_id != user.id or ch.used_at or ch.expires_at < now:
+            return jsonify({'error': 'This code has expired. Sign in again to get a new one.'}), 401
+        if ch.attempts >= SX_CODE_TRIES:
+            return jsonify({'error': 'Too many wrong codes. Sign in again to get a new one.'}), 401
+        if not _lg_hmac.compare_digest(ch.code_hash, _sx_hmac(f'code:{code}')):
+            ch.attempts += 1
+            db.session.commit()
+            _lg_attempt(user.email, user, _sec_ip(), False, 'wrong_email_code')
+            db.session.commit()
+            return jsonify({'error': f'That code is not right. {SX_CODE_TRIES - ch.attempts} tries left.'}), 401
+        ch.used_at = now
+        if ch.asn:
+            n = KnownNetwork.query.filter_by(user_id=user.id, asn=ch.asn).first()
+            if n:
+                n.source, n.last_seen = 'email_verified', now
+            else:
+                db.session.add(KnownNetwork(user_id=user.id, asn=ch.asn, org=ch.org, kind='hosting', source='email_verified', first_seen=now, last_seen=now))
+        db.session.commit()
+        resp = app.make_response(_finish_login(user))
+        u = _sx_signed_in_user(resp)
+        if u is not None:
+            _sx_after_signin(u, 'email_code')
+            _lg_attempt(u.email, u, _sec_ip(), True, 'vpn_email_verified')
+            db.session.commit()
+        return resp
+    resp = app.make_response(_sx_mfa_before(*a, **kw))
+    u = _sx_signed_in_user(resp)
+    if u is not None:
+        _sx_after_signin(u, 'authenticator')
+        _lg_attempt(u.email, u, _sec_ip(), True, 'authenticator_ok')
+        db.session.commit()
+    return resp
+
+
+if _sx_mfa_before is not None:
+    app.view_functions['mfa_verify'] = _sx_mfa_view
+
+_sx_social_before = app.view_functions.get('social_exchange')
+
+
+def _sx_social_view(*a, **kw):
+    request.environ['sx.t0'] = datetime.utcnow()
+    resp = app.make_response(_sx_social_before(*a, **kw))
+    u = _sx_signed_in_user(resp)
+    if u is not None:
+        _sx_after_signin(u, 'social')
+        _lg_attempt(u.email, u, _sec_ip(), True, 'social_sign_in')
+        db.session.commit()
+    return resp
+
+
+if _sx_social_before is not None:
+    app.view_functions['social_exchange'] = _sx_social_view
+
+
+# ---------------------------------------------------------------- findings + user timeline
+_pi_findings_before_sx = _pi_findings
+
+
+def _pi_findings(hours=24):
+    out = _pi_findings_before_sx(hours)
+    since = datetime.utcnow() - timedelta(hours=hours)
+    try:
+        PL = PlatformActivityLog
+        for e in PL.query.filter(PL.created_at >= since, PL.activity_type == 'impossible_travel').order_by(PL.created_at.desc()).limit(100).all():
+            out.append({'kind': 'impossible_travel', 'severity': 'high', 'title': 'Impossible travel: ' + (e.description or '')[:160], 'subject': str(e.user_id),
+                        'evidence': f'Seen {e.created_at:%d %b %H:%M}', 'advice': 'Two sign-ins too far apart for the time between them: a stolen password or a shared '
+                        'account. Confirm with the owner; if unsure, sign them out everywhere and ask for a password reset.',
+                        'action': {'type': 'revoke', 'user_id': e.user_id} if e.user_id else None})
+        for e in PL.query.filter(PL.created_at >= since, PL.activity_type == 'new_device_login', PL.severity == 'medium').order_by(PL.created_at.desc()).limit(100).all():
+            out.append({'kind': 'new_device_vpn', 'severity': 'medium', 'title': 'New device through a VPN: ' + (e.description or '')[:160], 'subject': str(e.user_id),
+                        'evidence': f'Seen {e.created_at:%d %b %H:%M}; the owner was e-mailed', 'advice': 'Usually fine (people use VPNs), but check if the owner reports it.',
+                        'action': {'type': 'trace', 'q': str(e.user_id)} if e.user_id else None})
+    except Exception as e:  # noqa
+        db.session.rollback()
+        logger.warning(f"sign-in findings skipped: {e}")
+    rank = {'critical': 0, 'high': 1, 'medium': 2, 'low': 3}
+    out.sort(key=lambda f: rank.get(f['severity'], 9))
+    return out
+
+
+_sx_user_before = app.view_functions.get('pi_user_route')
+
+
+def _sx_user_view(*a, **kw):
+    resp = app.make_response(_sx_user_before(*a, **kw))
+    try:
+        d = resp.get_json(silent=True)
+        uid = kw.get('uid') or (a[0] if a else None)
+        if resp.status_code == 200 and isinstance(d, dict) and isinstance(d.get('data'), dict) and uid:
+            d['data']['devices'] = [{'label': x.label, 'first_seen': _in_iso(x.first_seen), 'last_seen': _in_iso(x.last_seen), 'ip': x.last_ip,
+                                     'country': x.last_country, 'sign_ins': x.sign_ins}
+                                    for x in KnownDevice.query.filter_by(user_id=int(uid)).order_by(KnownDevice.last_seen.desc()).limit(50).all()]
+            d['data']['networks'] = [{'org': x.org, 'asn': x.asn, 'kind': x.kind, 'source': x.source, 'last_seen': _in_iso(x.last_seen)}
+                                     for x in KnownNetwork.query.filter_by(user_id=int(uid)).order_by(KnownNetwork.last_seen.desc()).limit(50).all()]
+            resp = jsonify(d)
+    except Exception as e:  # noqa
+        db.session.rollback()
+        logger.warning(f"user devices skipped: {e}")
+    return resp
+
+
+if _sx_user_before is not None:
+    app.view_functions['pi_user_route'] = _sx_user_view
 
 
 if __name__ == '__main__':
