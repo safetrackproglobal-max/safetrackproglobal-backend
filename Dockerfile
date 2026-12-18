@@ -52,6 +52,8 @@ COPY lift_path.py .
 COPY lift_ground.py .
 COPY weather_safety.py .
 COPY cn_rules.py .
+COPY ipintel.py .
+COPY geo/ ./geo/
 COPY vision_model.py .
 COPY industry_hazards.py .
 COPY ghs_labels.py .

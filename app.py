@@ -154842,6 +154842,12 @@ def _sec_record(activity_type, severity, description, extra=None, user_id=None, 
         }
         if hasattr(PlatformActivityLog, 'timestamp'):
             row['timestamp'] = row['created_at']
+        try:   # approximate country + network of the address (offline lookup)
+            import ipintel as _ipi_mod
+            if row.get('ip_address') and not row.get('location'):
+                row['location'] = (_ipi_mod.lookup(row['ip_address']).get('label') or '')[:200] or None
+        except Exception:  # noqa
+            pass
         with db.engine.begin() as conn:
             conn.execute(PlatformActivityLog.__table__.insert().values(**row))
     except Exception as e:
@@ -157986,6 +157992,12 @@ def _wv_platform_audit(action, extra=None):
                'extra_data': extra or {}, 'created_at': datetime.utcnow()}
         if hasattr(PlatformActivityLog, 'timestamp'):
             row['timestamp'] = row['created_at']
+        try:   # approximate country + network of the address (offline lookup)
+            import ipintel as _ipi_mod
+            if row.get('ip_address') and not row.get('location'):
+                row['location'] = (_ipi_mod.lookup(row['ip_address']).get('label') or '')[:200] or None
+        except Exception:  # noqa
+            pass
         with db.engine.begin() as conn:
             conn.execute(PlatformActivityLog.__table__.insert().values(**row))
     except Exception as e:
@@ -180092,7 +180104,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -203973,7 +203985,7 @@ def pi_traffic_route():
         'top_pages': top(Q.path, 15, public), 'referrers': top(Q.ref, 10, Q.ref.isnot(None)), 'countries': top(Q.country, 12), 'devices': top(Q.device, 4),
         'campaigns': top(Q.utm_source, 8, Q.utm_source.isnot(None)), 'app_pages': top(Q.path, 15, Q.user_id.isnot(None)),
         'note': 'Counted on our own server without cookies or device storage. A visitor is counted once per day; IP addresses are not stored. '
-                'Browsers with Do Not Track or Global Privacy Control are not counted. Country is approximate (from the browser time zone).'}}), 200
+                'Browsers with Do Not Track or Global Privacy Control are not counted. Country is approximate: looked up from the network address on our own server (the address is not kept), or the browser time zone when unknown.'}}), 200
 
 
 PI_STAGES = {'unverified': 'Email not confirmed', 'approval': 'Waiting for approval', 'payment': 'Company not paid / activated',
@@ -204382,6 +204394,430 @@ def _pi_cleanup():
         db.session.commit()
     except Exception:  # noqa
         db.session.rollback()
+
+
+
+# ============================================================================
+# IP INTELLIGENCE + SIGN-IN GUARD (2026-12-18)
+#   * every IP gets country, network owner and network type (ipintel.py, offline DB-IP Lite data)
+#   * stored with security events, sessions and visit counts; shown next to every IP in admin screens
+#   * per-account sign-in limit that works whatever IP / VPN the guesser uses
+#   * every sign-in attempt is recorded (login_attempts), so findings and trace have real data
+# ============================================================================
+import ipintel as _ipi
+import hmac as _lg_hmac
+import hashlib as _lg_hashlib
+import math as _lg_math
+from sqlalchemy import event as _ipi_event
+
+LG_FAILS_TO_LOCK = 5                 # wrong passwords ...
+LG_WINDOW = timedelta(minutes=15)     # ... within this window lock the account
+LG_FIRST_LOCK_MIN = 15                # first lock; doubles on each repeat, max 24 h
+LG_MAX_LOCK_MIN = 1440
+LG_LOCK_MEMORY = timedelta(hours=24)  # repeat counter resets after a quiet day
+LG_KNOWN_NET_DAYS = 30                # networks the owner signed in from are never locked out
+LG_WARN_GAP = timedelta(hours=6)      # at most one warning e-mail per account per 6 h
+LG_RECENT = 25
+
+
+def _ipi_info(ip):
+    try:
+        return _ipi.lookup(ip or '')
+    except Exception:  # noqa
+        return {'ip': ip, 'cc': None, 'country': None, 'asn': None, 'org': None, 'kind': 'unknown', 'label': None}
+
+
+# ---------------------------------------------------------------- write-time: country on stored records
+@_ipi_event.listens_for(PlatformActivityLog, 'before_insert')
+def _ipi_pal_before_insert(mapper, conn, target):
+    try:
+        if target.ip_address and not target.location:
+            target.location = (_ipi_info(target.ip_address).get('label') or '')[:200] or None
+    except Exception:  # noqa
+        pass
+
+
+@_ipi_event.listens_for(UserSession, 'before_insert')
+def _ipi_session_before_insert(mapper, conn, target):
+    try:
+        if target.ip_address and not target.location:
+            target.location = (_ipi_info(target.ip_address).get('label') or '')[:255] or None
+    except Exception:  # noqa
+        pass
+
+
+_pi_country_before_ipi = _pi_country
+
+
+def _pi_country(tz):
+    """Visit country from the network address (looked up here, the address is not stored), else the browser time zone."""
+    try:
+        if _has_request_context():
+            c = _ipi_info(_sec_ip()).get('country')
+            if c:
+                return c[:40]
+    except Exception:  # noqa
+        pass
+    return _pi_country_before_ipi(tz)
+
+
+# ---------------------------------------------------------------- read-time: geo next to every IP in admin answers
+def _ipi_enrich(obj, budget):
+    if budget[0] <= 0:
+        return
+    if isinstance(obj, dict):
+        budget[0] -= 1
+        ip = obj.get('ip')
+        if isinstance(ip, str) and ip and 'geo' not in obj:
+            g = _ipi_info(ip)
+            obj['geo'] = {'cc': g['cc'], 'country': g['country'], 'org': g['org'], 'kind': g['kind'], 'label': g['label']}
+        for v in obj.values():
+            if isinstance(v, (dict, list)):
+                _ipi_enrich(v, budget)
+    elif isinstance(obj, list):
+        for v in obj:
+            if isinstance(v, (dict, list)):
+                _ipi_enrich(v, budget)
+
+
+@app.after_request
+def _ipi_after_request(resp):
+    try:
+        p = request.path
+        if (resp.status_code == 200 and resp.mimetype == 'application/json'
+                and (p.startswith('/api/admin/security/') or p.startswith('/api/admin/insights/user/'))):
+            d = resp.get_json(silent=True)
+            if isinstance(d, (dict, list)):
+                _ipi_enrich(d, [5000])
+                resp.set_data(json.dumps(d, default=str))
+    except Exception as e:  # noqa
+        logger.warning(f"ip enrich skipped: {e}")
+    return resp
+
+
+# ---------------------------------------------------------------- sign-in guard
+class LoginGuard(db.Model):
+    __tablename__ = 'login_guards'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    email_key = db.Column(db.String(64), nullable=False, unique=True)
+    email_hint = db.Column(db.String(160))
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True, index=True)
+    fails = db.Column(db.Integer, nullable=False, default=0)
+    total_fails = db.Column(db.Integer, nullable=False, default=0)
+    window_start = db.Column(db.DateTime)
+    last_fail_at = db.Column(db.DateTime, index=True)
+    locked_until = db.Column(db.DateTime, index=True)
+    lock_count = db.Column(db.Integer, nullable=False, default=0)
+    last_lock_at = db.Column(db.DateTime)
+    pw_fp = db.Column(db.String(16))
+    warned_at = db.Column(db.DateTime)
+    recent = db.Column(db.JSON)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _lg_key(email):
+    return _lg_hmac.new(str(app.config.get('SECRET_KEY') or 'st').encode(), email.encode(), _lg_hashlib.sha256).hexdigest()
+
+
+def _lg_mask(email):
+    name, _, dom = email.partition('@')
+    return (name[:2] + '***@' + dom)[:160]
+
+
+def _lg_fp(user):
+    return _lg_hashlib.sha256((getattr(user, 'password_hash', '') or '').encode()).hexdigest()[:16] if user else None
+
+
+def _lg_known_ips(user):
+    """IPs this account signed in from successfully in the last 30 days (sessions + recorded attempts)."""
+    if not user:
+        return set()
+    since = datetime.utcnow() - timedelta(days=LG_KNOWN_NET_DAYS)
+    ips = set()
+    try:
+        ips |= {r[0] for r in db.session.query(UserSession.ip_address).filter(UserSession.user_id == user.id, UserSession.login_time >= since).limit(500).all() if r[0]}
+        ips |= {r[0] for r in db.session.query(LoginAttempt.ip_address).filter(LoginAttempt.user_id == user.id, LoginAttempt.success.is_(True),
+                                                                               LoginAttempt.timestamp >= since).limit(500).all() if r[0]}
+    except Exception:  # noqa
+        db.session.rollback()
+    return {i for i in ips if not i.startswith('100.64.')}
+
+
+def _lg_note(g, now, ip, info, result):
+    rec = list(g.recent or [])
+    rec.append({'at': now.isoformat(), 'ip': ip, 'cc': info.get('cc'), 'country': info.get('country'), 'kind': info.get('kind'), 'org': (info.get('org') or '')[:60], 'result': result})
+    g.recent = rec[-LG_RECENT:]
+    g.updated_at = now
+
+
+def _lg_attempt(email, user, ip, ok, reason):
+    try:
+        db.session.add(LoginAttempt(email=email[:128], ip_address=(ip or 'unknown')[:64], user_agent=(request.headers.get('User-Agent') or '')[:1000],
+                                    success=bool(ok), failure_reason=(reason or None) and reason[:255], timestamp=datetime.utcnow(), user_id=getattr(user, 'id', None)))
+    except Exception:  # noqa
+        pass
+
+
+def _lg_warn_owner(user, minutes, info):
+    try:
+        site = 'https://www.safetrackproglobal.com'
+        where = info.get('country') or 'an unknown location'
+        net = ' through a hosting or VPN network' if info.get('kind') == 'hosting' else ''
+        html = (f'<p>Hello {_dm_html.escape(user.name or "")},</p>'
+                f'<p>We paused sign-in to your SafeTrack Pro account for {minutes} minutes after several wrong passwords '
+                f'from {_dm_html.escape(where)}{net}.</p>'
+                f'<p>If this was you, wait a few minutes or <a href="{site}/forgot-password">reset your password</a> to sign in now. '
+                f'You can still sign in from a network you have used before.</p>'
+                f'<p>If it was not you, reset your password and turn on two-step sign-in in your profile. Your account and data are safe: '
+                f'the attempts did not get in.</p><p>SafeTrack Pro support: info@safetrackproglobal.com</p>')
+        send_email(to=user.email, subject='Sign-in attempts on your SafeTrack Pro account', body=html, category='security')
+    except Exception as e:  # noqa
+        logger.warning(f"lock warning e-mail not sent: {e}")
+
+
+_lg_orig_login = app.view_functions.get('login')
+
+
+def _lg_login_view(*a, **kw):
+    if request.method == 'OPTIONS' or _lg_orig_login is None:
+        return _lg_orig_login(*a, **kw)
+    data = request.get_json(silent=True) or {}
+    email = str(data.get('email', '') if isinstance(data, dict) else '').lower().strip()[:254]
+    if not email or '@' not in email or not (isinstance(data, dict) and data.get('password')):
+        return _lg_orig_login(*a, **kw)
+    now = datetime.utcnow()
+    ip = _sec_ip()
+    info = _ipi_info(ip)
+    g = user = None
+    known = False
+    try:
+        key = _lg_key(email)
+        g = LoginGuard.query.filter_by(email_key=key).first()
+        user = User.query.filter(func.lower(User.email) == email).first()
+        if g and g.locked_until and g.locked_until > now:
+            if user and g.pw_fp and _lg_fp(user) != g.pw_fp:          # password was reset: lift the lock
+                g.locked_until, g.fails, g.window_start = None, 0, None
+                db.session.commit()
+            else:
+                known = ip in _lg_known_ips(user)
+                if not known:
+                    mins = max(1, _lg_math.ceil((g.locked_until - now).total_seconds() / 60))
+                    _lg_note(g, now, ip, info, 'refused_locked')
+                    _lg_attempt(email, user, ip, False, 'account_locked')
+                    db.session.commit()
+                    return jsonify({'success': False, 'code': 'ACCOUNT_TEMPORARILY_LOCKED', 'retry_after_minutes': mins,
+                                    'error': f'Too many wrong passwords for this account. Try again in {mins} minute{"s" if mins != 1 else ""}, '
+                                             f'or reset your password to sign in now.'}), 429
+    except Exception as e:  # noqa: the guard must never stop a normal sign-in
+        db.session.rollback()
+        logger.warning(f"sign-in guard check skipped: {e}")
+    resp = app.make_response(_lg_orig_login(*a, **kw))
+    try:
+        body = resp.get_json(silent=True) or {}
+        err_text = str(body.get('error') or '').lower() if isinstance(body, dict) else ''
+        if resp.status_code == 401 and err_text.startswith('invalid credentials'):
+            outcome = 'fail'
+        elif resp.status_code == 200:
+            outcome = 'ok'
+        else:
+            outcome = None
+        if outcome:
+            db.session.rollback()
+            user = User.query.filter(func.lower(User.email) == email).first()
+            g = LoginGuard.query.filter_by(email_key=_lg_key(email)).first()
+            if outcome == 'ok':
+                mfa = isinstance(body, dict) and bool(body.get('mfa_required') or body.get('requires_mfa'))
+                _lg_attempt(email, user, ip, True, 'password_ok_mfa_pending' if mfa else None)
+                if g:
+                    g.fails, g.window_start, g.locked_until = 0, None, None
+                    _lg_note(g, now, ip, info, 'ok')
+            else:
+                _lg_attempt(email, user, ip, False, 'wrong_password' if user else 'unknown_account')
+                if not g:
+                    g = LoginGuard(email_key=_lg_key(email), email_hint=(email if user else _lg_mask(email)), user_id=getattr(user, 'id', None),
+                                   fails=0, total_fails=0, lock_count=0, recent=[], created_at=now, updated_at=now)
+                    db.session.add(g)
+                if user and not g.user_id:
+                    g.user_id, g.email_hint = user.id, email
+                if not g.window_start or now - g.window_start > LG_WINDOW:
+                    g.window_start, g.fails = now, 0
+                g.fails = (g.fails or 0) + 1
+                g.total_fails = (g.total_fails or 0) + 1
+                g.last_fail_at = now
+                _lg_note(g, now, ip, info, 'wrong_password')
+                if g.fails >= LG_FAILS_TO_LOCK:
+                    if g.last_lock_at and now - g.last_lock_at > LG_LOCK_MEMORY:
+                        g.lock_count = 0
+                    g.lock_count = (g.lock_count or 0) + 1
+                    minutes = min(LG_FIRST_LOCK_MIN * 2 ** (g.lock_count - 1), LG_MAX_LOCK_MIN)
+                    g.locked_until, g.last_lock_at, g.fails, g.window_start = now + timedelta(minutes=minutes), now, 0, None
+                    g.pw_fp = _lg_fp(user)
+                    countries = sorted({r.get('country') or '?' for r in (g.recent or []) if r.get('result') == 'wrong_password'})
+                    hosting = sum(1 for r in (g.recent or []) if r.get('kind') == 'hosting')
+                    _sec_record('account_locked', 'high',
+                                f'Sign-in paused {minutes} min for {g.email_hint} after {LG_FAILS_TO_LOCK} wrong passwords '
+                                f'(from {", ".join(countries[:5])}{"; " + str(hosting) + " via hosting/VPN" if hosting else ""})',
+                                {'guard_id': g.id, 'minutes': minutes, 'lock_count': g.lock_count, 'countries': countries[:10]}, user_id=getattr(user, 'id', None))
+                    if user and (not g.warned_at or now - g.warned_at > LG_WARN_GAP):
+                        g.warned_at = now
+                        _lg_warn_owner(user, minutes, info)
+            db.session.commit()
+    except Exception as e:  # noqa
+        db.session.rollback()
+        logger.warning(f"sign-in guard record skipped: {e}")
+    return resp
+
+
+if _lg_orig_login is not None:
+    app.view_functions['login'] = _lg_login_view
+
+
+# ---------------------------------------------------------------- admin: accounts under attack
+def _lg_row(g, names, now):
+    rec = list(g.recent or [])
+    bad = [r for r in rec if r.get('result') in ('wrong_password', 'refused_locked')]
+    return {'id': g.id, 'account': g.email_hint, 'user_id': g.user_id, 'name': names.get(g.user_id), 'real_account': bool(g.user_id),
+            'locked': bool(g.locked_until and g.locked_until > now), 'locked_until': _in_iso(g.locked_until), 'lock_count': g.lock_count or 0,
+            'total_fails': g.total_fails or 0, 'last_fail_at': _in_iso(g.last_fail_at),
+            'ips': len({r.get('ip') for r in bad}), 'countries': sorted({r.get('country') or 'Unknown' for r in bad}),
+            'hosting': sum(1 for r in bad if r.get('kind') == 'hosting'), 'attempts': len(bad),
+            'recent': list(reversed(rec))[:LG_RECENT]}
+
+
+@app.route('/api/admin/security/accounts', methods=['GET'])
+@jwt_required
+def lg_accounts_route():
+    if not _sec_require_platform():
+        return jsonify({'success': False, 'error': 'Access denied'}), 403
+    try:
+        days = max(1, min(90, int(request.args.get('days') or 7)))
+    except ValueError:
+        days = 7
+    now = datetime.utcnow()
+    since = now - timedelta(days=days)
+    rows = LoginGuard.query.filter(or_(LoginGuard.last_fail_at >= since, LoginGuard.locked_until > now)).order_by(LoginGuard.last_fail_at.desc()).limit(500).all()
+    names = _in_names([g.user_id for g in rows])
+    data = [_lg_row(g, names, now) for g in rows]
+    return jsonify({'success': True, 'data': {'accounts': data, 'days': days,
+                                              'locked_now': sum(1 for x in data if x['locked']),
+                                              'rules': f'{LG_FAILS_TO_LOCK} wrong passwords within {int(LG_WINDOW.total_seconds() // 60)} minutes pause sign-in for '
+                                                       f'{LG_FIRST_LOCK_MIN} minutes, doubling on repeats up to 24 hours. Networks the owner signed in from in the '
+                                                       f'last {LG_KNOWN_NET_DAYS} days are never locked out, and a password reset lifts the pause.',
+                                              'source': 'IP Geolocation by DB-IP (CC BY 4.0)'}}), 200
+
+
+@app.route('/api/admin/security/accounts/<int:gid>/unlock', methods=['POST'])
+@jwt_required
+def lg_unlock_route(gid):
+    if not _sec_require_platform():
+        return jsonify({'success': False, 'error': 'Access denied'}), 403
+    g = db.session.get(LoginGuard, gid)
+    if not g:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    g.locked_until, g.fails, g.window_start, g.updated_at = None, 0, None, datetime.utcnow()
+    db.session.commit()
+    _sec_record('account_unlocked', 'medium', f'Sign-in pause lifted for {g.email_hint} by user {request.user.id}', {'guard_id': g.id}, user_id=request.user.id)
+    return jsonify({'success': True, 'message': f'Sign-in unlocked for {g.email_hint}'}), 200
+
+
+# ---------------------------------------------------------------- findings: locks and VPN / hosting guessing
+_pi_findings_before_lg = _pi_findings
+
+
+def _pi_findings(hours=24):
+    out = _pi_findings_before_lg(hours)
+    now = datetime.utcnow()
+    since = now - timedelta(hours=hours)
+    try:
+        guards = LoginGuard.query.filter(LoginGuard.last_lock_at >= since).order_by(LoginGuard.last_lock_at.desc()).limit(200).all()
+        for g in guards:
+            row = _lg_row(g, {}, now)
+            out.append({'kind': 'account_locked', 'severity': 'high' if g.user_id else 'medium',
+                        'title': f'Sign-in paused for {g.email_hint}' + ('' if g.user_id else ' (no such account)'),
+                        'subject': g.email_hint,
+                        'evidence': f'{row["attempts"]} wrong passwords from {row["ips"]} IP(s) in {", ".join(row["countries"][:4]) or "unknown"}'
+                                    + (f'; {row["hosting"]} through hosting / VPN networks' if row['hosting'] else ''),
+                        'advice': ('Ask the owner to reset the password and turn on two-step sign-in. The owner can still sign in from their usual network.'
+                                   if g.user_id else 'Someone is guessing addresses that are not registered: usually a bot. Nothing to do unless it continues.'),
+                        'action': {'type': 'trace', 'q': g.email_hint if g.user_id else ''} if g.user_id else None})
+        fails = LoginAttempt.query.filter(LoginAttempt.timestamp >= since, LoginAttempt.success.is_(False)).limit(20000).all()
+        hosted = [a for a in fails if _ipi_info(a.ip_address).get('kind') == 'hosting']
+        if len(hosted) >= 10:
+            accts = {(a.email or '').lower() for a in hosted}
+            nets = {}
+            for a in hosted:
+                o = _ipi_info(a.ip_address).get('org') or '?'
+                nets[o] = nets.get(o, 0) + 1
+            top = ', '.join(f'{k} ({v})' for k, v in sorted(nets.items(), key=lambda kv: -kv[1])[:3])
+            out.append({'kind': 'vpn_guessing', 'severity': 'high' if len(accts) >= 5 else 'medium',
+                        'title': f'{len(hosted)} failed sign-ins through hosting / VPN networks on {len(accts)} account(s)',
+                        'subject': top, 'evidence': f'Networks: {top}',
+                        'advice': 'Changing IPs does not help the guesser: each account pauses after 5 wrong passwords whatever the IP. '
+                                  'Check the accounts in "Accounts under attack" and ask owners to turn on two-step sign-in.',
+                        'action': None})
+    except Exception as e:  # noqa
+        db.session.rollback()
+        logger.warning(f"guard findings skipped: {e}")
+    rank = {'critical': 0, 'high': 1, 'medium': 2, 'low': 3}
+    out.sort(key=lambda f: rank.get(f['severity'], 9))
+    return out
+
+
+# ---------------------------------------------------------------- trace: same network + devices, to follow someone who changes IP
+_lg_trace_orig = app.view_functions.get('pi_trace_route')
+
+
+def _lg_trace_view(*a, **kw):
+    resp = app.make_response(_lg_trace_orig(*a, **kw))
+    try:
+        d = resp.get_json(silent=True)
+        if resp.status_code != 200 or not isinstance(d, dict) or not isinstance(d.get('data'), dict):
+            return resp
+        t = d['data']
+        since = datetime.utcnow() - timedelta(days=90)
+        if t.get('kind') == 'ip':
+            me = _ipi_info(t.get('query'))
+            t['network'] = {k: me.get(k) for k in ('cc', 'country', 'asn', 'org', 'kind', 'label')}
+            related = {}
+            if me.get('asn'):
+                cand = {r[0] for r in db.session.query(LoginAttempt.ip_address).filter(LoginAttempt.timestamp >= since, LoginAttempt.success.is_(False)).distinct().limit(5000).all() if r[0]}
+                cand |= {r[0] for r in db.session.query(PlatformActivityLog.ip_address).filter(
+                    PlatformActivityLog.created_at >= since, PlatformActivityLog.is_suspicious.is_(True)).distinct().limit(5000).all() if r[0]}
+                for ip in cand:
+                    if ip != t.get('query') and _ipi_info(ip).get('asn') == me.get('asn'):
+                        related[ip] = True
+            t['related_ips'] = [{'ip': ip} for ip in sorted(related)[:50]]
+            if related:
+                t['advice'] = [x for x in (t.get('advice') or []) if not str(x).startswith('No strong signs')] + [f'{len(related)} other IP(s) on the same network ({me.get("org") or "same provider"}) also failed sign-ins or '
+                                                              f'triggered attack signals: likely the same person switching addresses.']
+        agents = {}
+        for x in t.get('logins') or []:
+            k = (x.get('agent') or '')[:100]
+            if k:
+                e = agents.setdefault(k, {'agent': k, 'count': 0, 'ips': set()})
+                e['count'] += 1
+                if x.get('ip'):
+                    e['ips'].add(x['ip'])
+        t['devices'] = sorted([{'agent': e['agent'], 'count': e['count'], 'ips': len(e['ips'])} for e in agents.values()], key=lambda e: -e['count'])[:20]
+        countries = {}
+        for x in (t.get('logins') or []) + (t.get('sessions') or []):
+            c = _ipi_info(x.get('ip')).get('country')
+            if c:
+                countries[c] = countries.get(c, 0) + 1
+        t['countries'] = [{'country': k, 'count': v} for k, v in sorted(countries.items(), key=lambda kv: -kv[1])]
+        if len(countries) >= 3 and t.get('kind') != 'ip':
+            t['advice'] = list(t.get('advice') or []) + [f'Activity from {len(countries)} countries: if the owner did not travel, treat it as a stolen password.']
+        resp = jsonify(d)
+    except Exception as e:  # noqa
+        db.session.rollback()
+        logger.warning(f"trace extras skipped: {e}")
+    return resp
+
+
+if _lg_trace_orig is not None:
+    app.view_functions['pi_trace_route'] = _lg_trace_view
 
 
 if __name__ == '__main__':

@@ -71,9 +71,9 @@ class RealIPMiddleware:
 def client_ip():
     """Real visitor IP for the current request (see client_ip_from_environ), else the socket address."""
     try:
-        return (client_ip_from_environ(request.environ) or get_remote_address() or 'unknown')[:64]
+        return (client_ip_from_environ(request.environ) or request.remote_addr or 'unknown')[:64]
     except Exception:
-        return get_remote_address() or 'unknown'
+        return getattr(request, 'remote_addr', None) or 'unknown'
 
 # Create extensions without binding to app
 db = SQLAlchemy()

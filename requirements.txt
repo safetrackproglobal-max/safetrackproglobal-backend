@@ -348,3 +348,4 @@ psycopg2-binary==2.9.10
 # scramp>=1.4.5
 pyotp==2.9.0
 qrcode==7.4.2
+maxminddb==3.3.0

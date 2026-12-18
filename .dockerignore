@@ -22,6 +22,8 @@
 !lift_ground.py
 !weather_safety.py
 !cn_rules.py
+!ipintel.py
+!geo/
 !vision_model.py
 !sat_engine.py
 !esrs_xbrl.py
