@@ -180077,7 +180077,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -200796,6 +200796,3577 @@ def l3_sessions_route(pid, sid=None):
     db.session.add(s)
     db.session.commit()
     return jsonify({'success': True, 'data': {'id': s.id, 'title': s.title, 'duration_s': s.duration_s, 'stops': s.stops}}), 201
+
+
+
+# =====================================================================================================
+# CONSTRUCTION PART 3 (2026-12-18): heat stress, temporary electrical, live site plan, trade clash / lookahead,
+# demolition gate with asbestos register, dropped objects on site. Rules in cn_rules.py (pure, tested).
+# 1. Heat: hourly work / rest / water plan per workload from the forecast WBGT estimate (shade + sun allowance) or a
+#    WBGT meter reading; Gulf midday bans and the Qatar WBGT 32.1 C stop value (weather_safety.MIDDAY_RULES);
+#    acclimatisation of new / returning workers; daily welfare check (water, shade, cooling, buddy, first aid).
+# 2. Temporary electrical: tools, leads, RCD/GFCI, boards, generators, lighting with the US (OSHA 1926.404 AEGCP)
+#    or UK (HSE INDG236 / IET GN3) intervals; RCD trip time <= 300 ms; overdue or failed = do not use.
+# 3. Site plan: upload the site drawing (image or PDF page 1), pin openings, excavations, scaffolds, permits, dig
+#    permits, electrical boards, demolition jobs, temporary works, dropped-object findings and fixed points; pins take
+#    the live status of the record.
+# 4. Trade clash: activities by area / level / dates / hazards; clashes over the next days (work above others, lifts
+#    over people, hot work and combustibles / confined spaces, plant near excavations and people, dust, noise).
+# 5. Demolition: start gate (engineering survey, asbestos survey + register + clearance, services isolated,
+#    method statement, exclusion zone).
+# 6. Dropped objects: the oil & gas DROPS register is company-wide; construction issue types added here.
+# DB: sql/2026-12-18_construction3.sql (auto migration)
+# =====================================================================================================
+import cn_rules as _c3
+try:
+    import weather_safety as _c3ws
+except Exception:  # noqa
+    _c3ws = None
+
+C3_DEFAULTS = {'heat_rules': 'auto', 'heat_workload': 'moderate', 'sun_allowance': _c3.SUN_ALLOWANCE_C, 'shift_hours': 8.0, 'heat_custom': {},
+               'elec_policy': 'us_aegcp', 'quarter_colours': {}}
+C3_PIN_LINKED = {'opening': 'Opening / edge', 'excavation': 'Excavation', 'scaffold': 'Scaffold', 'permit': 'Work permit', 'dig': 'Permit to dig',
+                 'elec': 'Electrical item', 'demolition': 'Demolition job', 'tempworks': 'Temporary works', 'drops': 'Dropped object finding'}
+C3_PIN_FIXED = {'first_aid': 'First aid / AED', 'muster': 'Muster point', 'fire_point': 'Fire point / extinguishers', 'welfare': 'Welfare / rest area / water',
+                'crane': 'Crane / lifting zone', 'exclusion': 'Exclusion zone', 'traffic': 'Traffic route / gate', 'storage': 'Storage / laydown',
+                'hazard': 'Hazard', 'other': 'Other'}
+OG_DROPS_ISSUES.update({'edge_materials': 'Materials or tools stored near an open edge', 'no_toe_board': 'No toe board / brick guard on the edge',
+                        'no_debris_net': 'No debris netting or fan', 'no_exclusion': 'No exclusion zone below overhead work'})
+
+
+def _c3_settings(cid):
+    s = _dm_setting_get('cn3_settings', cid, C3_DEFAULTS)
+    return {**C3_DEFAULTS, **(s or {})}
+
+
+def _c3_num(v, lo, hi, name):
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        raise ValueError(f'{name} must be a number.')
+    if not lo <= x <= hi:
+        raise ValueError(f'{name} must be between {lo:g} and {hi:g}.')
+    return x
+
+
+def _c3_date(v, name='Date'):
+    try:
+        return datetime.strptime(str(v)[:10], '%Y-%m-%d').date()
+    except (TypeError, ValueError):
+        raise ValueError(f'{name} must be a date (YYYY-MM-DD).')
+
+
+def _c3_company_country(cid):
+    try:
+        c = db.session.get(Company, cid)
+        return (getattr(c, 'country', None) or '').strip().lower()
+    except Exception:  # noqa
+        db.session.rollback()
+        return ''
+
+
+def _c3_rules(cid, st):
+    if not _c3ws:
+        return None, None
+    key = st.get('heat_rules') or 'auto'
+    if key == 'none':
+        return None, None
+    if key == 'auto':
+        key = _c3_company_country(cid)
+    r = _c3ws.MIDDAY_RULES.get(key)
+    return r, (32.1 if key == 'qatar' else None)
+
+
+def _c3_notify_staff(user, title, body, url, level='high'):
+    try:
+        _in_notify([(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(user.company_id, user.id)], title[:200], body[:500], url, level, email=False)
+    except Exception as e:  # noqa
+        logger.info(f'cn3 notice: {e}')
+
+
+C3_URL = '/hse-management/industry/construction?tab='
+
+
+# ============================================================================ 1. HEAT STRESS
+class CnHeatReading(db.Model):
+    __tablename__ = 'cn_heat_readings'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    site = db.Column(db.String(160), nullable=False)
+    wbgt = db.Column(db.Float, nullable=False)
+    temp_c = db.Column(db.Float)
+    rh = db.Column(db.Float)
+    note = db.Column(db.String(300))
+    by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    taken_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+
+
+class CnHeatWorker(db.Model):
+    __tablename__ = 'cn_heat_workers'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    name = db.Column(db.String(160), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    worker_id = db.Column(db.Integer, db.ForeignKey('contractor_workers.id', ondelete='SET NULL'), nullable=True)
+    kind = db.Column(db.String(10), nullable=False, default='new')          # new | returning
+    start_date = db.Column(db.Date, nullable=False)
+    site = db.Column(db.String(160))
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class CnHeatCheck(db.Model):
+    __tablename__ = 'cn_heat_checks'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    site = db.Column(db.String(160), nullable=False)
+    answers = db.Column(db.Text, nullable=False)
+    result = db.Column(db.String(4), nullable=False)                          # ok | fail
+    note = db.Column(db.String(500))
+    by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+
+
+def _c3_forecast(location):
+    key = f'ws_raw_{location}'
+    data = weather_cache.get(key)
+    if not data:
+        data = _ws_fetch_raw(location)
+        if data:
+            weather_cache.set(key, data)
+    return data if isinstance(data, dict) and data.get('current') else None
+
+
+def _c3_heat_payload(cid, st, site, location, workload, now=None):
+    now = now or datetime.utcnow()
+    rules, wstop = _c3_rules(cid, st)
+    limits = _c3.heat_limits(st.get('heat_custom') or {})
+    data = _c3_forecast(location) if location else None
+    hours, local_now, offset = [], None, timedelta(0)
+    if data:
+        try:
+            local_now = datetime.strptime(str(data['location']['localtime'])[:16], '%Y-%m-%d %H:%M')
+            offset = timedelta(minutes=round((local_now - now).total_seconds() / 900) * 15)
+        except (KeyError, TypeError, ValueError):
+            local_now = None
+        for d in (data.get('forecast') or {}).get('forecastday') or []:
+            hours += [h for h in (d.get('hour') or []) if isinstance(h, dict)]
+        if local_now:
+            hours = [h for h in hours if str(h.get('time') or '')[:13] >= local_now.strftime('%Y-%m-%d %H')][:18]
+    q = CnHeatReading.query.filter(CnHeatReading.company_id == cid, CnHeatReading.taken_at >= now - timedelta(days=2))
+    if site:
+        q = q.filter(CnHeatReading.site == site)
+    readings = q.order_by(CnHeatReading.taken_at.desc()).limit(50).all()
+    latest = readings[0] if readings else None
+    measured = None
+    if latest and latest.taken_at >= now - timedelta(minutes=90):
+        measured = {'hour': (latest.taken_at + offset).strftime('%Y-%m-%d %H'), 'wbgt': latest.wbgt}
+    plan = _c3.hour_plan(hours, workload, limits, float(st.get('sun_allowance') or 0), rules, measured, True, wstop)
+    cur = plan[0] if plan else None
+    if not plan and latest and latest.taken_at >= now - timedelta(minutes=90):     # no forecast: plan from the reading alone
+        reg = _c3.regimen(latest.wbgt, workload, limits)
+        why = None
+        if wstop is not None and latest.wbgt >= wstop:
+            reg, why = 'stop', f'WBGT {latest.wbgt} C is at or above the legal stop value {wstop} C'
+        ban = _c3.midday_ban(rules, now + offset)
+        if ban:
+            reg, why = 'stop', f"{ban['country']}: no outdoor work {ban['hours']} in this period"
+        cur = {'time': None, 'wbgt': latest.wbgt, 'source': 'measured', 'regimen': reg, 'rest_min': _c3.REST_MIN.get(reg), 'text': _c3.REGIMEN_TEXT.get(reg), 'why': why}
+    today = (now + offset).date()
+    workers = []
+    for w in CnHeatWorker.query.filter(CnHeatWorker.company_id == cid, CnHeatWorker.active.is_(True)).order_by(CnHeatWorker.start_date.desc()).limit(500).all():
+        a = _c3.acclim_today(w.kind, w.start_date, today, float(st.get('shift_hours') or 8))
+        workers.append({'id': w.id, 'name': w.name, 'kind': w.kind, 'start_date': w.start_date.isoformat(), 'site': w.site, 'today': a, 'done': a is None})
+    checks = CnHeatCheck.query.filter(CnHeatCheck.company_id == cid, CnHeatCheck.at >= now - timedelta(hours=14)).order_by(CnHeatCheck.at.desc()).limit(50).all()
+    names = _in_names([x.by for x in readings] + [c.by for c in checks])
+    return {
+        'site': site, 'location': location, 'local_time': local_now.strftime('%Y-%m-%d %H:%M') if local_now else None,
+        'place': ((data or {}).get('location') or {}).get('name'), 'workload': workload, 'workloads': _c3.WORKLOADS,
+        'now': cur, 'hours': plan, 'forecast': bool(data),
+        'rules': {'country': rules[0], 'ban': f'{rules[3]} from {rules[1][1]}/{rules[1][0]} to {rules[2][1]}/{rules[2][0]}', 'text': rules[4]} if rules else None,
+        'wbgt_stop': wstop, 'limits': [{'regimen': r, 'text': _c3.REGIMEN_TEXT[r], **lim} for r, lim in limits],
+        'water': _c3.WATER_TEXT, 'source': _c3.HEAT_SOURCE, 'sun_allowance': float(st.get('sun_allowance') or 0),
+        'estimate_note': 'Forecast WBGT is an estimate (shade formula plus an allowance for direct sun). Near a limit, measure with a WBGT meter and record it here.',
+        'readings': [{'id': r.id, 'site': r.site, 'wbgt': r.wbgt, 'temp_c': r.temp_c, 'rh': r.rh, 'note': r.note, 'at': _in_iso(r.taken_at), 'by': names.get(r.by)} for r in readings[:20]],
+        'workers': workers, 'acclim_rule': 'New workers: 20, 40, 60, 80, 100 % of the normal time in the heat on days 1-5. Returning to the same job '
+                                           '(or away more than a week): 50, 60, 80, 100 % on days 1-4.',
+        'welfare': [{'key': k, 'text': t} for k, t in _c3.WELFARE_CHECK],
+        'checks': [{'id': c.id, 'site': c.site, 'result': c.result, 'note': c.note, 'at': _in_iso(c.at), 'by': names.get(c.by),
+                    'missing': [t for k, t in _c3.WELFARE_CHECK if not _tbt_json(c.answers, {}).get(k)]} for c in checks],
+    }
+
+
+@app.route('/api/cn/heat', methods=['GET'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_heat_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    st = _c3_settings(user.company_id)
+    site = _rc_text(request.args.get('site'), 160) or None
+    location = _rc_text(request.args.get('location'), 120) or None
+    wl = request.args.get('workload') or st.get('heat_workload') or 'moderate'
+    if wl not in _c3.WORKLOADS:
+        wl = 'moderate'
+    d = _c3_heat_payload(user.company_id, st, site, location, wl)
+    d['settings'] = {k: st.get(k) for k in ('heat_rules', 'heat_workload', 'sun_allowance', 'shift_hours', 'heat_custom')}
+    d['rule_options'] = {'auto': 'From the company country', 'none': 'No midday ban', **({k: v[0] for k, v in _c3ws.MIDDAY_RULES.items()} if _c3ws else {})}
+    d['can_manage'] = bool(_rc_staff(user))
+    d['people'] = _cn_people(user.company_id) if _rc_staff(user) else []
+    sites = sorted({r.site for r in CnHeatReading.query.filter(CnHeatReading.company_id == user.company_id).limit(2000).all()} |
+                   {w.site for w in CnHeatWorker.query.filter(CnHeatWorker.company_id == user.company_id).limit(2000).all() if w.site})
+    d['sites'] = sites
+    return jsonify({'success': True, 'data': d}), 200
+
+
+@app.route('/api/cn/heat/readings', methods=['POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_heat_reading_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    b = _in_body()
+    try:
+        site = _rc_text(b.get('site'), 160)
+        if len(site) < 2:
+            raise ValueError('Say where the reading was taken.')
+        w = _c3_num(b.get('wbgt'), 5, 50, 'WBGT')
+        t = _c3_num(b['temp_c'], -20, 60, 'Air temperature') if b.get('temp_c') not in (None, '') else None
+        rh = _c3_num(b['rh'], 0, 100, 'Humidity') if b.get('rh') not in (None, '') else None
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    r = CnHeatReading(company_id=user.company_id, site=site, wbgt=round(w, 1), temp_c=t, rh=rh, note=_rc_text(b.get('note'), 300) or None, by=user.id)
+    db.session.add(r)
+    db.session.commit()
+    st = _c3_settings(user.company_id)
+    rules, wstop = _c3_rules(user.company_id, st)
+    reg = _c3.regimen(r.wbgt, st.get('heat_workload') or 'moderate', _c3.heat_limits(st.get('heat_custom') or {}))
+    stop = reg == 'stop' or (wstop is not None and r.wbgt >= wstop)
+    if stop:
+        _c3_notify_staff(user, f'Heat: WBGT {r.wbgt} C at {site}', 'Stop work in the heat at this site (only emergency work with special controls). '
+                                                                  'Move people to shade, give water, watch for heat illness.', C3_URL + 'heat', 'critical')
+    return jsonify({'success': True, 'data': {'id': r.id, 'regimen': 'stop' if stop else reg, 'text': _c3.REGIMEN_TEXT.get('stop' if stop else reg)}}), 201
+
+
+@app.route('/api/cn/heat/workers', methods=['POST'])
+@app.route('/api/cn/heat/workers/<int:wid>', methods=['PUT'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_heat_worker_route(wid=None):
+    user, err = _cn_user()
+    if err:
+        return err
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    b = _in_body()
+    if wid:
+        w = db.session.get(CnHeatWorker, wid)
+        if not w or w.company_id != user.company_id:
+            return jsonify({'success': False, 'error': 'Not found.'}), 404
+        if 'active' in b:
+            w.active = bool(b.get('active'))
+        db.session.commit()
+        return jsonify({'success': True}), 200
+    try:
+        name, uid, wkid = _cn_person(user.company_id, b)
+        if len(name or '') < 2:
+            raise ValueError('Choose the worker or type a name.')
+        kind = b.get('kind') if b.get('kind') in _c3.ACCLIM else 'new'
+        start = _c3_date(b.get('start_date') or datetime.utcnow().date().isoformat(), 'Start date')
+        if abs((start - datetime.utcnow().date()).days) > 60:
+            raise ValueError('Start date must be within 60 days of today.')
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    w = CnHeatWorker(company_id=user.company_id, name=name, user_id=uid, worker_id=wkid, kind=kind, start_date=start,
+                     site=_rc_text(b.get('site'), 160) or None, created_by=user.id)
+    db.session.add(w)
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'id': w.id}}), 201
+
+
+@app.route('/api/cn/heat/checks', methods=['POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_heat_check_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    b = _in_body()
+    site = _rc_text(b.get('site'), 160)
+    if len(site) < 2:
+        return jsonify({'success': False, 'error': 'Say which site or area.'}), 400
+    ans = b.get('answers') if isinstance(b.get('answers'), dict) else {}
+    clean = {k: bool(ans.get(k)) for k, _t in _c3.WELFARE_CHECK}
+    res = 'ok' if all(clean.values()) else 'fail'
+    note = _rc_text(b.get('note'), 500) or None
+    if res == 'fail' and not note:
+        return jsonify({'success': False, 'error': 'Say what is missing and what is being done.'}), 400
+    c = CnHeatCheck(company_id=user.company_id, site=site, answers=json.dumps(clean), result=res, note=note, by=user.id)
+    db.session.add(c)
+    db.session.commit()
+    if res == 'fail':
+        miss = [t for k, t in _c3.WELFARE_CHECK if not clean[k]]
+        _c3_notify_staff(user, f'Heat welfare missing at {site}', '; '.join(miss) + (f' — {note}' if note else ''), C3_URL + 'heat')
+    return jsonify({'success': True, 'data': {'id': c.id, 'result': res}}), 201
+
+
+@app.route('/api/cn/settings3', methods=['PUT'])
+@jwt_required
+@limiter.limit('30 per minute')
+def cn_settings3_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    b = _in_body()
+    st = _c3_settings(user.company_id)
+    try:
+        if 'heat_rules' in b:
+            ok = {'auto', 'none'} | (set(_c3ws.MIDDAY_RULES) if _c3ws else set())
+            if b['heat_rules'] not in ok:
+                raise ValueError('Unknown rule set.')
+            st['heat_rules'] = b['heat_rules']
+        if 'heat_workload' in b:
+            if b['heat_workload'] not in _c3.WORKLOADS:
+                raise ValueError('Unknown workload.')
+            st['heat_workload'] = b['heat_workload']
+        if 'sun_allowance' in b:
+            st['sun_allowance'] = _c3_num(b['sun_allowance'], 0, 5, 'Sun allowance')
+        if 'shift_hours' in b:
+            st['shift_hours'] = _c3_num(b['shift_hours'], 4, 14, 'Shift hours')
+        if 'heat_custom' in b:
+            cu = {}
+            for reg, vals in (b.get('heat_custom') or {}).items():
+                if reg not in _c3.REST_MIN or reg == 'stop' or not isinstance(vals, dict):
+                    raise ValueError('Unknown work/rest regimen.')
+                cu[reg] = {wl: _c3_num(v, 20, 40, 'WBGT limit') for wl, v in vals.items() if wl in _c3.WORKLOADS and v not in (None, '')}
+            st['heat_custom'] = cu
+        if 'elec_policy' in b:
+            if b['elec_policy'] not in _c3.ELEC_POLICY:
+                raise ValueError('Unknown inspection policy.')
+            st['elec_policy'] = b['elec_policy']
+        if 'quarter_colours' in b:
+            qc = b.get('quarter_colours') or {}
+            st['quarter_colours'] = {str(int(k)): _rc_text(v, 20) for k, v in qc.items() if str(k) in ('1', '2', '3', '4') and _rc_text(v, 20)}
+    except (ValueError, TypeError) as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    _dm_setting_put('cn3_settings', user.company_id, st, user.id)
+    db.session.commit()
+    return jsonify({'success': True, 'data': st}), 200
+
+
+# ============================================================================ 2. TEMPORARY ELECTRICAL
+class CnElecItem(db.Model):
+    __tablename__ = 'cn_elec_items'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    ref = db.Column(db.String(40), nullable=False)
+    kind = db.Column(db.String(12), nullable=False)
+    description = db.Column(db.String(200), nullable=False)
+    location = db.Column(db.String(200))
+    voltage = db.Column(db.String(10))
+    protected_cord = db.Column(db.Boolean, nullable=False, default=False)
+    equipment_id = db.Column(db.Integer, db.ForeignKey('equipment_items.id', ondelete='SET NULL'), nullable=True)
+    status = db.Column(db.String(8), nullable=False, default='active')     # active | retired
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class CnElecTest(db.Model):
+    __tablename__ = 'cn_elec_tests'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    item_id = db.Column(db.Integer, db.ForeignKey('cn_elec_items.id', ondelete='CASCADE'), nullable=False, index=True)
+    test_type = db.Column(db.String(12), nullable=False)
+    result = db.Column(db.String(4), nullable=False)                          # pass | fail
+    trip_ms = db.Column(db.Float)
+    tester = db.Column(db.String(160))
+    colour = db.Column(db.String(20))
+    note = db.Column(db.String(500))
+    by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    tested_on = db.Column(db.Date, nullable=False)
+    at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _c3_elec_last(ids):
+    out = {}
+    for t in CnElecTest.query.filter(CnElecTest.item_id.in_(ids or [0])).order_by(CnElecTest.tested_on, CnElecTest.at).all():
+        out.setdefault(t.item_id, {})[t.test_type] = (t.tested_on, t.result)
+    return out
+
+
+def _c3_elec_dict(i, policy, last, today):
+    state, text, due = _c3.elec_state(policy, i.kind, last.get(i.id, {}), today, bool(i.protected_cord))
+    if i.status == 'retired':
+        state, text = 'retired', 'Removed from site'
+    return {'id': i.id, 'ref': i.ref, 'kind': i.kind, 'kind_text': _c3.ELEC_KINDS.get(i.kind), 'description': i.description, 'location': i.location,
+            'voltage': i.voltage, 'protected_cord': bool(i.protected_cord), 'equipment_id': i.equipment_id, 'status': i.status,
+            'state': state, 'state_text': text, 'due': due}
+
+
+@app.route('/api/cn/electrical', methods=['GET'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_elec_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    cid = user.company_id
+    st = _c3_settings(cid)
+    pol = st.get('elec_policy') or 'us_aegcp'
+    today = datetime.utcnow().date()
+    q = CnElecItem.query.filter(CnElecItem.company_id == cid)
+    if request.args.get('all') != '1':
+        q = q.filter(CnElecItem.status == 'active')
+    rows = q.order_by(CnElecItem.ref).limit(3000).all()
+    last = _c3_elec_last([i.id for i in rows])
+    items = [_c3_elec_dict(i, pol, last, today) for i in rows]
+    hist = CnElecTest.query.filter(CnElecTest.company_id == cid).order_by(CnElecTest.at.desc()).limit(40).all()
+    names = _in_names([t.by for t in hist])
+    refs = {i.id: i.ref for i in rows}
+    colours = {int(k): v for k, v in (st.get('quarter_colours') or {}).items()} or None
+    return jsonify({'success': True, 'data': {
+        'items': items, 'policy': pol, 'policy_text': _c3.ELEC_POLICY_TEXT[pol], 'policies': {k: k.replace('_', ' ').upper() for k in _c3.ELEC_POLICY},
+        'kinds': _c3.ELEC_KINDS, 'tests': _c3.ELEC_TESTS, 'rcd_max_ms': _c3.RCD_MAX_TRIP_MS,
+        'colour_now': _c3.quarter_colour(today, colours) if pol == 'us_aegcp' else None,
+        'colour_note': 'Quarterly colour code: common practice so anyone can see a tool was tested this quarter (OSHA asks for a test record, '
+                       'not a colour). Set your own colours in settings.',
+        'stats': {'total': len(items), 'red': sum(1 for x in items if x['state'] == 'red'), 'amber': sum(1 for x in items if x['state'] == 'amber')},
+        'recent': [{'id': t.id, 'item': refs.get(t.item_id), 'test': _c3.ELEC_TESTS.get(t.test_type), 'result': t.result, 'trip_ms': t.trip_ms,
+                    'tester': t.tester, 'colour': t.colour, 'on': t.tested_on.isoformat(), 'by': names.get(t.by)} for t in hist],
+        'can_manage': bool(_rc_staff(user))}}), 200
+
+
+@app.route('/api/cn/electrical/items', methods=['POST'])
+@app.route('/api/cn/electrical/items/<int:iid>', methods=['PUT'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_elec_item_route(iid=None):
+    user, err = _cn_user()
+    if err:
+        return err
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    b = _in_body()
+    cid = user.company_id
+    if iid:
+        i = db.session.get(CnElecItem, iid)
+        if not i or i.company_id != cid:
+            return jsonify({'success': False, 'error': 'Not found.'}), 404
+    else:
+        if CnElecItem.query.filter_by(company_id=cid).count() >= 5000:
+            return jsonify({'success': False, 'error': 'Up to 5000 electrical items.'}), 400
+        i = CnElecItem(company_id=cid, created_by=user.id, ref=f'EL-{CnElecItem.query.filter_by(company_id=cid).count() + 1:04d}')
+    try:
+        if not iid or 'kind' in b:
+            if b.get('kind') not in _c3.ELEC_KINDS:
+                raise ValueError('Choose what kind of item it is.')
+            i.kind = b['kind']
+        if not iid or 'description' in b:
+            d = _rc_text(b.get('description'), 200)
+            if len(d) < 2:
+                raise ValueError('Describe the item (e.g. "110 V drill, Makita, serial 1234").')
+            i.description = d
+        if 'ref' in b and _rc_text(b.get('ref'), 40):
+            i.ref = _rc_text(b.get('ref'), 40)
+        for k, n in (('location', 200), ('voltage', 10)):
+            if k in b:
+                setattr(i, k, _rc_text(b.get(k), n) or None)
+        if 'protected_cord' in b:
+            i.protected_cord = bool(b.get('protected_cord'))
+        if 'equipment_id' in b:
+            eid = b.get('equipment_id')
+            if eid:
+                e = db.session.get(EquipmentItem, int(eid))
+                if not e or e.company_id != cid:
+                    raise ValueError('That equipment is not in your register.')
+                i.equipment_id = e.id
+            else:
+                i.equipment_id = None
+        if 'status' in b:
+            if b['status'] not in ('active', 'retired'):
+                raise ValueError('Unknown status.')
+            i.status = b['status']
+    except (ValueError, TypeError) as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 400
+    if not iid:
+        db.session.add(i)
+    db.session.commit()
+    st = _c3_settings(cid)
+    return jsonify({'success': True, 'data': _c3_elec_dict(i, st.get('elec_policy') or 'us_aegcp', _c3_elec_last([i.id]), datetime.utcnow().date())}), 200 if iid else 201
+
+
+@app.route('/api/cn/electrical/items/<int:iid>/tests', methods=['POST'])
+@jwt_required
+@limiter.limit('120 per minute')
+def cn_elec_test_route(iid):
+    user, err = _cn_user()
+    if err:
+        return err
+    cid = user.company_id
+    i = db.session.get(CnElecItem, iid)
+    if not i or i.company_id != cid:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    if i.status != 'active':
+        return jsonify({'success': False, 'error': 'This item has been removed from site.'}), 400
+    st = _c3_settings(cid)
+    pol = st.get('elec_policy') or 'us_aegcp'
+    b = _in_body()
+    tt = b.get('test_type')
+    if tt not in _c3.elec_intervals(pol, i.kind, bool(i.protected_cord)):
+        return jsonify({'success': False, 'error': 'That check does not apply to this item.'}), 400
+    trip = None
+    if tt == 'trip':
+        res = _c3.rcd_trip_result(b.get('trip_ms'))
+        if not res:
+            return jsonify({'success': False, 'error': 'Enter the measured trip time in ms.'}), 400
+        trip = float(b['trip_ms'])
+    else:
+        res = b.get('result')
+        if res not in ('pass', 'fail'):
+            return jsonify({'success': False, 'error': 'Choose pass or fail.'}), 400
+    tester = _rc_text(b.get('tester'), 160) or None
+    if tt in _c3.ELEC_FORMAL and not tester:
+        return jsonify({'success': False, 'error': 'Name the competent person who did the test.'}), 400
+    note = _rc_text(b.get('note'), 500) or None
+    if res == 'fail' and not note:
+        return jsonify({'success': False, 'error': 'Say what failed.'}), 400
+    try:
+        on = _c3_date(b.get('tested_on') or datetime.utcnow().date().isoformat(), 'Test date')
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    if on > datetime.utcnow().date() + timedelta(days=1):
+        return jsonify({'success': False, 'error': 'The test date cannot be in the future.'}), 400
+    colours = {int(k): v for k, v in (st.get('quarter_colours') or {}).items()} or None
+    t = CnElecTest(company_id=cid, item_id=i.id, test_type=tt, result=res, trip_ms=trip, tester=tester, note=note, by=user.id, tested_on=on,
+                   colour=_c3.quarter_colour(on, colours) if (pol == 'us_aegcp' and tt in _c3.ELEC_FORMAL and res == 'pass') else None)
+    db.session.add(t)
+    db.session.commit()
+    if res == 'fail':
+        _c3_notify_staff(user, f'Electrical: {i.ref} failed ({_c3.ELEC_TESTS[tt]})', f'{i.description}: {note}. Tag out and do not use.', C3_URL + 'electrical')
+    return jsonify({'success': True, 'data': {**_c3_elec_dict(i, pol, _c3_elec_last([i.id]), datetime.utcnow().date()), 'result': res, 'colour': t.colour}}), 201
+
+
+# ============================================================================ 3. SITE PLAN
+class CnSitePlan(db.Model):
+    __tablename__ = 'cn_site_plans'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    project_id = db.Column(db.Integer, db.ForeignKey('projects.id', ondelete='SET NULL'), nullable=True)
+    name = db.Column(db.String(160), nullable=False)
+    path = db.Column(db.String(300), nullable=False)
+    mime = db.Column(db.String(20), nullable=False)
+    width = db.Column(db.Integer)
+    height = db.Column(db.Integer)
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class CnPlanPin(db.Model):
+    __tablename__ = 'cn_plan_pins'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    plan_id = db.Column(db.Integer, db.ForeignKey('cn_site_plans.id', ondelete='CASCADE'), nullable=False, index=True)
+    kind = db.Column(db.String(12), nullable=False)
+    ref_id = db.Column(db.Integer)
+    label = db.Column(db.String(120))
+    x = db.Column(db.Float, nullable=False)
+    y = db.Column(db.Float, nullable=False)
+    radius = db.Column(db.Float)                                               # zone radius as a share of the plan width
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _c3_link_options(cid):
+    """Records a pin can link to: {kind: [{id, label}]}"""
+    out = {k: [] for k in C3_PIN_LINKED}
+    try:
+        out['opening'] = [{'id': o.id, 'label': f'{o.ref} {o.location}'} for o in CnOpening.query.filter_by(company_id=cid, status='open').limit(500).all()]
+        out['excavation'] = [{'id': x.id, 'label': f'{x.ref} {x.location}'} for x in CnExcavation.query.filter_by(company_id=cid, status='open').limit(500).all()]
+        out['scaffold'] = [{'id': e.id, 'label': f'{e.tag_no} {e.name}'} for e in EquipmentItem.query.filter(EquipmentItem.company_id == cid, EquipmentItem.category == 'scaffold',
+                                                                                                         EquipmentItem.status != 'retired').limit(500).all()]
+        out['permit'] = [{'id': p.id, 'label': f'{p.permit_number} {p.title}'} for p in WorkPermit.query.filter(WorkPermit.company_id == cid,
+                                                                                                             WorkPermit.status.in_(('approved', 'active', 'suspended'))).limit(500).all()]
+        out['dig'] = [{'id': p.id, 'label': f'{p.ref} {p.location}'} for p in CnDigPermit.query.filter(CnDigPermit.company_id == cid, CnDigPermit.status.in_(('draft', 'issued'))).limit(500).all()]
+        out['elec'] = [{'id': i.id, 'label': f'{i.ref} {i.description}'} for i in CnElecItem.query.filter(CnElecItem.company_id == cid, CnElecItem.status == 'active',
+                                                                                                    CnElecItem.kind.in_(('board', 'generator', 'rcd', 'transformer'))).limit(500).all()]
+        out['demolition'] = [{'id': j.id, 'label': f'{j.ref} {j.title}'} for j in CnDemoJob.query.filter(CnDemoJob.company_id == cid, CnDemoJob.status != 'complete').limit(500).all()]
+        out['tempworks'] = [{'id': t.id, 'label': f'{t.ref} {t.title}'} for t in CnTempWorks.query.filter(CnTempWorks.company_id == cid).limit(500).all()]
+        out['drops'] = [{'id': f.id, 'label': f'{f.item} @ {f.area}'} for f in OgDropsFinding.query.filter_by(company_id=cid, status='open').limit(500).all()]
+    except Exception as e:  # noqa
+        db.session.rollback()
+        logger.warning(f'cn3 link options: {e}')
+    return out
+
+
+def _c3_pin_status(cid, pins):
+    """{pin_id: (state, text, title)} with the live status of the linked record. state: red | amber | green | grey | info."""
+    now = datetime.utcnow()
+    today = now.date()
+    by = {}
+    for p in pins:
+        if p.ref_id:
+            by.setdefault(p.kind, set()).add(p.ref_id)
+    rec = {}
+
+    def load(model, ids):
+        return {r.id: r for r in model.query.filter(model.company_id == cid, model.id.in_(list(ids))).all()} if ids else {}
+    try:
+        if 'opening' in by:
+            rows = load(CnOpening, by['opening'])
+            last = _cn_last_checks(cid)
+            for i, o in rows.items():
+                s, t = _cn_opening_state(o, last.get(o.id))
+                rec[('opening', i)] = ({'closed': 'grey'}.get(s, s), t, f'{o.ref} {o.location}')
+        if 'excavation' in by:
+            rows = load(CnExcavation, by['excavation'])
+            last = _cn_exc_last_checks(list(rows))
+            for i, x in rows.items():
+                s, why, _iss = _cn_state(x, last.get(i), now)
+                rec[('excavation', i)] = ({'entry_ok': 'green', 'no_entry': 'red', 'closed': 'grey'}.get(s, 'amber'),
+                                          ' '.join(why) if isinstance(why, list) and why else ('Entry OK: checked today' if s == 'entry_ok' else str(why or s)),
+                                          f'{x.ref} {x.location}')
+        if 'scaffold' in by:
+            stt = _cn_settings(cid)
+            for i, e in load(EquipmentItem, by['scaffold']).items():
+                s, t = _cn_scaffold_tag(e, stt, now)
+                rec[('scaffold', i)] = (s, t, f'{e.tag_no} {e.name}')
+        if 'permit' in by:
+            for i, p in load(WorkPermit, by['permit']).items():
+                live = p.status in ('approved', 'active') and (p.end_at is None or p.end_at >= now)
+                s = 'amber' if p.status == 'suspended' else ('info' if live else 'grey')
+                rec[('permit', i)] = (s, f'{p.status}' + (f', ends {p.end_at:%d %b %H:%M}' if p.end_at else ''), f'{p.permit_number} {p.title}')
+        if 'dig' in by:
+            for i, p in load(CnDigPermit, by['dig']).items():
+                rec[('dig', i)] = ({'issued': 'info', 'draft': 'amber'}.get(p.status, 'grey'), p.status, f'{p.ref} {p.location}')
+        if 'elec' in by:
+            rows = load(CnElecItem, by['elec'])
+            pol = _c3_settings(cid).get('elec_policy') or 'us_aegcp'
+            last = _c3_elec_last(list(rows))
+            for i, x in rows.items():
+                d = _c3_elec_dict(x, pol, last, today)
+                rec[('elec', i)] = ({'retired': 'grey'}.get(d['state'], d['state']), d['state_text'], f'{x.ref} {x.description}')
+        if 'demolition' in by:
+            rows = load(CnDemoJob, by['demolition'])
+            for i, j in rows.items():
+                pr = _c3_demo_problems(j)
+                s = 'grey' if j.status == 'complete' else ('red' if pr else ('info' if j.status == 'started' else 'green'))
+                rec[('demolition', i)] = (s, f'{len(pr)} things to close before start' if pr else j.status, f'{j.ref} {j.title}')
+        if 'tempworks' in by:
+            for i, t in load(CnTempWorks, by['tempworks']).items():
+                rec[('tempworks', i)] = ('info', t.status, f'{t.ref} {t.title}')
+        if 'drops' in by:
+            for i, f in load(OgDropsFinding, by['drops']).items():
+                pr = _og_drops_priority(f)
+                rec[('drops', i)] = ('grey' if f.status != 'open' else ('red' if pr[0] >= 3 else 'amber'), pr[1], f'{f.item} @ {f.area}')
+    except Exception as e:  # noqa
+        db.session.rollback()
+        logger.warning(f'cn3 pin status: {e}')
+    out = {}
+    for p in pins:
+        if p.kind in C3_PIN_FIXED:
+            out[p.id] = ('info', C3_PIN_FIXED[p.kind], p.label or C3_PIN_FIXED[p.kind])
+        else:
+            out[p.id] = rec.get((p.kind, p.ref_id), ('grey', 'Linked record not found or closed', p.label or C3_PIN_LINKED.get(p.kind, p.kind)))
+    return out
+
+
+def _c3_plan_dict(p, pins=None, cid=None):
+    d = {'id': p.id, 'name': p.name, 'project_id': p.project_id, 'width': p.width, 'height': p.height, 'active': p.active,
+         'image_url': f'/api/cn/plans/{p.id}/image', 'created_at': _in_iso(p.created_at)}
+    if pins is not None:
+        stt = _c3_pin_status(cid, pins)
+        d['pins'] = [{'id': x.id, 'kind': x.kind, 'kind_text': C3_PIN_LINKED.get(x.kind) or C3_PIN_FIXED.get(x.kind), 'ref_id': x.ref_id, 'label': x.label,
+                      'x': x.x, 'y': x.y, 'radius': x.radius, 'state': stt[x.id][0], 'state_text': stt[x.id][1], 'title': x.label or stt[x.id][2]} for x in pins]
+        d['counts'] = {s: sum(1 for x in d['pins'] if x['state'] == s) for s in ('red', 'amber', 'green')}
+    return d
+
+
+@app.route('/api/cn/plans', methods=['GET', 'POST'])
+@jwt_required
+@limiter.limit('30 per minute')
+def cn_plans_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    cid = user.company_id
+    if request.method == 'GET':
+        rows = CnSitePlan.query.filter(CnSitePlan.company_id == cid, CnSitePlan.active.is_(True)).order_by(CnSitePlan.created_at.desc()).limit(50).all()
+        return jsonify({'success': True, 'data': [_c3_plan_dict(p) for p in rows], 'can_manage': bool(_rc_staff(user))}), 200
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    if CnSitePlan.query.filter_by(company_id=cid, active=True).count() >= 50:
+        return jsonify({'success': False, 'error': 'Up to 50 site plans: archive an old one first.'}), 400
+    name = _rc_text(request.form.get('name'), 160)
+    if len(name) < 2:
+        return jsonify({'success': False, 'error': 'Name the plan (e.g. "Ground floor logistics").'}), 400
+    try:
+        pid = _cn_project(cid, request.form.get('project_id'))
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    f = request.files.get('file')
+    if not f:
+        return jsonify({'success': False, 'error': 'Choose the plan drawing (JPEG, PNG or PDF).'}), 400
+    raw = f.read(15 * 1024 * 1024 + 1)
+    if len(raw) > 15 * 1024 * 1024:
+        return jsonify({'success': False, 'error': 'Plans up to 15 MB.'}), 400
+    if raw[:5] == b'%PDF-':
+        try:
+            import fitz
+            doc = fitz.open(stream=raw, filetype='pdf')
+            pg = doc[0]
+            zoom = min(3.0, 2400 / max(pg.rect.width, pg.rect.height))
+            raw = pg.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False).tobytes('png')
+            doc.close()
+        except Exception as e:  # noqa
+            logger.info(f'cn3 plan pdf: {e}')
+            return jsonify({'success': False, 'error': 'Could not read that PDF.'}), 400
+    mime = 'image/jpeg' if raw[:3] == b'\xff\xd8\xff' else 'image/png' if raw[:8] == b'\x89PNG\r\n\x1a\n' else None
+    if not mime:
+        return jsonify({'success': False, 'error': 'JPEG, PNG or PDF only.'}), 400
+    w = h = None
+    try:
+        from PIL import Image as _PI
+        im = _PI.open(io.BytesIO(raw))
+        w, h = im.size
+    except Exception:  # noqa
+        pass
+    folder = os.path.join(os.environ.get('RAILWAY_VOLUME_MOUNT_PATH', '/app/data'), 'site_plans', f'c{int(cid)}')
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, f'p{secrets.token_hex(10)}.{"jpg" if mime == "image/jpeg" else "png"}')
+    with open(path, 'wb') as fh:
+        fh.write(raw)
+    p = CnSitePlan(company_id=cid, project_id=pid, name=name, path=path, mime=mime, width=w, height=h, created_by=user.id)
+    db.session.add(p)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _c3_plan_dict(p)}), 201
+
+
+def _c3_plan_or_404(cid, pid):
+    p = db.session.get(CnSitePlan, pid)
+    return p if p and p.company_id == cid else None
+
+
+@app.route('/api/cn/plans/<int:pid>', methods=['GET', 'PUT'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_plan_route(pid):
+    user, err = _cn_user()
+    if err:
+        return err
+    p = _c3_plan_or_404(user.company_id, pid)
+    if not p:
+        return jsonify({'success': False, 'error': 'Plan not found.'}), 404
+    if request.method == 'PUT':
+        deny = _cn_staff_or_403(user)
+        if deny:
+            return deny
+        b = _in_body()
+        if 'name' in b and len(_rc_text(b.get('name'), 160)) >= 2:
+            p.name = _rc_text(b.get('name'), 160)
+        if 'active' in b:
+            p.active = bool(b.get('active'))
+        db.session.commit()
+    pins = CnPlanPin.query.filter_by(plan_id=p.id).order_by(CnPlanPin.id).limit(1000).all()
+    d = _c3_plan_dict(p, pins, user.company_id)
+    d['linked_kinds'] = C3_PIN_LINKED
+    d['fixed_kinds'] = C3_PIN_FIXED
+    d['can_manage'] = bool(_rc_staff(user))
+    if _rc_staff(user):
+        d['options'] = _c3_link_options(user.company_id)
+    return jsonify({'success': True, 'data': d}), 200
+
+
+@app.route('/api/cn/plans/<int:pid>/image', methods=['GET'])
+@jwt_required
+@limiter.limit('120 per minute')
+def cn_plan_image_route(pid):
+    user, err = _cn_user()
+    if err:
+        return err
+    p = _c3_plan_or_404(user.company_id, pid)
+    if not p or not os.path.exists(p.path):
+        return jsonify({'success': False, 'error': 'Plan not found.'}), 404
+    return send_file(p.path, mimetype=p.mime, max_age=300)
+
+
+@app.route('/api/cn/plans/<int:pid>/pins', methods=['POST'])
+@app.route('/api/cn/plans/pins/<int:pin_id>', methods=['PUT', 'DELETE'])
+@jwt_required
+@limiter.limit('120 per minute')
+def cn_plan_pin_route(pid=None, pin_id=None):
+    user, err = _cn_user()
+    if err:
+        return err
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    cid = user.company_id
+    if pin_id:
+        x = db.session.get(CnPlanPin, pin_id)
+        if not x or x.company_id != cid:
+            return jsonify({'success': False, 'error': 'Pin not found.'}), 404
+        if request.method == 'DELETE':
+            db.session.delete(x)
+            db.session.commit()
+            return jsonify({'success': True}), 200
+        p = db.session.get(CnSitePlan, x.plan_id)
+    else:
+        p = _c3_plan_or_404(cid, pid)
+        if not p:
+            return jsonify({'success': False, 'error': 'Plan not found.'}), 404
+        if CnPlanPin.query.filter_by(plan_id=p.id).count() >= 1000:
+            return jsonify({'success': False, 'error': 'Up to 1000 pins on a plan.'}), 400
+        x = CnPlanPin(company_id=cid, plan_id=p.id, created_by=user.id)
+    b = _in_body()
+    try:
+        if not pin_id or 'kind' in b:
+            if b.get('kind') not in C3_PIN_LINKED and b.get('kind') not in C3_PIN_FIXED:
+                raise ValueError('Choose what the pin marks.')
+            x.kind = b['kind']
+        if not pin_id or 'x' in b:
+            x.x = _c3_num(b.get('x'), 0, 1, 'Position')
+        if not pin_id or 'y' in b:
+            x.y = _c3_num(b.get('y'), 0, 1, 'Position')
+        if 'radius' in b:
+            x.radius = _c3_num(b['radius'], 0, 0.5, 'Zone size') if b.get('radius') not in (None, '', 0) else None
+        if 'label' in b:
+            x.label = _rc_text(b.get('label'), 120) or None
+        if x.kind in C3_PIN_LINKED:
+            rid = b.get('ref_id', x.ref_id)
+            opts = {o['id'] for o in _c3_link_options(cid).get(x.kind, [])}
+            if not rid or int(rid) not in opts:
+                raise ValueError(f'Choose the {C3_PIN_LINKED[x.kind].lower()} this pin shows.')
+            x.ref_id = int(rid)
+        else:
+            x.ref_id = None
+            if not x.label:
+                x.label = C3_PIN_FIXED[x.kind]
+    except (ValueError, TypeError) as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 400
+    if not pin_id:
+        db.session.add(x)
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'id': x.id}}), 200 if pin_id else 201
+
+
+# ============================================================================ 4. TRADE CLASH / LOOKAHEAD
+class CnActivity(db.Model):
+    __tablename__ = 'cn_activities'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    project_id = db.Column(db.Integer, db.ForeignKey('projects.id', ondelete='SET NULL'), nullable=True)
+    title = db.Column(db.String(200), nullable=False)
+    firm = db.Column(db.String(160))
+    area = db.Column(db.String(80), nullable=False)
+    level = db.Column(db.Integer, nullable=False, default=0)
+    start_date = db.Column(db.Date, nullable=False, index=True)
+    end_date = db.Column(db.Date, nullable=False, index=True)
+    flags = db.Column(db.Text, nullable=False, default='[]')
+    people = db.Column(db.Integer, nullable=False, default=1)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class CnClashNote(db.Model):
+    __tablename__ = 'cn_clash_notes'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    a_id = db.Column(db.Integer, db.ForeignKey('cn_activities.id', ondelete='CASCADE'), nullable=False)
+    b_id = db.Column(db.Integer, db.ForeignKey('cn_activities.id', ondelete='CASCADE'), nullable=False)
+    how = db.Column(db.String(500), nullable=False)
+    by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _c3_act_dict(a):
+    return {'id': a.id, 'title': a.title, 'firm': a.firm, 'area': a.area, 'level': a.level, 'start': a.start_date.isoformat(), 'end': a.end_date.isoformat(),
+            'flags': [f for f in _tbt_json(a.flags, []) if f in _c3.ACT_FLAGS], 'people': a.people, 'project_id': a.project_id, 'by': a.created_by}
+
+
+def _c3_window_clashes(cid, d0, d1):
+    rows = CnActivity.query.filter(CnActivity.company_id == cid, CnActivity.start_date <= d1, CnActivity.end_date >= d0).limit(1500).all()
+    acts = [{'id': a.id, 'name': f'{a.title}{" (" + a.firm + ")" if a.firm else ""}', 'area': a.area, 'level': a.level, 'start': max(a.start_date, d0),
+             'end': min(a.end_date, d1), 'flags': set(_tbt_json(a.flags, [])), 'people': a.people} for a in rows]
+    cl = _c3.clashes(acts)
+    notes = {}
+    for n in CnClashNote.query.filter(CnClashNote.company_id == cid).order_by(CnClashNote.at).limit(5000).all():
+        notes[(min(n.a_id, n.b_id), max(n.a_id, n.b_id))] = n
+    names = _in_names([n.by for n in notes.values()])
+    for c in cl:
+        n = notes.get((min(c['a'], c['b']), max(c['a'], c['b'])))
+        c['agreed'] = {'how': n.how, 'by': names.get(n.by), 'at': _in_iso(n.at)} if n else None
+    return rows, cl
+
+
+@app.route('/api/cn/activities', methods=['GET', 'POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_activities_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    cid = user.company_id
+    if request.method == 'GET':
+        try:
+            d0 = _c3_date(request.args.get('from') or datetime.utcnow().date().isoformat(), 'From')
+        except ValueError as e:
+            return jsonify({'success': False, 'error': str(e)}), 400
+        days = max(1, min(42, request.args.get('days', 14, type=int) or 14))
+        d1 = d0 + timedelta(days=days - 1)
+        rows, cl = _c3_window_clashes(cid, d0, d1)
+        return jsonify({'success': True, 'data': {'from': d0.isoformat(), 'to': d1.isoformat(), 'activities': [_c3_act_dict(a) for a in rows],
+                                                  'clashes': cl, 'flags': _c3.ACT_FLAGS,
+                                                  'stats': {'stop': sum(1 for c in cl if c['level'] == 'stop' and not c['agreed']),
+                                                            'warn': sum(1 for c in cl if c['level'] == 'warn' and not c['agreed']),
+                                                            'agreed': sum(1 for c in cl if c['agreed'])},
+                                                  'can_manage': bool(_rc_staff(user)), 'me': user.id}}), 200
+    return _c3_act_save(user, None)
+
+
+def _c3_act_save(user, a):
+    cid = user.company_id
+    b = _in_body()
+    new = a is None
+    if new:
+        if CnActivity.query.filter_by(company_id=cid).count() >= 20000:
+            return jsonify({'success': False, 'error': 'Too many activities.'}), 400
+        a = CnActivity(company_id=cid, created_by=user.id)
+    try:
+        if new or 'title' in b:
+            t = _rc_text(b.get('title'), 200)
+            if len(t) < 3:
+                raise ValueError('Describe the work (e.g. "Install curtain wall panels").')
+            a.title = t
+        if new or 'area' in b:
+            ar = _rc_text(b.get('area'), 80)
+            if len(ar) < 1:
+                raise ValueError('Give the area or grid (e.g. "Block A grid C3-D5").')
+            a.area = ar
+        if 'firm' in b:
+            a.firm = _rc_text(b.get('firm'), 160) or None
+        if new or 'level' in b:
+            lv = int(b.get('level') or 0)
+            if not -10 <= lv <= 200:
+                raise ValueError('Level must be between -10 and 200.')
+            a.level = lv
+        if new or 'start' in b or 'end' in b:
+            s = _c3_date(b.get('start') or (a.start_date.isoformat() if a.start_date else None), 'Start')
+            e = _c3_date(b.get('end') or b.get('start') or (a.end_date.isoformat() if a.end_date else None), 'End')
+            if e < s:
+                raise ValueError('End must be on or after the start.')
+            if (e - s).days > 366:
+                raise ValueError('Split activities longer than a year.')
+            a.start_date, a.end_date = s, e
+        if new or 'flags' in b:
+            a.flags = json.dumps([f for f in (b.get('flags') or []) if f in _c3.ACT_FLAGS][:12])
+        if 'people' in b:
+            a.people = max(0, min(500, int(b.get('people') or 0)))
+        if 'project_id' in b:
+            a.project_id = _cn_project(cid, b.get('project_id'))
+    except (ValueError, TypeError) as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 400
+    if new:
+        db.session.add(a)
+    db.session.commit()
+    _rows, cl = _c3_window_clashes(cid, a.start_date, a.end_date)
+    mine = [c for c in cl if a.id in (c['a'], c['b']) and not c['agreed']]
+    if any(c['level'] == 'stop' for c in mine):
+        _c3_notify_staff(user, f'Trade clash: {a.title} ({a.area})', next(c['text'] for c in mine if c['level'] == 'stop'), C3_URL + 'clash')
+    return jsonify({'success': True, 'data': {**_c3_act_dict(a), 'clashes': mine}}), 201 if new else 200
+
+
+@app.route('/api/cn/activities/<int:aid>', methods=['PUT', 'DELETE'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_activity_route(aid):
+    user, err = _cn_user()
+    if err:
+        return err
+    a = db.session.get(CnActivity, aid)
+    if not a or a.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    if a.created_by != user.id and not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Only the person who added it or a supervisor can change it.'}), 403
+    if request.method == 'DELETE':
+        db.session.delete(a)
+        db.session.commit()
+        return jsonify({'success': True}), 200
+    return _c3_act_save(user, a)
+
+
+@app.route('/api/cn/clashes/agree', methods=['POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_clash_agree_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    b = _in_body()
+    how = _rc_text(b.get('how'), 500)
+    if len(how) < 10:
+        return jsonify({'success': False, 'error': 'Say how the clash is controlled (resequenced, exclusion zone, protection deck...).'}), 400
+    try:
+        ids = [int(b.get('a')), int(b.get('b'))]
+    except (TypeError, ValueError):
+        return jsonify({'success': False, 'error': 'Unknown activities.'}), 400
+    rows = CnActivity.query.filter(CnActivity.company_id == user.company_id, CnActivity.id.in_(ids)).all()
+    if len(rows) != 2:
+        return jsonify({'success': False, 'error': 'Unknown activities.'}), 404
+    n = CnClashNote(company_id=user.company_id, a_id=min(ids), b_id=max(ids), how=how, by=user.id)
+    db.session.add(n)
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'id': n.id}}), 201
+
+
+# ============================================================================ 5. DEMOLITION
+class CnDemoJob(db.Model):
+    __tablename__ = 'cn_demo_jobs'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    project_id = db.Column(db.Integer, db.ForeignKey('projects.id', ondelete='SET NULL'), nullable=True)
+    ref = db.Column(db.String(40), nullable=False)
+    title = db.Column(db.String(200), nullable=False)
+    location = db.Column(db.String(200), nullable=False)
+    structure = db.Column(db.String(300))
+    method = db.Column(db.String(12), nullable=False, default='machine')
+    method_statement = db.Column(db.String(200))
+    engineering_survey = db.Column(db.String(300))          # reference + engineer
+    asbestos_survey = db.Column(db.String(14), nullable=False, default='')   # '' | done | not_required
+    asbestos_survey_ref = db.Column(db.String(200))
+    asbestos_not_required_reason = db.Column(db.String(500))
+    services = db.Column(db.Text, nullable=False, default='{}')            # {key: {'state', 'by', 'on', 'note'}}
+    exclusion_m = db.Column(db.Float)
+    exclusion_how = db.Column(db.String(300))
+    specialist = db.Column(db.String(200))
+    status = db.Column(db.String(10), nullable=False, default='planning')  # planning | started | stopped | complete
+    started_at = db.Column(db.DateTime)
+    completed_at = db.Column(db.DateTime)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class CnAsbestosItem(db.Model):
+    __tablename__ = 'cn_asbestos_items'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    job_id = db.Column(db.Integer, db.ForeignKey('cn_demo_jobs.id', ondelete='CASCADE'), nullable=False, index=True)
+    location = db.Column(db.String(200), nullable=False)
+    material = db.Column(db.String(200), nullable=False)
+    status = db.Column(db.String(10), nullable=False, default='suspected')
+    sample_ref = db.Column(db.String(120))
+    contractor = db.Column(db.String(160))
+    clearance_ref = db.Column(db.String(160))
+    note = db.Column(db.String(500))
+    updated_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+def _c3_demo_job_view(j):
+    sv = _tbt_json(j.services, {})
+    return {'engineering_survey': j.engineering_survey, 'asbestos_survey': j.asbestos_survey, 'asbestos_not_required_reason': j.asbestos_not_required_reason,
+            'services': {k: (v or {}).get('state') for k, v in sv.items()}, 'method': j.method, 'method_statement': j.method_statement,
+            'exclusion_m': j.exclusion_m, 'specialist': j.specialist}
+
+
+def _c3_demo_problems(j, items=None):
+    if items is None:
+        items = CnAsbestosItem.query.filter_by(job_id=j.id).all()
+    return _c3.demo_problems(_c3_demo_job_view(j), [{'status': a.status, 'location': a.location, 'material': a.material} for a in items])
+
+
+def _c3_demo_dict(j, items, names):
+    pr = _c3_demo_problems(j, items)
+    return {'id': j.id, 'ref': j.ref, 'title': j.title, 'location': j.location, 'structure': j.structure, 'method': j.method, 'method_text': _c3.DEMO_METHODS.get(j.method),
+            'method_statement': j.method_statement, 'engineering_survey': j.engineering_survey, 'asbestos_survey': j.asbestos_survey,
+            'asbestos_survey_ref': j.asbestos_survey_ref, 'asbestos_not_required_reason': j.asbestos_not_required_reason,
+            'services': _tbt_json(j.services, {}), 'exclusion_m': j.exclusion_m, 'exclusion_how': j.exclusion_how, 'specialist': j.specialist,
+            'status': j.status, 'started_at': _in_iso(j.started_at), 'completed_at': _in_iso(j.completed_at), 'project_id': j.project_id,
+            'problems': pr, 'ready': not pr,
+            'asbestos': [{'id': a.id, 'location': a.location, 'material': a.material, 'status': a.status, 'status_text': _c3.ASB_STATUS.get(a.status),
+                          'sample_ref': a.sample_ref, 'contractor': a.contractor, 'clearance_ref': a.clearance_ref, 'note': a.note,
+                          'updated_by': names.get(a.updated_by), 'updated_at': _in_iso(a.updated_at)} for a in items]}
+
+
+@app.route('/api/cn/demolition', methods=['GET', 'POST'])
+@app.route('/api/cn/demolition/<int:jid>', methods=['PUT'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_demo_route(jid=None):
+    user, err = _cn_user()
+    if err:
+        return err
+    cid = user.company_id
+    if request.method == 'GET':
+        jobs = CnDemoJob.query.filter(CnDemoJob.company_id == cid).order_by(CnDemoJob.created_at.desc()).limit(300).all()
+        items = CnAsbestosItem.query.filter(CnAsbestosItem.company_id == cid).limit(5000).all()
+        names = _in_names([a.updated_by for a in items])
+        by = {}
+        for a in items:
+            by.setdefault(a.job_id, []).append(a)
+        return jsonify({'success': True, 'data': {'jobs': [_c3_demo_dict(j, by.get(j.id, []), names) for j in jobs], 'methods': _c3.DEMO_METHODS,
+                                                  'services': _c3.SERVICES, 'service_states': _c3.SERVICE_STATES, 'asbestos_status': _c3.ASB_STATUS,
+                                                  'can_manage': bool(_rc_staff(user)),
+                                                  'rule': 'Demolition cannot start until the structure is surveyed by a competent person, asbestos is surveyed and '
+                                                          'removed with clearance, all services are isolated or confirmed absent, the method statement is '
+                                                          'referenced and the exclusion zone is set (OSHA 1926.850, 1926.1101; UK CDM 2015 reg. 20, CAR 2012).'}}), 200
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    b = _in_body()
+    if jid:
+        j = db.session.get(CnDemoJob, jid)
+        if not j or j.company_id != cid:
+            return jsonify({'success': False, 'error': 'Not found.'}), 404
+        if j.status == 'complete':
+            return jsonify({'success': False, 'error': 'This job is complete.'}), 400
+    else:
+        j = CnDemoJob(company_id=cid, created_by=user.id, ref=f'DM-{CnDemoJob.query.filter_by(company_id=cid).count() + 1:03d}')
+    try:
+        for k, n, need in (('title', 200, 3), ('location', 200, 2)):
+            if not jid or k in b:
+                v = _rc_text(b.get(k), n)
+                if len(v) < need:
+                    raise ValueError(f'{k.capitalize()} is needed.')
+                setattr(j, k, v)
+        for k, n in (('structure', 300), ('method_statement', 200), ('engineering_survey', 300), ('asbestos_survey_ref', 200),
+                     ('asbestos_not_required_reason', 500), ('exclusion_how', 300), ('specialist', 200)):
+            if k in b:
+                setattr(j, k, _rc_text(b.get(k), n) or None)
+        if 'method' in b:
+            if b['method'] not in _c3.DEMO_METHODS:
+                raise ValueError('Unknown method.')
+            j.method = b['method']
+        if 'asbestos_survey' in b:
+            if b['asbestos_survey'] not in ('', 'done', 'not_required'):
+                raise ValueError('Unknown asbestos survey state.')
+            j.asbestos_survey = b['asbestos_survey']
+        if 'exclusion_m' in b:
+            j.exclusion_m = _c3_num(b['exclusion_m'], 0, 500, 'Exclusion zone') if b.get('exclusion_m') not in (None, '') else None
+        if 'services' in b:
+            sv = _tbt_json(j.services, {}) if jid else {}
+            for k, v in (b.get('services') or {}).items():
+                if k not in _c3.SERVICES:
+                    continue
+                state = (v or {}).get('state') if isinstance(v, dict) else v
+                if state not in _c3.SERVICE_STATES:
+                    raise ValueError('Unknown service state.')
+                old = sv.get(k) or {}
+                if old.get('state') != state:
+                    sv[k] = {'state': state, 'by': getattr(user, 'name', None) or user.email, 'on': datetime.utcnow().date().isoformat(),
+                             'note': _rc_text((v or {}).get('note') if isinstance(v, dict) else None, 200) or None}
+            j.services = json.dumps(sv)
+        if 'project_id' in b:
+            j.project_id = _cn_project(cid, b.get('project_id'))
+    except (ValueError, TypeError) as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 400
+    if not jid:
+        db.session.add(j)
+    db.session.commit()
+    items = CnAsbestosItem.query.filter_by(job_id=j.id).all()
+    return jsonify({'success': True, 'data': _c3_demo_dict(j, items, _in_names([a.updated_by for a in items]))}), 200 if jid else 201
+
+
+@app.route('/api/cn/demolition/<int:jid>/status', methods=['POST'])
+@jwt_required
+@limiter.limit('30 per minute')
+def cn_demo_status_route(jid):
+    user, err = _cn_user()
+    if err:
+        return err
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    j = db.session.get(CnDemoJob, jid)
+    if not j or j.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    to = _in_body().get('status')
+    allowed = {'planning': ('started',), 'started': ('stopped', 'complete'), 'stopped': ('started', 'complete'), 'complete': ()}
+    if to not in allowed.get(j.status, ()):
+        return jsonify({'success': False, 'error': f'Cannot go from {j.status} to {to}.'}), 400
+    if to == 'started':
+        pr = _c3_demo_problems(j)
+        if pr:
+            return jsonify({'success': False, 'error': 'Demolition cannot start yet.', 'problems': pr}), 409
+        j.started_at = j.started_at or datetime.utcnow()
+    if to == 'complete':
+        j.completed_at = datetime.utcnow()
+    j.status = to
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'status': j.status}}), 200
+
+
+@app.route('/api/cn/demolition/<int:jid>/asbestos', methods=['POST'])
+@app.route('/api/cn/demolition/asbestos/<int:aid>', methods=['PUT'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_asbestos_route(jid=None, aid=None):
+    user, err = _cn_user()
+    if err:
+        return err
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    cid = user.company_id
+    b = _in_body()
+    if aid:
+        a = db.session.get(CnAsbestosItem, aid)
+        if not a or a.company_id != cid:
+            return jsonify({'success': False, 'error': 'Not found.'}), 404
+    else:
+        j = db.session.get(CnDemoJob, jid)
+        if not j or j.company_id != cid:
+            return jsonify({'success': False, 'error': 'Not found.'}), 404
+        if CnAsbestosItem.query.filter_by(job_id=j.id).count() >= 500:
+            return jsonify({'success': False, 'error': 'Up to 500 items per job.'}), 400
+        a = CnAsbestosItem(company_id=cid, job_id=j.id)
+    try:
+        for k, n, need in (('location', 200, 2), ('material', 200, 2)):
+            if not aid or k in b:
+                v = _rc_text(b.get(k), n)
+                if len(v) < need:
+                    raise ValueError(f'{k.capitalize()} is needed.')
+                setattr(a, k, v)
+        if not aid or 'status' in b:
+            s = b.get('status') or 'suspected'
+            if s not in _c3.ASB_STATUS:
+                raise ValueError('Unknown status.')
+            a.status = s
+        for k, n in (('sample_ref', 120), ('contractor', 160), ('clearance_ref', 160), ('note', 500)):
+            if k in b:
+                setattr(a, k, _rc_text(b.get(k), n) or None)
+        if a.status == 'cleared' and not a.clearance_ref:
+            raise ValueError('Give the clearance certificate / air test reference.')
+        if a.status in ('removed', 'cleared') and not a.contractor:
+            raise ValueError('Name the removal contractor.')
+        if a.status == 'none' and not a.sample_ref:
+            raise ValueError('Give the sample / analysis reference that shows no asbestos.')
+    except (ValueError, TypeError) as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 400
+    a.updated_by = user.id
+    if not aid:
+        db.session.add(a)
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'id': a.id, 'status': a.status}}), 200 if aid else 201
+
+
+# ============================================================================ Today board
+_td_build_before_cn3 = _td_build
+
+
+def _td_build(user, tz_min=0):
+    """Today board plus heat stop, electrical items out of date, unagreed stop clashes and demolition jobs started without a full gate."""
+    d = _td_build_before_cn3(user, tz_min)
+    cid = getattr(user, 'company_id', None)
+    if not cid:
+        return d
+    try:
+        now = datetime.utcnow()
+        r = CnHeatReading.query.filter(CnHeatReading.company_id == cid, CnHeatReading.taken_at >= now - timedelta(minutes=90)).order_by(CnHeatReading.taken_at.desc()).first()
+        if r:
+            st = _c3_settings(cid)
+            _rules, wstop = _c3_rules(cid, st)
+            reg = _c3.regimen(r.wbgt, st.get('heat_workload') or 'moderate', _c3.heat_limits(st.get('heat_custom') or {}))
+            if reg == 'stop' or (wstop is not None and r.wbgt >= wstop):
+                d['act_now'].append({'level': 'red', 'title': f'Heat: stop work in the heat at {r.site} (WBGT {r.wbgt} C)'[:200], 'kind': 'heat',
+                                     'url': C3_URL + 'heat', 'at': _in_iso(r.taken_at), 'sub': 'Shade, water and rest; watch for heat illness.'})
+            elif reg in ('50/50', '25/75'):
+                d['site'].append({'level': 'amber', 'title': f'Heat at {r.site}: WBGT {r.wbgt} C, {_c3.REGIMEN_TEXT[reg].lower()}'[:200], 'kind': 'heat',
+                                  'url': C3_URL + 'heat', 'at': _in_iso(r.taken_at), 'sub': _c3.WATER_TEXT[:300]})
+        today = now.date()
+        acc = [w for w in CnHeatWorker.query.filter(CnHeatWorker.company_id == cid, CnHeatWorker.active.is_(True)).limit(500).all()
+               if _c3.acclim_today(w.kind, w.start_date, today) is not None]
+        if acc:
+            d['people'].append({'level': 'amber', 'title': f'{len(acc)} worker(s) on a reduced heat schedule today'[:200], 'kind': 'heat', 'url': C3_URL + 'heat',
+                                'at': None, 'sub': ', '.join(w.name for w in acc[:6])[:300]})
+        st = _c3_settings(cid)
+        items = CnElecItem.query.filter(CnElecItem.company_id == cid, CnElecItem.status == 'active').limit(3000).all()
+        if items:
+            last = _c3_elec_last([i.id for i in items])
+            red = [i for i in items if _c3.elec_state(st.get('elec_policy') or 'us_aegcp', i.kind, last.get(i.id, {}), today, bool(i.protected_cord))[0] == 'red']
+            if red:
+                d['site'].append({'level': 'red', 'title': f'{len(red)} electrical item(s) must not be used (failed or test overdue)'[:200], 'kind': 'electrical',
+                                  'url': C3_URL + 'electrical', 'at': None, 'sub': ', '.join(f'{i.ref} {i.description}' for i in red[:5])[:300]})
+        _rows, cl = _c3_window_clashes(cid, today, today + timedelta(days=1))
+        stop = [c for c in cl if c['level'] == 'stop' and not c['agreed']]
+        if stop:
+            d['work'].append({'level': 'red', 'title': f'{len(stop)} trade clash(es) today or tomorrow not yet agreed'[:200], 'kind': 'clash', 'url': C3_URL + 'clash',
+                              'at': None, 'sub': stop[0]['text'][:300]})
+        for j in CnDemoJob.query.filter(CnDemoJob.company_id == cid, CnDemoJob.status == 'started').limit(100).all():
+            pr = _c3_demo_problems(j)
+            if pr:
+                d['act_now'].append({'level': 'red', 'title': f'Demolition {j.ref} running with open gate items'[:200], 'kind': 'demolition', 'url': C3_URL + 'demolition',
+                                     'at': _in_iso(j.started_at), 'sub': pr[0][:300]})
+        lists = (d['act_now'], d['work'], d['people'], d['site'])
+        order = {'red': 0, 'amber': 1, 'green': 2, 'info': 3}
+        for lst in lists:
+            lst.sort(key=lambda x: (order.get(x['level'], 9), x['at'] or ''))
+        d['headline'] = {'red': sum(1 for lst in lists for x in lst if x['level'] == 'red'), 'amber': sum(1 for lst in lists for x in lst if x['level'] == 'amber')}
+    except Exception as e:  # noqa
+        db.session.rollback()
+        logger.warning(f'today cn3: {e}')
+    return d
+
+
+
+# =====================================================================================================
+# CONSTRUCTION PART 4 (2026-12-18): digital site induction, SWMS / method statements with crew sign-on and daily
+# pre-task plans, country legal packs, design risk register, mental health and psychosocial risk, fatigue from
+# sign-in hours, worker accommodation and site welfare, construction plant in the proximity system, hot work fire watch.
+# Rules in cn_rules.py (PART 4). Public pages: /induction/<token> and /swms/<token> (no login, rate limited).
+# DB: sql/2026-12-18_construction4.sql (auto migration)
+# =====================================================================================================
+import hashlib as _c4h
+C4_CARDS = {'white_card': 'White Card (Australia)', 'cscs': 'CSCS card (UK)', 'osha10': 'OSHA 10 / 30 card (US)', 'safety_passport': 'Safety passport',
+            'cidb': 'CIDB / national construction card', 'other': 'Other construction safety card'}
+C4_CONCERNS = {'workload': 'Workload / long hours', 'sleep': 'Sleep / tiredness', 'money': 'Money worries', 'family': 'Family / home',
+               'bullying': 'Bullying or harassment', 'safety': 'Feeling unsafe at work', 'homesick': 'Homesick / far from family', 'other': 'Something else'}
+C3_DEFAULTS.update({'fatigue': {}, 'camp_rules': {}, 'fire_watch_min': _c3.FIRE_WATCH_MIN})
+MN_VEH_CLASSES.update({'dumper': 'Dumper / site dump truck', 'telehandler': 'Telehandler', 'roller': 'Roller / compactor', 'mobile_crane': 'Mobile crane',
+                       'forklift': 'Forklift', 'concrete': 'Concrete truck / pump'})
+MN_PROX_DEFAULTS.update({'dumper': (15, 8), 'telehandler': (15, 8), 'roller': (10, 5), 'mobile_crane': (20, 10), 'forklift': (10, 5), 'concrete': (15, 8)})
+_mnp_class_before_cn4 = _mnp_class
+
+
+def _mnp_class(v):
+    k = _mnp_class_before_cn4(v)
+    if k not in ('other', 'haul_truck'):
+        return k
+    n = _mn_norm(v)
+    for c, words in (('dumper', ('dumper', 'site dump')), ('telehandler', ('telehandler', 'telescopic')), ('roller', ('roller', 'compactor')),
+                     ('mobile_crane', ('crane',)), ('forklift', ('forklift', 'fork lift')), ('concrete', ('concrete', 'mixer', 'pump'))):
+        if any(w in n for w in words):
+            return c
+    return k
+
+
+def _c4_json(v, default):
+    return _tbt_json(v, default)
+
+
+def _c4_ip_ok(key, limit):
+    """Simple per-IP daily cap for the public pages (in the shared cache)."""
+    try:
+        ip = (request.headers.get('X-Forwarded-For') or request.remote_addr or '').split(',')[0].strip()
+        k = f'c4:{key}:{ip}:{datetime.utcnow():%Y%m%d}'
+        n = (weather_cache.get(k) or 0) + 1
+        weather_cache.set(k, n)
+        return n <= limit
+    except Exception:  # noqa
+        return True
+
+
+def _c4_translate(cid, texts, lang):
+    if not lang or lang == 'en' or lang not in ALL_TR_LANGS:
+        return {}
+    try:
+        tr, _pending = _kh_translate_many(texts, lang, cid, True)
+        return tr or {}
+    except Exception as e:  # noqa
+        logger.info(f'cn4 translate: {e}')
+        return {}
+
+
+# ============================================================================ 1. SITE INDUCTION
+class CnInduction(db.Model):
+    __tablename__ = 'cn_inductions'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    project_id = db.Column(db.Integer, db.ForeignKey('projects.id', ondelete='SET NULL'), nullable=True)
+    point_id = db.Column(db.Integer, db.ForeignKey('site_points.id', ondelete='SET NULL'), nullable=True)
+    title = db.Column(db.String(200), nullable=False)
+    intro = db.Column(db.Text)
+    sections = db.Column(db.Text, nullable=False, default='[]')
+    video_url = db.Column(db.String(300))
+    rules = db.Column(db.Text, nullable=False, default='[]')
+    quiz = db.Column(db.Text, nullable=False, default='[]')
+    pass_mark = db.Column(db.Integer, nullable=False, default=80)
+    valid_days = db.Column(db.Integer, nullable=False, default=365)
+    require_card = db.Column(db.Boolean, nullable=False, default=False)
+    required_at_gate = db.Column(db.Boolean, nullable=False, default=False)
+    version = db.Column(db.Integer, nullable=False, default=1)
+    token = db.Column(db.String(32), nullable=False, unique=True)
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class CnInductionRecord(db.Model):
+    __tablename__ = 'cn_induction_records'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    induction_id = db.Column(db.Integer, db.ForeignKey('cn_inductions.id', ondelete='CASCADE'), nullable=False, index=True)
+    version = db.Column(db.Integer, nullable=False, default=1)
+    name = db.Column(db.String(160), nullable=False)
+    firm = db.Column(db.String(200))
+    phone = db.Column(db.String(40))
+    language = db.Column(db.String(10))
+    score = db.Column(db.Integer, nullable=False, default=0)
+    passed = db.Column(db.Boolean, nullable=False, default=False)
+    card_type = db.Column(db.String(20))
+    card_no = db.Column(db.String(60))
+    card_expiry = db.Column(db.Date)
+    worker_id = db.Column(db.Integer, db.ForeignKey('contractor_workers.id', ondelete='SET NULL'), nullable=True)
+    signed_name = db.Column(db.String(160))
+    completed_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+    valid_until = db.Column(db.Date)
+
+
+def _c4_ind_clean(b, i):
+    t = _rc_text(b.get('title'), 200) if 'title' in b or not i.title else i.title
+    if len(t or '') < 3:
+        raise ValueError('Give the induction a title.')
+    i.title = t
+    if 'intro' in b:
+        i.intro = _rc_text(b.get('intro'), 3000) or None
+    if 'sections' in b:
+        secs = [{'title': _rc_text(s.get('title'), 160), 'text': _rc_text(s.get('text'), 4000)} for s in (b.get('sections') or [])[:20] if isinstance(s, dict)]
+        secs = [s for s in secs if s['title'] or s['text']]
+        i.sections = json.dumps(secs)
+    if 'rules' in b:
+        i.rules = json.dumps([_rc_text(r, 300) for r in (b.get('rules') or [])[:30] if _rc_text(r, 300)])
+    if 'quiz' in b:
+        qz = []
+        for q in (b.get('quiz') or [])[:20]:
+            if not isinstance(q, dict):
+                continue
+            opts = [_rc_text(o, 200) for o in (q.get('options') or [])[:6] if _rc_text(o, 200)]
+            try:
+                ans = int(q.get('answer'))
+            except (TypeError, ValueError):
+                raise ValueError('Each question needs the right answer marked.')
+            if len(_rc_text(q.get('q'), 300)) < 5 or len(opts) < 2 or not 0 <= ans < len(opts):
+                raise ValueError('Each question needs text, at least 2 options and the right answer.')
+            qz.append({'q': _rc_text(q.get('q'), 300), 'options': opts, 'answer': ans})
+        i.quiz = json.dumps(qz)
+    if 'video_url' in b:
+        v = _rc_text(b.get('video_url'), 300)
+        if v and not re.match(r'^https://', v):
+            raise ValueError('Video link must start with https://')
+        i.video_url = v or None
+    if 'pass_mark' in b:
+        i.pass_mark = int(_c3_num(b['pass_mark'], 50, 100, 'Pass mark'))
+    if 'valid_days' in b:
+        i.valid_days = int(_c3_num(b['valid_days'], 1, 1095, 'Valid for (days)'))
+    for k in ('require_card', 'required_at_gate', 'active'):
+        if k in b:
+            setattr(i, k, bool(b.get(k)))
+    if 'point_id' in b:
+        pid = b.get('point_id')
+        if pid:
+            p = db.session.get(SitePoint, int(pid))
+            if not p or p.company_id != i.company_id:
+                raise ValueError('Unknown gate.')
+            i.point_id = p.id
+        else:
+            i.point_id = None
+
+
+def _c4_ind_dict(i, stats=None):
+    return {'id': i.id, 'title': i.title, 'intro': i.intro, 'sections': _c4_json(i.sections, []), 'video_url': i.video_url, 'rules': _c4_json(i.rules, []),
+            'quiz': _c4_json(i.quiz, []), 'pass_mark': i.pass_mark, 'valid_days': i.valid_days, 'require_card': i.require_card,
+            'required_at_gate': i.required_at_gate, 'point_id': i.point_id, 'version': i.version, 'token': i.token, 'active': i.active,
+            'public_path': f'/induction/{i.token}', 'stats': stats or {}}
+
+
+@app.route('/api/cn/inductions', methods=['GET', 'POST'])
+@app.route('/api/cn/inductions/<int:iid>', methods=['PUT'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_inductions_route(iid=None):
+    user, err = _cn_user()
+    if err:
+        return err
+    cid = user.company_id
+    if request.method == 'GET':
+        rows = CnInduction.query.filter(CnInduction.company_id == cid).order_by(CnInduction.created_at.desc()).limit(100).all()
+        today = datetime.utcnow().date()
+        recs = CnInductionRecord.query.filter(CnInductionRecord.company_id == cid).order_by(CnInductionRecord.completed_at.desc()).limit(3000).all()
+        st = {}
+        for r in recs:
+            s = st.setdefault(r.induction_id, {'done': 0, 'passed': 0, 'valid': 0})
+            s['done'] += 1
+            s['passed'] += 1 if r.passed else 0
+            s['valid'] += 1 if r.passed and r.valid_until and r.valid_until >= today else 0
+        points = [{'id': p.id, 'name': p.name} for p in SitePoint.query.filter_by(company_id=cid, active=True).limit(200).all()]
+        return jsonify({'success': True, 'data': {'inductions': [_c4_ind_dict(i, st.get(i.id)) for i in rows], 'cards': C4_CARDS, 'points': points,
+                                                  'recent': [{'id': r.id, 'induction_id': r.induction_id, 'name': r.name, 'firm': r.firm, 'score': r.score,
+                                                              'passed': r.passed, 'language': r.language, 'card': f"{C4_CARDS.get(r.card_type, '')} {r.card_no or ''}".strip() or None,
+                                                              'at': _in_iso(r.completed_at), 'valid_until': r.valid_until.isoformat() if r.valid_until else None,
+                                                              'matched': bool(r.worker_id)} for r in recs[:200]],
+                                                  'languages': _tr_langs(), 'can_manage': bool(_rc_staff(user))}}), 200
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    b = _in_body()
+    if iid:
+        i = db.session.get(CnInduction, iid)
+        if not i or i.company_id != cid:
+            return jsonify({'success': False, 'error': 'Not found.'}), 404
+        before = (i.sections, i.rules, i.quiz, i.intro)
+    else:
+        if CnInduction.query.filter_by(company_id=cid).count() >= 100:
+            return jsonify({'success': False, 'error': 'Up to 100 inductions.'}), 400
+        i = CnInduction(company_id=cid, created_by=user.id, token=secrets.token_urlsafe(16)[:22], title='')
+        before = None
+    try:
+        _c4_ind_clean(b, i)
+        if not _c4_json(i.quiz, []):
+            raise ValueError('Add at least one quiz question so you know the induction was understood.')
+    except (ValueError, TypeError) as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 400
+    if before and before != (i.sections, i.rules, i.quiz, i.intro):
+        i.version += 1
+    if not iid:
+        db.session.add(i)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _c4_ind_dict(i)}), 200 if iid else 201
+
+
+def _c4_ind_by_token(token):
+    if not re.fullmatch(r'[A-Za-z0-9_-]{10,40}', token or ''):
+        return None
+    i = CnInduction.query.filter_by(token=token).first()
+    return i if i and i.active else None
+
+
+@app.route('/api/public/induction/<token>', methods=['GET', 'POST'])
+@limiter.limit('30 per minute')
+def cn_public_induction_route(token):
+    i = _c4_ind_by_token(token)
+    if not i:
+        return jsonify({'success': False, 'error': 'This induction link is not in use.'}), 404
+    lang = _rc_text(request.args.get('lang') or (request.get_json(silent=True) or {}).get('lang'), 10) or 'en'
+    quiz = _c4_json(i.quiz, [])
+    if request.method == 'GET':
+        secs, rules = _c4_json(i.sections, []), _c4_json(i.rules, [])
+        texts = [i.title, i.intro or ''] + [s['title'] for s in secs] + [s['text'] for s in secs] + rules + [q['q'] for q in quiz] + [o for q in quiz for o in q['options']]
+        tr = _c4_translate(i.company_id, texts, lang)
+        t = lambda x: tr.get((x or '').strip(), x)  # noqa
+        firms = [f.name for f in ContractorFirm.query.filter(ContractorFirm.company_id == i.company_id, ContractorFirm.status == 'approved').order_by(ContractorFirm.name).limit(500).all()]
+        co = db.session.get(Company, i.company_id)
+        resp = jsonify({'success': True, 'data': {
+            'title': t(i.title), 'intro': t(i.intro) if i.intro else None, 'company': getattr(co, 'name', None),
+            'sections': [{'title': t(s['title']), 'text': t(s['text'])} for s in secs], 'rules': [t(r) for r in rules], 'video_url': i.video_url,
+            'quiz': [{'q': t(q['q']), 'options': [t(o) for o in q['options']]} for q in quiz], 'pass_mark': i.pass_mark, 'require_card': i.require_card,
+            'cards': C4_CARDS, 'firms': firms, 'languages': {'en': 'English', **_tr_langs()}, 'lang': lang, 'translated': bool(tr),
+            'machine_note': 'Machine translation: if anything is unclear, ask your supervisor.' if tr else None}})
+        resp.headers['Cache-Control'] = 'no-store'
+        return resp, 200
+    if not _c4_ip_ok('ind', 40):
+        return jsonify({'success': False, 'error': 'Too many attempts today from this connection. Ask the site office.'}), 429
+    if CnInductionRecord.query.filter(CnInductionRecord.induction_id == i.id, CnInductionRecord.completed_at >= datetime.utcnow() - timedelta(days=1)).count() >= 2000:
+        return jsonify({'success': False, 'error': 'Daily limit reached. Ask the site office.'}), 429
+    b = _in_body()
+    name = _rc_text(b.get('name'), 160)
+    if len(name) < 3 or not re.search(r'[A-Za-zÀ-ɏ؀-ۿऀ-ॿ]{2}', name):
+        return jsonify({'success': False, 'error': 'Type your full name.'}), 400
+    if not b.get('rules_ack'):
+        return jsonify({'success': False, 'error': 'Tick the box to confirm you read and will follow the site rules.'}), 400
+    signed = _rc_text(b.get('signed_name'), 160)
+    if _cm_norm(signed) != _cm_norm(name):
+        return jsonify({'success': False, 'error': 'Type your name again to sign.'}), 400
+    ans = b.get('answers') if isinstance(b.get('answers'), list) else []
+    if len(ans) != len(quiz):
+        return jsonify({'success': False, 'error': 'Answer every question.'}), 400
+    right = [k for k, q in enumerate(quiz) if str(ans[k]) == str(q['answer'])]
+    score = int(round(100 * len(right) / len(quiz))) if quiz else 100
+    card_type = b.get('card_type') if b.get('card_type') in C4_CARDS else None
+    card_exp = None
+    if b.get('card_expiry'):
+        try:
+            card_exp = _c3_date(b.get('card_expiry'), 'Card expiry')
+        except ValueError as e:
+            return jsonify({'success': False, 'error': str(e)}), 400
+    today = datetime.utcnow().date()
+    problems = []
+    if score < i.pass_mark:
+        problems.append(f'Score {score} % (pass mark {i.pass_mark} %): read the induction again and retry.')
+    if i.require_card:
+        if not card_type or len(_rc_text(b.get('card_no'), 60)) < 3:
+            problems.append('Enter your construction safety card and its number.')
+        elif card_exp and card_exp < today:
+            problems.append('Your safety card has expired: renew it before work.')
+    passed = not problems
+    firm = _rc_text(b.get('firm'), 200) or None
+    w = _sv_worker_match(i.company_id, name) if passed else None
+    if w and firm:
+        f = db.session.get(ContractorFirm, w.firm_id)
+        if f and _cm_norm(f.name) != _cm_norm(firm):
+            w = None
+    valid = today + timedelta(days=i.valid_days) if passed else None
+    if card_exp and valid and card_exp < valid:
+        valid = card_exp
+    phone = _rc_text(b.get('phone'), 40) or None
+    if phone and not re.fullmatch(r'[0-9 +()./-]{5,40}', phone):
+        phone = None
+    r = CnInductionRecord(company_id=i.company_id, induction_id=i.id, version=i.version, name=name, firm=firm, phone=phone, language=lang[:10],
+                          score=score, passed=passed, card_type=card_type, card_no=_rc_text(b.get('card_no'), 60) or None, card_expiry=card_exp,
+                          worker_id=w.id if w else None, signed_name=signed, valid_until=valid)
+    db.session.add(r)
+    if w and passed:
+        w.inducted_on = today
+        if not w.induction_valid_until or w.induction_valid_until < valid:
+            w.induction_valid_until = valid
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'passed': passed, 'score': score, 'problems': problems, 'valid_until': valid.isoformat() if valid else None,
+                                              'wrong': [k + 1 for k in range(len(quiz)) if k not in right] if not passed else [], 'ref': f'IND-{r.id:05d}'}}), 201
+
+
+def _c4_gate_induction_ok(p, name):
+    """None when OK, else the reason. Only gates with a required induction are checked."""
+    ind = CnInduction.query.filter_by(company_id=p.company_id, point_id=p.id, required_at_gate=True, active=True).first()
+    if not ind:
+        return None
+    today = datetime.utcnow().date()
+    n = _cm_norm(name)
+    for r in CnInductionRecord.query.filter(CnInductionRecord.induction_id == ind.id, CnInductionRecord.passed.is_(True),
+                                            CnInductionRecord.valid_until >= today).order_by(CnInductionRecord.completed_at.desc()).limit(5000).all():
+        if _cm_norm(r.name) == n:
+            return None
+    w = _sv_worker_match(p.company_id, name)
+    if w and w.inducted_on and (not w.induction_valid_until or w.induction_valid_until >= today):
+        return None
+    return f'Complete the site induction on your phone first ({ind.title}): open /induction/{ind.token} or ask the gate office.'
+
+
+_sv_new_visit_before_cn4 = _sv_new_visit
+
+
+def _sv_new_visit(p, data, user=None, staff=None):
+    if user is None and staff is None and (data or {}).get('kind') == 'contractor':
+        why = _c4_gate_induction_ok(p, _rc_text((data or {}).get('name'), 160))
+        if why:
+            raise ValueError(why)
+    return _sv_new_visit_before_cn4(p, data, user, staff)
+
+
+# ============================================================================ 2. SWMS + PRE-TASK
+class CnSwms(db.Model):
+    __tablename__ = 'cn_swms'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    project_id = db.Column(db.Integer, db.ForeignKey('projects.id', ondelete='SET NULL'), nullable=True)
+    ref = db.Column(db.String(40), nullable=False)
+    title = db.Column(db.String(200), nullable=False)
+    firm = db.Column(db.String(200))
+    area = db.Column(db.String(200))
+    hrcw = db.Column(db.Text, nullable=False, default='[]')
+    steps = db.Column(db.Text, nullable=False, default='[]')
+    ppe = db.Column(db.String(500))
+    plant = db.Column(db.String(500))
+    permits = db.Column(db.String(300))
+    version = db.Column(db.Integer, nullable=False, default=1)
+    status = db.Column(db.String(10), nullable=False, default='draft')      # draft | approved | withdrawn
+    approved_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    approved_at = db.Column(db.DateTime)
+    review_due = db.Column(db.Date)
+    token = db.Column(db.String(32), nullable=False, unique=True)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class CnSwmsSign(db.Model):
+    __tablename__ = 'cn_swms_signs'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    swms_id = db.Column(db.Integer, db.ForeignKey('cn_swms.id', ondelete='CASCADE'), nullable=False, index=True)
+    version = db.Column(db.Integer, nullable=False)
+    name = db.Column(db.String(160), nullable=False)
+    firm = db.Column(db.String(200))
+    language = db.Column(db.String(10))
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    signed_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class CnPreTask(db.Model):
+    __tablename__ = 'cn_pretasks'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    swms_id = db.Column(db.Integer, db.ForeignKey('cn_swms.id', ondelete='SET NULL'), nullable=True)
+    day = db.Column(db.Date, nullable=False, index=True)
+    task = db.Column(db.String(200), nullable=False)
+    area = db.Column(db.String(200))
+    lead = db.Column(db.String(160), nullable=False)
+    hazards = db.Column(db.Text, nullable=False)
+    controls = db.Column(db.Text, nullable=False)
+    changes = db.Column(db.Text)
+    attendees = db.Column(db.Text, nullable=False, default='[]')
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _c4_swms_dict(s, signs=None, names=None, full=False):
+    names = names or {}
+    cur = [x for x in (signs or []) if x.version == s.version]
+    d = {'id': s.id, 'ref': s.ref, 'title': s.title, 'firm': s.firm, 'area': s.area, 'hrcw': _c4_json(s.hrcw, []), 'version': s.version, 'status': s.status,
+         'approved_by': names.get(s.approved_by), 'approved_at': _in_iso(s.approved_at), 'review_due': s.review_due.isoformat() if s.review_due else None,
+         'review_overdue': bool(s.review_due and s.review_due < datetime.utcnow().date()), 'signed': len(cur), 'project_id': s.project_id,
+         'public_path': f'/swms/{s.token}', 'by': s.created_by}
+    if full:
+        d.update({'steps': _c4_json(s.steps, []), 'ppe': s.ppe, 'plant': s.plant, 'permits': s.permits,
+                  'signatures': [{'name': x.name, 'firm': x.firm, 'version': x.version, 'at': _in_iso(x.signed_at), 'language': x.language}
+                                 for x in sorted(signs or [], key=lambda x: x.signed_at, reverse=True)]})
+    return d
+
+
+@app.route('/api/cn/swms', methods=['GET', 'POST'])
+@app.route('/api/cn/swms/<int:sid>', methods=['GET', 'PUT'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_swms_route(sid=None):
+    user, err = _cn_user()
+    if err:
+        return err
+    cid = user.company_id
+    if request.method == 'GET':
+        if sid:
+            s = db.session.get(CnSwms, sid)
+            if not s or s.company_id != cid:
+                return jsonify({'success': False, 'error': 'Not found.'}), 404
+            signs = CnSwmsSign.query.filter_by(swms_id=s.id).limit(5000).all()
+            return jsonify({'success': True, 'data': _c4_swms_dict(s, signs, _in_names([s.approved_by]), True)}), 200
+        rows = CnSwms.query.filter(CnSwms.company_id == cid).order_by(CnSwms.updated_at.desc()).limit(500).all()
+        signs = CnSwmsSign.query.filter(CnSwmsSign.company_id == cid).limit(20000).all()
+        by = {}
+        for x in signs:
+            by.setdefault(x.swms_id, []).append(x)
+        names = _in_names([s.approved_by for s in rows])
+        return jsonify({'success': True, 'data': {'items': [_c4_swms_dict(s, by.get(s.id), names) for s in rows], 'hrcw': dict(_c3.HRCW), 'source': _c3.HRCW_SOURCE,
+                                                  'can_manage': bool(_rc_staff(user)), 'me': user.id}}), 200
+    b = _in_body()
+    if sid:
+        s = db.session.get(CnSwms, sid)
+        if not s or s.company_id != cid:
+            return jsonify({'success': False, 'error': 'Not found.'}), 404
+        if s.created_by != user.id and not _rc_staff(user):
+            return jsonify({'success': False, 'error': 'Only the author or a supervisor can change it.'}), 403
+        before = (s.steps, s.hrcw, s.ppe, s.plant, s.permits, s.title)
+    else:
+        if CnSwms.query.filter_by(company_id=cid).count() >= 3000:
+            return jsonify({'success': False, 'error': 'Too many SWMS.'}), 400
+        s = CnSwms(company_id=cid, created_by=user.id, token=secrets.token_urlsafe(16)[:22], ref=f'SWMS-{CnSwms.query.filter_by(company_id=cid).count() + 1:04d}')
+        before = None
+    try:
+        if not sid or 'title' in b:
+            t = _rc_text(b.get('title'), 200)
+            if len(t) < 3:
+                raise ValueError('Name the work (e.g. "Install precast panels level 3").')
+            s.title = t
+        for k, n in (('firm', 200), ('area', 200), ('ppe', 500), ('plant', 500), ('permits', 300)):
+            if k in b:
+                setattr(s, k, _rc_text(b.get(k), n) or None)
+        if 'hrcw' in b:
+            s.hrcw = json.dumps([x for x in (b.get('hrcw') or []) if x in dict(_c3.HRCW)])
+        if not sid or 'steps' in b:
+            steps = [{'step': _rc_text(x.get('step'), 300), 'hazards': _rc_text(x.get('hazards'), 600), 'controls': _rc_text(x.get('controls'), 1000),
+                      'who': _rc_text(x.get('who'), 120)} for x in (b.get('steps') or [])[:40] if isinstance(x, dict)]
+            steps = [x for x in steps if x['step']]
+            if not steps:
+                raise ValueError('Add the steps of the work with their hazards and controls.')
+            if any(len(x['controls']) < 3 for x in steps):
+                raise ValueError('Every step needs its controls.')
+            s.steps = json.dumps(steps)
+        if 'review_due' in b:
+            s.review_due = _c3_date(b['review_due'], 'Review date') if b.get('review_due') else None
+        if 'project_id' in b:
+            s.project_id = _cn_project(cid, b.get('project_id'))
+    except (ValueError, TypeError) as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 400
+    if before and before != (s.steps, s.hrcw, s.ppe, s.plant, s.permits, s.title) and s.status == 'approved':
+        s.version += 1
+        s.status, s.approved_by, s.approved_at = 'draft', None, None     # changed after approval: approve again, workers sign again
+    s.updated_at = datetime.utcnow()
+    if not sid:
+        db.session.add(s)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _c4_swms_dict(s, [], {}, True)}), 200 if sid else 201
+
+
+@app.route('/api/cn/swms/<int:sid>/status', methods=['POST'])
+@jwt_required
+@limiter.limit('30 per minute')
+def cn_swms_status_route(sid):
+    user, err = _cn_user()
+    if err:
+        return err
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    s = db.session.get(CnSwms, sid)
+    if not s or s.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    to = _in_body().get('status')
+    if to == 'approved':
+        if s.created_by == user.id and _rc_staff_users(user.company_id, user.id):
+            return jsonify({'success': False, 'error': 'Another supervisor must approve your own SWMS.'}), 400
+        s.status, s.approved_by, s.approved_at = 'approved', user.id, datetime.utcnow()
+        if not s.review_due:
+            s.review_due = datetime.utcnow().date() + timedelta(days=365)
+    elif to in ('withdrawn', 'draft'):
+        s.status = to
+    else:
+        return jsonify({'success': False, 'error': 'Unknown status.'}), 400
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'status': s.status}}), 200
+
+
+def _c4_swms_by_token(token):
+    if not re.fullmatch(r'[A-Za-z0-9_-]{10,40}', token or ''):
+        return None
+    return CnSwms.query.filter_by(token=token).first()
+
+
+@app.route('/api/public/swms/<token>', methods=['GET', 'POST'])
+@limiter.limit('30 per minute')
+def cn_public_swms_route(token):
+    s = _c4_swms_by_token(token)
+    if not s:
+        return jsonify({'success': False, 'error': 'This SWMS link is not in use.'}), 404
+    if s.status != 'approved':
+        return jsonify({'success': False, 'error': 'This SWMS is not approved yet (or was changed): ask your supervisor before starting.'}), 409
+    lang = _rc_text(request.args.get('lang') or (request.get_json(silent=True) or {}).get('lang'), 10) or 'en'
+    if request.method == 'GET':
+        steps = _c4_json(s.steps, [])
+        hr = [dict(_c3.HRCW).get(k, k) for k in _c4_json(s.hrcw, [])]
+        texts = [s.title, s.ppe or '', s.plant or '', s.permits or ''] + hr + [x[k] for x in steps for k in ('step', 'hazards', 'controls')]
+        tr = _c4_translate(s.company_id, texts, lang)
+        t = lambda x: tr.get((x or '').strip(), x)  # noqa
+        resp = jsonify({'success': True, 'data': {'ref': s.ref, 'title': t(s.title), 'firm': s.firm, 'area': s.area, 'version': s.version, 'hrcw': [t(x) for x in hr],
+                                                  'steps': [{'step': t(x['step']), 'hazards': t(x['hazards']), 'controls': t(x['controls']), 'who': x['who']} for x in steps],
+                                                  'ppe': t(s.ppe) if s.ppe else None, 'plant': t(s.plant) if s.plant else None, 'permits': t(s.permits) if s.permits else None,
+                                                  'languages': {'en': 'English', **_tr_langs()}, 'lang': lang, 'translated': bool(tr)}})
+        resp.headers['Cache-Control'] = 'no-store'
+        return resp, 200
+    if not _c4_ip_ok('swms', 60):
+        return jsonify({'success': False, 'error': 'Too many signatures today from this connection.'}), 429
+    b = _in_body()
+    name = _rc_text(b.get('name'), 160)
+    if len(name) < 3:
+        return jsonify({'success': False, 'error': 'Type your full name.'}), 400
+    if not b.get('read_ack'):
+        return jsonify({'success': False, 'error': 'Tick the box to confirm you read and understood the SWMS and will follow it.'}), 400
+    if CnSwmsSign.query.filter_by(swms_id=s.id, version=s.version).count() >= 2000:
+        return jsonify({'success': False, 'error': 'Signature limit reached.'}), 429
+    if any(_cm_norm(x.name) == _cm_norm(name) for x in CnSwmsSign.query.filter_by(swms_id=s.id, version=s.version).limit(2000).all()):
+        return jsonify({'success': True, 'data': {'already': True}}), 200
+    x = CnSwmsSign(company_id=s.company_id, swms_id=s.id, version=s.version, name=name, firm=_rc_text(b.get('firm'), 200) or None, language=lang[:10])
+    db.session.add(x)
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'signed': True, 'version': s.version}}), 201
+
+
+@app.route('/api/cn/pretask', methods=['GET', 'POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_pretask_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    cid = user.company_id
+    if request.method == 'GET':
+        rows = CnPreTask.query.filter(CnPreTask.company_id == cid, CnPreTask.day >= datetime.utcnow().date() - timedelta(days=14)).order_by(CnPreTask.day.desc(), CnPreTask.id.desc()).limit(300).all()
+        swms = {s.id: s for s in CnSwms.query.filter(CnSwms.company_id == cid).limit(3000).all()}
+        return jsonify({'success': True, 'data': {'items': [{'id': p.id, 'day': p.day.isoformat(), 'task': p.task, 'area': p.area, 'lead': p.lead, 'hazards': p.hazards,
+                                                             'controls': p.controls, 'changes': p.changes, 'attendees': _c4_json(p.attendees, []),
+                                                             'swms': swms[p.swms_id].ref if p.swms_id in swms else None} for p in rows],
+                                                  'swms': [{'id': s.id, 'label': f'{s.ref} {s.title}'} for s in swms.values() if s.status == 'approved'],
+                                                  'people': _cn_people(cid)}}), 200
+    b = _in_body()
+    try:
+        task = _rc_text(b.get('task'), 200)
+        lead = _rc_text(b.get('lead'), 160) or (getattr(user, 'name', None) or user.email)
+        hz, ct = _rc_text(b.get('hazards'), 3000), _rc_text(b.get('controls'), 3000)
+        if len(task) < 3 or len(hz) < 3 or len(ct) < 3:
+            raise ValueError('Fill in the task, today\'s hazards and the controls.')
+        att = [_rc_text(a, 160) for a in (b.get('attendees') or [])[:80] if _rc_text(a, 160)]
+        if not att:
+            raise ValueError('Tick the crew members who were briefed.')
+        sw = None
+        if b.get('swms_id'):
+            s = db.session.get(CnSwms, int(b['swms_id']))
+            if not s or s.company_id != cid:
+                raise ValueError('Unknown SWMS.')
+            sw = s.id
+    except (ValueError, TypeError) as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    p = CnPreTask(company_id=cid, swms_id=sw, day=datetime.utcnow().date(), task=task, area=_rc_text(b.get('area'), 200) or None, lead=lead, hazards=hz,
+                  controls=ct, changes=_rc_text(b.get('changes'), 2000) or None, attendees=json.dumps(att), created_by=user.id)
+    db.session.add(p)
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'id': p.id}}), 201
+
+
+# ============================================================================ 3. LEGAL PACK
+class CnLegalPack(db.Model):
+    __tablename__ = 'cn_legal_packs'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    project_id = db.Column(db.Integer, db.ForeignKey('projects.id', ondelete='SET NULL'), nullable=True)
+    name = db.Column(db.String(200), nullable=False)
+    country = db.Column(db.String(20), nullable=False)
+    facts = db.Column(db.Text, nullable=False, default='{}')
+    items = db.Column(db.Text, nullable=False, default='{}')
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+C4_FACTS = ('days', 'peak_workers', 'person_days', 'value', 'contractors')
+C4_FLAGS = ('high_risk', 'height', 'demolition', 'accommodation', 'public_project')
+C4_ITEM_STATUS = {'todo': 'To do', 'in_progress': 'In progress', 'done': 'Done', 'na': 'Not applicable'}
+
+
+def _c4_pack_dict(p):
+    facts = _c4_json(p.facts, {})
+    st = _c4_json(p.items, {})
+    items = []
+    for it in _c3.legal_items(p.country, facts):
+        s = st.get(it['key'], {})
+        items.append({**it, 'status': s.get('status') or ('todo' if it['applies'] else 'na'), 'ref': s.get('ref'), 'note': s.get('note'),
+                      'by': s.get('by'), 'at': s.get('at')})
+    need = [x for x in items if x['applies']]
+    return {'id': p.id, 'name': p.name, 'country': p.country, 'country_name': _c3.LEGAL_PACKS[p.country]['name'],
+            'currency': _c3.LEGAL_PACKS[p.country]['currency'], 'facts': facts, 'items': items, 'project_id': p.project_id,
+            'progress': {'needed': len(need), 'done': sum(1 for x in need if x['status'] in ('done', 'na'))}}
+
+
+@app.route('/api/cn/legal', methods=['GET', 'POST'])
+@app.route('/api/cn/legal/<int:pid>', methods=['PUT'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_legal_route(pid=None):
+    user, err = _cn_user()
+    if err:
+        return err
+    cid = user.company_id
+    if request.method == 'GET':
+        rows = CnLegalPack.query.filter(CnLegalPack.company_id == cid).order_by(CnLegalPack.created_at.desc()).limit(200).all()
+        return jsonify({'success': True, 'data': {'packs': [_c4_pack_dict(p) for p in rows if p.country in _c3.LEGAL_PACKS],
+                                                  'countries': {k: v['name'] for k, v in _c3.LEGAL_PACKS.items()}, 'statuses': C4_ITEM_STATUS,
+                                                  'note': 'A checklist of the main legal documents and steps, from the laws named. Laws change and local rules can add more: '
+                                                          'check with the regulator or a competent advisor.', 'can_manage': bool(_rc_staff(user))}}), 200
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    b = _in_body()
+    if pid:
+        p = db.session.get(CnLegalPack, pid)
+        if not p or p.company_id != cid:
+            return jsonify({'success': False, 'error': 'Not found.'}), 404
+    else:
+        p = CnLegalPack(company_id=cid, created_by=user.id)
+    try:
+        if not pid or 'name' in b:
+            n = _rc_text(b.get('name'), 200)
+            if len(n) < 2:
+                raise ValueError('Name the project.')
+            p.name = n
+        if not pid or 'country' in b:
+            if b.get('country') not in _c3.LEGAL_PACKS:
+                raise ValueError('Choose the country.')
+            p.country = b['country']
+        if 'facts' in b:
+            f = {}
+            for k in C4_FACTS:
+                v = (b['facts'] or {}).get(k)
+                if v not in (None, ''):
+                    f[k] = _c3_num(v, 0, 1e13, k.replace('_', ' ').capitalize())
+            for k in C4_FLAGS:
+                f[k] = bool((b['facts'] or {}).get(k))
+            p.facts = json.dumps(f)
+        if 'project_id' in b:
+            p.project_id = _cn_project(cid, b.get('project_id'))
+    except (ValueError, TypeError) as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 400
+    if not pid:
+        db.session.add(p)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _c4_pack_dict(p)}), 200 if pid else 201
+
+
+@app.route('/api/cn/legal/<int:pid>/items/<key>', methods=['POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_legal_item_route(pid, key):
+    user, err = _cn_user()
+    if err:
+        return err
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    p = db.session.get(CnLegalPack, pid)
+    if not p or p.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    if key not in {it[0] for it in _c3.LEGAL_PACKS[p.country]['items']}:
+        return jsonify({'success': False, 'error': 'Unknown item.'}), 400
+    b = _in_body()
+    if b.get('status') not in C4_ITEM_STATUS:
+        return jsonify({'success': False, 'error': 'Unknown status.'}), 400
+    ref = _rc_text(b.get('ref'), 200) or None
+    if b['status'] == 'done' and not ref:
+        return jsonify({'success': False, 'error': 'Give the document reference or where it is kept.'}), 400
+    st = _c4_json(p.items, {})
+    st[key] = {'status': b['status'], 'ref': ref, 'note': _rc_text(b.get('note'), 500) or None, 'by': getattr(user, 'name', None) or user.email,
+               'at': datetime.utcnow().isoformat()}
+    p.items = json.dumps(st)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _c4_pack_dict(p)}), 200
+
+
+# ============================================================================ 4. DESIGN RISK REGISTER
+class CnDesignRisk(db.Model):
+    __tablename__ = 'cn_design_risks'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    project_id = db.Column(db.Integer, db.ForeignKey('projects.id', ondelete='SET NULL'), nullable=True)
+    ref = db.Column(db.String(40), nullable=False)
+    element = db.Column(db.String(200), nullable=False)
+    discipline = db.Column(db.String(60))
+    phase = db.Column(db.String(14), nullable=False, default='construction')
+    hazard = db.Column(db.String(600), nullable=False)
+    design_action = db.Column(db.String(1000))
+    eliminated = db.Column(db.Boolean, nullable=False, default=False)
+    residual = db.Column(db.String(1000))
+    info_for_contractor = db.Column(db.String(1000))
+    owner = db.Column(db.String(160))
+    status = db.Column(db.String(10), nullable=False, default='open')     # open | passed | closed
+    in_hs_file = db.Column(db.Boolean, nullable=False, default=False)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+C4_PHASES = {'construction': 'Construction', 'use': 'Use / occupation', 'maintenance': 'Maintenance and cleaning', 'demolition': 'Demolition'}
+C4_DR_STATUS = {'open': 'Open (designer working on it)', 'passed': 'Passed to the contractor', 'closed': 'Closed'}
+
+
+def _c4_dr_dict(r):
+    return {'id': r.id, 'ref': r.ref, 'element': r.element, 'discipline': r.discipline, 'phase': r.phase, 'phase_text': C4_PHASES.get(r.phase),
+            'hazard': r.hazard, 'design_action': r.design_action, 'eliminated': r.eliminated, 'residual': r.residual,
+            'info_for_contractor': r.info_for_contractor, 'owner': r.owner, 'status': r.status, 'in_hs_file': r.in_hs_file, 'project_id': r.project_id,
+            'updated_at': _in_iso(r.updated_at)}
+
+
+@app.route('/api/cn/design-risks', methods=['GET', 'POST'])
+@app.route('/api/cn/design-risks/<int:rid>', methods=['PUT'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_design_risks_route(rid=None):
+    user, err = _cn_user()
+    if err:
+        return err
+    cid = user.company_id
+    if request.method == 'GET':
+        rows = CnDesignRisk.query.filter(CnDesignRisk.company_id == cid).order_by(CnDesignRisk.ref).limit(3000).all()
+        data = [_c4_dr_dict(r) for r in rows]
+        if request.args.get('format') == 'csv':
+            import csv as _csv
+            buf = io.StringIO()
+            w = _csv.writer(buf)
+            w.writerow(['Ref', 'Element', 'Discipline', 'Phase', 'Hazard', 'Design action', 'Eliminated', 'Residual risk', 'Information for the contractor',
+                        'Owner', 'Status', 'In H&S file'])
+            for d in data:
+                w.writerow([d['ref'], d['element'], d['discipline'] or '', d['phase_text'], d['hazard'], d['design_action'] or '', 'yes' if d['eliminated'] else 'no',
+                            d['residual'] or '', d['info_for_contractor'] or '', d['owner'] or '', d['status'], 'yes' if d['in_hs_file'] else 'no'])
+            out = buf.getvalue()
+            out = '\n'.join((('\'' + l) if l[:1] in ('=', '+', '-', '@') else l) for l in out.split('\n'))
+            return Response(out, mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=design-risk-register.csv'})
+        return jsonify({'success': True, 'data': {'items': data, 'phases': C4_PHASES, 'statuses': C4_DR_STATUS, 'can_manage': bool(_rc_staff(user)),
+                                                  'note': 'Designers record each significant risk they could not design out, and the information contractors, '
+                                                          'users and maintainers need (UK CDM 2015 reg. 9; Singapore WSH (Design for Safety) Regulations).',
+                                                  'stats': {'open': sum(1 for d in data if d['status'] == 'open'),
+                                                            'residual_not_passed': sum(1 for d in data if not d['eliminated'] and d['status'] == 'open')}}}), 200
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    b = _in_body()
+    if rid:
+        r = db.session.get(CnDesignRisk, rid)
+        if not r or r.company_id != cid:
+            return jsonify({'success': False, 'error': 'Not found.'}), 404
+    else:
+        r = CnDesignRisk(company_id=cid, created_by=user.id, ref=f'DR-{CnDesignRisk.query.filter_by(company_id=cid).count() + 1:04d}')
+    try:
+        for k, n, need in (('element', 200, 2), ('hazard', 600, 5)):
+            if not rid or k in b:
+                v = _rc_text(b.get(k), n)
+                if len(v) < need:
+                    raise ValueError(f'{k.capitalize()} is needed.')
+                setattr(r, k, v)
+        for k, n in (('discipline', 60), ('design_action', 1000), ('residual', 1000), ('info_for_contractor', 1000), ('owner', 160)):
+            if k in b:
+                setattr(r, k, _rc_text(b.get(k), n) or None)
+        if 'phase' in b:
+            if b['phase'] not in C4_PHASES:
+                raise ValueError('Unknown phase.')
+            r.phase = b['phase']
+        for k in ('eliminated', 'in_hs_file'):
+            if k in b:
+                setattr(r, k, bool(b.get(k)))
+        if 'status' in b:
+            if b['status'] not in C4_DR_STATUS:
+                raise ValueError('Unknown status.')
+            r.status = b['status']
+        if r.status == 'passed' and not r.eliminated and len(r.info_for_contractor or '') < 5:
+            raise ValueError('Say what the contractor needs to know about the remaining risk before passing it on.')
+        if 'project_id' in b:
+            r.project_id = _cn_project(cid, b.get('project_id'))
+    except (ValueError, TypeError) as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 400
+    r.updated_at = datetime.utcnow()
+    if not rid:
+        db.session.add(r)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _c4_dr_dict(r)}), 200 if rid else 201
+
+
+# ============================================================================ 5. MENTAL HEALTH
+class CnWellbeing(db.Model):
+    __tablename__ = 'cn_wellbeing'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    site = db.Column(db.String(160))
+    mood = db.Column(db.Integer, nullable=False)
+    concerns = db.Column(db.Text, nullable=False, default='[]')
+    wants_contact = db.Column(db.Boolean, nullable=False, default=False)
+    contact = db.Column(db.String(200))                 # only when the worker asks to be contacted
+    day_key = db.Column(db.String(64), nullable=False, index=True)     # one check-in per person per day, not reversible to a person
+    created_on = db.Column(db.Date, nullable=False, index=True)
+    handled = db.Column(db.Boolean, nullable=False, default=False)
+
+
+class CnPeerSupporter(db.Model):
+    __tablename__ = 'cn_peer_supporters'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    name = db.Column(db.String(160), nullable=False)
+    site = db.Column(db.String(160))
+    phone = db.Column(db.String(40))
+    languages = db.Column(db.String(200))
+    trained_on = db.Column(db.Date)
+    active = db.Column(db.Boolean, nullable=False, default=True)
+
+
+class CnPsychoAssessment(db.Model):
+    __tablename__ = 'cn_psycho_assessments'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    area = db.Column(db.String(200), nullable=False)
+    ratings = db.Column(db.Text, nullable=False, default='{}')     # {hazard: {'level': 1-3, 'controls': str}}
+    review_due = db.Column(db.Date)
+    by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+C4_MIN_GROUP = 5
+
+
+def _c4_day_key(user):
+    salt = app.config.get('SECRET_KEY') or 'cn4'
+    return _c4h.sha256(f'{salt}|wb|{user.id}|{datetime.utcnow().date()}'.encode()).hexdigest()
+
+
+@app.route('/api/cn/wellbeing', methods=['GET', 'POST'])
+@jwt_required
+@limiter.limit('30 per minute')
+def cn_wellbeing_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    cid = user.company_id
+    crisis = _c3.crisis_line(_c3_company_country(cid))
+    if request.method == 'POST':
+        b = _in_body()
+        try:
+            mood = int(b.get('mood'))
+        except (TypeError, ValueError):
+            mood = 0
+        if not 1 <= mood <= 5:
+            return jsonify({'success': False, 'error': 'Choose how you feel today.'}), 400
+        dk = _c4_day_key(user)
+        if CnWellbeing.query.filter_by(company_id=cid, day_key=dk).first():
+            return jsonify({'success': False, 'error': 'You already checked in today. Thank you.'}), 409
+        wants = bool(b.get('wants_contact'))
+        contact = _rc_text(b.get('contact'), 200) or None
+        if wants and not contact:
+            return jsonify({'success': False, 'error': 'Leave a name or number so a peer supporter can reach you.'}), 400
+        w = CnWellbeing(company_id=cid, site=_rc_text(b.get('site'), 160) or None, mood=mood,
+                        concerns=json.dumps([c for c in (b.get('concerns') or []) if c in C4_CONCERNS][:8]), wants_contact=wants,
+                        contact=contact if wants else None, day_key=dk, created_on=datetime.utcnow().date())
+        db.session.add(w)
+        db.session.commit()
+        if wants:
+            _c3_notify_staff(user, 'A worker asked to talk to someone', 'Open Mental health in Construction to see how to reach them. Respond today.', C3_URL + 'wellbeing')
+        return jsonify({'success': True, 'data': {'crisis': crisis, 'low': mood <= 2}}), 201
+    sup = [{'id': s.id, 'name': s.name, 'site': s.site, 'phone': s.phone, 'languages': s.languages, 'trained_on': s.trained_on.isoformat() if s.trained_on else None}
+           for s in CnPeerSupporter.query.filter_by(company_id=cid, active=True).order_by(CnPeerSupporter.name).limit(200).all()]
+    d = {'crisis': crisis, 'supporters': sup, 'concerns': C4_CONCERNS, 'psycho_hazards': dict(_c3.PSYCHO_HAZARDS), 'can_manage': bool(_rc_staff(user)),
+         'checked_in_today': bool(CnWellbeing.query.filter_by(company_id=cid, day_key=_c4_day_key(user)).first()),
+         'privacy': f'Check-ins are anonymous: no name is stored unless you ask to be contacted. Results show only for groups of {C4_MIN_GROUP} or more.'}
+    if _rc_staff(user):
+        since = datetime.utcnow().date() - timedelta(weeks=8)
+        rows = CnWellbeing.query.filter(CnWellbeing.company_id == cid, CnWellbeing.created_on >= since).limit(50000).all()
+        weeks = {}
+        for r in rows:
+            wk = (r.created_on - timedelta(days=r.created_on.weekday())).isoformat()
+            weeks.setdefault(wk, []).append(r)
+        trend = []
+        for wk in sorted(weeks):
+            g = weeks[wk]
+            if len(g) >= C4_MIN_GROUP:
+                cc = {}
+                for r in g:
+                    for c in _c4_json(r.concerns, []):
+                        cc[c] = cc.get(c, 0) + 1
+                trend.append({'week': wk, 'n': len(g), 'avg_mood': round(sum(r.mood for r in g) / len(g), 2), 'low_pct': round(100 * sum(1 for r in g if r.mood <= 2) / len(g)),
+                              'top_concerns': [C4_CONCERNS[k] for k, _v in sorted(cc.items(), key=lambda x: -x[1])[:3] if _v >= C4_MIN_GROUP or len(g) >= 20]})
+            else:
+                trend.append({'week': wk, 'n': len(g), 'hidden': True})
+        d['trend'] = trend
+        d['contact_requests'] = [{'id': r.id, 'contact': r.contact, 'site': r.site, 'on': r.created_on.isoformat(), 'handled': r.handled}
+                                 for r in rows if r.wants_contact][-50:][::-1]
+        ps = CnPsychoAssessment.query.filter_by(company_id=cid).order_by(CnPsychoAssessment.at.desc()).limit(100).all()
+        d['assessments'] = [{'id': a.id, 'area': a.area, 'ratings': _c4_json(a.ratings, {}), 'review_due': a.review_due.isoformat() if a.review_due else None,
+                             'at': _in_iso(a.at)} for a in ps]
+    return jsonify({'success': True, 'data': d}), 200
+
+
+@app.route('/api/cn/wellbeing/<int:wid>/handled', methods=['POST'])
+@app.route('/api/cn/peer-supporters', methods=['POST'])
+@app.route('/api/cn/peer-supporters/<int:sid>', methods=['PUT'])
+@app.route('/api/cn/psycho', methods=['POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_wellbeing_admin_route(wid=None, sid=None):
+    user, err = _cn_user()
+    if err:
+        return err
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    cid = user.company_id
+    b = _in_body()
+    path = request.path
+    if wid:
+        r = db.session.get(CnWellbeing, wid)
+        if not r or r.company_id != cid:
+            return jsonify({'success': False, 'error': 'Not found.'}), 404
+        r.handled = True
+        db.session.commit()
+        return jsonify({'success': True}), 200
+    if path.endswith('/psycho'):
+        area = _rc_text(b.get('area'), 200)
+        if len(area) < 2:
+            return jsonify({'success': False, 'error': 'Say which work group or site this covers.'}), 400
+        rt = {}
+        for k, v in (b.get('ratings') or {}).items():
+            if k in dict(_c3.PSYCHO_HAZARDS) and isinstance(v, dict):
+                lv = int(v.get('level') or 0)
+                if not 0 <= lv <= 3:
+                    return jsonify({'success': False, 'error': 'Rate each hazard 0-3.'}), 400
+                ctl = _rc_text(v.get('controls'), 500)
+                if lv >= 2 and len(ctl) < 5:
+                    return jsonify({'success': False, 'error': f'Add controls for "{dict(_c3.PSYCHO_HAZARDS)[k]}".'}), 400
+                rt[k] = {'level': lv, 'controls': ctl}
+        if not rt:
+            return jsonify({'success': False, 'error': 'Rate the hazards that apply.'}), 400
+        a = CnPsychoAssessment(company_id=cid, area=area, ratings=json.dumps(rt), by=user.id,
+                               review_due=datetime.utcnow().date() + timedelta(days=int(_c3_num(b.get('review_days') or 365, 30, 730, 'Review after (days)'))))
+        db.session.add(a)
+        db.session.commit()
+        return jsonify({'success': True, 'data': {'id': a.id}}), 201
+    if sid:
+        s = db.session.get(CnPeerSupporter, sid)
+        if not s or s.company_id != cid:
+            return jsonify({'success': False, 'error': 'Not found.'}), 404
+    else:
+        s = CnPeerSupporter(company_id=cid)
+    try:
+        if not sid or 'name' in b:
+            n = _rc_text(b.get('name'), 160)
+            if len(n) < 2:
+                raise ValueError('Name the peer supporter.')
+            s.name = n
+        for k, n in (('site', 160), ('phone', 40), ('languages', 200)):
+            if k in b:
+                setattr(s, k, _rc_text(b.get(k), n) or None)
+        if 'trained_on' in b:
+            s.trained_on = _c3_date(b['trained_on'], 'Training date') if b.get('trained_on') else None
+        if 'active' in b:
+            s.active = bool(b.get('active'))
+    except (ValueError, TypeError) as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 400
+    if not sid:
+        db.session.add(s)
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'id': s.id}}), 200 if sid else 201
+
+
+# ============================================================================ 6. FATIGUE
+def _c4_fatigue(cid, rules):
+    since = datetime.utcnow() - timedelta(days=14)
+    by = {}
+    for v in SiteVisit.query.filter(SiteVisit.company_id == cid, SiteVisit.signed_in_at >= since, SiteVisit.kind.in_(('employee', 'contractor'))).limit(50000).all():
+        k = f'u{v.user_id}' if v.user_id else (f'w{v.worker_id}' if v.worker_id else 'n' + _cm_norm(v.name))
+        e = by.setdefault(k, {'name': v.name, 'kind': v.kind, 'org': v.org, 'shifts': []})
+        out = v.signed_out_at
+        if out is None and v.signed_in_at < datetime.utcnow() - timedelta(hours=SV_STALE_H):
+            out = v.signed_in_at + timedelta(hours=8)        # forgot to sign out: do not count it as a 24 h shift
+        e['shifts'].append((v.signed_in_at, out))
+    people = []
+    for k, e in by.items():
+        f = _c3.fatigue(e['shifts'], rules)
+        people.append({'key': k, 'name': e['name'], 'kind': e['kind'], 'org': e['org'], **f})
+    people.sort(key=lambda p: (-len(p['flags']), -p['week_h']))
+    return people
+
+
+@app.route('/api/cn/fatigue', methods=['GET'])
+@jwt_required
+@limiter.limit('30 per minute')
+def cn_fatigue_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    st = _c3_settings(user.company_id)
+    rules = {**_c3.FATIGUE_DEFAULTS, **(st.get('fatigue') or {})}
+    people = _c4_fatigue(user.company_id, rules)
+    return jsonify({'success': True, 'data': {'people': people, 'rules': rules, 'flagged': sum(1 for p in people if p['flags']),
+                                              'note': 'From site sign-in and sign-out times over the last 14 days. Limits are company settings '
+                                                      '(typical starting values; local law may set others). Visits less than 1 h apart count as one shift.'}}), 200
+
+
+@app.route('/api/cn/settings4', methods=['PUT'])
+@jwt_required
+@limiter.limit('30 per minute')
+def cn_settings4_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    b = _in_body()
+    st = _c3_settings(user.company_id)
+    try:
+        if 'fatigue' in b:
+            f = b.get('fatigue') or {}
+            st['fatigue'] = {'max_shift_h': _c3_num(f.get('max_shift_h', 12), 6, 16, 'Longest shift'), 'max_week_h': _c3_num(f.get('max_week_h', 60), 30, 84, 'Hours in 7 days'),
+                             'max_days_in_row': int(_c3_num(f.get('max_days_in_row', 6), 3, 21, 'Days in a row')),
+                             'min_rest_h': _c3_num(f.get('min_rest_h', 10), 6, 14, 'Rest between shifts')}
+        if 'camp_rules' in b:
+            c = b.get('camp_rules') or {}
+            st['camp_rules'] = {'max_per_room': int(_c3_num(c.get('max_per_room', 4), 1, 12, 'Workers per room')),
+                                'min_m2_per_person': _c3_num(c.get('min_m2_per_person', 4), 2, 20, 'Floor area per worker')}
+        if 'fire_watch_min' in b:
+            st['fire_watch_min'] = int(_c3_num(b['fire_watch_min'], 30, 300, 'Fire watch minutes'))
+    except (ValueError, TypeError) as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    _dm_setting_put('cn3_settings', user.company_id, st, user.id)
+    db.session.commit()
+    return jsonify({'success': True, 'data': st}), 200
+
+
+# ============================================================================ 7. WELFARE + ACCOMMODATION
+class CnCamp(db.Model):
+    __tablename__ = 'cn_camps'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    name = db.Column(db.String(160), nullable=False)
+    location = db.Column(db.String(200))
+    operator = db.Column(db.String(160))
+    capacity = db.Column(db.Integer)
+    active = db.Column(db.Boolean, nullable=False, default=True)
+
+
+class CnCampInspection(db.Model):
+    __tablename__ = 'cn_camp_inspections'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    camp_id = db.Column(db.Integer, db.ForeignKey('cn_camps.id', ondelete='CASCADE'), nullable=False, index=True)
+    answers = db.Column(db.Text, nullable=False)
+    rooms = db.Column(db.Text, nullable=False, default='[]')
+    issues = db.Column(db.Text, nullable=False, default='[]')
+    result = db.Column(db.String(4), nullable=False)
+    note = db.Column(db.String(1000))
+    by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class CnSiteWelfareCheck(db.Model):
+    __tablename__ = 'cn_site_welfare_checks'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    site = db.Column(db.String(160), nullable=False)
+    answers = db.Column(db.Text, nullable=False)
+    result = db.Column(db.String(4), nullable=False)
+    note = db.Column(db.String(500))
+    by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+@app.route('/api/cn/welfare', methods=['GET'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_welfare_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    cid = user.company_id
+    st = _c3_settings(cid)
+    camps = CnCamp.query.filter_by(company_id=cid).order_by(CnCamp.name).limit(200).all()
+    insp = CnCampInspection.query.filter(CnCampInspection.company_id == cid).order_by(CnCampInspection.at.desc()).limit(500).all()
+    last = {}
+    for x in insp:
+        last.setdefault(x.camp_id, x)
+    checks = CnSiteWelfareCheck.query.filter(CnSiteWelfareCheck.company_id == cid).order_by(CnSiteWelfareCheck.at.desc()).limit(50).all()
+    names = _in_names([x.by for x in insp[:200]] + [c.by for c in checks])
+    now = datetime.utcnow()
+    return jsonify({'success': True, 'data': {
+        'camps': [{'id': c.id, 'name': c.name, 'location': c.location, 'operator': c.operator, 'capacity': c.capacity, 'active': c.active,
+                   'last': ({'at': _in_iso(last[c.id].at), 'result': last[c.id].result, 'issues': _c4_json(last[c.id].issues, []), 'by': names.get(last[c.id].by)}
+                            if c.id in last else None),
+                   'due': c.id not in last or last[c.id].at < now - timedelta(days=30)} for c in camps],
+        'camp_check': [{'key': k, 'text': t} for k, t in _c3.CAMP_CHECK], 'site_check': [{'key': k, 'text': t} for k, t in _c3.SITE_WELFARE_CHECK],
+        'camp_rules': {**_c3.CAMP_DEFAULTS, **(st.get('camp_rules') or {})},
+        'camp_note': 'Room limits default to Qatar Law No. 17 of 2005 for permanent housing (at least 4 m2 per worker, at most 4 per room); '
+                     'some client standards are stricter (e.g. 6 m2 per worker). Set your own in settings.',
+        'site_checks': [{'id': c.id, 'site': c.site, 'result': c.result, 'note': c.note, 'at': _in_iso(c.at), 'by': names.get(c.by)} for c in checks],
+        'can_manage': bool(_rc_staff(user))}}), 200
+
+
+@app.route('/api/cn/camps', methods=['POST'])
+@app.route('/api/cn/camps/<int:cid_>', methods=['PUT'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_camp_route(cid_=None):
+    user, err = _cn_user()
+    if err:
+        return err
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    b = _in_body()
+    if cid_:
+        c = db.session.get(CnCamp, cid_)
+        if not c or c.company_id != user.company_id:
+            return jsonify({'success': False, 'error': 'Not found.'}), 404
+    else:
+        c = CnCamp(company_id=user.company_id)
+    try:
+        if not cid_ or 'name' in b:
+            n = _rc_text(b.get('name'), 160)
+            if len(n) < 2:
+                raise ValueError('Name the accommodation.')
+            c.name = n
+        for k, n in (('location', 200), ('operator', 160)):
+            if k in b:
+                setattr(c, k, _rc_text(b.get(k), n) or None)
+        if 'capacity' in b:
+            c.capacity = int(_c3_num(b['capacity'], 1, 100000, 'Capacity')) if b.get('capacity') not in (None, '') else None
+        if 'active' in b:
+            c.active = bool(b.get('active'))
+    except (ValueError, TypeError) as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 400
+    if not cid_:
+        db.session.add(c)
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'id': c.id}}), 200 if cid_ else 201
+
+
+@app.route('/api/cn/camps/<int:cid_>/inspections', methods=['POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_camp_inspection_route(cid_):
+    user, err = _cn_user()
+    if err:
+        return err
+    c = db.session.get(CnCamp, cid_)
+    if not c or c.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    b = _in_body()
+    ans = b.get('answers') if isinstance(b.get('answers'), dict) else {}
+    clean = {k: bool(ans.get(k)) for k, _t in _c3.CAMP_CHECK}
+    rules = {**_c3.CAMP_DEFAULTS, **(_c3_settings(user.company_id).get('camp_rules') or {})}
+    rooms, issues = [], [t for k, t in _c3.CAMP_CHECK if not clean[k]]
+    for r in (b.get('rooms') or [])[:200]:
+        if not isinstance(r, dict):
+            continue
+        label = _rc_text(r.get('room'), 40) or '?'
+        prob = _c3.camp_occupancy(r.get('beds'), r.get('area_m2'), rules)
+        rooms.append({'room': label, 'beds': r.get('beds'), 'area_m2': r.get('area_m2'), 'problems': prob})
+        issues += [f'Room {label}: {p}' for p in prob]
+    res = 'ok' if not issues else 'fail'
+    note = _rc_text(b.get('note'), 1000) or None
+    if res == 'fail' and not note:
+        return jsonify({'success': False, 'error': 'Say what will be done about the problems found.', 'issues': issues}), 400
+    x = CnCampInspection(company_id=user.company_id, camp_id=c.id, answers=json.dumps(clean), rooms=json.dumps(rooms), issues=json.dumps(issues), result=res,
+                         note=note, by=user.id)
+    db.session.add(x)
+    db.session.commit()
+    if res == 'fail':
+        _c3_notify_staff(user, f'Accommodation problems at {c.name}', '; '.join(issues[:6]), C3_URL + 'welfare')
+    return jsonify({'success': True, 'data': {'id': x.id, 'result': res, 'issues': issues}}), 201
+
+
+@app.route('/api/cn/welfare/site-checks', methods=['POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_site_welfare_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    b = _in_body()
+    site = _rc_text(b.get('site'), 160)
+    if len(site) < 2:
+        return jsonify({'success': False, 'error': 'Say which site.'}), 400
+    ans = b.get('answers') if isinstance(b.get('answers'), dict) else {}
+    clean = {k: bool(ans.get(k)) for k, _t in _c3.SITE_WELFARE_CHECK}
+    res = 'ok' if all(clean.values()) else 'fail'
+    note = _rc_text(b.get('note'), 500) or None
+    if res == 'fail' and not note:
+        return jsonify({'success': False, 'error': 'Say what is missing and what is being done.'}), 400
+    x = CnSiteWelfareCheck(company_id=user.company_id, site=site, answers=json.dumps(clean), result=res, note=note, by=user.id)
+    db.session.add(x)
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'id': x.id, 'result': res}}), 201
+
+
+# ============================================================================ 9. HOT WORK FIRE WATCH
+class CnFireWatch(db.Model):
+    __tablename__ = 'cn_fire_watches'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    permit_id = db.Column(db.Integer, db.ForeignKey('work_permits.id', ondelete='SET NULL'), nullable=True)
+    location = db.Column(db.String(200), nullable=False)
+    hot_work_end_at = db.Column(db.DateTime, nullable=False)
+    minutes = db.Column(db.Integer, nullable=False)
+    watcher = db.Column(db.String(160), nullable=False)
+    status = db.Column(db.String(8), nullable=False, default='running')    # running | closed | fire
+    end_answers = db.Column(db.Text)
+    note = db.Column(db.String(500))
+    closed_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    closed_at = db.Column(db.DateTime)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _c4_fw_dict(f, now, names, permits):
+    ends = f.hot_work_end_at + timedelta(minutes=f.minutes)
+    left = int((ends - now).total_seconds())
+    state = f.status if f.status != 'running' else ('watching' if left > 0 else ('overdue' if now - ends > timedelta(minutes=15) else 'can_close'))
+    return {'id': f.id, 'location': f.location, 'permit': permits.get(f.permit_id), 'permit_id': f.permit_id, 'hot_work_end_at': _in_iso(f.hot_work_end_at),
+            'ends_at': _in_iso(ends), 'seconds_left': max(0, left), 'minutes': f.minutes, 'watcher': f.watcher, 'status': f.status, 'state': state,
+            'note': f.note, 'closed_by': names.get(f.closed_by), 'closed_at': _in_iso(f.closed_at)}
+
+
+@app.route('/api/cn/fire-watch', methods=['GET', 'POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_fire_watch_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    cid = user.company_id
+    now = datetime.utcnow()
+    st = _c3_settings(cid)
+    if request.method == 'GET':
+        rows = CnFireWatch.query.filter(CnFireWatch.company_id == cid, or_(CnFireWatch.status == 'running', CnFireWatch.created_at >= now - timedelta(days=7))) \
+            .order_by(CnFireWatch.created_at.desc()).limit(300).all()
+        pids = [f.permit_id for f in rows if f.permit_id]
+        permits = {p.id: p.permit_number for p in WorkPermit.query.filter(WorkPermit.id.in_(pids or [0]), WorkPermit.company_id == cid).all()}
+        hot = [{'id': p.id, 'label': f'{p.permit_number} {p.title}'} for p in WorkPermit.query.filter(WorkPermit.company_id == cid, WorkPermit.permit_type.in_(('hot_work', 'hot-work', 'hotwork')),
+                                                                                                         WorkPermit.status.in_(('approved', 'active', 'suspended', 'closed'))).order_by(WorkPermit.id.desc()).limit(100).all()]
+        return jsonify({'success': True, 'data': {'items': [_c4_fw_dict(f, now, _in_names([x.closed_by for x in rows]), permits) for f in rows],
+                                                  'minutes': int(st.get('fire_watch_min') or _c3.FIRE_WATCH_MIN), 'end_check': [{'key': k, 'text': t} for k, t in _c3.FIRE_WATCH_END_CHECK],
+                                                  'hot_permits': hot,
+                                                  'rule': 'Keep a fire watch for at least 60 minutes after hot work ends (NFPA 51B, 2019 edition) and longer where '
+                                                          'combustibles are near; the watcher has an extinguisher and can raise the alarm.'}}), 200
+    b = _in_body()
+    try:
+        loc = _rc_text(b.get('location'), 200)
+        watcher = _rc_text(b.get('watcher'), 160)
+        if len(loc) < 2 or len(watcher) < 2:
+            raise ValueError('Give the location and the fire watcher\'s name.')
+        mins = int(_c3_num(b.get('minutes') or st.get('fire_watch_min') or _c3.FIRE_WATCH_MIN, 30, 300, 'Minutes'))
+        if mins < int(st.get('fire_watch_min') or _c3.FIRE_WATCH_MIN):
+            raise ValueError(f'The company minimum is {int(st.get("fire_watch_min") or _c3.FIRE_WATCH_MIN)} minutes.')
+        end = now
+        if b.get('hot_work_end_at'):
+            end = datetime.fromisoformat(str(b['hot_work_end_at']).replace('Z', '+00:00')).replace(tzinfo=None)
+            if end > now + timedelta(minutes=5) or end < now - timedelta(hours=6):
+                raise ValueError('Hot work end time must be in the last 6 hours.')
+        pid = None
+        if b.get('permit_id'):
+            p = db.session.get(WorkPermit, int(b['permit_id']))
+            if not p or p.company_id != cid:
+                raise ValueError('Unknown permit.')
+            pid = p.id
+    except (ValueError, TypeError) as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    f = CnFireWatch(company_id=cid, permit_id=pid, location=loc, hot_work_end_at=end, minutes=mins, watcher=watcher, created_by=user.id)
+    db.session.add(f)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _c4_fw_dict(f, now, {}, {})}), 201
+
+
+@app.route('/api/cn/fire-watch/<int:fid>/close', methods=['POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_fire_watch_close_route(fid):
+    user, err = _cn_user()
+    if err:
+        return err
+    f = db.session.get(CnFireWatch, fid)
+    if not f or f.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    if f.status != 'running':
+        return jsonify({'success': False, 'error': 'This fire watch is already closed.'}), 400
+    b = _in_body()
+    now = datetime.utcnow()
+    if b.get('fire'):
+        f.status, f.closed_by, f.closed_at, f.note = 'fire', user.id, now, _rc_text(b.get('note'), 500) or 'Fire or smoke found during the watch'
+        db.session.commit()
+        _c3_notify_staff(user, f'FIRE during fire watch at {f.location}', f.note, C3_URL + 'firewatch', 'critical')
+        return jsonify({'success': True, 'data': {'status': 'fire'}}), 200
+    if now < f.hot_work_end_at + timedelta(minutes=f.minutes):
+        left = int((f.hot_work_end_at + timedelta(minutes=f.minutes) - now).total_seconds() // 60) + 1
+        return jsonify({'success': False, 'error': f'Keep watching: {left} min left.'}), 400
+    ans = b.get('answers') if isinstance(b.get('answers'), dict) else {}
+    clean = {k: bool(ans.get(k)) for k, _t in _c3.FIRE_WATCH_END_CHECK}
+    if not all(clean.values()):
+        return jsonify({'success': False, 'error': 'Every end check must be confirmed. If something is not right, keep watching or raise the alarm.'}), 400
+    f.status, f.end_answers, f.closed_by, f.closed_at, f.note = 'closed', json.dumps(clean), user.id, now, _rc_text(b.get('note'), 500) or None
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'status': 'closed'}}), 200
+
+
+# ============================================================================ Today board
+_td_build_before_cn4 = _td_build
+
+
+def _td_build(user, tz_min=0):
+    """Today board plus fire watches, fatigue, SWMS review dates, wellbeing contact requests and accommodation checks due."""
+    d = _td_build_before_cn4(user, tz_min)
+    cid = getattr(user, 'company_id', None)
+    if not cid:
+        return d
+    try:
+        now = datetime.utcnow()
+        for f in CnFireWatch.query.filter(CnFireWatch.company_id == cid, CnFireWatch.status == 'running').limit(100).all():
+            x = _c4_fw_dict(f, now, {}, {})
+            if x['state'] == 'overdue':
+                d['act_now'].append({'level': 'red', 'title': f'Fire watch at {f.location} not signed off'[:200], 'kind': 'fire_watch', 'url': C3_URL + 'firewatch',
+                                     'at': x['ends_at'], 'sub': f'Watcher: {f.watcher}. Check the area and close the watch.'})
+            else:
+                d['work'].append({'level': 'amber', 'title': f'Fire watch running at {f.location} ({x["seconds_left"] // 60} min left)'[:200], 'kind': 'fire_watch',
+                                  'url': C3_URL + 'firewatch', 'at': x['ends_at'], 'sub': f'Watcher: {f.watcher}'})
+        st = _c3_settings(cid)
+        tired = [p for p in _c4_fatigue(cid, {**_c3.FATIGUE_DEFAULTS, **(st.get('fatigue') or {})}) if p['flags']]
+        if tired:
+            d['people'].append({'level': 'amber', 'title': f'{len(tired)} worker(s) over the fatigue limits'[:200], 'kind': 'fatigue', 'url': C3_URL + 'fatigue', 'at': None,
+                                'sub': '; '.join(f"{p['name']}: {p['flags'][0]}" for p in tired[:3])[:300]})
+        due = CnSwms.query.filter(CnSwms.company_id == cid, CnSwms.status == 'approved', CnSwms.review_due < now.date()).count()
+        if due:
+            d['work'].append({'level': 'amber', 'title': f'{due} SWMS past their review date'[:200], 'kind': 'swms', 'url': C3_URL + 'swms', 'at': None,
+                              'sub': 'Review them with the crew and approve again.'})
+        req = CnWellbeing.query.filter(CnWellbeing.company_id == cid, CnWellbeing.wants_contact.is_(True), CnWellbeing.handled.is_(False)).count()
+        if req and _rc_staff(user):
+            d['act_now'].append({'level': 'red', 'title': f'{req} worker(s) asked to talk to someone'[:200], 'kind': 'wellbeing', 'url': C3_URL + 'wellbeing',
+                                 'at': None, 'sub': 'Arrange a peer supporter or manager to reach them today.'})
+        lists = (d['act_now'], d['work'], d['people'], d['site'])
+        order = {'red': 0, 'amber': 1, 'green': 2, 'info': 3}
+        for lst in lists:
+            lst.sort(key=lambda x: (order.get(x['level'], 9), x['at'] or ''))
+        d['headline'] = {'red': sum(1 for lst in lists for x in lst if x['level'] == 'red'), 'amber': sum(1 for lst in lists for x in lst if x['level'] == 'amber')}
+    except Exception as e:  # noqa
+        db.session.rollback()
+        logger.warning(f'today cn4: {e}')
+    return d
+
+
+
+# =====================================================================================================
+# PLATFORM INSIGHTS + USER CONTROLS (2026-12-18)
+# 1. User controls for the platform team: suspend / activate / block / unblock (the dashboard called routes that did not
+#    exist -> 404). Block = account off + sessions revoked + the user's last login IP blocked (lasting block).
+# 2. Lasting IP blocks: sec_ip_blocks table (survives restarts; choose 30 min .. permanent); merged into the existing
+#    in-memory block list by the existing per-minute sync.
+# 3. Visitor counting without cookies or device storage: POST /api/t (sendBeacon). Visitor id = HMAC(daily key, IP + browser),
+#    new every day; the IP itself is not stored. Do Not Track / Global Privacy Control = not counted (signed-in use is still
+#    logged for security and support). Country is approximate, from the browser time zone.
+# 4. Insights for the platform team: traffic, sign-up funnel, people stuck in sign-up (from account records) with helpful
+#    e-mails (limits + opt-out link), daily / weekly / monthly active users, per-user timeline.
+# 5. Security trace: everything linked to an IP, user or e-mail (logins, sessions, attack events, accounts made from it) and
+#    findings with advice (brute force, password spraying, sign-up abuse, disposable e-mail, privileged accounts without
+#    MFA, success after many failures, one account from many IPs, repeated attack signals).
+# DB: sql/2026-12-18_insights.sql (auto migration)
+# =====================================================================================================
+import hmac as _pi_hmac
+from datetime import date as _pi_date
+import hashlib as _pi_hash
+
+PI_TZ_COUNTRY = {'Africa/Accra': 'Ghana', 'Africa/Lagos': 'Nigeria', 'Africa/Nairobi': 'Kenya', 'Africa/Johannesburg': 'South Africa', 'Africa/Cairo': 'Egypt',
+                 'Africa/Casablanca': 'Morocco', 'Africa/Abidjan': "Cote d'Ivoire", 'Africa/Dar_es_Salaam': 'Tanzania', 'Africa/Kampala': 'Uganda',
+                 'Africa/Addis_Ababa': 'Ethiopia', 'Africa/Kigali': 'Rwanda', 'Africa/Lusaka': 'Zambia', 'Africa/Harare': 'Zimbabwe', 'Africa/Dakar': 'Senegal',
+                 'Asia/Qatar': 'Qatar', 'Asia/Dubai': 'UAE', 'Asia/Riyadh': 'Saudi Arabia', 'Asia/Kuwait': 'Kuwait', 'Asia/Bahrain': 'Bahrain', 'Asia/Muscat': 'Oman',
+                 'Asia/Kolkata': 'India', 'Asia/Calcutta': 'India', 'Asia/Karachi': 'Pakistan', 'Asia/Dhaka': 'Bangladesh', 'Asia/Kathmandu': 'Nepal',
+                 'Asia/Manila': 'Philippines', 'Asia/Singapore': 'Singapore', 'Asia/Kuala_Lumpur': 'Malaysia', 'Asia/Jakarta': 'Indonesia', 'Asia/Shanghai': 'China',
+                 'Asia/Hong_Kong': 'Hong Kong', 'Asia/Tokyo': 'Japan', 'Asia/Seoul': 'South Korea', 'Asia/Bangkok': 'Thailand', 'Asia/Ho_Chi_Minh': 'Vietnam',
+                 'Asia/Colombo': 'Sri Lanka', 'Europe/London': 'United Kingdom', 'Europe/Dublin': 'Ireland', 'Europe/Paris': 'France', 'Europe/Berlin': 'Germany',
+                 'Europe/Madrid': 'Spain', 'Europe/Rome': 'Italy', 'Europe/Amsterdam': 'Netherlands', 'Europe/Istanbul': 'Turkey', 'Europe/Moscow': 'Russia',
+                 'Australia/Sydney': 'Australia', 'Australia/Melbourne': 'Australia', 'Australia/Perth': 'Australia', 'Australia/Brisbane': 'Australia',
+                 'Pacific/Auckland': 'New Zealand', 'America/Toronto': 'Canada', 'America/Vancouver': 'Canada', 'America/Sao_Paulo': 'Brazil',
+                 'America/Mexico_City': 'Mexico', 'America/Bogota': 'Colombia', 'America/Lima': 'Peru', 'America/Santiago': 'Chile',
+                 'America/Argentina/Buenos_Aires': 'Argentina'}
+PI_EVENTS = {'pv': 'Page view', 'signup_view': 'Opened sign-up', 'signup_start': 'Started typing', 'signup_submit': 'Submitted sign-up',
+             'signup_error': 'Sign-up error shown', 'verify_view': 'Opened email check', 'plan_view': 'Opened plan choice', 'payment_view': 'Opened payment',
+             'company_setup_view': 'Opened company set-up', 'login_view': 'Opened login', 'login_error': 'Login error shown'}
+PI_BOT_RE = re.compile(r'bot|crawl|spider|slurp|headless|lighthouse|preview|python|curl|wget|httpclient|monitor|pingdom|uptime|facebookexternalhit|embedly', re.I)
+PI_DISPOSABLE = {'mailinator.com', 'guerrillamail.com', '10minutemail.com', 'tempmail.com', 'temp-mail.org', 'yopmail.com', 'trashmail.com', 'getnada.com',
+                 'sharklasers.com', 'dispostable.com', 'maildrop.cc', 'throwawaymail.com', 'fakeinbox.com', 'mintemail.com', 'emailondeck.com'}
+PI_KEEP_DAYS = 400
+PI_NUDGE_LIMIT = 3            # help e-mails per person in total
+PI_NUDGE_GAP = timedelta(days=3)
+
+
+def _pi_country(tz):
+    tz = str(tz or '')[:64]
+    if tz in PI_TZ_COUNTRY:
+        return PI_TZ_COUNTRY[tz]
+    if tz.startswith('America/'):
+        return 'Americas (other)' if tz not in ('America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'America/Phoenix') else 'United States'
+    if tz.startswith('Europe/'):
+        return 'Europe (other)'
+    if tz.startswith('Africa/'):
+        return 'Africa (other)'
+    if tz.startswith('Asia/'):
+        return 'Asia (other)'
+    return 'Unknown'
+
+
+def _pi_path(p):
+    """Keep the page, never the secret part: tokens and ids become placeholders, query strings are dropped."""
+    p = str(p or '/').split('?')[0].split('#')[0][:300] or '/'
+    segs = []
+    for s in p.split('/'):
+        if re.fullmatch(r'\d+', s):
+            s = ':id'
+        elif len(s) >= 12 and re.fullmatch(r'[A-Za-z0-9_\-]+', s) and re.search(r'\d', s):
+            s = ':token'
+        segs.append(s)
+    return '/'.join(segs)[:200] or '/'
+
+
+def _pi_day_key(day):
+    return _pi_hmac.new((app.config.get('SECRET_KEY') or 'pi').encode(), f'visitor|{day}'.encode(), _pi_hash.sha256).digest()
+
+
+def _pi_visitor(ip, ua, day):
+    return _pi_hmac.new(_pi_day_key(day), f'{ip}|{ua}'.encode(), _pi_hash.sha256).hexdigest()[:16]
+
+
+def _pi_platform():
+    """Platform team only (same rule as the security centre)."""
+    return _sec_require_platform()
+
+
+class PvEvent(db.Model):
+    __tablename__ = 'pv_events'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    day = db.Column(db.Date, nullable=False, index=True)
+    at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    visitor = db.Column(db.String(16), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True, index=True)
+    ev = db.Column(db.String(20), nullable=False)
+    path = db.Column(db.String(200), nullable=False)
+    ref = db.Column(db.String(120))
+    country = db.Column(db.String(40))
+    lang = db.Column(db.String(12))
+    device = db.Column(db.String(8))
+    utm_source = db.Column(db.String(60))
+    utm_campaign = db.Column(db.String(60))
+    detail = db.Column(db.String(80))
+
+
+class SecIpBlock(db.Model):
+    __tablename__ = 'sec_ip_blocks'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    ip = db.Column(db.String(64), nullable=False, index=True)
+    until = db.Column(db.DateTime, nullable=False)
+    reason = db.Column(db.String(300))
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)   # account the block came from
+    by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    lifted_at = db.Column(db.DateTime)
+    lifted_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+
+
+class UserControl(db.Model):
+    __tablename__ = 'user_controls'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True)
+    action = db.Column(db.String(10), nullable=False)          # suspend | block | activate
+    reason = db.Column(db.String(500))
+    ip_block_id = db.Column(db.Integer, db.ForeignKey('sec_ip_blocks.id', ondelete='SET NULL'), nullable=True)
+    by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class SignupNudge(db.Model):
+    __tablename__ = 'signup_nudges'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True)
+    stage = db.Column(db.String(20), nullable=False)
+    kind = db.Column(db.String(10), nullable=False, default='email')     # email | optout
+    note = db.Column(db.String(500))
+    by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+# ---------------------------------------------------------------------------- 2. lasting IP blocks
+_sec_sync_blocks_before_pi = _sec_sync_blocks
+
+
+def _sec_sync_blocks():
+    _sec_sync_blocks_before_pi()
+    if _SEC_BLOCK_SYNC.get('pi_at') and (datetime.utcnow() - _SEC_BLOCK_SYNC['pi_at']).total_seconds() < 60:
+        return
+    _SEC_BLOCK_SYNC['pi_at'] = datetime.utcnow()
+    try:
+        now = datetime.utcnow()
+        live = {}
+        for b in SecIpBlock.query.filter(SecIpBlock.lifted_at.is_(None), SecIpBlock.until > now).limit(5000).all():
+            live[b.ip] = max(live.get(b.ip, b.until), b.until)
+        lifted = {b.ip for b in SecIpBlock.query.filter(SecIpBlock.lifted_at >= now - timedelta(minutes=10)).limit(2000).all()}
+        for ip in lifted - set(live):
+            _SEC_BLOCKED.pop(ip, None)
+        for ip, until in live.items():
+            _SEC_BLOCKED[ip] = max(_SEC_BLOCKED.get(ip, until), until)
+        db.session.rollback()
+    except Exception:  # noqa
+        db.session.rollback()
+
+
+PI_BLOCK_CHOICES = {'30m': timedelta(minutes=30), '24h': timedelta(hours=24), '7d': timedelta(days=7), '30d': timedelta(days=30), 'permanent': timedelta(days=3650)}
+
+
+def _pi_block_ip(ip, dur, reason, by, user_id=None):
+    until = datetime.utcnow() + dur
+    b = SecIpBlock(ip=ip, until=until, reason=(reason or '')[:300], by=by, user_id=user_id)
+    db.session.add(b)
+    db.session.flush()
+    _SEC_BLOCKED[ip] = until
+    _SEC_STRIKES.pop(ip, None)
+    return b
+
+
+def _pi_unblock_ip(ip, by):
+    n = 0
+    for b in SecIpBlock.query.filter(SecIpBlock.ip == ip, SecIpBlock.lifted_at.is_(None)).all():
+        b.lifted_at, b.lifted_by = datetime.utcnow(), by
+        n += 1
+    _SEC_BLOCKED.pop(ip, None)
+    _SEC_STRIKES.pop(ip, None)
+    return n
+
+
+def sec_block_ip_v2():
+    """Block / unblock an IP for 30 min, 24 h, 7 days, 30 days or permanently (kept in the database)."""
+    if not _sec_require_platform():
+        return jsonify({'success': False, 'error': 'Access denied'}), 403
+    data = request.get_json(silent=True) or {}
+    ip = str(data.get('ip') or '').strip()
+    import ipaddress
+    try:
+        ipaddress.ip_address(ip)
+    except ValueError:
+        return jsonify({'success': False, 'error': 'Enter a valid IP address'}), 400
+    if data.get('action') == 'unblock':
+        _pi_unblock_ip(ip, request.user.id)
+        db.session.commit()
+        _sec_record('ip_unblocked', 'medium', f'IP {ip} unblocked by user {request.user.id}', {'blocked_ip': ip}, user_id=request.user.id, ip=ip)
+        return jsonify({'success': True, 'message': f'{ip} unblocked'}), 200
+    if ip == _sec_ip():
+        return jsonify({'success': False, 'error': 'You cannot block your own IP address'}), 400
+    dur_key = data.get('duration') or '30m'
+    if dur_key not in PI_BLOCK_CHOICES:
+        return jsonify({'success': False, 'error': 'Choose 30m, 24h, 7d, 30d or permanent'}), 400
+    _pi_block_ip(ip, PI_BLOCK_CHOICES[dur_key], _rc_text(data.get('reason'), 300) or 'Blocked by the platform team', request.user.id)
+    db.session.commit()
+    _sec_record('ip_blocked', 'critical', f'IP {ip} blocked ({dur_key}) manually by user {request.user.id}', {'blocked_ip': ip, 'manual': True, 'duration': dur_key},
+                user_id=request.user.id, ip=ip)
+    return jsonify({'success': True, 'message': f'{ip} blocked ({dur_key})'}), 200
+
+
+app.view_functions['sec_block_ip'] = jwt_required(sec_block_ip_v2)
+
+
+@app.route('/api/admin/security/blocks', methods=['GET'])
+@jwt_required
+def pi_blocks_route():
+    if not _sec_require_platform():
+        return jsonify({'success': False, 'error': 'Access denied'}), 403
+    now = datetime.utcnow()
+    rows = SecIpBlock.query.filter(SecIpBlock.lifted_at.is_(None), SecIpBlock.until > now).order_by(SecIpBlock.created_at.desc()).limit(500).all()
+    names = _in_names([r.by for r in rows] + [r.user_id for r in rows])
+    return jsonify({'success': True, 'data': [{'id': r.id, 'ip': r.ip, 'until': _in_iso(r.until), 'permanent': r.until > now + timedelta(days=3000), 'reason': r.reason,
+                                               'by': names.get(r.by), 'account': names.get(r.user_id), 'at': _in_iso(r.created_at)} for r in rows],
+                    'choices': list(PI_BLOCK_CHOICES)}), 200
+
+
+# ---------------------------------------------------------------------------- 1. user controls
+def _pi_last_ip(uid):
+    try:
+        a = LoginAttempt.query.filter(LoginAttempt.user_id == uid, LoginAttempt.success.is_(True)).order_by(LoginAttempt.timestamp.desc()).first()
+        if a and a.ip_address:
+            return a.ip_address
+        s = UserSession.query.filter(UserSession.user_id == uid).order_by(UserSession.login_time.desc()).first()
+        return s.ip_address if s else None
+    except Exception:  # noqa
+        db.session.rollback()
+        return None
+
+
+def _pi_revoke(u):
+    u.token_version = (u.token_version or 1) + 1
+    try:
+        UserSession.query.filter(UserSession.user_id == u.id, UserSession.is_active.is_(True)).update({'is_active': False, 'logout_time': datetime.utcnow()})
+    except Exception:  # noqa
+        pass
+    try:
+        UserCache.clear(u.id)
+    except Exception:  # noqa
+        pass
+
+
+def _pi_user_state(u):
+    last = UserControl.query.filter_by(user_id=u.id).order_by(UserControl.at.desc()).first()
+    if u.is_active is not False:
+        return 'active'
+    return 'blocked' if last and last.action == 'block' else 'suspended'
+
+
+@app.route('/api/safetypro/user/<int:user_id>/<action>', methods=['POST'])
+@safetypro_required
+def pi_user_control_route(user_id, action):
+    if action not in ('suspend', 'activate', 'block', 'unblock'):
+        return jsonify({'success': False, 'error': 'Unknown action.'}), 404
+    me = request.user
+    u = db.session.get(User, user_id)
+    if not u:
+        return jsonify({'success': False, 'error': f'User {user_id} not found'}), 404
+    if u.id == me.id:
+        return jsonify({'success': False, 'error': 'You cannot change your own account here.'}), 400
+    if (getattr(u, 'is_platform_owner', False) or getattr(u, 'is_super_admin', False)) and not getattr(me, 'is_platform_owner', False):
+        return jsonify({'success': False, 'error': 'Only the platform owner can suspend or block a super admin.'}), 403
+    data = request.get_json(silent=True) or {}
+    reason = _rc_text(data.get('reason'), 500) or None
+    blocked_ip = None
+    if action in ('suspend', 'block'):
+        u.is_active = False
+        _pi_revoke(u)
+        c = UserControl(user_id=u.id, action=action, reason=reason, by=me.id)
+        if action == 'block':
+            ip = _pi_last_ip(u.id)
+            if ip and ip not in ('unknown', '127.0.0.1') and ip != _sec_ip():
+                b = _pi_block_ip(ip, PI_BLOCK_CHOICES['30d'], f'Account {u.email} blocked' + (f': {reason}' if reason else ''), me.id, u.id)
+                c.ip_block_id = b.id
+                blocked_ip = ip
+        db.session.add(c)
+    else:   # activate / unblock: account on again and lift the IP block that came with the account block
+        u.is_active = True
+        lifted = []
+        for c in UserControl.query.filter(UserControl.user_id == u.id, UserControl.ip_block_id.isnot(None)).all():
+            b = db.session.get(SecIpBlock, c.ip_block_id)
+            if b and b.lifted_at is None:
+                _pi_unblock_ip(b.ip, me.id)
+                lifted.append(b.ip)
+        db.session.add(UserControl(user_id=u.id, action='activate', reason=reason, by=me.id))
+        try:
+            UserCache.clear(u.id)
+        except Exception:  # noqa
+            pass
+    db.session.commit()
+    _sec_record('privilege_change' if action in ('activate', 'unblock') else 'account_blocked', 'medium' if action in ('activate', 'unblock') else 'high',
+                f'User {u.id} {action} by user {me.id}' + (f' (IP {blocked_ip} blocked 30 days)' if blocked_ip else ''), {'target_user': u.id, 'action': action},
+                user_id=me.id)
+    msg = {'suspend': 'User suspended', 'block': 'User blocked' + (f' and IP {blocked_ip} blocked for 30 days' if blocked_ip else ''),
+           'activate': 'User active again', 'unblock': 'User unblocked'}[action]
+    return jsonify({'success': True, 'message': msg, 'data': {'state': _pi_user_state(u), 'blocked_ip': blocked_ip}}), 200
+
+
+# ---------------------------------------------------------------------------- 3. visitor counting
+@app.route('/api/t', methods=['POST'])
+@limiter.limit('120 per minute')
+def pi_track_route():
+    if request.headers.get('DNT') == '1' or request.headers.get('Sec-GPC') == '1':
+        uid = None
+        try:
+            uid = _pi_optional_user()
+        except Exception:  # noqa
+            uid = None
+        if not uid:
+            return ('', 204)
+    ua = request.headers.get('User-Agent') or ''
+    if not ua or PI_BOT_RE.search(ua):
+        return ('', 204)
+    try:
+        raw = request.get_data(cache=False, as_text=True)[:3000]
+        d = json.loads(raw) if raw else {}
+    except Exception:  # noqa
+        return ('', 204)
+    if not isinstance(d, dict):
+        return ('', 204)
+    ev = d.get('e') if d.get('e') in PI_EVENTS else 'pv'
+    now = datetime.utcnow()
+    ip = _sec_ip()
+    uid = _pi_optional_user()
+    ref = ''
+    try:
+        from urllib.parse import urlparse as _up
+        ref = (_up(str(d.get('r') or '')).hostname or '')[:120]
+        if ref.endswith('safetrackproglobal.com'):
+            ref = ''
+    except Exception:  # noqa
+        ref = ''
+    try:
+        w = int(d.get('w') or 0)
+    except (TypeError, ValueError):
+        w = 0
+    row = PvEvent(day=now.date(), at=now, visitor=_pi_visitor(ip, ua, now.date().isoformat()), user_id=uid, ev=ev, path=_pi_path(d.get('p')),
+                  ref=ref or None, country=_pi_country(d.get('tz')), lang=str(d.get('l') or '')[:12] or None,
+                  device='mobile' if 0 < w < 768 else ('tablet' if 768 <= w < 1100 else ('desktop' if w else None)),
+                  utm_source=_rc_text(d.get('us'), 60) or None, utm_campaign=_rc_text(d.get('uc'), 60) or None, detail=_rc_text(d.get('x'), 80) or None)
+    try:
+        db.session.add(row)
+        db.session.commit()
+    except Exception:  # noqa
+        db.session.rollback()
+    if secrets.randbelow(2000) == 0:
+        _pi_cleanup()
+    return ('', 204)
+
+
+def _pi_optional_user():
+    h = request.headers.get('Authorization') or ''
+    if not h.startswith('Bearer '):
+        return None
+    try:
+        import jwt as _pj
+        p = _pj.decode(h[7:], app.config['JWT_SECRET_KEY'], algorithms=['HS256'])
+        uid = int(p.get('user_id') or p.get('sub'))
+        u = db.session.get(User, uid)
+        if u and (u.token_version or 1) == int(p.get('token_version') or 1) and u.is_active is not False:
+            return u.id
+    except Exception:  # noqa
+        return None
+    return None
+
+
+# ---------------------------------------------------------------------------- 4. insights
+def _pi_days():
+    try:
+        return max(1, min(365, int(request.args.get('days') or 30)))
+    except ValueError:
+        return 30
+
+
+@app.route('/api/admin/insights/traffic', methods=['GET'])
+@jwt_required
+def pi_traffic_route():
+    if not _pi_platform():
+        return jsonify({'success': False, 'error': 'Access denied'}), 403
+    days = _pi_days()
+    since = datetime.utcnow().date() - timedelta(days=days - 1)
+    Q = PvEvent
+    by_day = {}
+    for day, n, v in db.session.query(Q.day, func.count(Q.id), func.count(func.distinct(Q.visitor))).filter(Q.day >= since, Q.ev == 'pv').group_by(Q.day).all():
+        by_day[str(day)] = {'views': n, 'visitors': v}
+    signed = dict(db.session.query(Q.day, func.count(func.distinct(Q.user_id))).filter(Q.day >= since, Q.user_id.isnot(None)).group_by(Q.day).all())
+    series = []
+    for k in range(days):
+        dd = since + timedelta(days=k)
+        x = by_day.get(str(dd), {'views': 0, 'visitors': 0})
+        series.append({'day': dd.isoformat(), **x, 'signed_in': signed.get(dd, 0) or signed.get(str(dd), 0)})
+
+    def top(col, n=12, cond=None):
+        q = db.session.query(col, func.count(func.distinct(Q.visitor))).filter(Q.day >= since, Q.ev == 'pv')
+        if cond is not None:
+            q = q.filter(cond)
+        return [{'key': k or '(none)', 'visitors': c} for k, c in q.group_by(col).order_by(func.count(func.distinct(Q.visitor)).desc()).limit(n).all()]
+    public = Q.user_id.is_(None)
+    return jsonify({'success': True, 'data': {
+        'series': series, 'totals': {'visitors': db.session.query(func.count(func.distinct(Q.visitor))).filter(Q.day >= since).scalar() or 0,
+                                     'views': db.session.query(func.count(Q.id)).filter(Q.day >= since, Q.ev == 'pv').scalar() or 0},
+        'top_pages': top(Q.path, 15, public), 'referrers': top(Q.ref, 10, Q.ref.isnot(None)), 'countries': top(Q.country, 12), 'devices': top(Q.device, 4),
+        'campaigns': top(Q.utm_source, 8, Q.utm_source.isnot(None)), 'app_pages': top(Q.path, 15, Q.user_id.isnot(None)),
+        'note': 'Counted on our own server without cookies or device storage. A visitor is counted once per day; IP addresses are not stored. '
+                'Browsers with Do Not Track or Global Privacy Control are not counted. Country is approximate (from the browser time zone).'}}), 200
+
+
+PI_STAGES = {'unverified': 'Email not confirmed', 'approval': 'Waiting for approval', 'payment': 'Company not paid / activated',
+             'no_login': 'Confirmed but never signed in', 'guardian': 'Waiting for guardian consent'}
+
+
+def _pi_stage(u, companies):
+    if getattr(u, 'is_active', True) is False:
+        return None
+    if getattr(u, 'is_minor', False) and str(getattr(u, 'approval_status', '') or '').startswith('guardian'):
+        return 'guardian'
+    if not u.verified:
+        return 'unverified'
+    if (u.approval_status or 'approved') == 'pending' and u.user_type in ('admin', 'company_admin'):
+        return 'approval'
+    c = companies.get(u.company_id)
+    if c is not None and (getattr(c, 'subscription_status', None) or 'active') in ('pending', 'inactive', 'awaiting_payment') and u.user_type in ('admin', 'company_admin'):
+        return 'payment'
+    if not u.last_login:
+        return 'no_login'
+    return None
+
+
+def _pi_stuck(days=60):
+    since = datetime.utcnow() - timedelta(days=days)
+    users = User.query.filter(User.created_at >= since).order_by(User.created_at.desc()).limit(3000).all()
+    cids = {u.company_id for u in users if u.company_id}
+    companies = {c.id: c for c in Company.query.filter(Company.id.in_(list(cids) or [0])).all()}
+    nudges = {}
+    for n in SignupNudge.query.filter(SignupNudge.user_id.in_([u.id for u in users] or [0])).all():
+        nudges.setdefault(n.user_id, []).append(n)
+    out = []
+    now = datetime.utcnow()
+    for u in users:
+        st = _pi_stage(u, companies)
+        if not st or u.created_at > now - timedelta(hours=1):
+            continue
+        ns = sorted(nudges.get(u.id, []), key=lambda x: x.at)
+        opted = any(n.kind == 'optout' for n in ns)
+        sent = [n for n in ns if n.kind == 'email']
+        last = sent[-1].at if sent else None
+        out.append({'id': u.id, 'name': u.name, 'email': u.email, 'user_type': u.user_type, 'company': getattr(companies.get(u.company_id), 'name', None),
+                    'stage': st, 'stage_text': PI_STAGES[st], 'since': _in_iso(u.created_at), 'hours': int((now - u.created_at).total_seconds() // 3600),
+                    'nudges': len(sent), 'last_nudge': _in_iso(last), 'opted_out': opted,
+                    'can_nudge': not opted and len(sent) < PI_NUDGE_LIMIT and (last is None or now - last >= PI_NUDGE_GAP)})
+    return out
+
+
+@app.route('/api/admin/insights/funnel', methods=['GET'])
+@jwt_required
+def pi_funnel_route():
+    if not _pi_platform():
+        return jsonify({'success': False, 'error': 'Access denied'}), 403
+    days = _pi_days()
+    since = datetime.utcnow().date() - timedelta(days=days - 1)
+    Q = PvEvent
+    ev = dict(db.session.query(Q.ev, func.count(func.distinct(Q.visitor))).filter(Q.day >= since).group_by(Q.ev).all())
+    visitors = db.session.query(func.count(func.distinct(Q.visitor))).filter(Q.day >= since, Q.user_id.is_(None)).scalar() or 0
+    sdt = datetime.combine(since, datetime.min.time())
+    created = User.query.filter(User.created_at >= sdt).all()
+    errors = [{'error': d or 'unknown', 'n': n} for d, n in db.session.query(Q.detail, func.count(Q.id)).filter(Q.day >= since, Q.ev == 'signup_error')
+              .group_by(Q.detail).order_by(func.count(Q.id).desc()).limit(10).all()]
+    steps = [('Visited the site', visitors), ('Opened sign-up', ev.get('signup_view', 0)), ('Started typing', ev.get('signup_start', 0)),
+             ('Submitted', ev.get('signup_submit', 0)), ('Accounts created (any route, incl. social and admin)', len(created)), ('Email confirmed', sum(1 for u in created if u.verified)),
+             ('Signed in', sum(1 for u in created if u.last_login))]
+    stuck = _pi_stuck(days)
+    by_stage = {}
+    for s in stuck:
+        by_stage[s['stage']] = by_stage.get(s['stage'], 0) + 1
+    return jsonify({'success': True, 'data': {'steps': [{'step': a, 'n': b} for a, b in steps], 'errors': errors,
+                                              'stuck_by_stage': [{'stage': k, 'text': PI_STAGES[k], 'n': v} for k, v in by_stage.items()],
+                                              'note': 'Steps before the account exists are counted anonymously (no name or email is recorded until the form is sent).'}}), 200
+
+
+@app.route('/api/admin/insights/stuck', methods=['GET'])
+@jwt_required
+def pi_stuck_route():
+    if not _pi_platform():
+        return jsonify({'success': False, 'error': 'Access denied'}), 403
+    return jsonify({'success': True, 'data': {'items': _pi_stuck(_pi_days() if request.args.get('days') else 60), 'stages': PI_STAGES,
+                                              'limits': f'Up to {PI_NUDGE_LIMIT} help e-mails per person, at least {PI_NUDGE_GAP.days} days apart; every e-mail has an opt-out link.'}}), 200
+
+
+def _pi_optout_token(uid):
+    return _pi_hmac.new((app.config.get('SECRET_KEY') or 'pi').encode(), f'nudge-optout|{uid}'.encode(), _pi_hash.sha256).hexdigest()[:32]
+
+
+PI_NUDGE_TEXT = {
+    'unverified': ('Finish confirming your email', 'You started creating your SafeTrack Pro account but have not confirmed your email yet. '
+                   'Sign in with your email and password and we will send you a new code.', '/login'),
+    'approval': ('Your SafeTrack Pro account is waiting for approval', 'Your company account is waiting for approval. If you have questions or need it sooner, '
+                 'reply to this e-mail and we will help.', '/pending-approval'),
+    'payment': ('Finish activating your company workspace', 'Your company workspace is set up but not active yet. Sign in to choose how to pay, or reply '
+                'to this e-mail if you would like a quote or help.', '/payment'),
+    'no_login': ('Need a hand getting started?', 'Your SafeTrack Pro account is ready but you have not signed in yet. Sign in to start; our short guides '
+                 'show the first steps.', '/login'),
+    'guardian': ('Waiting for guardian consent', 'Your account is waiting for consent from your parent or guardian. Reply to this e-mail if the consent '
+                 'message did not arrive.', '/pending-approval'),
+}
+
+
+def _pi_send_nudge(u, stage, note, by):
+    subject, text, path = PI_NUDGE_TEXT[stage]
+    site = 'https://www.safetrackproglobal.com'
+    opt = f"{site}/reminders-off/{u.id}/{_pi_optout_token(u.id)}"
+    html = (f'<p>Hello {_dm_html.escape(u.name or "")},</p><p>{_dm_html.escape(text)}</p>'
+            + (f'<p>{_dm_html.escape(note)}</p>' if note else '')
+            + f'<p><a href="{site}{path}">Continue</a></p><p>SafeTrack Pro support: info@safetrackproglobal.com</p>'
+            + f'<p style="font-size:12px;color:#666">You get this because you started creating an account. '
+              f'<a href="{opt}">Do not send me these reminders</a>.</p>')
+    ok = send_email(to=u.email, subject=subject, body=html, category='onboarding')
+    db.session.add(SignupNudge(user_id=u.id, stage=stage, kind='email', note=(note or None), by=by))
+    return bool(ok)
+
+
+@app.route('/api/admin/insights/stuck/nudge', methods=['POST'])
+@jwt_required
+@limiter.limit('20 per minute')
+def pi_nudge_route():
+    if not _pi_platform():
+        return jsonify({'success': False, 'error': 'Access denied'}), 403
+    b = _in_body()
+    ids = b.get('user_ids') if isinstance(b.get('user_ids'), list) else []
+    note = _rc_text(b.get('note'), 500) or None
+    stuck = {s['id']: s for s in _pi_stuck(90)}
+    sent, skipped = [], []
+    for uid in ids[:200]:
+        try:
+            uid = int(uid)
+        except (TypeError, ValueError):
+            continue
+        s = stuck.get(uid)
+        if not s or not s['can_nudge']:
+            skipped.append(uid)
+            continue
+        u = db.session.get(User, uid)
+        _pi_send_nudge(u, s['stage'], note, request.user.id)
+        sent.append(uid)
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'sent': len(sent), 'skipped': len(skipped),
+                                              'message': f'{len(sent)} e-mail(s) sent' + (f'; {len(skipped)} skipped (limit, opted out or no longer stuck)' if skipped else '')}}), 200
+
+
+@app.route('/api/public/nudge-optout/<int:uid>/<tok>', methods=['GET', 'POST'])
+@limiter.limit('20 per minute')
+def pi_nudge_optout_route(uid, tok):
+    if not _pi_hmac.compare_digest(tok, _pi_optout_token(uid)) or not db.session.get(User, uid):
+        return jsonify({'success': False, 'error': 'This link is not valid.'}), 404
+    if not SignupNudge.query.filter_by(user_id=uid, kind='optout').first():
+        db.session.add(SignupNudge(user_id=uid, stage='any', kind='optout'))
+        db.session.commit()
+    return jsonify({'success': True, 'message': 'You will not get sign-up reminders from us again.'}), 200
+
+
+@app.route('/api/admin/insights/active', methods=['GET'])
+@jwt_required
+def pi_active_route():
+    if not _pi_platform():
+        return jsonify({'success': False, 'error': 'Access denied'}), 403
+    days = _pi_days()
+    today = datetime.utcnow().date()
+    since = today - timedelta(days=days - 1)
+    Q = PvEvent
+    rows = db.session.query(Q.day, Q.user_id).filter(Q.day >= min(since, today - timedelta(days=29)), Q.user_id.isnot(None)).distinct().all()
+    logins = db.session.query(func.date(LoginAttempt.timestamp), LoginAttempt.user_id).filter(LoginAttempt.success.is_(True), LoginAttempt.user_id.isnot(None),
+                                                                                             LoginAttempt.timestamp >= datetime.combine(min(since, today - timedelta(days=29)), datetime.min.time())).distinct().all()
+    act = {}
+    for d0, u in list(rows) + list(logins):
+        dd = d0 if isinstance(d0, _pi_date) else datetime.strptime(str(d0)[:10], '%Y-%m-%d').date()
+        act.setdefault(dd, set()).add(u)
+    series = [{'day': (since + timedelta(days=k)).isoformat(), 'users': len(act.get(since + timedelta(days=k), ()))} for k in range(days)]
+
+    def uniq(n):
+        s = set()
+        for k in range(n):
+            s |= act.get(today - timedelta(days=k), set())
+        return s
+    dau, wau, mau = uniq(1), uniq(7), uniq(30)
+    views7 = dict(db.session.query(Q.user_id, func.count(Q.id)).filter(Q.day >= today - timedelta(days=6), Q.user_id.isnot(None), Q.ev == 'pv').group_by(Q.user_id).all())
+    last_seen = {}
+    for k_, v_ in db.session.query(Q.user_id, func.max(Q.at)).filter(Q.user_id.isnot(None)).group_by(Q.user_id).all():
+        if isinstance(v_, str):
+            try:
+                v_ = datetime.fromisoformat(v_[:26])
+            except ValueError:
+                v_ = None
+        last_seen[k_] = v_
+    ids = list(mau)[:500]
+    users = {u.id: u for u in User.query.filter(User.id.in_(ids or [0])).all()}
+    cids = {u.company_id for u in users.values() if u.company_id}
+    comp = {c.id: c.name for c in Company.query.filter(Company.id.in_(list(cids) or [0])).all()}
+    lst = [{'id': i, 'name': users[i].name, 'email': users[i].email, 'company': comp.get(users[i].company_id), 'user_type': users[i].user_type,
+            'last_seen': _in_iso(last_seen.get(i) or users[i].last_login), 'views_7d': views7.get(i, 0), 'days_active_30': sum(1 for k in range(30) if i in act.get(today - timedelta(days=k), ()))}
+           for i in ids if i in users]
+    lst.sort(key=lambda x: (x['last_seen'] or ''), reverse=True)
+    return jsonify({'success': True, 'data': {'series': series, 'dau': len(dau), 'wau': len(wau), 'mau': len(mau),
+                                              'stickiness': round(100 * len(dau) / len(mau)) if mau else 0, 'users': lst}}), 200
+
+
+@app.route('/api/admin/insights/user/<int:uid>', methods=['GET'])
+@jwt_required
+def pi_user_route(uid):
+    if not _pi_platform():
+        return jsonify({'success': False, 'error': 'Access denied'}), 403
+    u = db.session.get(User, uid)
+    if not u:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    days = _pi_days()
+    since = datetime.utcnow() - timedelta(days=days)
+    Q = PvEvent
+    views = Q.query.filter(Q.user_id == uid, Q.at >= since).order_by(Q.at.desc()).limit(500).all()
+    per_day = {}
+    for v in views:
+        per_day.setdefault(v.day.isoformat(), []).append(v.path)
+    logins = LoginAttempt.query.filter(or_(LoginAttempt.user_id == uid, func.lower(LoginAttempt.email) == (u.email or '').lower()), LoginAttempt.timestamp >= since) \
+        .order_by(LoginAttempt.timestamp.desc()).limit(200).all()
+    sessions = UserSession.query.filter(UserSession.user_id == uid).order_by(UserSession.login_time.desc()).limit(30).all()
+    acts = PlatformActivityLog.query.filter(PlatformActivityLog.user_id == uid, PlatformActivityLog.created_at >= since).order_by(PlatformActivityLog.created_at.desc()).limit(200).all()
+    controls = UserControl.query.filter_by(user_id=uid).order_by(UserControl.at.desc()).limit(20).all()
+    names = _in_names([c.by for c in controls])
+    comp = db.session.get(Company, u.company_id) if u.company_id else None
+    return jsonify({'success': True, 'data': {
+        'user': {'id': u.id, 'name': u.name, 'email': u.email, 'user_type': u.user_type, 'company': getattr(comp, 'name', None), 'created_at': _in_iso(u.created_at),
+                 'last_login': _in_iso(u.last_login), 'verified': bool(u.verified), 'state': _pi_user_state(u), 'plan': u.subscription_plan,
+                 'stage': _pi_stage(u, {comp.id: comp} if comp else {}), 'mfa': bool(getattr(u, 'mfa_enabled', False))},
+        'days': [{'day': k, 'views': len(v), 'pages': sorted(set(v))[:15]} for k, v in sorted(per_day.items(), reverse=True)],
+        'logins': [{'at': _in_iso(a.timestamp), 'ok': bool(a.success), 'ip': a.ip_address, 'reason': a.failure_reason, 'agent': (a.user_agent or '')[:120]} for a in logins],
+        'sessions': [{'at': _in_iso(s.login_time), 'last': _in_iso(s.last_activity), 'ip': s.ip_address, 'active': bool(s.is_active), 'mfa': bool(getattr(s, 'mfa_used', False)),
+                      'agent': (s.user_agent or '')[:120]} for s in sessions],
+        'actions': [{'at': _in_iso(a.created_at), 'type': a.activity_type, 'text': (a.description or '')[:200], 'severity': a.severity, 'ip': a.ip_address} for a in acts],
+        'controls': [{'at': _in_iso(c.at), 'action': c.action, 'reason': c.reason, 'by': names.get(c.by)} for c in controls]}}), 200
+
+
+# ---------------------------------------------------------------------------- 5. security trace + findings
+def _pi_findings(hours=24):
+    now = datetime.utcnow()
+    since = now - timedelta(hours=hours)
+    out = []
+    LA = LoginAttempt
+    fails = LA.query.filter(LA.timestamp >= since, LA.success.is_(False)).limit(50000).all()
+    by_acct, by_ip = {}, {}
+    for a in fails:
+        by_acct.setdefault((a.email or '').lower(), []).append(a)
+        by_ip.setdefault(a.ip_address, []).append(a)
+    for em, lst in by_acct.items():
+        if len(lst) >= 10:
+            out.append({'kind': 'brute_force', 'severity': 'high', 'title': f'{len(lst)} failed logins for {em}', 'subject': em,
+                        'evidence': f'From {len({x.ip_address for x in lst})} IP(s) in the last {hours} h',
+                        'advice': 'Ask the owner to change the password and turn on MFA; block the IPs if they are not the owner\'s.', 'action': {'type': 'trace', 'q': em}})
+    for ip, lst in by_ip.items():
+        accts = {(x.email or '').lower() for x in lst}
+        if len(accts) >= 5:
+            out.append({'kind': 'spraying', 'severity': 'critical', 'title': f'One IP tried {len(accts)} different accounts', 'subject': ip,
+                        'evidence': f'{len(lst)} failed logins from {ip}', 'advice': 'Password spraying / credential stuffing: block this IP and check that none of these accounts signed in.',
+                        'action': {'type': 'block_ip', 'ip': ip}})
+    oks = LA.query.filter(LA.timestamp >= since, LA.success.is_(True)).limit(20000).all()
+    for a in oks:
+        prior = [x for x in by_ip.get(a.ip_address, []) if (x.email or '').lower() == (a.email or '').lower() and x.timestamp < a.timestamp]
+        if len(prior) >= 5:
+            out.append({'kind': 'success_after_fails', 'severity': 'critical', 'title': f'{a.email} signed in after {len(prior)} failures', 'subject': a.email,
+                        'evidence': f'From {a.ip_address} at {a.timestamp:%d %b %H:%M}',
+                        'advice': 'Possible account takeover: confirm with the owner, sign them out everywhere and reset the password.',
+                        'action': {'type': 'revoke', 'user_id': a.user_id}})
+    ip_users = {}
+    for s in UserSession.query.filter(UserSession.login_time >= since).limit(20000).all():
+        ip_users.setdefault(s.user_id, set()).add(s.ip_address)
+    for uid, ips in ip_users.items():
+        if len(ips) >= 4:
+            u = db.session.get(User, uid)
+            out.append({'kind': 'many_ips', 'severity': 'medium', 'title': f'{getattr(u, "email", uid)} used from {len(ips)} IPs', 'subject': getattr(u, 'email', str(uid)),
+                        'evidence': ', '.join(sorted(i for i in ips if i)[:6]), 'advice': 'Shared login or a stolen token: check with the owner; sign out everywhere if unsure.',
+                        'action': {'type': 'revoke', 'user_id': uid}})
+    new = User.query.filter(User.created_at >= now - timedelta(hours=24)).limit(5000).all()
+    disp = [u for u in new if (u.email or '').split('@')[-1].lower() in PI_DISPOSABLE]
+    if disp:
+        out.append({'kind': 'disposable', 'severity': 'low', 'title': f'{len(disp)} sign-up(s) with throwaway e-mail addresses', 'subject': ', '.join(u.email for u in disp[:5]),
+                    'evidence': 'Disposable e-mail domains', 'advice': 'Often abuse or testing: review and suspend if not genuine.', 'action': {'type': 'trace', 'q': disp[0].email}})
+    reg_ip = {}
+    for a in PlatformActivityLog.query.filter(PlatformActivityLog.created_at >= now - timedelta(hours=24),
+                                              PlatformActivityLog.activity_type.in_(['user_registration', 'register', 'signup', 'account_created'])).limit(5000).all():
+        reg_ip.setdefault(a.ip_address, 0)
+        reg_ip[a.ip_address] += 1
+    for ip, n in reg_ip.items():
+        if ip and n >= 5:
+            out.append({'kind': 'signup_abuse', 'severity': 'high', 'title': f'{n} accounts created from one IP in 24 h', 'subject': ip, 'evidence': ip,
+                        'advice': 'Possible fake accounts: review them and block the IP.', 'action': {'type': 'block_ip', 'ip': ip}})
+    attacks = dict(db.session.query(PlatformActivityLog.ip_address, func.count(PlatformActivityLog.id)).filter(
+        PlatformActivityLog.created_at >= since, PlatformActivityLog.activity_type.in_(['injection_attempt', 'privilege_escalation_attempt', 'path_traversal', 'scanner'])
+    ).group_by(PlatformActivityLog.ip_address).all())
+    for ip, n in attacks.items():
+        if ip and n >= 3 and not (ip in _SEC_BLOCKED and _SEC_BLOCKED[ip] > now + timedelta(days=1)):
+            out.append({'kind': 'attacks', 'severity': 'high', 'title': f'{n} attack signals from {ip}', 'subject': ip, 'evidence': 'Injection / escalation / scanning patterns',
+                        'advice': 'The automatic block lasts 30 minutes; block this IP for longer.', 'action': {'type': 'block_ip', 'ip': ip}})
+    for u in User.query.filter(or_(User.is_super_admin.is_(True), User.is_platform_owner.is_(True), User.is_system_team.is_(True))).limit(200).all():
+        if u.is_active is not False and not getattr(u, 'mfa_enabled', False):
+            out.append({'kind': 'no_mfa', 'severity': 'high', 'title': f'Privileged account without MFA: {u.email}', 'subject': u.email, 'evidence': 'Super admin / platform account',
+                        'advice': 'Turn on two-factor sign-in for every privileged account.', 'action': {'type': 'trace', 'q': u.email}})
+    rank = {'critical': 0, 'high': 1, 'medium': 2, 'low': 3}
+    out.sort(key=lambda f: rank.get(f['severity'], 9))
+    return out
+
+
+@app.route('/api/admin/security/findings', methods=['GET'])
+@jwt_required
+def pi_findings_route():
+    if not _sec_require_platform():
+        return jsonify({'success': False, 'error': 'Access denied'}), 403
+    try:
+        hours = max(1, min(720, int(request.args.get('hours') or 24)))
+    except ValueError:
+        hours = 24
+    return jsonify({'success': True, 'data': {'findings': _pi_findings(hours), 'hours': hours}}), 200
+
+
+@app.route('/api/admin/security/trace', methods=['GET'])
+@jwt_required
+def pi_trace_route():
+    if not _sec_require_platform():
+        return jsonify({'success': False, 'error': 'Access denied'}), 403
+    q = _rc_text(request.args.get('q'), 200)
+    if len(q) < 3 and not q.isdigit():
+        return jsonify({'success': False, 'error': 'Enter an IP address, e-mail or user id.'}), 400
+    import ipaddress
+    kind, ip, users = None, None, []
+    try:
+        ipaddress.ip_address(q)
+        kind, ip = 'ip', q
+    except ValueError:
+        if '@' in q:
+            kind = 'email'
+            users = User.query.filter(func.lower(User.email) == q.lower()).all()
+        elif q.isdigit():
+            kind = 'user'
+            u = db.session.get(User, int(q))
+            users = [u] if u else []
+        else:
+            kind = 'name'
+            users = User.query.filter(User.name.ilike(f'%{q}%')).limit(20).all()
+    since = datetime.utcnow() - timedelta(days=90)
+    LA, PL = LoginAttempt, PlatformActivityLog
+    if kind == 'ip':
+        logins = LA.query.filter(LA.ip_address == ip, LA.timestamp >= since).order_by(LA.timestamp.desc()).limit(300).all()
+        events = PL.query.filter(PL.ip_address == ip, PL.created_at >= since).order_by(PL.created_at.desc()).limit(300).all()
+        sess = UserSession.query.filter(UserSession.ip_address == ip).order_by(UserSession.login_time.desc()).limit(100).all()
+        uids = {a.user_id for a in logins if a.user_id} | {s.user_id for s in sess}
+        users = User.query.filter(User.id.in_(list(uids) or [0])).all()
+        emails_tried = sorted({(a.email or '').lower() for a in logins})
+    else:
+        ids = [u.id for u in users]
+        emails = [(u.email or '').lower() for u in users] + ([q.lower()] if kind == 'email' else [])
+        logins = LA.query.filter(or_(LA.user_id.in_(ids or [0]), func.lower(LA.email).in_(emails or ['-'])), LA.timestamp >= since).order_by(LA.timestamp.desc()).limit(300).all()
+        events = PL.query.filter(PL.user_id.in_(ids or [0]), PL.created_at >= since).order_by(PL.created_at.desc()).limit(300).all()
+        sess = UserSession.query.filter(UserSession.user_id.in_(ids or [0])).order_by(UserSession.login_time.desc()).limit(100).all()
+        emails_tried = []
+    ips = sorted({a.ip_address for a in logins if a.ip_address} | {s.ip_address for s in sess if s.ip_address} | ({ip} if ip else set()))
+    now = datetime.utcnow()
+    blocks = {b.ip: b for b in SecIpBlock.query.filter(SecIpBlock.ip.in_(ips or ['-']), SecIpBlock.lifted_at.is_(None), SecIpBlock.until > now).all()}
+    fails = sum(1 for a in logins if not a.success)
+    advice = []
+    if kind == 'ip':
+        if len(emails_tried) >= 5:
+            advice.append('This IP tried many different accounts: block it.')
+        if any(e.activity_type in ('injection_attempt', 'privilege_escalation_attempt') for e in events):
+            advice.append('Attack patterns came from this IP: block it for 30 days or permanently.')
+        if not advice:
+            advice.append('No strong signs of abuse from this IP in the last 90 days.')
+    else:
+        if fails >= 10:
+            advice.append('Many failed logins: ask the owner to change the password and turn on MFA.')
+        if len(ips) >= 5:
+            advice.append(f'Used from {len(ips)} IPs: check with the owner; sign out everywhere if unsure.')
+        if users and any((getattr(u, 'is_super_admin', False) or getattr(u, 'is_platform_owner', False)) and not getattr(u, 'mfa_enabled', False) for u in users):
+            advice.append('Privileged account without MFA: turn on two-factor sign-in.')
+        if not advice:
+            advice.append('Nothing unusual found in the last 90 days.')
+    return jsonify({'success': True, 'data': {
+        'kind': kind, 'query': q,
+        'users': [{'id': u.id, 'name': u.name, 'email': u.email, 'user_type': u.user_type, 'state': _pi_user_state(u), 'last_login': _in_iso(u.last_login)} for u in users[:50]],
+        'ips': [{'ip': i, 'blocked_until': _in_iso(blocks[i].until) if i in blocks else (_in_iso(_SEC_BLOCKED[i]) if i in _SEC_BLOCKED and _SEC_BLOCKED[i] > now else None)} for i in ips[:50]],
+        'emails_tried': emails_tried[:50],
+        'logins': [{'at': _in_iso(a.timestamp), 'email': a.email, 'ok': bool(a.success), 'ip': a.ip_address, 'reason': a.failure_reason, 'agent': (a.user_agent or '')[:100]} for a in logins],
+        'sessions': [{'user_id': s.user_id, 'at': _in_iso(s.login_time), 'last': _in_iso(s.last_activity), 'ip': s.ip_address, 'active': bool(s.is_active)} for s in sess],
+        'events': [{'at': _in_iso(e.created_at), 'type': e.activity_type, 'severity': e.severity, 'text': (e.description or '')[:200], 'ip': e.ip_address, 'user_id': e.user_id} for e in events],
+        'stats': {'logins': len(logins), 'failed': fails, 'ips': len(ips), 'events': len(events)}, 'advice': advice}}), 200
+
+
+@app.route('/api/admin/security/revoke-sessions/<int:uid>', methods=['POST'])
+@jwt_required
+def pi_revoke_route(uid):
+    if not _sec_require_platform():
+        return jsonify({'success': False, 'error': 'Access denied'}), 403
+    u = db.session.get(User, uid)
+    if not u:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    if u.id == request.user.id:
+        return jsonify({'success': False, 'error': 'Use Sign out on your own device.'}), 400
+    _pi_revoke(u)
+    db.session.commit()
+    _sec_record('sessions_revoked', 'high', f'All sessions of user {u.id} revoked by user {request.user.id}', {'target_user': u.id}, user_id=request.user.id)
+    return jsonify({'success': True, 'message': f'{u.email} signed out everywhere'}), 200
+
+
+def _pi_cleanup():
+    try:
+        PvEvent.query.filter(PvEvent.day < datetime.utcnow().date() - timedelta(days=PI_KEEP_DAYS)).delete(synchronize_session=False)
+        db.session.commit()
+    except Exception:  # noqa
+        db.session.rollback()
 
 
 if __name__ == '__main__':
