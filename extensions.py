@@ -37,20 +37,41 @@ def _client_candidate(v):
     return str(a)
 
 
-def client_ip():
-    """Real visitor IP behind Railway's edge.
+def client_ip_from_environ(environ):
+    """Real visitor IP from a WSGI environ behind Railway's edge, or None.
     1. X-Real-IP: set by Railway's edge to the client address (client copies are replaced).
-    2. Otherwise X-Forwarded-For walked from the right (the hops proxies added), skipping private and edge hops.
-    3. Otherwise the socket address."""
-    try:
-        ip = _client_candidate(request.headers.get('X-Real-IP'))
+    2. Otherwise X-Forwarded-For walked from the right (the hops proxies added), skipping private and edge hops."""
+    ip = _client_candidate(environ.get('HTTP_X_REAL_IP'))
+    if ip:
+        return ip
+    for hop in reversed([p for p in (environ.get('HTTP_X_FORWARDED_FOR') or '').split(',') if p.strip()]):
+        ip = _client_candidate(hop)
         if ip:
             return ip
-        for hop in reversed([p for p in (request.headers.get('X-Forwarded-For') or '').split(',') if p.strip()]):
-            ip = _client_candidate(hop)
+    return None
+
+
+class RealIPMiddleware:
+    """Sets REMOTE_ADDR to the visitor's IP so every request.remote_addr use (logins, sessions, audit rows)
+    records the visitor, not Railway's internal 100.64.x.x proxy. The original is kept in safetrack.proxy_addr."""
+    def __init__(self, wsgi_app):
+        self.wsgi_app = wsgi_app
+
+    def __call__(self, environ, start_response):
+        try:
+            ip = client_ip_from_environ(environ)
             if ip:
-                return ip
-        return (get_remote_address() or 'unknown')[:64]
+                environ['safetrack.proxy_addr'] = environ.get('REMOTE_ADDR')
+                environ['REMOTE_ADDR'] = ip
+        except Exception:
+            pass
+        return self.wsgi_app(environ, start_response)
+
+
+def client_ip():
+    """Real visitor IP for the current request (see client_ip_from_environ), else the socket address."""
+    try:
+        return (client_ip_from_environ(request.environ) or get_remote_address() or 'unknown')[:64]
     except Exception:
         return get_remote_address() or 'unknown'
 

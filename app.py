@@ -3189,6 +3189,11 @@ from HSE import *
 print(">>> E: HSE", flush=True)
 
 app = create_app()
+try:   # record the visitor's real IP (not Railway's internal proxy) everywhere request.remote_addr is used
+    from extensions import RealIPMiddleware as _RealIPMiddleware
+    app.wsgi_app = _RealIPMiddleware(app.wsgi_app)
+except Exception as _rip_err:  # noqa
+    print(f"real-ip middleware not installed: {_rip_err}")
 # Initialize Paystack with enhanced error handling
 try:
     from paystackapi.paystack import Paystack
