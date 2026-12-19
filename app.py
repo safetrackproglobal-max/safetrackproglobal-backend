@@ -7,6 +7,7 @@ except ImportError:  # local dev without gevent
 import os
 import sys
 import io
+from io import BytesIO
 import json
 import csv
 import re
@@ -550,7 +551,7 @@ def _link_dir_to_volume(app_dir, volume_dir):
 # Run before Flask app is created
 _setup_persistent_uploads()
 
-def allowed_file(filename, allowed_extensions=None):
+def allowed_file__l553(filename, allowed_extensions=None):
     """
     Check if file extension is allowed
     
@@ -568,11 +569,11 @@ def allowed_file(filename, allowed_extensions=None):
 
 def allowed_profile_file(filename):
     """Check if profile image extension is allowed"""
-    return allowed_file(filename, PROFILE_ALLOWED_EXTENSIONS)
+    return allowed_file__l553(filename, PROFILE_ALLOWED_EXTENSIONS)
 
 def allowed_signature_file(filename):
     """Check if signature image extension is allowed"""
-    return allowed_file(filename, SIGNATURE_ALLOWED_EXTENSIONS)
+    return allowed_file__l553(filename, SIGNATURE_ALLOWED_EXTENSIONS)
 
 def get_file_size_limit(file_type='incident'):
     """
@@ -8063,7 +8064,7 @@ def analyze_text_with_ai(text, doc_type, iso_standard, language):
             results["recommendations"] = compliance_analysis["recommendations"]
 
         # Risk assessment
-        risk_analysis = assess_risk(clean_text, doc_type)
+        risk_analysis = assess_risk__l8135(clean_text, doc_type)
         results["risk_score"] = risk_analysis["score"]
         results["key_findings"] = risk_analysis["findings"]
 
@@ -8132,7 +8133,7 @@ def analyze_compliance(text, standard, doc_type):
         "found_requirements": found_keywords
     }
 
-def assess_risk(text, doc_type):
+def assess_risk__l8135(text, doc_type):
     """Enhanced risk assessment with multiple factors"""
     text_lower = text.lower()
     risk_factors = {
@@ -8205,7 +8206,7 @@ def analyze_industry_specific(text, doc_type):
     
     return analysis
 
-def generate_pdf_report(data, filename, company_name=None, company_logo_path=None):
+def generate_pdf_report__l8208(data, filename, company_name=None, company_logo_path=None):
     """Enhanced PDF report generation with professional formatting"""
     pdf = FPDF()
     pdf.add_page()
@@ -8316,7 +8317,7 @@ def generate_verification_code():
 
 
 
-def log_admin_action(user_id, action, resource_type=None, resource_id=None,
+def log_admin_action__l8319(user_id, action, resource_type=None, resource_id=None,
                      ip_address=None, user_agent=None, details=None):
     """
     Enhanced admin action logging — never breaks the caller.
@@ -20293,9 +20294,9 @@ def generate_export_file(export_data, export_type, user_id, metadata, title, inc
         elif export_type == 'excel':
             file_path = generate_excel_export(export_data, filename, metadata)
         elif export_type == 'csv':
-            file_path = generate_csv_export(export_data, filename, metadata)
+            file_path = generate_csv_export__l20600(export_data, filename, metadata)
         elif export_type == 'json':
-            file_path = generate_json_export(export_data, filename, metadata)
+            file_path = generate_json_export__l20644(export_data, filename, metadata)
         else:
             return None, None
         
@@ -20597,7 +20598,7 @@ def generate_excel_export(export_data, filename, metadata):
         logger.error(f"Excel export generation error: {e}")
         return None
 
-def generate_csv_export(export_data, filename, metadata):
+def generate_csv_export__l20600(export_data, filename, metadata):
     """Generate CSV export"""
     try:
         import pandas as pd
@@ -20641,7 +20642,7 @@ def generate_csv_export(export_data, filename, metadata):
         logger.error(f"CSV export generation error: {e}")
         return None
 
-def generate_json_export(export_data, filename, metadata):
+def generate_json_export__l20644(export_data, filename, metadata):
     """Generate JSON export"""
     try:
         filename += '.json'
@@ -26541,7 +26542,7 @@ def upload_document():
             # Generate PDF report
             report_filename = f"report_{document.id}.pdf"
             report_path = os.path.join(app.config['UPLOAD_FOLDER'], report_filename)
-            generate_pdf_report(analysis_results, report_path, user.company_name, user.company_logo)
+            generate_pdf_report__l8208(analysis_results, report_path, user.company_name, user.company_logo)
 
             # Create notification
             create_notification(
@@ -26554,7 +26555,7 @@ def upload_document():
             )
 
             # Log the upload
-            log_admin_action(
+            log_admin_action__l8319(
                 user_id, 
                 f"Uploaded and analyzed document: {original_filename}", 
                 "document", 
@@ -31766,7 +31767,7 @@ def reject_manual_payment(payment_id):
         
         # Send rejection email to user
         try:
-            send_payment_rejection_email(payment.user, payment)
+            send_payment_rejection_email__l32084(payment.user, payment)
         except Exception as email_error:
             app.logger.warning(f"Failed to send rejection email: {email_error}")
         
@@ -32081,7 +32082,7 @@ def send_payment_confirmation_email(user, payment):
         app.logger.error(f"Traceback: {traceback.format_exc()}")
         return False
 
-def send_payment_rejection_email(user, payment):
+def send_payment_rejection_email__l32084(user, payment):
     """Send payment rejection email to user"""
     try:
         # ✅ Use correct field names for ManualPayment
@@ -32575,7 +32576,7 @@ def upload_user_document():
         allowed_extensions = ['pdf', 'jpg', 'jpeg', 'png', 'doc', 'docx']
         max_size = 10 * 1024 * 1024  # 10MB
         
-        if not allowed_file(file.filename, allowed_extensions):
+        if not allowed_file__l553(file.filename, allowed_extensions):
             return jsonify({'error': f'File type not allowed. Allowed: {allowed_extensions}'}), 400
         
         if len(file.read()) > max_size:
@@ -39406,7 +39407,7 @@ def save_permissions():
         db.session.commit()
         
         # Log the action
-        log_admin_action(
+        log_admin_action__l8319(
             user_id=user.id,
             action=f"Updated permissions for {len(permissions_data)} roles",
             resource_type='permissions',
@@ -40577,7 +40578,7 @@ def admin_export_audit_logs():
 
 # Add this helper function to log admin actions
 
-def log_admin_action(user_id, action, resource_type=None, resource_id=None, details=None, request=None):
+def log_admin_action__l40580(user_id, action, resource_type=None, resource_id=None, details=None, request=None):
     """Helper function to log admin actions"""
     try:
         log = AdminAuditLog(
@@ -41864,9 +41865,8 @@ def notify_super_admins(admin_user, company):
     
     for super_admin in super_admins:
         send_admin_approval_notification(
-            super_admin.email, 
-            admin_user,
-            company
+            super_admin.email,
+            admin_user
         )
 @app.route('/api/admin/pending-approvals', methods=['GET'], endpoint='get_pending_admin_approvals')
 @jwt_required
@@ -45204,7 +45204,7 @@ def create_incident():
         # ==================== LOG ACTION ====================
         try:
             if 'log_admin_action' in globals():
-                log_admin_action(
+                log_admin_action__l40580(
                     current_user.id, 
                     f"Reported {data['severity']} severity incident: {title}", 
                     "incident_report", 
@@ -45524,7 +45524,7 @@ def update_incident(incident_id):
         # ==================== LOG ACTION ====================
         try:
             if 'log_admin_action' in globals():
-                log_admin_action(
+                log_admin_action__l40580(
                     current_user.id,
                     f"Updated incident {incident_id}: {', '.join(sanitized_data.keys())}",
                     "incident_update",
@@ -50233,7 +50233,7 @@ def calculate_deviation_percent(value, limit):
         return ((limit['min'] - value) / limit['min']) * 100
     return 0
 
-def calculate_compliance_score(parameter_analysis):
+def calculate_compliance_score__l50236(parameter_analysis):
     """Calculate compliance score (0-100)"""
     if not parameter_analysis:
         return 100
@@ -58441,7 +58441,7 @@ def switch_model_for_task():
 # HELPER FUNCTIONS
 # ============================================================================
 
-def calculate_risk_score(site, detections):
+def calculate_risk_score__l58444(site, detections):
     """Calculate risk score based on site data and detections"""
     risk = 0
     
@@ -96241,7 +96241,7 @@ def export_notification_incidents():
             return generate_json_export(incidents, export_log.id)
         elif export_format == 'excel':
             if request.effective_plan in ['business', 'enterprise']:
-                return generate_excel_export(incidents, export_log.id)
+                return generate_incident_excel_export(incidents, export_log.id)
         elif export_format == 'pdf':
             if request.effective_plan == 'enterprise':
                 return generate_pdf_export(incidents, export_log.id)
@@ -96264,6 +96264,48 @@ def export_notification_incidents():
         }), 500
 
 # Export generation helper functions
+INCIDENT_EXPORT_HEADERS = [
+    'Incident Number', 'Title', 'Description', 'Type', 'Severity', 'Status',
+    'Location', 'Department', 'Date Occurred', 'Date Reported',
+    'Reported By', 'Reported By Email', 'Assigned To', 'Assigned To Email',
+    'Resolution Date', 'Investigation Details', 'Corrective Actions',
+    'Root Cause', 'Created At', 'Updated At'
+]
+
+
+def _incident_export_row(incident):
+    iso = lambda d: d.isoformat() if d else ''
+    rep, asg = getattr(incident, 'reporter', None), getattr(incident, 'assignee', None)
+    return [incident.incident_number, incident.title, incident.description, incident.incident_type, incident.severity, incident.status,
+            incident.location or '', incident.department or '', iso(incident.date_occurred), iso(incident.date_reported),
+            rep.name if rep else '', rep.email if rep else '', asg.name if asg else '', asg.email if asg else '',
+            iso(incident.resolution_date), incident.investigation_details or '', incident.corrective_actions or '',
+            incident.root_cause or '', iso(incident.created_at), iso(incident.updated_at)]
+
+
+def generate_incident_excel_export(incidents, export_log_id):
+    """Excel export of incidents, same columns as the CSV export (the old call used a dashboard generator that does not fit)."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'Incidents'
+    ws.append(INCIDENT_EXPORT_HEADERS)
+    for c in ws[1]:
+        c.font = Font(bold=True, color='FFFFFF')
+        c.fill = PatternFill('solid', fgColor='1A2A6C')
+    for incident in incidents:
+        ws.append([str(v)[:32000] if isinstance(v, str) else v for v in _incident_export_row(incident)])
+    for col, w in zip('ABCDEFGHIJKLMNOPQRST', (16, 30, 40, 14, 10, 12, 18, 16, 20, 20, 18, 24, 18, 24, 20, 40, 40, 30, 20, 20)):
+        ws.column_dimensions[col].width = w
+    ws.freeze_panes = 'A2'
+    buf = BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    filename = f'incidents_export_{datetime.utcnow().strftime("%Y%m%d_%H%M%S")}_{export_log_id}.xlsx'
+    return send_file(buf, mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', as_attachment=True, download_name=filename)
+
+
 def generate_csv_export(incidents, export_log_id):
     """Generate CSV export"""
     output = io.StringIO()
@@ -97839,7 +97881,7 @@ def perform_video_analysis(video_path, analysis_config):
         
         # Calculate overall metrics
         risk_level = calculate_video_risk_level(all_violations, duration)
-        risk_score = calculate_risk_score(all_violations, duration)
+        risk_score = calculate_risk_score__l58444(all_violations, duration)
         compliance_score = calculate_compliance_score(all_violations, len(frames))
         
         # Generate insights based on analysis
@@ -106880,7 +106922,7 @@ def get_engagement_trend(hospital_id: int, days: int = 30) -> List[Dict]:
 # COST SAVINGS CALCULATION
 # ============================================
 
-def calculate_cost_savings(analyses_count: int, avg_cost_per_analysis: int = 50) -> Dict[str, Any]:
+def calculate_cost_savings__l106883(analyses_count: int, avg_cost_per_analysis: int = 50) -> Dict[str, Any]:
     """
     Calculate estimated cost savings from AI analyses
     
@@ -106971,7 +107013,7 @@ def calculate_cost_savings_enhanced(hospital_id: int, analyses_count: int, avg_c
         
         adjusted_cost = avg_cost_per_analysis * size_multiplier * location_multiplier
         
-        base_savings = calculate_cost_savings(analyses_count, adjusted_cost)
+        base_savings = calculate_cost_savings__l106883(analyses_count, adjusted_cost)
         
         # Add hospital-specific insights
         if hospital:
@@ -106983,7 +107025,7 @@ def calculate_cost_savings_enhanced(hospital_id: int, analyses_count: int, avg_c
         
     except Exception as e:
         logger.error(f"Error in enhanced cost savings: {e}")
-        return calculate_cost_savings(analyses_count, avg_cost_per_analysis)
+        return calculate_cost_savings__l106883(analyses_count, avg_cost_per_analysis)
 
 
 # ============================================
@@ -125224,7 +125266,7 @@ def export_risk_assessments():
                 
                 # Add advanced data for higher plans and super admin
                 if plan_to_use in ['business', 'enterprise']:
-                    assessment_data['compliance_score'] = calculate_compliance_score(assessment)
+                    assessment_data['compliance_score'] = calculate_compliance_score__l50236(assessment)
                     assessment_data['risk_indicators'] = get_risk_indicators(assessment.id)
                 
                 # Add system admin data
@@ -205232,6 +205274,184 @@ def _sx_user_view(*a, **kw):
 
 if _sx_user_before is not None:
     app.view_functions['pi_user_route'] = _sx_user_view
+
+
+
+# ============================================================================
+# MY DEVICES + ADMIN TWO-STEP + IP DATA AGE (2026-12-18)
+# ============================================================================
+SX_SETTINGS_DEFAULT = {'require_admin_mfa': False}
+
+
+def _sx_platform_settings():
+    try:
+        return _dm_setting_get('platform_security', 'platform', SX_SETTINGS_DEFAULT)
+    except Exception:  # noqa
+        db.session.rollback()
+        return dict(SX_SETTINGS_DEFAULT)
+
+
+def _sx_admin_mfa_required():
+    return bool(_sx_platform_settings().get('require_admin_mfa'))
+
+
+# ---------------------------------------------------------------- 1. the user's own devices and sign-ins
+@app.route('/api/account/sign-ins', methods=['GET'])
+@jwt_required
+def acct_signins_route():
+    u = request.user
+    now = datetime.utcnow()
+    dev = str(request.args.get('device') or '')
+    cur_key = _sx_hmac('dev:' + dev) if SX_DEVICE_RE.match(dev) else None
+    devices = [{'id': d.id, 'label': d.label, 'first_seen': _in_iso(d.first_seen), 'last_seen': _in_iso(d.last_seen), 'country': d.last_country,
+                'sign_ins': d.sign_ins, 'current': d.device_key == cur_key}
+               for d in KnownDevice.query.filter_by(user_id=u.id).order_by(KnownDevice.last_seen.desc()).limit(50).all()]
+    att = LoginAttempt.query.filter(LoginAttempt.user_id == u.id, LoginAttempt.timestamp >= now - timedelta(days=30)) \
+        .order_by(LoginAttempt.timestamp.desc()).limit(40).all()
+    reasons = {'wrong_password': 'Wrong password', 'account_locked': 'Refused: sign-in paused', 'wrong_email_code': 'Wrong e-mail code',
+               'password_ok_mfa_pending': 'Password right, waiting for code', 'vpn_email_verified': 'Signed in with e-mail code',
+               'authenticator_ok': 'Signed in with authenticator', 'social_sign_in': 'Signed in with Google / Microsoft / LinkedIn'}
+    attempts = []
+    for a in att:
+        g = _ipi_info(a.ip_address)
+        attempts.append({'at': _in_iso(a.timestamp), 'ok': bool(a.success), 'what': reasons.get(a.failure_reason or '', 'Signed in' if a.success else 'Failed'),
+                         'ip': a.ip_address, 'country': g.get('country'), 'cc': g.get('cc'), 'vpn': g.get('kind') == 'hosting',
+                         'device': _sx_device_label(a.user_agent)})
+    guard = LoginGuard.query.filter_by(email_key=_lg_key((u.email or '').lower())).first()
+    failed7 = sum(1 for a in att if not a.success and a.timestamp >= now - timedelta(days=7))
+    row = db.session.get(User, u.id)
+    return jsonify({'success': True, 'data': {
+        'devices': devices, 'attempts': attempts, 'failed_7d': failed7,
+        'paused_until': _in_iso(guard.locked_until) if guard and guard.locked_until and guard.locked_until > now else None,
+        'mfa_enabled': _sx_has_totp(row), 'is_admin': _sx_is_admin(row), 'admin_mfa_required': _sx_admin_mfa_required()}}), 200
+
+
+@app.route('/api/account/devices/<int:did>', methods=['DELETE'])
+@jwt_required
+def acct_forget_device_route(did):
+    d = db.session.get(KnownDevice, did)
+    if not d or d.user_id != request.user.id:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    label = d.label
+    db.session.delete(d)
+    db.session.commit()
+    _sec_record('device_forgotten', 'low', f'User {request.user.id} removed device {label}', {'device': label}, user_id=request.user.id)
+    return jsonify({'success': True, 'message': f'{label} removed. A new sign-in from it will be reported as a new device.'}), 200
+
+
+# ---------------------------------------------------------------- 2. platform setting: require two-step for admins
+@app.route('/api/admin/security/settings', methods=['GET', 'PUT'])
+@jwt_required
+def sx_settings_route():
+    if not _sec_require_platform():
+        return jsonify({'success': False, 'error': 'Access denied'}), 403
+    if request.method == 'PUT':
+        d = request.get_json(silent=True) or {}
+        vals = dict(_sx_platform_settings())
+        if 'require_admin_mfa' in d:
+            vals['require_admin_mfa'] = bool(d.get('require_admin_mfa'))
+        _dm_setting_put('platform_security', 'platform', vals, request.user.id)
+        db.session.commit()
+        _sec_record('platform_setting', 'high', f'require_admin_mfa set to {vals["require_admin_mfa"]} by user {request.user.id}', vals, user_id=request.user.id)
+    s = _sx_platform_settings()
+    admins = User.query.filter(or_(User.user_type.in_(['admin', 'company_admin', 'super_admin']), User.is_super_admin.is_(True)),
+                               User.is_active.isnot(False)).limit(5000).all()
+    without = sum(1 for a in admins if not _sx_has_totp(a))
+    return jsonify({'success': True, 'data': dict(s, admins=len(admins), admins_without_mfa=without)}), 200
+
+
+_sx_vpn_gate_before_req = _sx_vpn_gate
+
+
+def _sx_vpn_gate(email, password, ip, info):
+    """Required mode: every admin sign-in without an authenticator app needs an e-mailed code, on any network."""
+    if not _sx_admin_mfa_required():
+        return _sx_vpn_gate_before_req(email, password, ip, info)
+    user = User.query.filter(func.lower(User.email) == email).first()
+    if not user or not _sx_is_admin(user) or user.is_active is False or _sx_has_totp(user):
+        return _sx_vpn_gate_before_req(email, password, ip, info)
+    if not check_password_hash(user.password_hash or '', password):
+        return None
+    return _sx_issue_code(user, ip, info, required=True)
+
+
+def _sx_issue_code(user, ip, info, required=False):
+    now = datetime.utcnow()
+    recent = SigninChallenge.query.filter(SigninChallenge.user_id == user.id, SigninChallenge.created_at >= now - timedelta(minutes=15)).count()
+    if recent >= SX_CODES_PER_15MIN:
+        return jsonify({'success': False, 'code': 'VPN_CODE_LIMIT', 'error': 'Too many sign-in codes requested. Wait 15 minutes and try again.'}), 429
+    code = f'{_sx_secrets.randbelow(1000000):06d}'
+    ch = SigninChallenge(user_id=user.id, code_hash=_sx_hmac(f'code:{code}'), ip=ip, asn=None if required else info.get('asn'),
+                         org=(info.get('org') or '')[:120] or None, country=info.get('country'), created_at=now, expires_at=now + SX_CODE_TTL, attempts=0)
+    db.session.add(ch)
+    db.session.flush()
+    token = create_access_token(identity=str(user.id), additional_claims={'user_id': user.id, 'purpose': 'vpn_email', 'cid': ch.id}, expires_delta=SX_CODE_TTL)
+    if not isinstance(token, str) or not token:
+        raise RuntimeError('sign-in code token could not be created')
+    db.session.commit()
+    _sx_send(user, f'{code} is your SafeTrack Pro sign-in code', [
+        f'Your sign-in code is <b style="font-size:20px;letter-spacing:3px">{code}</b> (valid for 10 minutes).',
+        'Administrator accounts need a second step at sign-in. Set up an authenticator app in Settings &gt; Security to use it instead of e-mails.',
+        'If you did not try to sign in, someone knows your password: reset it now.'])
+    _sec_record('admin_code_challenge', 'low', f'{user.email}: e-mail code sent (two-step required for admins)', {'challenge_id': ch.id}, user_id=user.id)
+    return jsonify({'success': True, 'stage': 'needs_mfa', 'mfa_required': True, 'mfa_method': 'email', 'mfa_token': token, 'user_id': user.id,
+                    'message': f'Administrator accounts need a second step. We sent a 6-digit code to {_sx_mask_email(user.email)}. '
+                               f'Set up an authenticator app in Settings to skip the e-mail next time.'}), 200
+
+
+# ---------------------------------------------------------------- 3. IP data age (refresh monthly: scripts/refresh_ipdata.py)
+def _ipi_data_age_days():
+    try:
+        _ipi._load()
+        db_ = _ipi._DB.get('country')
+        if not db_:
+            return None
+        return int((datetime.utcnow() - datetime.utcfromtimestamp(db_.metadata().build_epoch)).total_seconds() // 86400)
+    except Exception:  # noqa
+        return None
+
+
+_pi_findings_before_acct = _pi_findings
+
+
+def _pi_findings(hours=24):
+    out = _pi_findings_before_acct(hours)
+    age = _ipi_data_age_days()
+    if age is not None and age > 45:
+        out.append({'kind': 'ip_data_old', 'severity': 'low', 'title': f'IP country / VPN data is {age} days old', 'subject': 'geo/',
+                    'evidence': 'Countries and VPN labels slowly drift as providers move address blocks.',
+                    'advice': 'Run scripts/refresh_ipdata.py in the backend and deploy (about 2 minutes).', 'action': None})
+    try:
+        s = _sx_platform_settings()
+        if not s.get('require_admin_mfa'):
+            n = sum(1 for a in User.query.filter(User.user_type.in_(['admin', 'company_admin']), User.is_active.isnot(False)).limit(5000).all() if not _sx_has_totp(a))
+            if n:
+                out.append({'kind': 'admins_no_mfa', 'severity': 'medium', 'title': f'{n} company admin(s) without an authenticator app',
+                            'subject': 'admins', 'evidence': 'They see a reminder after sign-in.',
+                            'advice': 'Switch on "Require two-step sign-in for admins" in this screen: they will then need an e-mailed code at every sign-in until they set up an app.',
+                            'action': None})
+    except Exception:  # noqa
+        db.session.rollback()
+    return out
+
+
+_lg_accounts_before_age = app.view_functions.get('lg_accounts_route')
+
+
+def _lg_accounts_view(*a, **kw):
+    resp = app.make_response(_lg_accounts_before_age(*a, **kw))
+    try:
+        d = resp.get_json(silent=True)
+        if resp.status_code == 200 and isinstance(d, dict) and isinstance(d.get('data'), dict):
+            d['data']['ip_data_age_days'] = _ipi_data_age_days()
+            resp = jsonify(d)
+    except Exception:  # noqa
+        pass
+    return resp
+
+
+if _lg_accounts_before_age is not None:
+    app.view_functions['lg_accounts_route'] = _lg_accounts_view
 
 
 if __name__ == '__main__':
