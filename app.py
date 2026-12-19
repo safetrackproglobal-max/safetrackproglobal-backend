@@ -62384,9 +62384,9 @@ def health_yolov_check():
     return jsonify({
         'status': 'healthy',
         'service': 'AI Camera Monitoring System',
-        'ai_model': 'YOLOv8 19-Class Safety Detector',
+        'ai_model': 'SafeTrack v7.1 safety detector',
         'model_status': 'loaded' if detector and detector.model else 'unavailable',
-        'confidence_threshold': detector.confidence_threshold if detector else 0.15,
+        'confidence_threshold': detector.confidence_threshold if detector else None,
         'color_system': True,
         'timestamp': datetime.utcnow().isoformat(),
         'version': '2.2.0'
@@ -62438,9 +62438,9 @@ def get_camera_yolov_status():
             'online_cameras': len(available_cameras),
             'system_status': 'operational',
             'ai_model': {
-                'name': 'YOLOv8 19-Class Safety',
+                'name': 'SafeTrack v7.1 safety detector',
                 'status': 'loaded' if detector and detector.model else 'unavailable',
-                'confidence_threshold': detector.confidence_threshold if detector else 0.15,
+                'confidence_threshold': detector.confidence_threshold if detector else None,
                 'color_system': True
             },
             'last_checked': datetime.utcnow().isoformat(),
@@ -62512,8 +62512,8 @@ def start_yolv_device_camera():
             'webrtc_supported': True,
             'status': 'active',
             'ai_model': {
-                'name': 'YOLOv8 19-Class Safety',
-                'confidence_threshold': detector.confidence_threshold if detector else 0.15,
+                'name': 'SafeTrack v7.1 safety detector',
+                'confidence_threshold': detector.confidence_threshold if detector else None,
                 'color_system': True
             },
             'user_context': {
@@ -62616,8 +62616,8 @@ def start_yolov_cctv_feed():
             'camera_id': camera_id,
             'status': 'active',
             'ai_model': {
-                'name': 'YOLOv8 19-Class Safety',
-                'confidence_threshold': detector.confidence_threshold if detector else 0.15,
+                'name': 'SafeTrack v7.1 safety detector',
+                'confidence_threshold': detector.confidence_threshold if detector else None,
                 'color_system': True
             },
             'user_context': {
@@ -63296,7 +63296,7 @@ def comprehensive_video_analysis():
             
             # Model information
             'modelInfo': {
-                'name': 'YOLOv8 19-Class Safety Detector',
+                'name': 'SafeTrack v7.1 safety detector',
                 'version': '2.0',
                 'classes': list(detector.model_info.get('classes', {}).values()),
                 'numClasses': detector.model_info.get('num_classes', 19),
@@ -64930,7 +64930,7 @@ def get_yolov_camera_config(camera_id):
             'motion_detection': True,
             'recording_enabled': True,
             'yolov8_enabled': True,
-            'yolov8_confidence_threshold': detector.confidence_threshold if detector else 0.15,
+            'yolov8_confidence_threshold': detector.confidence_threshold if detector else None,
             'color_system': True,
             'model_classes': list(detector.model_info.get('classes', {}).values()) if detector and detector.model_info else [],
             'requires_pro_plan': True,  # Most camera features require Pro+
@@ -65242,7 +65242,7 @@ def test_yolov8_connection():
                 'status': 'loaded'
             },
             'test_detections': len(hazards),
-            'message': 'YOLOv8 model is loaded and ready',
+            'message': 'The safety detector is loaded and ready',
             'timestamp': datetime.now().isoformat()
         }), 200
         
@@ -65269,7 +65269,7 @@ def test_yolov8_camera():
         
         return jsonify({
             'success': result.get('success', False),
-            'message': 'YOLOv8 camera test completed',
+            'message': 'Camera test completed',
             'detector_status': 'working' if detector.model else 'failed',
             'model_info': {
                 'classes': list(detector.model_info.get('classes', {}).values()) if detector.model_info else [],
@@ -65546,7 +65546,7 @@ def handle_yolov_webrtc_offer():
             'message': 'WebRTC connection established',
             'session_id': session_id,
             'camera_type': 'browser',
-            'ai_model': 'YOLOv8 19-Class Safety Detector',
+            'ai_model': 'SafeTrack v7.1 safety detector',
             'user_context': {
                 'user_id': request.user_id,
                 'user_email': request.user_email,
@@ -65762,7 +65762,7 @@ def analyze_yolov_webrtc_frame():
                 'debug_info': {
                     'frame_shape': frame.shape if 'frame' in locals() else 'N/A',
                     'detections': len(hazards) if detector else 0,
-                    'confidence_threshold': detector.confidence_threshold if detector else 0.15,
+                    'confidence_threshold': detector.confidence_threshold if detector else None,
                     'color_system_enabled': detector is not None
                 }
             }), 200
