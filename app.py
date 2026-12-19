@@ -15051,7 +15051,7 @@ def get_documents_count():
 
 
 
-@app.route('/api/analytics/<module>', methods=['GET'])
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/analytics/<module>', methods=['GET'])
 @jwt_required
 def get_module_analytics(module):
     try:
@@ -15082,7 +15082,7 @@ def get_module_analytics(module):
             'error': str(e)
         }), 500
 
-@app.route('/api/tasks/employee', methods=['GET'])
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/tasks/employee', methods=['GET'])
 @jwt_required
 def get_employee_tasks():
     try:
@@ -15748,7 +15748,7 @@ def get_environmental_incidents():
 # ENVIRONMENTAL INCIDENTS - COMPLETE CRUD WITH VALIDATION
 # ============================================================================
 
-@app.route('/api/environmental/incidents', methods=['GET', 'POST'])
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/environmental/incidents', methods=['GET', 'POST'])
 @jwt_required
 def manage_incidents():
     """Get all incidents or create a new incident - WITH JWT"""
@@ -16150,7 +16150,7 @@ def manage_incidents():
             }), 500
 
 
-@app.route('/api/environmental/incidents/<int:incident_id>', methods=['GET', 'PUT', 'DELETE'])
+@app.route('/api/environmental/incidents/<int:incident_id>', methods=['GET', 'DELETE'])   # PUT removed 2026-12-19: shadowed by an earlier route, never reached
 @jwt_required
 def manage_single_incident(incident_id):
     """Get, update, or delete a specific incident - WITH JWT"""
@@ -26584,7 +26584,7 @@ def upload_document():
 
 
 
-@app.route('/api/ai/insights/<module>', methods=['GET'], endpoint='get_ai_insights')
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/ai/insights/<module>', methods=['GET'], endpoint='get_ai_insights')
 @jwt_required
 def get_ai_insights(module):
     """Get AI insights for specific module"""
@@ -27936,7 +27936,7 @@ def update_language():
 # ============================================
 # ✅ FIXED: Incidents Count - Using @jwt_required
 # ============================================
-@app.route('/api/incidents/count', methods=['GET', 'OPTIONS'], endpoint='incidents_count')
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/incidents/count', methods=['GET', 'OPTIONS'], endpoint='incidents_count')
 @jwt_required  # ✅ Use your custom decorator
 def incidents_count():
     if request.method == 'OPTIONS':
@@ -27960,7 +27960,7 @@ def incidents_count():
 # ============================================
 # ✅ FIXED: Documents Count - Using @jwt_required
 # ============================================
-@app.route('/api/documents/count', methods=['GET', 'OPTIONS'], endpoint='documents_count')
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/documents/count', methods=['GET', 'OPTIONS'], endpoint='documents_count')
 @jwt_required  # ✅ Use your custom decorator
 def documents_count():
     if request.method == 'OPTIONS':
@@ -34215,7 +34215,7 @@ def get_recent_activity():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 
-@app.route('/api/admin/analytics/plan-distribution', methods=['GET'])
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/admin/analytics/plan-distribution', methods=['GET'])
 @jwt_required
 def get_plan_one_distribution():
     """Get comprehensive plan distribution statistics"""
@@ -34357,7 +34357,7 @@ def get_user_type_one_distribution():
         return jsonify({'success': False, 'error': str(e)}), 500
 
 
-@app.route('/api/admin/analytics/platform', methods=['GET'])
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/admin/analytics/platform', methods=['GET'])
 @jwt_required
 def get_platform_one_analytics():
     """Get platform analytics"""
@@ -35961,7 +35961,7 @@ def update_user_profile_logic():
         db.session.rollback()
         return jsonify({'success': False, 'error': 'Failed to update profile'}), 500
 
-@app.route('/uploads/profiles/<filename>')
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/uploads/profiles/<filename>')
 def serve_profile_image(filename):
     """Serve profile images"""
     from flask import send_from_directory
@@ -40635,7 +40635,7 @@ def has_api_usage_model():
         return False
 
 
-@app.route('/api/admin/users', methods=['GET', 'OPTIONS'])
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/admin/users', methods=['GET', 'OPTIONS'])
 @jwt_required
 def admin_get_users():
     """Admin endpoint to get all users"""
@@ -44679,7 +44679,7 @@ def cost_analysis_summary():
             'code': 'INTERNAL_ERROR'
         }), 500
 
-@app.route('/api/incidents', methods=['GET'], endpoint='get_incidents')
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/incidents', methods=['GET'], endpoint='get_incidents')
 @jwt_required
 def get_incidents():
     """Get incidents with production-ready filtering, security, and analytics"""
@@ -47747,7 +47747,7 @@ def get_water_quality_sample(sample_id):
         }), 500
 
 
-@app.route('/api/environmental/water-quality/samples/<int:sample_id>', methods=['PUT'])
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/environmental/water-quality/samples/<int:sample_id>', methods=['PUT'])
 @jwt_required
 def update_water_quality_sample(sample_id):
     """Update a water quality sample with validation"""
@@ -47936,7 +47936,7 @@ def update_water_quality_sample(sample_id):
         }), 500
 
 
-@app.route('/api/environmental/water-quality/samples/<int:sample_id>', methods=['DELETE'])
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/environmental/water-quality/samples/<int:sample_id>', methods=['DELETE'])
 @jwt_required
 def delete_water_quality_sample(sample_id):
     """Delete a water quality sample"""
@@ -56899,7 +56899,7 @@ def delete_thermal_analysis(analysis_id):
         }), 500
 
 
-@app.route('/api/ai/environmental/thermal-sensors/<sensor_id>', methods=['DELETE'])
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/ai/environmental/thermal-sensors/<sensor_id>', methods=['DELETE'])
 @jwt_required
 def delete_thermal_sensor(sensor_id):
     """Delete a thermal sensor"""
@@ -58560,7 +58560,7 @@ def acknowledge_thermal_alert(alert_id):
         return _env_fail(e)
 
 
-@app.route('/api/ai/environmental/thermal-analyses', methods=['GET'])
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/ai/environmental/thermal-analyses', methods=['GET'])
 @jwt_required
 def get_thermal_analyses():
     """Get thermal analyses"""
@@ -58583,7 +58583,7 @@ def get_thermal_analyses():
         return _env_fail(e)
 
 
-@app.route('/api/ai/environmental/thermal-analyses', methods=['POST'])
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/ai/environmental/thermal-analyses', methods=['POST'])
 @jwt_required
 def create_thermal_analysis():
     """Create a new thermal analysis"""
@@ -58768,7 +58768,7 @@ def resolve_thermal_anomaly(anomaly_id):
         return _env_fail(e)
 
 
-@app.route('/api/ai/environmental/thermal-recommendations', methods=['GET'])
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/ai/environmental/thermal-recommendations', methods=['GET'])
 @jwt_required
 def get_thermal_recommendations():
     """Get thermal recommendations"""
@@ -58867,7 +58867,7 @@ def implement_thermal_recommendation(rec_id):
         return _env_fail(e)
 
 
-@app.route('/api/ai/environmental/uhi-records', methods=['GET'])
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/ai/environmental/uhi-records', methods=['GET'])
 @jwt_required
 def get_uhi_a_records():
     """Get Urban Heat Island records"""
@@ -59208,7 +59208,7 @@ def generate_sample_thermal_data():
 
 # ==================== MISSING THERMAL ENDPOINTS ====================
 
-@app.route('/api/thermal/sensors', methods=['GET'])
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/thermal/sensors', methods=['GET'])
 @jwt_required
 def thermal_sensors_list():
     """Get all thermal sensors - alias for compatibility"""
@@ -59224,7 +59224,7 @@ def thermal_sensors_list():
         return _env_fail(e)
 
 
-@app.route('/api/thermal/analyses', methods=['GET'])
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/thermal/analyses', methods=['GET'])
 @jwt_required
 def thermal_analyses_list():
     """Get thermal analyses - alias for compatibility"""
@@ -59263,7 +59263,7 @@ def thermal_analyses_list():
         return _env_fail(e)
 
 
-@app.route('/api/thermal/anomalies', methods=['GET'])
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/thermal/anomalies', methods=['GET'])
 @jwt_required
 def thermal_anomalies_list():
     """Get thermal anomalies - alias for compatibility"""
@@ -59311,7 +59311,7 @@ def thermal_anomalies_list():
         return _env_fail(e)
 
 
-@app.route('/api/thermal/recommendations', methods=['GET'])
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/thermal/recommendations', methods=['GET'])
 @jwt_required
 def thermal_recommendations_list():
     """Get thermal recommendations - alias for compatibility"""
@@ -59354,7 +59354,7 @@ def thermal_recommendations_list():
         return _env_fail(e)
 
 
-@app.route('/api/thermal/comfort-logs', methods=['GET'])
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/thermal/comfort-logs', methods=['GET'])
 @jwt_required
 def thermal_comfort_logs_list():
     """Get thermal comfort logs - alias for compatibility"""
@@ -59393,7 +59393,7 @@ def thermal_comfort_logs_list():
         return _env_fail(e)
 
 
-@app.route('/api/thermal/uhi-records', methods=['GET'])
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/thermal/uhi-records', methods=['GET'])
 @jwt_required
 def thermal_uhi_records_list():
     """Get Urban Heat Island records - alias for compatibility"""
@@ -68657,7 +68657,7 @@ def deepseek_generate_exam_route():
                 'code': 'TOTAL_FAILURE',
             }), 500
 
-@app.route('/api/ai/documents/templates', methods=['GET'])
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/ai/documents/templates', methods=['GET'])
 def get_document_templates():
     """Get available document templates"""
     templates = {
@@ -77012,7 +77012,7 @@ def generate_trend_recommendations(analysis):
 
 # === COMPLIANCE ENDPOINTS ===
 
-@app.route('/api/construction/compliance/status', methods=['GET'])
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/construction/compliance/status', methods=['GET'])
 @jwt_required
 def get_construction_compliance_status():
     """Get compliance status"""
@@ -91198,7 +91198,7 @@ def generate_pdf_from_html(html_content, certificate_id):
         return None
 
 
-@app.route('/')
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/')
 def home():
     """Home endpoint"""
     return jsonify({
@@ -91256,7 +91256,7 @@ def debug_signatures():
 # No search engine dependencies
 # ============================================================================
 
-@app.route('/api/health', methods=['GET'])
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/health', methods=['GET'])
 def health_exam_check():
     """Health check endpoint - KNOWLEDGE BASED VERSION"""
     global csp_knowledge_system, csp_exam_system, exam_sessions
@@ -94672,7 +94672,7 @@ ADMIN_ALLOWED_OVERRIDE = ['investigating', 'under_review', 'resolved', 'closed',
 
 
 
-@app.route('/api/incidents/report', methods=['POST'], endpoint='report_notification_incident')
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/incidents/report', methods=['POST'], endpoint='report_notification_incident')
 @jwt_required
 def report_notification_incident():
     """Report a new safety incident with evidence file uploads"""
@@ -94937,7 +94937,7 @@ def report_notification_incident():
             'emergency_contact': 'safety-hotline@company.com'
         }), 500
 
-@app.route('/api/incidents', methods=['GET'], endpoint='get_notification_incidents')
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/incidents', methods=['GET'], endpoint='get_notification_incidents')
 @jwt_required
 def get_notification_incidents():
     """Get all incidents with filters"""
@@ -95086,7 +95086,7 @@ def get_notification_incidents():
             'suggestion': 'Try again with simpler filters or contact support'
         }), 500
 
-@app.route('/api/incidents/<int:incident_id>', methods=['GET'], endpoint='get_notification_incident')
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/incidents/<int:incident_id>', methods=['GET'], endpoint='get_notification_incident')
 @jwt_required
 def get_notification_incident(incident_id):
     """Get single incident by ID"""
@@ -96729,7 +96729,7 @@ def delete_attachment(attachment_id):
             'code': 'DELETE_ERROR'
         }), 500
 
-@app.route('/api/notifications', methods=['GET'], endpoint='get_report_notifications')
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/notifications', methods=['GET'], endpoint='get_report_notifications')
 @jwt_required
 def get_report_notifications():
     """Get all notifications for current user"""
@@ -96848,7 +96848,7 @@ def get_report_notifications():
             'timestamp': datetime.utcnow().isoformat()
         }), 500
 
-@app.route('/api/notifications/<int:notification_id>/read', methods=['POST'], endpoint='mark_report_notification_read')
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/notifications/<int:notification_id>/read', methods=['POST'], endpoint='mark_report_notification_read')
 @jwt_required
 def mark_report_notification_read(notification_id):
     """Mark single notification as read"""
@@ -98528,7 +98528,7 @@ def analyze_video():
             'error': 'Failed to analyze video'
         }), 500
     
-@app.route('/api/video/analysis/<analysis_id>/report', methods=['POST', 'OPTIONS'])
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/video/analysis/<analysis_id>/report', methods=['POST', 'OPTIONS'])
 @jwt_required
 @limiter.limit("10 per minute")
 def generate_ai_video_analysis_report(analysis_id):
@@ -102135,7 +102135,7 @@ def bed_detail(bed_id):
             'healthcare_context': get_healthcare_context() if 'get_healthcare_context' in dir() else {}
         }), 500
 
-@app.route('/api/hospital', methods=['GET', 'POST'])
+@app.route('/api/hospital', methods=['GET'])   # POST removed 2026-12-19: shadowed by an earlier route, never reached
 @jwt_required
 @validate_healthcare_headers
 def hospitals():
@@ -103157,7 +103157,7 @@ def get_company_overview():
         }), 500
 
 
-@app.route('/api/company/logo/<int:company_id>', methods=['GET'])
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/company/logo/<int:company_id>', methods=['GET'])
 @jwt_required
 @validate_healthcare_headers
 def get_company_hospital_logo(company_id):
@@ -113376,7 +113376,7 @@ def ai_legacy_catchall(subpath):
     }), 404
 
 
-@app.route('/ai/chat', methods=['POST'])
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/ai/chat', methods=['POST'])
 @jwt_required
 def debug_ai_chat():
     """Debug endpoint to see who's calling /ai/chat with JWT info"""
@@ -113552,7 +113552,7 @@ def hospital_adverse_events(hospital_id):
 # 2. QUALITY INDICATORS
 # ============================================================
 
-@app.route('/api/hospital/<int:hospital_id>/quality-indicators', methods=['GET', 'POST', 'OPTIONS'])
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/hospital/<int:hospital_id>/quality-indicators', methods=['GET', 'POST', 'OPTIONS'])
 @cross_origin()
 @jwt_required
 def hospital_quality_indicators(hospital_id):
@@ -127758,7 +127758,7 @@ def get_payment_methods_by_country(country):
         return jsonify({'error': str(e)}), 500
 
 # Alternative endpoint without country parameter (uses query param)
-@app.route('/api/payment/methods', methods=['GET'])
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/payment/methods', methods=['GET'])
 @jwt_required
 def get_ai_payment_methods():
     """Get available payment methods by country (query param)"""
@@ -129912,7 +129912,7 @@ def has_document_feature_access(user, feature_name):
 # 1. GET ALL DOCUMENTS (with filters)
 # ============================================================
 
-@app.route('/api/documents', methods=['GET'])
+# [route removed 2026-12-19: shadowed by an earlier route, never reached] @app.route('/api/documents', methods=['GET'])
 @jwt_required
 def get_documents_control():
     """Get documents with filtering and pagination"""
