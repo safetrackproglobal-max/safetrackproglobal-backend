@@ -1157,7 +1157,7 @@ print(">>> B: os imported", flush=True)
 class AdvancedComputerVisionSystem:
     def __init__(self, yolov5_path: str = None):
         """
-        Computer Vision System on the SafeTrack v5 safety detector (vision_model.py, ONNX) and the site-check rules.
+        Computer Vision System on the SafeTrack v7.1 safety detector (vision_model.py, ONNX) and the site-check rules.
         The old YOLO models are no longer used (2026-12-07). OpenCV fallback when the model is not installed.
         """
         self.models = {}
@@ -1191,11 +1191,11 @@ class AdvancedComputerVisionSystem:
             os.makedirs(directory, exist_ok=True)
 
     def _load_single_model(self):
-        """The SafeTrack v5 safety detector (vision_model.py) is used; it loads on first use."""
+        """The SafeTrack v7.1 safety detector (vision_model.py) is used; it loads on first use."""
         try:
             import vision_model as _vm
             self.yolov5_available = _vm.available()
-            self.models['general'] = {'model': 'safetrack_v5' if self.yolov5_available else None, 'classes': [], 'confidence': 0.35}
+            self.models['general'] = {'model': 'safetrack_v71' if self.yolov5_available else None, 'classes': [], 'confidence': 0.35}
             if not self.yolov5_available:
                 logger.warning("SafeTrack detector model not found, using OpenCV fallback")
         except Exception as e:
@@ -1237,7 +1237,7 @@ class AdvancedComputerVisionSystem:
                 'people': fine.get('people', 0),
                 'compliance_score': max(0, score),
                 'risk_level': self._calculate_risk_level(violations, industry, context),
-                'model_used': 'safetrack_v5',
+                'model_used': 'safetrack_v71',
                 'timestamp': datetime.utcnow().isoformat()
             }
         except Exception as e:
@@ -3152,7 +3152,7 @@ def create_app():
         except Exception as e:
             logger.error(f"❌ Failed to create tables: {e}")
     
-    # Computer vision system: SafeTrack v5 detector + site-check rules (the model loads on first use)
+    # Computer vision system: SafeTrack v7.1 detector + site-check rules (the model loads on first use)
     with app.app_context():
         app.cv_system = AdvancedComputerVisionSystem()
     
@@ -25621,7 +25621,7 @@ def analyze_safety_video():
         analysis_duration = time.time() - start_time
         
         # Get model info from configuration
-        model_name = 'SafeTrack v5 safety detector'
+        model_name = 'SafeTrack v7.1 safety detector'
         
         # Prepare response
         response = {
@@ -60999,7 +60999,7 @@ class KalmanBoxTracker(object):
             self.time_since_update += 1
 
 class SafetyCameraDetector:
-    """Live camera / frame analysis with the SafeTrack v5 detector and the site-check rules (SAFETY VISION block).
+    """Live camera / frame analysis with the SafeTrack v7.1 detector and the site-check rules (SAFETY VISION block).
     Only problems are returned and drawn: a person without a hard hat, a spill with no cone, hot work with no extinguisher ...
     never boxes on people or equipment that are fine. Replaces the old YOLOv8 19-class detector (2026-12-07).
     The model loads on first use (vision_model.py)."""
@@ -61011,8 +61011,8 @@ class SafetyCameraDetector:
         self.confidence_threshold = 0.35
         self.class_colors = {}
         self.ppe_classes = ['Hardhat', 'Safety Vest', 'Goggles', 'Gloves', 'Mask', 'Safety-Harness', 'Face-Shield', 'Ear-Protection']
-        self.model = 'safetrack_v5' if _vm.available() else None
-        self.model_info = {'model_name': 'SafeTrack v5', 'name': 'SafeTrack v5', 'version': '5', 'model': self.model, 'task': 'detect',
+        self.model = 'safetrack_v71' if _vm.available() else None
+        self.model_info = {'model_name': 'SafeTrack v7.1', 'name': 'SafeTrack v7.1', 'version': '7.1', 'model': self.model, 'task': 'detect',
                            'device': 'cpu (onnxruntime)', 'num_classes': 56, 'classes': {}, 'confidence_threshold': self.confidence_threshold,
                            'debug_mode': debug_mode}
         self.detection_stats = {'total_frames': 0, 'total_detections': 0, 'ppe_violations_detected': 0, 'persons_detected': 0,
@@ -61115,7 +61115,7 @@ class SafetyCameraDetector:
                         'reference': ref, 'domain': cat, 'level': f['level'], 'is_ppe_violation': cat == 'PPE', 'is_ppe_item': False,
                         'is_worker': False, 'is_person': False, 'bbox_area': area, 'bbox_ratio': area / float(w * h or 1),
                         'normalized_bbox': [x1 / w, y1 / h, x2 / w, y2 / h],
-                        'detection_metadata': {'model_name': 'SafeTrack v5', 'model_version': '5', 'detection_time': now}})
+                        'detection_metadata': {'model_name': 'SafeTrack v7.1', 'model_version': '7.1', 'detection_time': now}})
         for e in self._movement(camera_id, fine.get('dets') or [], w, h, now, site_type=st_, required=req_):
             x1, y1, x2, y2 = [float(v) for v in e['box']]
             area = max(0.0, x2 - x1) * max(0.0, y2 - y1)
@@ -61124,7 +61124,7 @@ class SafetyCameraDetector:
                         'recommendation': e['controls'][0], 'controls': e['controls'], 'reference': e['reference'], 'domain': e['category'],
                         'level': 'found', 'event': True, 'why': e.get('why'), 'is_ppe_violation': False, 'is_ppe_item': False, 'is_worker': False,
                         'is_person': False, 'bbox_area': area, 'bbox_ratio': area / float(w * h or 1), 'normalized_bbox': [x1 / w, y1 / h, x2 / w, y2 / h],
-                        'detection_metadata': {'model_name': 'SafeTrack v5 + movement rules', 'model_version': '5', 'detection_time': now}})
+                        'detection_metadata': {'model_name': 'SafeTrack v7.1 + movement rules', 'model_version': '7.1', 'detection_time': now}})
         self.last_people = fine.get('people', 0)
         self.previous_detections, self.last_detection_time = out, time.time()     # cool-down counts from the end of a detection
         st = self.detection_stats
@@ -61170,7 +61170,7 @@ class SafetyCameraDetector:
                 'risk_level': level, 'risk_score': risk_score, 'objects_detected': len(hazards), 'ppe_violations': len(ppe),
                 'critical_hazards': len(crit), 'persons_detected': self.last_people, 'workers_detected': self.last_people,
                 'ai_detections': len(hazards), 'confidence': max([x['confidence'] for x in hazards] or [0.0]),
-                'analysis_method': 'safetrack_v5_rules', 'model_version': '5', 'timestamp': datetime.now().isoformat(),
+                'analysis_method': 'safetrack_v71_rules', 'model_version': '7.1', 'timestamp': datetime.now().isoformat(),
                 'camera_id': camera_id, 'color_system_enabled': True, 'detected_classes': list(classes.values()),
                 'class_colors': {k: v['color'] for k, v in classes.items()}, 'detection_stats': self.get_detection_statistics(),
                 'detection_settings': {'conf_threshold_used': self.confidence_threshold,
@@ -61207,7 +61207,7 @@ class SafetyCameraDetector:
                 problems += len(self.detect_safety_hazards(fr))
         finally:
             cap.release()
-        return {'success': frames > 0, 'camera_id': camera_id, 'frames': frames, 'problems_found': problems, 'model': 'SafeTrack v5'}
+        return {'success': frames > 0, 'camera_id': camera_id, 'frames': frames, 'problems_found': problems, 'model': 'SafeTrack v7.1'}
 
     def test_camera_connection(self, camera_id=0):
         """
@@ -61475,12 +61475,12 @@ class SafetyCameraDetector:
 safety_detector = None
 
 def initialize_safety_detector(model_path=None, debug_mode=False):
-    """The live camera detector: SafeTrack v5 + site-check rules (problems only)."""
+    """The live camera detector: SafeTrack v7.1 + site-check rules (problems only)."""
     global safety_detector
     try:
         safety_detector = SafetyCameraDetector(debug_mode=debug_mode)
         if safety_detector.model:
-            logger.info('SafeTrack v5 camera detector ready (model loads on first frame)')
+            logger.info('SafeTrack v7.1 camera detector ready (model loads on first frame)')
         return safety_detector
     except Exception as e:
         logger.error(f'Failed to initialize the camera detector: {e}')
@@ -62288,7 +62288,7 @@ class PDFReportGenerator:
         footer_text = f"""
         Report generated by AI Safety Analysis System<br/>
         Analysis ID: {self.analysis.get('id', 'Unknown')}<br/>
-        This report is based on automated analysis with the SafeTrack v5 safety detector. It supports, and does not replace, an inspection by a competent person.
+        This report is based on automated analysis with the SafeTrack v7.1 safety detector. It supports, and does not replace, an inspection by a competent person.
         """
         story.append(Paragraph(footer_text, self.styles['Footer']))
         
@@ -62478,7 +62478,7 @@ def start_yolv_device_camera():
             'started_at': datetime.utcnow().isoformat(),
             'violations_detected': 0,
             'analysis_enabled': True,
-            'ai_model': 'safetrack_v5_rules',
+            'ai_model': 'safetrack_v71_rules',
             'user_id': request.user_id,
             'user_email': request.user_email
         }
@@ -62562,7 +62562,7 @@ def start_yolov_cctv_feed():
             'started_at': datetime.utcnow().isoformat(),
             'violations_detected': 0,
             'analysis_enabled': True,
-            'ai_model': 'safetrack_v5_rules',
+            'ai_model': 'safetrack_v71_rules',
             'user_id': request.user_id,
             'user_email': request.user_email
         }
@@ -64874,7 +64874,7 @@ def get_active_yolov_sessions():
                         'started_at': session.get('started_at'),
                         'violations_detected': session.get('violations_detected', 0),
                         'duration_minutes': int((datetime.utcnow() - datetime.fromisoformat(session.get('started_at', datetime.utcnow().isoformat()))).total_seconds() / 60),
-                        'ai_model': session.get('ai_model', 'safetrack_v5_rules'),
+                        'ai_model': session.get('ai_model', 'safetrack_v71_rules'),
                         'user_email': session.get('user_email', 'Unknown'),
                         'is_owned_by_me': session.get('user_id') == request.user_id
                     })
@@ -65107,7 +65107,7 @@ def analyze_camera_frame():
                 'workers_detected': len(workers),
                 'ai_detections': len(hazards),
                 'confidence': min(0.95, 0.5 + (len(hazards) * 0.05)),
-                'analysis_method': 'safetrack_v5_rules',
+                'analysis_method': 'safetrack_v71_rules',
                 'model_version': '1.0',
                 'confidence_threshold': detector.confidence_threshold,
                 'color_system_enabled': True,
@@ -65517,7 +65517,7 @@ def handle_yolov_webrtc_offer():
             'created_at': datetime.utcnow().isoformat(),
             'status': 'active',
             'last_activity': datetime.utcnow().isoformat(),
-            'ai_model': 'safetrack_v5_rules',
+            'ai_model': 'safetrack_v71_rules',
             'user_id': request.user_id,
             'user_email': request.user_email,
             'effective_plan': request.effective_plan
@@ -65607,7 +65607,7 @@ def analyze_yolov_webrtc_frame():
                 'created_at': datetime.utcnow().isoformat(),
                 'status': 'active',
                 'last_activity': datetime.utcnow().isoformat(),
-                'ai_model': 'safetrack_v5_rules',
+                'ai_model': 'safetrack_v71_rules',
                 'user_id': request.user_id,
                 'user_email': request.user_email,
                 'frames_analyzed': 1
@@ -65825,7 +65825,7 @@ def get_active_webrtc_sessions():
                         'last_activity': session.get('last_activity'),
                         'duration_minutes': duration_minutes,
                         'frames_analyzed': session.get('frames_analyzed', 0),
-                        'ai_model': session.get('ai_model', 'safetrack_v5_rules'),
+                        'ai_model': session.get('ai_model', 'safetrack_v71_rules'),
                         'user_email': session.get('user_email', 'Unknown'),
                         'user_plan': session.get('effective_plan', 'unknown'),
                         'is_owned_by_me': session.get('user_id') == request.user_id
@@ -68842,7 +68842,7 @@ class AdvancedConstructionAIService:
             return None
     
     def _initialize_hazard_detector(self):
-        """Hazard detection with the SafeTrack v5 detector (problems only)"""
+        """Hazard detection with the SafeTrack v7.1 detector (problems only)"""
         try:
             detector = SafetyCameraDetector()
             logger.info("✅ Hazard detector initialized")
@@ -166805,12 +166805,12 @@ IN_LIBRARY.update({
 # ============================================================================
 # SAFETY VISION: SAFETRACK DETECTOR + HAZARD REPORT (2026-11-27, model v5 2026-12-07)
 # ============================================================================
-# Photo / video check with the SafeTrack v5 detector (56 classes, vision_model.py, ONNX on the CPU). The report is about what is WRONG or MISSING: boxes are drawn
+# Photo / video check with the SafeTrack v7.1 detector (59 classes, vision_model.py, ONNX on the CPU). The report is about what is WRONG or MISSING: boxes are drawn
 # only on hazards (a person without a hard hat, a spill, a person at height with no harness seen, a person next to
 # moving plant ...), never on things that are fine. Every finding has a risk rating, controls in the order of the
 # hierarchy of controls and the standard it relates to. Classes the model was not validated on (thresholds.json
 # "enabled": false) are never reported as facts: strong ones are listed as "possible, please confirm".
-# Model: see vision_model.py ($SAFETRACK_VISION_MODEL, <volume>/vision/safetrack_v5.onnx or the bundled detector/ copy).
+# Model: see vision_model.py ($SAFETRACK_VISION_MODEL, <volume>/vision/safetrack_v71.onnx or the bundled detector/ copy).
 # DB: vision_reports -> sql/2026-11-27_vision_reports.sql (auto migration)
 
 

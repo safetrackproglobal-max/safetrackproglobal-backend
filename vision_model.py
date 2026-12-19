@@ -1,8 +1,8 @@
-"""SafeTrack safety detector v5 (RF-DETR Medium, 56 classes) run with onnxruntime, so the server needs no torch for it.
+"""SafeTrack safety detector v7.1 (RF-DETR Medium, 59 classes; v5 before 2026-12-19) run with onnxruntime, so the server needs no torch for it.
 
-Model file: $SAFETRACK_VISION_MODEL, or <volume>/vision/safetrack_v5.onnx (drop a newer model there), or the copy shipped in
-detector/ (kept as safetrack_v5.onnx.part1, .part2 ... because GitHub refuses files over 100 MB; joined once on first use).
-detector/classes_v5.json holds the class names in model order; detector/thresholds_v5.json the per-class score floors
+Model file: $SAFETRACK_VISION_MODEL, or <volume>/vision/safetrack_v71.onnx (drop a newer model there), or the copy shipped in
+detector/ (kept as safetrack_v71.onnx.part1, .part2 ... because GitHub refuses files over 100 MB; joined once on first use).
+detector/classes_v71.json holds the class names in model order; detector/thresholds_v71.json the per-class score floors
 measured on the test set ("enabled": false = not reliable yet, only ever reported as "possible").
 """
 import json
@@ -12,6 +12,8 @@ import threading
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+VER = 'v71'                      # file names: detector/safetrack_<VER>.onnx.part*, classes_<VER>.json, thresholds_<VER>.json
+VERSION = '7.1'
 SIZE = 576
 MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32).reshape(3, 1, 1)
 STD = np.array([0.229, 0.224, 0.225], dtype=np.float32).reshape(3, 1, 1)
@@ -21,7 +23,7 @@ _state = {'sess': None, 'path': None, 'names': None, 'thr': {}}
 
 def _parts():
     import glob
-    return sorted(glob.glob(os.path.join(HERE, 'detector', 'safetrack_v5.onnx.part*')), key=lambda p: int(p.rsplit('part', 1)[1] or 0))
+    return sorted(glob.glob(os.path.join(HERE, 'detector', f'safetrack_{VER}.onnx.part*')), key=lambda p: int(p.rsplit('part', 1)[1] or 0))
 
 
 def _joined():
@@ -35,7 +37,7 @@ def _joined():
     for d in (os.path.join(vol, 'vision', 'cache'), os.path.join(tempfile.gettempdir(), 'safetrack_vision')):
         try:
             os.makedirs(d, exist_ok=True)
-            out = os.path.join(d, f'safetrack_v5_{size}.onnx')
+            out = os.path.join(d, f'safetrack_{VER}_{size}.onnx')
             if not (os.path.exists(out) and os.path.getsize(out) == size):
                 tmp = out + '.tmp'
                 with open(tmp, 'wb') as w:
@@ -55,8 +57,8 @@ def _joined():
 
 def model_paths():
     vol = os.environ.get('RAILWAY_VOLUME_MOUNT_PATH', '/app/data')
-    return [p for p in (os.environ.get('SAFETRACK_VISION_MODEL'), os.path.join(vol, 'vision', 'safetrack_v5.onnx'),
-                        os.path.join(HERE, 'detector', 'safetrack_v5.onnx')) if p]
+    return [p for p in (os.environ.get('SAFETRACK_VISION_MODEL'), os.path.join(vol, 'vision', f'safetrack_{VER}.onnx'),
+                        os.path.join(HERE, 'detector', f'safetrack_{VER}.onnx')) if p]
 
 
 def available():
@@ -76,13 +78,13 @@ def load():
             cands = [j] if j else []
         for p in cands:
             if os.path.exists(p):
-                d = os.path.dirname(p) if not os.path.basename(p).startswith('safetrack_v5_') else os.path.join(HERE, 'detector')
-                names_f = os.path.join(d, 'classes_v5.json')
+                d = os.path.dirname(p) if not os.path.basename(p).startswith(f'safetrack_{VER}_') else os.path.join(HERE, 'detector')
+                names_f = os.path.join(d, f'classes_{VER}.json')
                 if not os.path.exists(names_f):
-                    names_f = os.path.join(HERE, 'detector', 'classes_v5.json')
-                thr_f = os.path.join(d, 'thresholds_v5.json')
+                    names_f = os.path.join(HERE, 'detector', f'classes_{VER}.json')
+                thr_f = os.path.join(d, f'thresholds_{VER}.json')
                 if not os.path.exists(thr_f):
-                    thr_f = os.path.join(HERE, 'detector', 'thresholds_v5.json')
+                    thr_f = os.path.join(HERE, 'detector', f'thresholds_{VER}.json')
                 so = ort.SessionOptions()
                 so.intra_op_num_threads = int(os.environ.get('VISION_THREADS', '4'))
                 so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
@@ -132,4 +134,4 @@ def detect(img_bgr, conf=0.1, max_det=300):
 
 def info():
     st = load()
-    return {'file': os.path.basename(st['path']), 'classes': len(st['names']), 'names': st['names'], 'thr': st['thr']}
+    return {'version': VERSION, 'file': os.path.basename(st['path']), 'classes': len(st['names']), 'names': st['names'], 'thr': st['thr']}

@@ -1,119 +1,119 @@
 {
  "Fall-Detected": {
   "enabled": true,
-  "threshold": 0.75,
+  "threshold": 0.4,
   "pictures": 123,
-  "ap50": 0.851,
-  "precision": 0.899,
-  "recall": 0.724
+  "ap50": 0.861,
+  "precision": 0.824,
+  "recall": 0.837
  },
  "Gloves": {
   "enabled": true,
-  "threshold": 0.4,
+  "threshold": 0.45,
   "pictures": 179,
-  "ap50": 0.906,
-  "precision": 0.896,
-  "recall": 0.865
+  "ap50": 0.912,
+  "precision": 0.909,
+  "recall": 0.858
  },
  "Goggles": {
   "enabled": true,
-  "threshold": 0.54,
+  "threshold": 0.49,
   "pictures": 74,
-  "ap50": 0.894,
-  "precision": 0.832,
-  "recall": 0.859
+  "ap50": 0.89,
+  "precision": 0.833,
+  "recall": 0.87
  },
  "Hardhat": {
   "enabled": true,
-  "threshold": 0.4,
+  "threshold": 0.42,
   "pictures": 509,
-  "ap50": 0.747,
-  "precision": 0.681,
-  "recall": 0.773
+  "ap50": 0.763,
+  "precision": 0.728,
+  "recall": 0.763
  },
  "Ladder": {
   "enabled": true,
-  "threshold": 0.33,
+  "threshold": 0.37,
   "pictures": 100,
-  "ap50": 0.981,
-  "precision": 0.946,
-  "recall": 0.972
+  "ap50": 0.979,
+  "precision": 0.945,
+  "recall": 0.963
  },
  "Mask": {
   "enabled": true,
-  "threshold": 0.23,
+  "threshold": 0.17,
   "pictures": 52,
-  "ap50": 0.735,
-  "precision": 0.759,
-  "recall": 0.825
+  "ap50": 0.721,
+  "precision": 0.698,
+  "recall": 0.718
  },
  "NO-Gloves": {
   "enabled": true,
   "threshold": 0.51,
   "pictures": 147,
-  "ap50": 0.89,
-  "precision": 0.883,
-  "recall": 0.81
+  "ap50": 0.889,
+  "precision": 0.896,
+  "recall": 0.82
  },
  "NO-Goggles": {
   "enabled": true,
-  "threshold": 0.35,
+  "threshold": 0.45,
   "pictures": 84,
-  "ap50": 0.929,
-  "precision": 0.849,
-  "recall": 0.878
+  "ap50": 0.92,
+  "precision": 0.802,
+  "recall": 0.913
  },
  "NO-Hardhat": {
   "enabled": true,
-  "threshold": 0.59,
+  "threshold": 0.66,
   "pictures": 141,
-  "ap50": 0.875,
-  "precision": 0.854,
-  "recall": 0.794
+  "ap50": 0.86,
+  "precision": 0.851,
+  "recall": 0.802
  },
  "NO-Mask": {
   "enabled": true,
-  "threshold": 0.31,
+  "threshold": 0.21,
   "pictures": 74,
-  "ap50": 0.736,
-  "precision": 0.727,
-  "recall": 0.792
+  "ap50": 0.717,
+  "precision": 0.702,
+  "recall": 0.842
  },
  "NO-Safety Vest": {
   "enabled": false,
-  "threshold": 0.59,
+  "threshold": 0.53,
   "pictures": 45,
-  "ap50": 0.383,
-  "precision": 0.667,
-  "recall": 0.347
+  "ap50": 0.348,
+  "precision": 0.607,
+  "recall": 0.378
  },
  "Person": {
   "enabled": true,
-  "threshold": 0.54,
+  "threshold": 0.46,
   "pictures": 643,
-  "ap50": 0.911,
-  "precision": 0.898,
-  "recall": 0.852
+  "ap50": 0.921,
+  "precision": 0.888,
+  "recall": 0.862
  },
  "Safety Cone": {
   "enabled": true,
-  "threshold": 0.41,
+  "threshold": 0.39,
   "pictures": 135,
-  "ap50": 0.821,
-  "precision": 0.829,
-  "recall": 0.749
+  "ap50": 0.827,
+  "precision": 0.833,
+  "recall": 0.761
  },
  "Safety Vest": {
   "enabled": true,
-  "threshold": 0.4,
+  "threshold": 0.31,
   "pictures": 156,
-  "ap50": 0.856,
-  "precision": 0.864,
-  "recall": 0.775
+  "ap50": 0.874,
+  "precision": 0.855,
+  "recall": 0.794
  },
  "Working-at-Height": {
   "enabled": false,
-  "threshold": 0.23,
+  "threshold": 0.25,
   "pictures": 1,
   "ap50": 1.0,
   "precision": 1.0,
@@ -121,11 +121,11 @@
  },
  "Missing-Harness": {
   "enabled": false,
-  "threshold": 0.51,
+  "threshold": 0.42,
   "pictures": 7,
-  "ap50": 0.19,
-  "precision": 0.667,
-  "recall": 0.143
+  "ap50": 0.286,
+  "precision": 0.6,
+  "recall": 0.214
  },
  "Unsafe-Barricade": {
   "enabled": false,
@@ -134,19 +134,19 @@
  },
  "Scaffolding": {
   "enabled": true,
-  "threshold": 0.46,
+  "threshold": 0.41,
   "pictures": 305,
-  "ap50": 0.901,
-  "precision": 0.898,
-  "recall": 0.824
+  "ap50": 0.905,
+  "precision": 0.895,
+  "recall": 0.852
  },
  "Scaffolding-Unsafe": {
   "enabled": false,
-  "threshold": 0.21,
+  "threshold": 0.64,
   "pictures": 4,
-  "ap50": 0.51,
-  "precision": 0.6,
-  "recall": 0.6
+  "ap50": 0.6,
+  "precision": 1.0,
+  "recall": 0.4
  },
  "Unsecured-Load": {
   "enabled": false,
@@ -155,19 +155,19 @@
  },
  "Chemical-Placard": {
   "enabled": false,
-  "threshold": 0.15,
+  "threshold": 0.24,
   "pictures": 2,
-  "ap50": 1.0,
+  "ap50": 0.833,
   "precision": 1.0,
-  "recall": 1.0
+  "recall": 0.5
  },
  "Chemical-Spill": {
   "enabled": true,
-  "threshold": 0.71,
+  "threshold": 0.72,
   "pictures": 92,
-  "ap50": 0.891,
-  "precision": 0.966,
-  "recall": 0.833
+  "ap50": 0.873,
+  "precision": 0.926,
+  "recall": 0.853
  },
  "Gas-Cylinder": {
   "enabled": false,
@@ -176,19 +176,19 @@
  },
  "Fire": {
   "enabled": true,
-  "threshold": 0.43,
+  "threshold": 0.36,
   "pictures": 220,
-  "ap50": 0.809,
-  "precision": 0.815,
-  "recall": 0.716
+  "ap50": 0.783,
+  "precision": 0.786,
+  "recall": 0.749
  },
  "Smoke": {
   "enabled": true,
-  "threshold": 0.41,
+  "threshold": 0.44,
   "pictures": 98,
-  "ap50": 0.734,
-  "precision": 0.828,
-  "recall": 0.667
+  "ap50": 0.707,
+  "precision": 0.77,
+  "recall": 0.713
  },
  "Dust-Cloud": {
   "enabled": false,
@@ -202,11 +202,11 @@
  },
  "Wet-Floor": {
   "enabled": false,
-  "threshold": 0.56,
+  "threshold": 0.49,
   "pictures": 13,
-  "ap50": 0.429,
-  "precision": 1.0,
-  "recall": 0.368
+  "ap50": 0.372,
+  "precision": 0.857,
+  "recall": 0.316
  },
  "Open-Trench": {
   "enabled": false,
@@ -220,79 +220,79 @@
  },
  "Spoil-Pile": {
   "enabled": true,
-  "threshold": 0.88,
+  "threshold": 0.76,
   "pictures": 30,
-  "ap50": 0.85,
-  "precision": 0.969,
-  "recall": 0.756
+  "ap50": 0.871,
+  "precision": 0.941,
+  "recall": 0.78
  },
  "Confined-Space-Entry": {
   "enabled": true,
-  "threshold": 0.62,
+  "threshold": 0.47,
   "pictures": 17,
-  "ap50": 0.754,
+  "ap50": 0.768,
   "precision": 0.923,
   "recall": 0.706
  },
  "Heavy-Machinery": {
   "enabled": true,
-  "threshold": 0.48,
+  "threshold": 0.39,
   "pictures": 177,
-  "ap50": 0.862,
-  "precision": 0.937,
-  "recall": 0.77
+  "ap50": 0.853,
+  "precision": 0.919,
+  "recall": 0.791
  },
  "Aerial-Lift": {
   "enabled": true,
-  "threshold": 0.47,
+  "threshold": 0.65,
   "pictures": 172,
-  "ap50": 0.946,
-  "precision": 0.959,
-  "recall": 0.899
+  "ap50": 0.949,
+  "precision": 0.949,
+  "recall": 0.904
  },
  "Suspended-Load": {
   "enabled": false,
   "threshold": 0.34,
   "pictures": 38,
-  "ap50": 0.448,
-  "precision": 0.905,
-  "recall": 0.432
+  "ap50": 0.436,
+  "precision": 0.625,
+  "recall": 0.455
  },
  "Site-Vehicle": {
   "enabled": true,
-  "threshold": 0.63,
+  "threshold": 0.74,
   "pictures": 37,
-  "ap50": 0.861,
-  "precision": 0.76,
+  "ap50": 0.889,
+  "precision": 0.826,
   "recall": 0.844
  },
  "Cluttered-Walkway": {
   "enabled": false,
-  "threshold": 0.31,
+  "threshold": 0.4,
   "pictures": 5,
-  "ap50": 0.167,
-  "precision": 0.4,
-  "recall": 0.4
+  "ap50": 0.12,
+  "precision": 0.5,
+  "recall": 0.1
  },
  "Trailing-Cable": {
   "enabled": false,
-  "threshold": 0.48,
+  "threshold": 0.54,
   "pictures": 8,
-  "ap50": 0.267,
-  "precision": 0.75,
-  "recall": 0.3
+  "ap50": 0.229,
+  "precision": 0.667,
+  "recall": 0.2
  },
  "Safety-Harness": {
   "enabled": true,
-  "threshold": 0.39,
+  "threshold": 0.37,
   "pictures": 443,
-  "ap50": 0.904,
-  "precision": 0.907,
-  "recall": 0.852
+  "ap50": 0.896,
+  "precision": 0.874,
+  "recall": 0.854
  },
  "Lanyard-Hook": {
   "enabled": false,
-  "threshold": 0.51,
+  "threshold": 0.63,
   "pictures": 7,
   "ap50": 1.0,
   "precision": 1.0,
@@ -300,27 +300,27 @@
  },
  "Crane-Hook": {
   "enabled": true,
-  "threshold": 0.36,
+  "threshold": 0.4,
   "pictures": 28,
-  "ap50": 0.592,
-  "precision": 0.864,
-  "recall": 0.543
+  "ap50": 0.538,
+  "precision": 0.947,
+  "recall": 0.514
  },
  "Safety-Shoes": {
   "enabled": false,
-  "threshold": 0.42,
+  "threshold": 0.38,
   "pictures": 1,
-  "ap50": 0.5,
-  "precision": 0.5,
+  "ap50": 1.0,
+  "precision": 1.0,
   "recall": 1.0
  },
  "Construction-Debris": {
   "enabled": false,
-  "threshold": 0.34,
+  "threshold": 0.2,
   "pictures": 4,
-  "ap50": 0.571,
+  "ap50": 0.429,
   "precision": 1.0,
-  "recall": 0.571
+  "recall": 0.429
  },
  "Forklift": {
   "enabled": false,
@@ -399,5 +399,32 @@
   "threshold": 0.5,
   "pictures": 0,
   "note": "no held-out test pictures yet"
+ },
+ "Barrier": {
+  "enabled": true,
+  "threshold": 0.4,
+  "pictures": 100,
+  "boxes": 256,
+  "ap50": 0.975,
+  "precision": 0.883,
+  "recall": 0.969
+ },
+ "Guardrail": {
+  "enabled": true,
+  "threshold": 0.39,
+  "pictures": 356,
+  "boxes": 1154,
+  "ap50": 0.779,
+  "precision": 0.801,
+  "recall": 0.699
+ },
+ "Box": {
+  "enabled": true,
+  "threshold": 0.5,
+  "pictures": 324,
+  "boxes": 482,
+  "ap50": 0.946,
+  "precision": 0.958,
+  "recall": 0.902
  }
 }

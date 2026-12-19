@@ -87,8 +87,8 @@ download.py
 quick_fix_detections.py
 test_dataset.py
 
-# safety detection model shipped with the app: SafeTrack v5 (ONNX, split in parts under 100 MB), classes, per-class floors
+# safety detection model shipped with the app: SafeTrack v7.1 (ONNX, split in parts under 100 MB), classes, per-class floors
 !detector/
-!detector/safetrack_v5.onnx.part*
-!detector/classes_v5.json
-!detector/thresholds_v5.json
+!detector/safetrack_v71.onnx.part*
+!detector/classes_v71.json
+!detector/thresholds_v71.json
