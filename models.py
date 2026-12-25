@@ -478,6 +478,95 @@ class Department(db.Model):
 # PATIENT FLOW MODELS
 # ============================================
 
+# ---------------------------------------------------------------- patient data encrypted at rest (2026-12-26)
+# Patient identifiers and clinical details are stored as Fernet tokens (keys: HOSPITAL_DATA_KEYS, comma separated, first
+# key encrypts, all keys decrypt -> rotation). Values that are not tokens yet (rows from before encryption) are read as
+# plain text until the start-up backfill encrypts them. Encrypted columns cannot be searched or sorted in SQL.
+import os as _pe_os
+import json as _pe_json
+import base64 as _pe_b64
+import hashlib as _pe_hash
+from datetime import datetime as _pe_dt
+from sqlalchemy.types import TypeDecorator as _PeTD, Text as _PeText
+
+_PE_FALLBACK = {'secret': None}
+
+
+def hosp_set_fallback_secret(secret):
+    _PE_FALLBACK['secret'] = str(secret)
+
+
+def hosp_fernet():
+    from cryptography.fernet import Fernet, MultiFernet
+    fs = []
+    for k in [x.strip() for x in (_pe_os.environ.get('HOSPITAL_DATA_KEYS') or '').split(',') if x.strip()]:
+        try:
+            fs.append(Fernet(k.encode()))
+        except Exception:
+            pass
+    if not fs:
+        sec = _PE_FALLBACK['secret'] or _pe_os.environ.get('SECRET_KEY') or 'dev-only'
+        fs.append(Fernet(_pe_b64.urlsafe_b64encode(_pe_hash.sha256((sec + ':hospital-data').encode()).digest())))
+    return MultiFernet(fs)
+
+
+def hosp_is_token(v):
+    return isinstance(v, str) and v.startswith('gAAAAA') and len(v) >= 80
+
+
+class HospEncrypted(_PeTD):
+    """Encrypted text column. kind: 'str' | 'datetime' | 'json'."""
+    impl = _PeText
+    cache_ok = True
+
+    def __init__(self, kind='str', *a, **k):
+        self.kind = kind
+        super().__init__(*a, **k)
+
+    def process_bind_param(self, value, dialect):
+        if value is None:
+            return None
+        if hosp_is_token(value):
+            return value
+        if self.kind == 'datetime':
+            value = value.isoformat() if hasattr(value, 'isoformat') else str(value)
+        elif self.kind == 'json':
+            value = _pe_json.dumps(value, default=str)
+        return hosp_fernet().encrypt(str(value).encode('utf-8')).decode('ascii')
+
+    def process_result_value(self, value, dialect):
+        if value is None:
+            return None
+        if hosp_is_token(value):
+            try:
+                value = hosp_fernet().decrypt(value.encode('ascii')).decode('utf-8')
+            except Exception:
+                return None
+        if self.kind == 'datetime':
+            if isinstance(value, _pe_dt):
+                return value
+            s = str(value).strip().replace('Z', '')
+            for fmt in ('%Y-%m-%dT%H:%M:%S.%f', '%Y-%m-%dT%H:%M:%S', '%Y-%m-%d %H:%M:%S.%f', '%Y-%m-%d %H:%M:%S', '%Y-%m-%d'):
+                try:
+                    return _pe_dt.strptime(s[:26], fmt)
+                except ValueError:
+                    continue
+            return None
+        if self.kind == 'json':
+            if isinstance(value, (list, dict)):
+                return value
+            try:
+                return _pe_json.loads(value)
+            except Exception:
+                return value
+        return value
+
+
+HOSP_PATIENT_ENCRYPTED = {'first_name': 'str', 'last_name': 'str', 'dob': 'datetime', 'phone': 'str', 'email': 'str', 'address': 'str',
+                          'emergency_contact': 'str', 'emergency_phone': 'str', 'diagnosis': 'str', 'diagnoses': 'json',
+                          'medical_history': 'str', 'allergies': 'json', 'medications': 'json', 'current_medications': 'json'}
+
+
 class Patient(db.Model):
     __tablename__ = 'patients'
     
@@ -485,30 +574,30 @@ class Patient(db.Model):
     hospital_id = db.Column(db.Integer, db.ForeignKey('hospitals.id'), nullable=False, index=True)
     doctor_id = db.Column(db.Integer, db.ForeignKey('doctors.id'), nullable=True, index=True)
     mrn = db.Column(db.String(50), unique=True, nullable=False, index=True)
-    first_name = db.Column(db.String(128), nullable=False)
-    last_name = db.Column(db.String(128), nullable=False)
+    first_name = db.Column(HospEncrypted('str'), nullable=False)       # encrypted at rest
+    last_name = db.Column(HospEncrypted('str'), nullable=False)
     gender = db.Column(db.String(20))
-    dob = db.Column(db.DateTime)
+    dob = db.Column(HospEncrypted('datetime'))
     age = db.Column(db.Integer)
     blood_type = db.Column(db.String(10))
-    phone = db.Column(db.String(20))
-    email = db.Column(db.String(255))
-    address = db.Column(db.Text)
-    emergency_contact = db.Column(db.String(128))
-    emergency_phone = db.Column(db.String(20))
+    phone = db.Column(HospEncrypted('str'))
+    email = db.Column(HospEncrypted('str'))
+    address = db.Column(HospEncrypted('str'))
+    emergency_contact = db.Column(HospEncrypted('str'))
+    emergency_phone = db.Column(HospEncrypted('str'))
     admission_date = db.Column(db.DateTime, default=datetime.utcnow)
     discharge_date = db.Column(db.DateTime)
     status = db.Column(db.String(32), default='Admitted', index=True)
     department = db.Column(db.String(128))
     ward = db.Column(db.String(64))
     bed_number = db.Column(db.Integer)
-    diagnosis = db.Column(db.String(512))
-    diagnoses = db.Column(db.JSON, default=list)
+    diagnosis = db.Column(HospEncrypted('str'))
+    diagnoses = db.Column(HospEncrypted('json'), default=list)
     doctor_name = db.Column(db.String(128))  # ✅ Renamed from 'doctor' to 'doctor_name'
-    medical_history = db.Column(db.Text)
-    allergies = db.Column(db.JSON, default=list)
-    medications = db.Column(db.JSON, default=list)
-    current_medications = db.Column(db.JSON, default=list)
+    medical_history = db.Column(HospEncrypted('str'))
+    allergies = db.Column(HospEncrypted('json'), default=list)
+    medications = db.Column(HospEncrypted('json'), default=list)
+    current_medications = db.Column(HospEncrypted('json'), default=list)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     created_by = db.Column(db.Integer)
@@ -579,10 +668,19 @@ class Bed(db.Model):
             'ward': self.ward,
             'status': self.status,
             'patient_id': self.patient_id,
-            'patient_name': self.patient.full_name if self.patient else None,
+            'patient_name': self._patient_name(),
             'created_at': self.created_at.isoformat() if self.created_at else None,
             'updated_at': self.updated_at.isoformat() if self.updated_at else None
         }
+
+    def _patient_name(self):
+        # Bed has no 'patient' relationship (the old code read self.patient and crashed for occupied beds)
+        if not self.patient_id:
+            return None
+        p = db.session.get(Patient, self.patient_id)
+        if not p:
+            return None
+        return getattr(p, 'full_name', None) or ' '.join(x for x in (getattr(p, 'first_name', None), getattr(p, 'last_name', None)) if x) or None
 
 
 class PatientVital(db.Model):

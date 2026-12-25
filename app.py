@@ -3222,6 +3222,8 @@ os.makedirs(MODELS_DIR, exist_ok=True)
 
 
 ALLOWED_ORIGINS = {
+    'https://hospital.safetrackproglobal.com',                               # separate hospital frontend (2026-12-26)
+    'http://localhost:3001',                                                 # hospital frontend in development
     'http://localhost:3000',
     'http://127.0.0.1:3000',
     'https://safetrackproglobal-backend-production.up.railway.app',
@@ -3236,6 +3238,8 @@ def add_cors_headers(response):
     
     # ✅ 1. Handle CORS
     allowed = {
+        'https://hospital.safetrackproglobal.com',
+        'http://localhost:3001',
         'https://www.safetrackproglobal.com',
         'https://safetrackproglobal.com',
         'https://safetrack-pro-frontend.vercel.app',
@@ -6705,6 +6709,20 @@ def jwt_required(f):
                 except Exception as e:
                     print(f"  ⚠️  Could not cache user: {str(e)}")
             
+            # ==================== SINGLE-PURPOSE TOKENS ARE NOT LOGINS (2026-12-26) ====================
+            # The MFA step token (5 min), the e-mail code token and the consent token are signed with the same key.
+            # Without this check a password alone (mfa token) opened every API for 5 minutes.
+            _purpose = decoded.get('purpose')
+            if decoded.get('type') not in (None, 'access', 'refresh'):      # e.g. 24 h export download links
+                return jsonify({'success': False, 'error': 'This link is not a sign-in.', 'code': 'NOT_A_LOGIN'}), 401
+            if _purpose:
+                if _purpose == 'consent' and request.path in ('/api/auth/accept-consent', '/api/auth/logout', '/api/auth/me', '/api/auth/verify'):
+                    pass
+                elif _purpose == 'consent':
+                    return jsonify({'success': False, 'error': 'Accept the updated terms first.', 'code': 'CONSENT_REQUIRED'}), 403
+                else:
+                    return jsonify({'success': False, 'error': 'This sign-in is not finished.', 'code': 'SIGNIN_INCOMPLETE'}), 401
+
             # ==================== 🆕 TOKEN VERSION CHECK ====================
             print(f"\n🔐 TOKEN VERSION CHECK:")
             
@@ -7286,8 +7304,16 @@ def has_feature_access(feature_name):
             if feature_name in request.plan_features:
                 return True
         
-        # ✅ Get user's plan (case insensitive)
-        user_plan = (current_user.subscription_plan or 'free').lower()
+        # ✅ Get user's plan: resolve_effective_plan (trial, subscription, company) is the plan source (2026-12-26:
+        #    trials were ignored here, so trial users were refused features their trial includes)
+        _sub_plan = (current_user.subscription_plan or 'free').lower()
+        _eff_plan = str(getattr(request, 'effective_plan', '') or '').lower()
+        if not _eff_plan:
+            try:
+                _eff_plan = str(resolve_effective_plan(current_user.id).get('plan') or '').lower()
+            except Exception:
+                _eff_plan = ''
+        user_plan = _eff_plan if _eff_plan and PLAN_HIERARCHY.get(_eff_plan, 0) >= PLAN_HIERARCHY.get(_sub_plan, 0) else _sub_plan
         
         # ✅ ENTERPRISE AND CUSTOM PLANS HAVE FULL ACCESS TO EVERYTHING
         if user_plan in ['enterprise', 'custom']:
@@ -99953,17 +99979,10 @@ def get_patients(hospital_id):
         if department_filter:
             query = query.filter_by(department=department_filter)
         
-        search = request.args.get('search')
-        if search:
-            query = query.filter(
-                db.or_(
-                    Patient.first_name.ilike(f'%{search}%'),
-                    Patient.last_name.ilike(f'%{search}%'),
-                    Patient.mrn.ilike(f'%{search}%')
-                )
-            )
-        
+        search = (request.args.get('search') or '').strip().lower()[:100]
         patients = query.order_by(Patient.created_at.desc()).all()
+        if search:                                    # names are encrypted at rest: match after decryption
+            patients = [p for p in patients if search in f"{p.first_name or ''} {p.last_name or ''} {p.mrn or ''}".lower()]
         
         patient_data = []
         for patient in patients:
@@ -100707,7 +100726,7 @@ def create_patient(hospital_id):
         is_super_admin = check_super_admin()
         user = request.user
         
-        if not (is_super_admin or request.is_system_team or user.user_type in ['doctor', 'nurse', 'admin']):
+        if not (is_super_admin or request.is_system_team or _hosp_utype(user) in ['doctor', 'nurse', 'admin']):
             return jsonify({
                 'success': False,
                 'error': 'Insufficient permissions',
@@ -101010,7 +101029,7 @@ def patient_detail(hospital_id, patient_id):
             
         elif request.method == 'PUT':
             # Check edit permissions
-            if not (is_super_admin or request.is_system_team or user.user_type in ['doctor', 'nurse', 'admin']):
+            if not (is_super_admin or request.is_system_team or _hosp_utype(user) in ['doctor', 'nurse', 'admin']):
                 return jsonify({
                     'success': False,
                     'error': 'Insufficient permissions to edit patient',
@@ -101142,7 +101161,7 @@ def discharge_patient(hospital_id, patient_id):
             }), 403
         
         # Check permissions
-        if not (is_super_admin or request.is_system_team or user.user_type in ['doctor', 'nurse', 'admin']):
+        if not (is_super_admin or request.is_system_team or _hosp_utype(user) in ['doctor', 'nurse', 'admin']):
             return jsonify({
                 'success': False,
                 'error': 'Insufficient permissions',
@@ -101249,7 +101268,7 @@ def transfer_patient(hospital_id, patient_id):
             }), 403
         
         # Check permissions
-        if not (is_super_admin or request.is_system_team or user.user_type in ['doctor', 'nurse', 'admin']):
+        if not (is_super_admin or request.is_system_team or _hosp_utype(user) in ['doctor', 'nurse', 'admin']):
             return jsonify({
                 'success': False,
                 'error': 'Insufficient permissions',
@@ -101427,7 +101446,7 @@ def get_hospital_staff(hospital_id):
             can_edit = (
                 is_super_admin or 
                 request.is_system_team or 
-                user.user_type in ['admin', 'hospital_admin', 'safety_manager']
+                _hosp_utype(user) in ['admin', 'hospital_admin', 'safety_manager']
             )
             can_delete = (
                 is_super_admin or 
@@ -101467,8 +101486,8 @@ def get_hospital_staff(hospital_id):
             'total': len(staff_data),
             'healthcare_context': healthcare_context,
             'permissions': {
-                'canCreate': is_super_admin or request.is_system_team or user.user_type in ['admin', 'hospital_admin', 'safety_manager'],
-                'canEdit': is_super_admin or request.is_system_team or user.user_type in ['admin', 'hospital_admin', 'safety_manager'],
+                'canCreate': is_super_admin or request.is_system_team or _hosp_utype(user) in ['admin', 'hospital_admin', 'safety_manager'],
+                'canEdit': is_super_admin or request.is_system_team or _hosp_utype(user) in ['admin', 'hospital_admin', 'safety_manager'],
                 'canDelete': is_super_admin or request.is_system_team,
                 'user_role': user.user_type,
                 'is_super_admin': is_super_admin
@@ -101510,7 +101529,7 @@ def create_hospital():
         # ✅ Check permissions
         is_super_admin = check_super_admin()
         
-        if not (is_super_admin or request.is_system_team or request.user.user_type in ['admin',  'safety_manager']):
+        if not (is_super_admin or request.is_system_team or _hosp_utype(request.user) in ['admin',  'safety_manager']):
             return jsonify({
                 'success': False,
                 'error': 'Insufficient permissions to create hospitals',
@@ -101665,7 +101684,7 @@ def hospital_staff_detail(staff_id):
             can_edit = (
                 is_super_admin or 
                 request.is_system_team or 
-                user.user_type in ['admin', 'hospital_admin', 'safety_manager']
+                _hosp_utype(user) in ['admin', 'hospital_admin', 'safety_manager']
             )
             
             if not can_edit:
@@ -101918,7 +101937,7 @@ def create_bed():
         
         is_super_admin = hasattr(request.user, 'role') and request.user.role == 'super_admin'
         
-        if not (is_super_admin or request.is_system_team or request.user.user_type in ['admin', 'hospital_admin']):
+        if not (is_super_admin or request.is_system_team or _hosp_utype(request.user) in ['admin', 'hospital_admin']):
             return jsonify({
                 'success': False,
                 'error': 'Insufficient permissions',
@@ -102034,7 +102053,7 @@ def bed_detail(bed_id):
             }), 200
             
         elif request.method == 'PUT':
-            if not (is_super_admin or request.is_system_team or request.user.user_type in ['admin', 'hospital_admin']):
+            if not (is_super_admin or request.is_system_team or _hosp_utype(request.user) in ['admin', 'hospital_admin']):
                 return jsonify({
                     'success': False,
                     'error': 'Insufficient permissions',
@@ -102251,9 +102270,9 @@ def hospitals():
                 departments_count = len(departments)
                 
                 # ✅ Determine permissions based on user role
-                can_edit = is_super_admin or request.is_system_team or user.user_type in ['admin', 'hospital_admin', 'safety_manager']
+                can_edit = is_super_admin or request.is_system_team or _hosp_utype(user) in ['admin', 'hospital_admin', 'safety_manager']
                 can_delete = is_super_admin or request.is_system_team
-                can_create = is_super_admin or request.is_system_team or user.user_type in ['admin', 'hospital_admin', 'safety_manager']
+                can_create = is_super_admin or request.is_system_team or _hosp_utype(user) in ['admin', 'hospital_admin', 'safety_manager']
                 
                 # ✅ If user is an employee, they cannot edit, delete, or create
                 if user.user_type == 'employee':
@@ -102308,8 +102327,8 @@ def hospitals():
                 'access_scope': access_scope,
                 'company': company_info,
                 'permissions': {
-                    'canCreate': is_super_admin or request.is_system_team or user.user_type in ['admin', 'hospital_admin', 'safety_manager'],
-                    'canEdit': is_super_admin or request.is_system_team or user.user_type in ['admin', 'hospital_admin', 'safety_manager'],
+                    'canCreate': is_super_admin or request.is_system_team or _hosp_utype(user) in ['admin', 'hospital_admin', 'safety_manager'],
+                    'canEdit': is_super_admin or request.is_system_team or _hosp_utype(user) in ['admin', 'hospital_admin', 'safety_manager'],
                     'canDelete': is_super_admin or request.is_system_team,
                     'is_super_admin': is_super_admin,
                     'user_role': user.user_type
@@ -102326,7 +102345,7 @@ def hospitals():
             
         elif request.method == 'POST':
             # ✅ Check if user can create hospitals
-            can_create = is_super_admin or request.is_system_team or user.user_type in ['admin', 'hospital_admin', 'safety_manager']
+            can_create = is_super_admin or request.is_system_team or _hosp_utype(user) in ['admin', 'hospital_admin', 'safety_manager']
             
             if not can_create:
                 return jsonify({
@@ -102545,7 +102564,7 @@ def hospital_detail(hospital_id):
         
         # ✅ Check permissions - handle users without hospital_id
         if user.hospital_id is None:
-            if not (is_super_admin or request.is_system_team or user.user_type in ['admin', 'employee', 'safety_manager']):
+            if not (is_super_admin or request.is_system_team or _hosp_utype(user) in ['admin', 'employee', 'safety_manager']):
                 return jsonify({
                     'success': False,
                     'error': 'No hospital assigned',
@@ -102625,9 +102644,9 @@ def hospital_detail(hospital_id):
             
             # ✅ Determine permissions based on user role
             # Employees can view but NOT edit or delete
-            can_edit = is_super_admin or request.is_system_team or user.user_type in ['admin', 'hospital_admin', 'safety_manager']
+            can_edit = is_super_admin or request.is_system_team or _hosp_utype(user) in ['admin', 'hospital_admin', 'safety_manager']
             can_delete = is_super_admin or request.is_system_team
-            can_manage_staff = is_super_admin or request.is_system_team or user.user_type in ['admin', 'hospital_admin', 'safety_manager']
+            can_manage_staff = is_super_admin or request.is_system_team or _hosp_utype(user) in ['admin', 'hospital_admin', 'safety_manager']
             
             hospital_data = {
                 'id': hospital.id,
@@ -102689,7 +102708,7 @@ def hospital_detail(hospital_id):
             
         elif request.method == 'PUT':
             # ✅ Check if user can edit hospitals - Employees CANNOT edit
-            can_edit = is_super_admin or request.is_system_team or user.user_type in ['admin', 'hospital_admin', 'safety_manager']
+            can_edit = is_super_admin or request.is_system_team or _hosp_utype(user) in ['admin', 'hospital_admin', 'safety_manager']
             
             if not can_edit:
                 return jsonify({
@@ -102857,7 +102876,7 @@ def get_hospital_departments():
         if is_super_admin or request.is_system_team:
             # Super admin and system team can see all departments
             departments = Department.query.all()
-        elif request.user.user_type in ['admin', 'employee', 'safety_manager']:
+        elif _hosp_utype(request.user) in ['admin', 'employee', 'safety_manager']:
             # Admin, employee, and safety manager can see their hospital's departments
             departments = Department.query.filter_by(hospital_id=request.user.hospital_id).all()
         else:
@@ -102885,9 +102904,9 @@ def get_hospital_departments():
                     'equipment_count': equipment_count
                 },
                 'permissions': {
-                    'canEdit': is_super_admin or request.is_system_team or request.user.user_type in ['admin', 'safety_manager'],
+                    'canEdit': is_super_admin or request.is_system_team or _hosp_utype(request.user) in ['admin', 'safety_manager'],
                     'canDelete': is_super_admin or request.is_system_team,
-                    'canManageHazards': is_super_admin or request.user.user_type in ['admin', 'safety_manager'],
+                    'canManageHazards': is_super_admin or _hosp_utype(request.user) in ['admin', 'safety_manager'],
                     'is_super_admin': is_super_admin
                 }
             }
@@ -103704,7 +103723,7 @@ def get_hospital_departments_by_hospital(hospital_id):
             can_edit = (
                 is_super_admin or 
                 request.is_system_team or 
-                user.user_type in ['admin', 'hospital_admin', 'safety_manager']
+                _hosp_utype(user) in ['admin', 'hospital_admin', 'safety_manager']
             )
             
             can_delete = (
@@ -103715,7 +103734,7 @@ def get_hospital_departments_by_hospital(hospital_id):
             can_manage_hazards = (
                 is_super_admin or 
                 request.is_system_team or 
-                user.user_type in ['admin', 'hospital_admin', 'safety_manager']
+                _hosp_utype(user) in ['admin', 'hospital_admin', 'safety_manager']
             )
             
             # ✅ If user is an employee, they cannot edit, delete, or manage hazards
@@ -103759,8 +103778,8 @@ def get_hospital_departments_by_hospital(hospital_id):
                 'hasAccess': True
             },
             'permissions': {
-                'canCreate': is_super_admin or request.is_system_team or user.user_type in ['admin', 'hospital_admin', 'safety_manager'],
-                'canEdit': is_super_admin or request.is_system_team or user.user_type in ['admin', 'hospital_admin', 'safety_manager'],
+                'canCreate': is_super_admin or request.is_system_team or _hosp_utype(user) in ['admin', 'hospital_admin', 'safety_manager'],
+                'canEdit': is_super_admin or request.is_system_team or _hosp_utype(user) in ['admin', 'hospital_admin', 'safety_manager'],
                 'canDelete': is_super_admin or request.is_system_team,
                 'user_role': user.user_type,
                 'is_super_admin': is_super_admin
@@ -103805,7 +103824,7 @@ def create_hospital_department():
         # Check permissions
         is_super_admin = hasattr(request.user, 'role') and request.user.role == 'super_admin'
         
-        if not (is_super_admin or request.is_system_team or request.user.user_type in ['admin', 'safety_manager']):
+        if not (is_super_admin or request.is_system_team or _hosp_utype(request.user) in ['admin', 'safety_manager']):
             return jsonify({
                 'success': False,
                 'error': 'Insufficient permissions to create departments',
@@ -103917,7 +103936,7 @@ def hospital_department_detail(department_id):
         
         # Check permissions
         if not (is_super_admin or request.is_system_team or 
-                request.user.user_type in ['admin', 'safety_manager'] or
+                _hosp_utype(request.user) in ['admin', 'safety_manager'] or
                 request.user.hospital_id == department.hospital_id):
             return jsonify({
                 'success': False,
@@ -103957,10 +103976,10 @@ def hospital_department_detail(department_id):
                 'recent_hazards': hazards[:5],
                 'recent_equipment': equipment[:5],
                 'permissions': {
-                    'canEdit': is_super_admin or request.is_system_team or request.user.user_type in ['admin', 'safety_manager'],
+                    'canEdit': is_super_admin or request.is_system_team or _hosp_utype(request.user) in ['admin', 'safety_manager'],
                     'canDelete': is_super_admin or request.is_system_team,
-                    'canManageHazards': is_super_admin or request.user.user_type in ['admin', 'safety_manager'],
-                    'canManageEquipment': is_super_admin or request.user.user_type in ['admin', 'safety_manager'],
+                    'canManageHazards': is_super_admin or _hosp_utype(request.user) in ['admin', 'safety_manager'],
+                    'canManageEquipment': is_super_admin or _hosp_utype(request.user) in ['admin', 'safety_manager'],
                     'is_super_admin': is_super_admin
                 }
             }
@@ -103986,7 +104005,7 @@ def hospital_department_detail(department_id):
             
         elif request.method == 'PUT':
             # Check if user can edit departments
-            if not (is_super_admin or request.is_system_team or request.user.user_type in ['admin', 'safety_manager']):
+            if not (is_super_admin or request.is_system_team or _hosp_utype(request.user) in ['admin', 'safety_manager']):
                 return jsonify({
                     'success': False,
                     'error': 'Insufficient permissions to edit department',
@@ -104109,7 +104128,7 @@ def department_stats(department_id):
         is_super_admin = hasattr(request.user, 'role') and request.user.role == 'super_admin'
         
         if not (is_super_admin or request.is_system_team or 
-                request.user.user_type in ['admin', 'safety_manager'] or
+                _hosp_utype(request.user) in ['admin', 'safety_manager'] or
                 request.user.hospital_id == department.hospital_id):
             return jsonify({
                 'success': False,
@@ -104351,7 +104370,7 @@ def enable_hospital_ai_service(hospital_id):
         
         # Check if user can manage hospital AI services
         if not (is_super_admin or request.is_system_team or 
-                request.user.user_type in ['admin', 'safety_manager'] or
+                _hosp_utype(request.user) in ['admin', 'safety_manager'] or
                 (request.user.hospital_id == hospital_id and request.user.user_type == 'doctor')):
             return jsonify({
                 'success': False,
@@ -104447,7 +104466,7 @@ def create_financial_record(hospital_id):
             }), 403
         
         is_super_admin = check_super_admin()
-        if not (is_super_admin or request.user.user_type in ['admin', 'hospital_admin', 'accountant']):
+        if not (is_super_admin or _hosp_utype(request.user) in ['admin', 'hospital_admin', 'accountant']):
             return jsonify({
                 'success': False,
                 'error': 'Insufficient permissions',
@@ -104601,7 +104620,7 @@ def update_financial_record(hospital_id, record_id):
             return jsonify({'success': False, 'error': 'Feature not available'}), 403
         
         is_super_admin = check_super_admin()
-        if not (is_super_admin or request.user.user_type in ['admin', 'hospital_admin', 'accountant']):
+        if not (is_super_admin or _hosp_utype(request.user) in ['admin', 'hospital_admin', 'accountant']):
             return jsonify({'success': False, 'error': 'Insufficient permissions'}), 403
         
         record = HospitalFinancialRecord.query.filter_by(
@@ -104648,7 +104667,7 @@ def delete_financial_record(hospital_id, record_id):
             return jsonify({'success': False, 'error': 'Feature not available'}), 403
         
         is_super_admin = check_super_admin()
-        if not (is_super_admin or request.user.user_type in ['admin', 'hospital_admin', 'accountant']):
+        if not (is_super_admin or _hosp_utype(request.user) in ['admin', 'hospital_admin', 'accountant']):
             return jsonify({'success': False, 'error': 'Insufficient permissions'}), 403
         
         record = HospitalFinancialRecord.query.filter_by(
@@ -104864,7 +104883,7 @@ def get_hospital_ai_services(hospital_id):
         
         # ✅ If user has no hospital_id, they might be a global admin or need assignment
         if user.hospital_id is None:
-            if is_super_admin or request.is_system_team or user.user_type in ['admin', 'employee', 'doctor', 'nurse' 'safety_manager']:
+            if is_super_admin or request.is_system_team or _hosp_utype(user) in ['admin', 'employee', 'doctor', 'nurse' 'safety_manager']:
                 # Allow access for admins/super admins even without hospital_id
                 current_app.logger.info(f"Admin user {user.email} with no hospital_id accessing AI services for hospital {hospital_id}")
                 # Check if the hospital exists
@@ -105970,7 +105989,7 @@ def hospital_ai_analytics(hospital_id):
         
         # ✅ Check permissions - handle users without hospital_id
         if user.hospital_id is None:
-            if is_super_admin or request.is_system_team or user.user_type in ['admin', 'employee', 'doctor', 'nurse', 'safety_manager']:
+            if is_super_admin or request.is_system_team or _hosp_utype(user) in ['admin', 'employee', 'doctor', 'nurse', 'safety_manager']:
                 current_app.logger.info(f"Admin user {user.email} with no hospital_id accessing analytics for hospital {hospital_id}")
             else:
                 return jsonify({
@@ -107797,11 +107816,11 @@ def analyze_symptoms():
         # Check if user can access medical AI features
         user_has_medical_access = False
         if hasattr(user, 'user_type'):
-            if user.user_type in ['doctor', 'nurse', 'medical_staff']:
+            if _hosp_utype(user) in ['doctor', 'nurse', 'medical_staff']:
                 user_has_medical_access = True
             elif user.user_type == 'admin' and user.hospital_id:
                 user_has_medical_access = True
-            elif user.user_type in ['company_admin', 'hospital_admin', 'safety_manager']:
+            elif _hosp_utype(user) in ['company_admin', 'hospital_admin', 'safety_manager']:
                 user_has_medical_access = True
         
         if not user_has_medical_access:
@@ -107992,9 +108011,9 @@ def predict_disease():
         # Check specialist access
         user_has_specialist_access = False
         if hasattr(user, 'user_type'):
-            if user.user_type in ['doctor', 'specialist', 'medical_director']:
+            if _hosp_utype(user) in ['doctor', 'specialist', 'medical_director']:
                 user_has_specialist_access = True
-            elif user.user_type in ['hospital_admin', 'company_admin']:
+            elif _hosp_utype(user) in ['hospital_admin', 'company_admin']:
                 if hasattr(user, 'has_medical_oversight') and user.has_medical_oversight:
                     user_has_specialist_access = True
         
@@ -108172,9 +108191,9 @@ def analyze_lab_results():
         # Check lab access
         user_has_lab_access = False
         if hasattr(user, 'user_type'):
-            if user.user_type in ['lab_technician', 'pathologist', 'doctor']:
+            if _hosp_utype(user) in ['lab_technician', 'pathologist', 'doctor']:
                 user_has_lab_access = True
-            elif user.user_type in ['hospital_admin', 'quality_manager']:
+            elif _hosp_utype(user) in ['hospital_admin', 'quality_manager']:
                 user_has_lab_access = True
         
         if not user_has_lab_access:
@@ -108773,7 +108792,7 @@ def analyze_medical_safety_document():
             }), 403
         
         # Check if user is safety professional
-        if user.user_type not in ['safety_officer', 'safety_manager', 'admin']:
+        if _hosp_utype(user) not in ['safety_officer', 'safety_manager', 'admin']:
             return jsonify({
                 'success': False,
                 'error': 'Safety analysis requires safety professional account',
@@ -109055,7 +109074,7 @@ def manage_hospital_accreditation(hospital_id, accreditation_id):
         is_super_admin = check_super_admin()
         user = request.user
         
-        if not (is_super_admin or request.is_system_team or user.user_type in ['admin', 'safety_manager']):
+        if not (is_super_admin or request.is_system_team or _hosp_utype(user) in ['admin', 'safety_manager']):
             return jsonify({
                 'success': False,
                 'error': 'Insufficient permissions',
@@ -109228,7 +109247,7 @@ def create_hospital_quality_indicator(hospital_id):
         is_super_admin = check_super_admin()
         user = request.user
         
-        if not (is_super_admin or request.is_system_team or user.user_type in ['admin', 'safety_manager']):
+        if not (is_super_admin or request.is_system_team or _hosp_utype(user) in ['admin', 'safety_manager']):
             return jsonify({
                 'success': False,
                 'error': 'Insufficient permissions',
@@ -109309,7 +109328,7 @@ def manage_hospital_quality_indicator(hospital_id, indicator_id):
         is_super_admin = check_super_admin()
         user = request.user
         
-        if not (is_super_admin or request.is_system_team or user.user_type in ['admin', 'safety_manager']):
+        if not (is_super_admin or request.is_system_team or _hosp_utype(user) in ['admin', 'safety_manager']):
             return jsonify({
                 'success': False,
                 'error': 'Insufficient permissions',
@@ -109469,7 +109488,7 @@ def comprehensive_medical_analysis():
             }), 403
         
         # Check if user is doctor
-        if user.user_type not in ['doctor', 'medical_director']:
+        if _hosp_utype(user) not in ['doctor', 'medical_director']:
             return jsonify({
                 'success': False,
                 'error': 'Comprehensive analysis requires doctor account',
@@ -111825,7 +111844,7 @@ def update_patient_status(hospital_id, patient_id):
         has_permission = (
             is_super_admin or 
             request.is_system_team or 
-            user.user_type in ['doctor', 'nurse', 'employee', 'admin', 'hospital_admin']
+            _hosp_utype(user) in ['doctor', 'nurse', 'employee', 'admin', 'hospital_admin']
         )
         
         if not has_permission:
@@ -113979,6 +113998,9 @@ def hospital_infection_control_detail(hospital_id, protocol_id):
         from models import InfectionControlProtocol
         
         protocol = InfectionControlProtocol.query.get(protocol_id)
+        _dep = Department.query.get(protocol.department_id) if protocol and protocol.department_id else None
+        if not _dep or _dep.hospital_id != hospital_id:                     # protocols belong to a department; was: any hospital's
+            protocol = None
         if not protocol:
             return jsonify({
                 'success': False,
@@ -114494,7 +114516,7 @@ def hospital_disease_surveillance_detail(hospital_id, surveillance_id):
         
         from models import DiseaseSurveillance
         
-        disease = DiseaseSurveillance.query.get(surveillance_id)
+        disease = DiseaseSurveillance.query.filter_by(id=surveillance_id, hospital_id=hospital_id).first()   # was: any hospital's record
         if not disease:
             return jsonify({
                 'success': False,
@@ -141592,8 +141614,11 @@ def serve_document_raw(document_id):
             as_attachment=False,
             conditional=True,  # supports HTTP Range requests (needed by PDF.js for large files)
         )
-        response.headers['Access-Control-Allow-Origin'] = request.headers.get('Origin', '*')
-        response.headers['Access-Control-Allow-Credentials'] = 'true'
+        _o = request.headers.get('Origin')
+        if _o and _o in ALLOWED_ORIGINS:                              # was: any origin, with credentials
+            response.headers['Access-Control-Allow-Origin'] = _o
+            response.headers['Access-Control-Allow-Credentials'] = 'true'
+            response.headers['Vary'] = 'Origin'
         response.headers['Cache-Control'] = 'private, max-age=300'
         return response
     except Exception as e:
@@ -165767,8 +165792,8 @@ def _kpi_enrich(user, company_id, incidents, total_hours, start, end, kpis, note
     try:
         eq = EquipmentItem.query.filter(EquipmentItem.company_id == company_id, EquipmentItem.status != 'retired').limit(10000).all()
         states = [_eq_state(x, today)[0] for x in eq]
-        leading['equipment'] = {'items': len(eq), 'safe': states.count('ok'), 'do_not_use': states.count('do_not_use') + states.count('cert_expired'),
-                                'overdue': states.count('overdue') + states.count('not_inspected'),
+        leading['equipment'] = {'items': len(eq), 'safe': states.count('ok'), 'do_not_use': states.count('do_not_use') + states.count('cert_expired') + states.count('service_overdue_block'),
+                                'overdue': states.count('overdue') + states.count('not_inspected') + states.count('service_overdue'),
                                 'safe_pct': round(100 * states.count('ok') / len(eq), 1) if eq else None}
     except Exception as e:
         db.session.rollback()
@@ -180158,7 +180183,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -183489,9 +183514,10 @@ def _td_build(user, tz_min=0):
     # equipment, CAPA, incidents
     eq = EquipmentItem.query.filter(EquipmentItem.company_id == cid, EquipmentItem.status != 'retired').limit(5000).all()
     states = [_eq_state(e, day)[0] for e in eq]
-    dnu, due = states.count('do_not_use') + states.count('cert_expired'), states.count('overdue')
-    if dnu or due:
-        item(site, 'red' if dnu else 'amber', 'Equipment', f'{dnu} tagged do-not-use · {due} inspection overdue', '/inspections?tab=equipment', None, 'equipment')
+    dnu, due = states.count('do_not_use') + states.count('cert_expired') + states.count('service_overdue_block'), states.count('overdue')
+    svc = states.count('service_overdue')
+    if dnu or due or svc:
+        item(site, 'red' if dnu else 'amber', 'Equipment', f'{dnu} tagged do-not-use · {due} inspection overdue' + (f' · {svc} service overdue' if svc else ''), '/inspections?tab=equipment', None, 'equipment')
     capa = _TdCAPA.query.filter(_TdCAPA.company_id == cid, _TdCAPA.status.notin_(['completed', 'verified', 'cancelled', 'closed'])).limit(5000).all()
     over = [c for c in capa if c.due_date and c.due_date < d0]
     today_due = [c for c in capa if c.due_date and d0 <= c.due_date < d1]
@@ -208285,7 +208311,7 @@ CR_AREAS = [
     ('documents', 'Documents and document control', ('dm-documents', 'documents', 'doc-control', 'submissions', 'signing-assets', 'clients', 'forms')),
     ('permits', 'Permits and pre-task checks', ('work-permits', 'ready-check')),
     ('inspections', 'Inspections and equipment', ('inspections', 'equipment')),
-    ('environmental', 'Environmental and ESG', ('environmental', 'env', 'esg', 'satellite', 'flood')),
+    ('environmental', 'Environmental and ESG', ('environmental', 'env', 'esg', 'satellite', 'flood', 'ems')),
     ('lifting', 'Lifting operations', ('lifting',)),
     ('construction', 'Construction', ('construction', 'cn')),
     ('oil_gas', 'Oil and gas', ('og',)),
@@ -208293,6 +208319,7 @@ CR_AREAS = [
     ('chemical', 'Chemicals, SDS and laboratory', ('chem', 'chemical', 'sds', 'lab')),
     ('manufacturing', 'Manufacturing and warehouse', ('mfg', 'wh')),
     ('maritime', 'Maritime', ('maritime',)),
+    ('aviation', 'Aviation safety management (SMS)', ('aviation',)),
     ('people', 'People, training and site access', ('competence', 'training', 'contractors', 'site-signin', 'muster', 'first-aid', 'toolbox-talks')),
     ('camera', 'Cameras and site check', ('camera', 'safety-vision', 'thermal', 'video')),
     ('analytics', 'Analytics and reports', ('analytics', 'powerbi', 'performance')),
@@ -210066,6 +210093,5231 @@ def ip_rules_route():
     _IP_CACHE.clear()
     log_admin_action(u.id, f"Network rules {'on' if on else 'off'} ({len(nets)} range(s))", resource_type='ip_rules', resource_id=None)
     return jsonify({'success': True, 'enabled': r.enabled, 'ranges': [str(n) for n in nets], 'your_ip': me}), 200
+
+
+# ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════
+# QUICK FIXES FROM THE SCREEN CRAWL (2026-12-26): routes the app called that did not exist.
+# - GET /api/notifications/stats: unread / total / by priority for the bell (it fell back to downloading the whole
+#   list every minute on every page).
+# - GET /api/deepseek/usage-stats: AI calls today and this month against the plan's monthly AI limit (AI documents).
+# - GET|POST /api/video/analysis/history: the person's own past video analyses.
+@app.route('/api/notifications/stats', methods=['GET'])
+@jwt_required
+def qf_notification_stats_route():
+    from sqlalchemy import func as _f, or_ as _or
+    u = request.user
+    now = datetime.utcnow()
+    base = db.session.query(Notification.priority, Notification.is_read, _f.count()).filter(
+        Notification.user_id == u.id, _or(Notification.expires_at.is_(None), Notification.expires_at >= now)).group_by(Notification.priority, Notification.is_read)
+    total = unread = 0
+    by_priority = {}
+    for pr, is_read, c in base.all():
+        total += c
+        if not is_read:
+            unread += c
+            by_priority[pr or 'medium'] = by_priority.get(pr or 'medium', 0) + c
+    return jsonify({'success': True, 'unread': unread, 'total': total, 'unread_by_priority': by_priority}), 200
+
+
+@app.route('/api/deepseek/usage-stats', methods=['GET'])
+@jwt_required
+def qf_ai_usage_route():
+    u = request.user
+    now = datetime.utcnow()
+    day0 = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    month0 = day0.replace(day=1)
+    from models import AIGenerationLog as _QfLog
+    q = _QfLog.query.filter(_QfLog.user_id == u.id)
+    today = q.filter(_QfLog.created_at >= day0).count()
+    month = q.filter(_QfLog.created_at >= month0).count()
+    try:
+        limit = get_plan_limits(resolve_effective_plan(u).get('plan')).get('ai_requests_per_month')
+    except Exception:
+        limit = None
+    try:
+        limit = int(limit) if limit not in (None, '', 'Unlimited', 'unlimited', -1) else None
+    except (TypeError, ValueError):
+        limit = None
+    remaining = None if limit is None else max(0, limit - month)
+    return jsonify({'success': True, 'usage': {'callsToday': today, 'callsThisMonth': month, 'limit': limit, 'period': 'month',
+                                               'remaining': remaining if remaining is not None else 10 ** 9, 'unlimited': limit is None}}), 200
+
+
+@app.route('/api/video/analysis/history', methods=['POST'])
+@jwt_required
+def qf_video_history_route():
+    u = request.user
+    b = request.get_json(silent=True) or {}
+    try:
+        limit = max(1, min(200, int(b.get('limit') or request.args.get('limit') or 20)))
+    except (TypeError, ValueError):
+        limit = 20
+    rows = VideoAnalysis.query.filter_by(user_id=u.id).order_by(VideoAnalysis.analyzed_at.desc()).limit(limit).all()
+    return jsonify({'success': True, 'data': [{'id': r.id, 'analyzed_at': r.analyzed_at.isoformat() if r.analyzed_at else None, 'duration': r.duration,
+                                               'violations_count': r.violations_count, 'compliance_score': r.compliance_score, 'industry': r.industry,
+                                               'status': r.status, 'processing_time': r.processing_time} for r in rows]}), 200
+
+
+# ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════
+# ISO 14001 ENVIRONMENTAL MANAGEMENT SYSTEM (2026-12-26; keyword research: "environmental management system", ISO 14001)
+# Fills the clauses the platform did not cover; the rest links to existing modules (legal register = 6.1.3 / 9.1.2,
+# monitoring, live sensors, complaints, CAPA, documents, training).
+# - 4.1-4.3 context issues, interested parties and their needs, scope       /api/ems/context, /api/ems/settings
+# - 6.1.2 aspects and impacts: severity x likelihood, significant if score >= the company threshold OR tied to a legal
+#   requirement; controls, lifecycle stage, normal / abnormal / emergency    /api/ems/aspects
+# - 6.2 objectives with targets, progress and actions                         /api/ems/objectives[/<id>/actions]
+# - 9.2 internal audits on a clause checklist (plain questions); minor / major findings raise CAPA   /api/ems/audits
+# - 9.3 management review: the required inputs gathered automatically; decisions can raise CAPA     /api/ems/reviews
+# - Readiness: a status per clause with the evidence behind it               /api/ems/overview
+#   (a self-check for the company, not a certification).
+# Read: any company member. Change: supervisors and administrators (_rc_staff). Tables: sql/2026-12-26_iso14001.sql.
+
+EMS_KINDS = {'internal_issue': 'Internal issue', 'external_issue': 'External issue', 'interested_party': 'Interested party'}
+EMS_CONDITIONS = {'normal': 'Normal operation', 'abnormal': 'Abnormal (start-up, shut-down, maintenance)', 'emergency': 'Emergency'}
+EMS_STAGES = {'raw_materials': 'Raw materials and purchasing', 'design': 'Design', 'production': 'Production / operation', 'transport': 'Transport and delivery',
+              'use': 'Use of the product or service', 'end_of_life': 'End of life and disposal', 'na': 'Not relevant'}
+EMS_RESULTS = {'conform': 'Conforms', 'ofi': 'Opportunity to improve', 'minor': 'Minor nonconformity', 'major': 'Major nonconformity', 'na': 'Not applicable'}
+# Plain questions per clause (written for this tool; not the text of the standard)
+EMS_CHECKLIST = [
+    ('4.1', 'Have the internal and external issues that affect the environmental results been written down and reviewed?'),
+    ('4.2', 'Are the interested parties, their needs and which needs became obligations written down?'),
+    ('4.3', 'Is the scope of the system written down, including sites, activities and any exclusions?'),
+    ('5.1', 'Does top management show it leads the system (resources, reviews, accountability)?'),
+    ('5.2', 'Is there an approved environmental policy that commits to protection, compliance and improvement, and is it communicated?'),
+    ('5.3', 'Are roles and responsibilities for the system given and known?'),
+    ('6.1.1', 'Are risks and opportunities linked to issues, needs, aspects and obligations identified?'),
+    ('6.1.2', 'Are the activities\' environmental aspects and impacts listed, with significance decided by set criteria?'),
+    ('6.1.3', 'Are the compliance obligations known, accessible and linked to the aspects?'),
+    ('6.1.4', 'Are actions planned for significant aspects, obligations and risks?'),
+    ('6.2', 'Are there measurable objectives with plans, owners, resources and dates?'),
+    ('7.1-7.3', 'Do people have the resources, competence and awareness they need (training records, induction)?'),
+    ('7.4', 'Is internal and external communication planned, including how complaints are handled?'),
+    ('7.5', 'Is documented information controlled (approval, versions, access, retention)?'),
+    ('8.1', 'Are operational controls in place for significant aspects, including contractors and purchasing?'),
+    ('8.2', 'Are environmental emergencies planned for, tested and the plans updated after tests?'),
+    ('9.1.1', 'Is what needs measuring defined, measured with suitable methods and the results evaluated?'),
+    ('9.1.2', 'Is compliance with obligations evaluated on a schedule, with the evidence kept?'),
+    ('9.2', 'Is there an internal audit programme, carried out by objective auditors, with results reported?'),
+    ('9.3', 'Does top management review the system on a schedule, covering all the required inputs?'),
+    ('10.2', 'Are nonconformities corrected, their causes found and the actions checked for effect?'),
+    ('10.3', 'Is there evidence of continual improvement of environmental performance?'),
+]
+
+
+class EmsSettings(db.Model):
+    __tablename__ = 'ems_settings'
+    __table_args__ = {'extend_existing': True}
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), primary_key=True)
+    scope_text = db.Column(db.Text)
+    exclusions = db.Column(db.Text)
+    policy_title = db.Column(db.String(200))
+    policy_approved_on = db.Column(db.Date)
+    threshold = db.Column(db.Integer, nullable=False, default=12)
+    updated_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class EmsContext(db.Model):
+    __tablename__ = 'ems_context'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    kind = db.Column(db.String(20), nullable=False)
+    title = db.Column(db.String(200), nullable=False)
+    detail = db.Column(db.Text)
+    needs = db.Column(db.Text)
+    is_obligation = db.Column(db.Boolean, nullable=False, default=False)
+    risk_or_opportunity = db.Column(db.Text)
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    reviewed_on = db.Column(db.Date)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class EmsAspect(db.Model):
+    __tablename__ = 'ems_aspects'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    site = db.Column(db.String(160))
+    activity = db.Column(db.String(200), nullable=False)
+    aspect = db.Column(db.String(200), nullable=False)
+    impact = db.Column(db.String(300), nullable=False)
+    condition = db.Column(db.String(12), nullable=False, default='normal')
+    stage = db.Column(db.String(16), nullable=False, default='production')
+    severity = db.Column(db.Integer, nullable=False, default=3)
+    likelihood = db.Column(db.Integer, nullable=False, default=3)
+    legal = db.Column(db.Boolean, nullable=False, default=False)
+    concern = db.Column(db.Boolean, nullable=False, default=False)
+    score = db.Column(db.Integer, nullable=False, default=9)
+    significant = db.Column(db.Boolean, nullable=False, default=False)
+    controls = db.Column(db.Text)
+    legal_ids = db.Column(db.Text)
+    owner_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    reviewed_on = db.Column(db.Date)
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class EmsObjective(db.Model):
+    __tablename__ = 'ems_objectives'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    title = db.Column(db.String(200), nullable=False)
+    aspect_ids = db.Column(db.Text)
+    metric = db.Column(db.String(120), nullable=False)
+    unit = db.Column(db.String(30))
+    baseline = db.Column(db.Float)
+    target = db.Column(db.Float, nullable=False)
+    current = db.Column(db.Float)
+    target_date = db.Column(db.Date, nullable=False)
+    owner_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    status = db.Column(db.String(12), nullable=False, default='open')
+    history = db.Column(db.Text, nullable=False, default='[]')
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class EmsObjectiveAction(db.Model):
+    __tablename__ = 'ems_objective_actions'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    objective_id = db.Column(db.Integer, db.ForeignKey('ems_objectives.id', ondelete='CASCADE'), nullable=False, index=True)
+    company_id = db.Column(db.Integer, nullable=False)
+    text = db.Column(db.String(300), nullable=False)
+    owner_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    due_date = db.Column(db.Date)
+    done_at = db.Column(db.DateTime)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class EmsAudit(db.Model):
+    __tablename__ = 'ems_audits'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    title = db.Column(db.String(200), nullable=False)
+    scope = db.Column(db.Text)
+    auditor = db.Column(db.String(120))
+    planned_on = db.Column(db.Date)
+    done_on = db.Column(db.Date)
+    status = db.Column(db.String(10), nullable=False, default='planned')
+    checklist = db.Column(db.Text, nullable=False, default='[]')
+    summary = db.Column(db.Text)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class EmsReview(db.Model):
+    __tablename__ = 'ems_reviews'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    held_on = db.Column(db.Date, nullable=False)
+    attendees = db.Column(db.Text)
+    inputs = db.Column(db.Text, nullable=False, default='{}')
+    notes = db.Column(db.Text)
+    decisions = db.Column(db.Text, nullable=False, default='[]')
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _ems_user():
+    u = request.user
+    deny = _in_company_403(u)
+    return u, deny
+
+
+def _ems_staff_403(u):
+    if not _rc_staff(u):
+        return jsonify({'success': False, 'error': 'Only supervisors and administrators can change the environmental management system.'}), 403
+    return None
+
+
+def _ems_settings(cid, create=False):
+    s = db.session.get(EmsSettings, cid)
+    if s is None and create:
+        s = EmsSettings(company_id=cid)
+        db.session.add(s)
+    return s
+
+
+def _ems_int(v, lo, hi, label):
+    try:
+        x = int(v)
+    except (TypeError, ValueError):
+        raise ValueError(f'{label} must be a whole number from {lo} to {hi}.')
+    if not lo <= x <= hi:
+        raise ValueError(f'{label} must be from {lo} to {hi}.')
+    return x
+
+
+def _ems_num(v, label):
+    if v in (None, ''):
+        return None
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        raise ValueError(f'{label} must be a number.')
+
+
+def _ems_score(a, threshold):
+    a.score = a.severity * a.likelihood
+    a.significant = bool(a.score >= threshold or a.legal)
+
+
+def _ems_ids(v):
+    if not isinstance(v, list):
+        return []
+    out = []
+    for x in v[:50]:
+        try:
+            out.append(int(x))
+        except (TypeError, ValueError):
+            pass
+    return out
+
+
+def _ems_owner(cid, uid):
+    if uid in (None, ''):
+        return None
+    u = _in_user_in_company(cid, uid)          # returns the user id (or None)
+    if not u:
+        raise ValueError('The owner must be someone in your company.')
+    return u if isinstance(u, int) else u.id
+
+
+def _ems_name(uid):
+    if not uid:
+        return None
+    u = db.session.get(User, uid)
+    return (u.name or u.email) if u else None
+
+
+# ── settings ───────────────────────────────────────────────────────────────────────────────────────────────
+
+@app.route('/api/ems/settings', methods=['GET', 'PUT'])
+@jwt_required
+def ems_settings_route():
+    u, deny = _ems_user()
+    if deny:
+        return deny
+    s = _ems_settings(u.company_id)
+    if request.method == 'PUT':
+        d2 = _ems_staff_403(u)
+        if d2:
+            return d2
+        b = _in_body()
+        s = _ems_settings(u.company_id, create=True)
+        try:
+            if 'threshold' in b:
+                s.threshold = _ems_int(b.get('threshold'), 2, 25, 'The significance threshold')
+            if 'policy_approved_on' in b:
+                s.policy_approved_on = _gx_date(b.get('policy_approved_on'), 'policy approval date')
+        except ValueError as e:
+            db.session.rollback()
+            return jsonify({'success': False, 'error': str(e)}), 400
+        for k, n in (('scope_text', 4000), ('exclusions', 2000), ('policy_title', 200)):
+            if k in b:
+                setattr(s, k, _rc_text(b.get(k), n) or None)
+        s.updated_by, s.updated_at = u.id, datetime.utcnow()
+        for a in EmsAspect.query.filter_by(company_id=u.company_id).all():
+            _ems_score(a, s.threshold)
+        db.session.commit()
+    return jsonify({'success': True, 'data': {'scope_text': s.scope_text if s else None, 'exclusions': s.exclusions if s else None,
+                                              'policy_title': s.policy_title if s else None,
+                                              'policy_approved_on': s.policy_approved_on.isoformat() if s and s.policy_approved_on else None,
+                                              'threshold': s.threshold if s else 12}, 'can_edit': bool(_rc_staff(u))}), 200
+
+
+# ── context & interested parties (4.1, 4.2) ────────────────────────────────────────────────────────────────
+
+def _ems_ctx_dict(c):
+    return {'id': c.id, 'kind': c.kind, 'title': c.title, 'detail': c.detail, 'needs': c.needs, 'is_obligation': bool(c.is_obligation),
+            'risk_or_opportunity': c.risk_or_opportunity, 'active': bool(c.active), 'reviewed_on': c.reviewed_on.isoformat() if c.reviewed_on else None}
+
+
+def _ems_ctx_apply(c, b):
+    if 'kind' in b or c.id is None:
+        if b.get('kind') not in EMS_KINDS:
+            raise ValueError('Choose internal issue, external issue or interested party.')
+        c.kind = b['kind']
+    if 'title' in b or c.id is None:
+        t = _rc_text(b.get('title'), 200)
+        if not t:
+            raise ValueError('Give it a title.')
+        c.title = t
+    for k, n in (('detail', 4000), ('needs', 4000), ('risk_or_opportunity', 2000)):
+        if k in b:
+            setattr(c, k, _rc_text(b.get(k), n) or None)
+    if 'is_obligation' in b:
+        c.is_obligation = bool(b['is_obligation'])
+    if 'active' in b:
+        c.active = bool(b['active'])
+    c.reviewed_on = datetime.utcnow().date()
+
+
+@app.route('/api/ems/context', methods=['GET', 'POST'])
+@jwt_required
+def ems_context_route():
+    u, deny = _ems_user()
+    if deny:
+        return deny
+    if request.method == 'GET':
+        rows = EmsContext.query.filter_by(company_id=u.company_id).order_by(EmsContext.kind, EmsContext.title).all()
+        return jsonify({'success': True, 'data': [_ems_ctx_dict(c) for c in rows], 'kinds': EMS_KINDS}), 200
+    d2 = _ems_staff_403(u)
+    if d2:
+        return d2
+    c = EmsContext(company_id=u.company_id, created_by=u.id)
+    try:
+        _ems_ctx_apply(c, _in_body())
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    db.session.add(c)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _ems_ctx_dict(c)}), 201
+
+
+@app.route('/api/ems/context/<int:cid_>', methods=['PUT', 'DELETE'])
+@jwt_required
+def ems_context_one_route(cid_):
+    u, deny = _ems_user()
+    if deny:
+        return deny
+    d2 = _ems_staff_403(u)
+    if d2:
+        return d2
+    c = EmsContext.query.filter_by(id=cid_, company_id=u.company_id).first()
+    if not c:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    if request.method == 'DELETE':
+        db.session.delete(c)
+        db.session.commit()
+        return jsonify({'success': True}), 200
+    try:
+        _ems_ctx_apply(c, _in_body())
+    except ValueError as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 400
+    c.updated_at = datetime.utcnow()
+    db.session.commit()
+    return jsonify({'success': True, 'data': _ems_ctx_dict(c)}), 200
+
+
+# ── aspects and impacts (6.1.2) ────────────────────────────────────────────────────────────────────────────
+
+def _ems_aspect_dict(a):
+    return {'id': a.id, 'site': a.site, 'activity': a.activity, 'aspect': a.aspect, 'impact': a.impact, 'condition': a.condition, 'stage': a.stage,
+            'severity': a.severity, 'likelihood': a.likelihood, 'legal': bool(a.legal), 'concern': bool(a.concern), 'score': a.score,
+            'significant': bool(a.significant), 'controls': a.controls, 'legal_ids': json.loads(a.legal_ids or '[]'), 'owner_id': a.owner_id,
+            'owner': _ems_name(a.owner_id), 'reviewed_on': a.reviewed_on.isoformat() if a.reviewed_on else None, 'active': bool(a.active)}
+
+
+def _ems_aspect_apply(a, b, cid, threshold):
+    for k, n, need in (('activity', 200, True), ('aspect', 200, True), ('impact', 300, True), ('site', 160, False), ('controls', 4000, False)):
+        if k in b or (need and a.id is None):
+            v = _rc_text(b.get(k), n)
+            if need and not v:
+                raise ValueError({'activity': 'Say which activity, product or service.', 'aspect': 'Name the aspect (e.g. "diesel use", "waste oil").',
+                                  'impact': 'Describe the impact on the environment.'}[k])
+            setattr(a, k, v or None)
+    if 'condition' in b:
+        if b['condition'] not in EMS_CONDITIONS:
+            raise ValueError('Unknown condition.')
+        a.condition = b['condition']
+    if 'stage' in b:
+        if b['stage'] not in EMS_STAGES:
+            raise ValueError('Unknown life-cycle stage.')
+        a.stage = b['stage']
+    if 'severity' in b or a.id is None:
+        a.severity = _ems_int(b.get('severity', a.severity or 3), 1, 5, 'Severity')
+    if 'likelihood' in b or a.id is None:
+        a.likelihood = _ems_int(b.get('likelihood', a.likelihood or 3), 1, 5, 'Likelihood')
+    for k in ('legal', 'concern', 'active'):
+        if k in b:
+            setattr(a, k, bool(b[k]))
+    if 'legal_ids' in b:
+        ids = _ems_ids(b.get('legal_ids'))
+        ok = {o.id for o in LegalObligation.query.filter(LegalObligation.company_id == cid, LegalObligation.id.in_(ids)).all()} if ids else set()
+        a.legal_ids = json.dumps(sorted(ok))
+        if ok:
+            a.legal = True
+    if 'owner_id' in b:
+        a.owner_id = _ems_owner(cid, b.get('owner_id'))
+    a.reviewed_on = datetime.utcnow().date()
+    _ems_score(a, threshold)
+
+
+@app.route('/api/ems/aspects', methods=['GET', 'POST'])
+@jwt_required
+def ems_aspects_route():
+    u, deny = _ems_user()
+    if deny:
+        return deny
+    s = _ems_settings(u.company_id)
+    thr = s.threshold if s else 12
+    if request.method == 'GET':
+        rows = EmsAspect.query.filter_by(company_id=u.company_id).order_by(EmsAspect.significant.desc(), EmsAspect.score.desc(), EmsAspect.id).all()
+        legal = [{'id': o.id, 'title': o.title, 'reference': o.reference} for o in LegalObligation.query.filter_by(company_id=u.company_id).order_by(LegalObligation.title).all()]
+        return jsonify({'success': True, 'data': [_ems_aspect_dict(a) for a in rows], 'threshold': thr, 'conditions': EMS_CONDITIONS, 'stages': EMS_STAGES,
+                        'legal': legal, 'people': _gx_people(u.company_id), 'can_edit': bool(_rc_staff(u))}), 200
+    d2 = _ems_staff_403(u)
+    if d2:
+        return d2
+    a = EmsAspect(company_id=u.company_id, created_by=u.id)
+    try:
+        _ems_aspect_apply(a, _in_body(), u.company_id, thr)
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    db.session.add(a)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _ems_aspect_dict(a)}), 201
+
+
+@app.route('/api/ems/aspects/<int:aid>', methods=['PUT', 'DELETE'])
+@jwt_required
+def ems_aspect_route(aid):
+    u, deny = _ems_user()
+    if deny:
+        return deny
+    d2 = _ems_staff_403(u)
+    if d2:
+        return d2
+    a = EmsAspect.query.filter_by(id=aid, company_id=u.company_id).first()
+    if not a:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    if request.method == 'DELETE':
+        db.session.delete(a)
+        db.session.commit()
+        return jsonify({'success': True}), 200
+    s = _ems_settings(u.company_id)
+    try:
+        _ems_aspect_apply(a, _in_body(), u.company_id, s.threshold if s else 12)
+    except ValueError as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 400
+    a.updated_at = datetime.utcnow()
+    db.session.commit()
+    return jsonify({'success': True, 'data': _ems_aspect_dict(a)}), 200
+
+
+# ── objectives (6.2) ───────────────────────────────────────────────────────────────────────────────────────
+
+def _ems_obj_status(o, today=None):
+    today = today or datetime.utcnow().date()
+    if o.current is not None and o.target is not None:
+        up = o.baseline is None or o.target >= o.baseline
+        hit = o.current >= o.target if up else o.current <= o.target
+        if hit:
+            return 'achieved'
+    if o.target_date and o.target_date < today:
+        return 'missed'
+    if o.baseline is not None and o.current is not None and o.target != o.baseline and o.created_at:
+        total = (o.target_date - o.created_at.date()).days or 1
+        gone = max(0, min(1, (today - o.created_at.date()).days / total))
+        done = (o.current - o.baseline) / (o.target - o.baseline)
+        return 'at_risk' if done + 0.1 < gone else 'on_track'
+    return 'open'
+
+
+def _ems_obj_dict(o, actions=None):
+    acts = actions if actions is not None else EmsObjectiveAction.query.filter_by(objective_id=o.id).order_by(EmsObjectiveAction.id).all()
+    pct = None
+    if o.baseline is not None and o.current is not None and o.target != o.baseline:
+        pct = round(max(0, min(100, 100 * (o.current - o.baseline) / (o.target - o.baseline))), 1)
+    return {'id': o.id, 'title': o.title, 'aspect_ids': json.loads(o.aspect_ids or '[]'), 'metric': o.metric, 'unit': o.unit, 'baseline': o.baseline,
+            'target': o.target, 'current': o.current, 'target_date': o.target_date.isoformat(), 'owner_id': o.owner_id, 'owner': _ems_name(o.owner_id),
+            'status': _ems_obj_status(o), 'progress_pct': pct, 'history': json.loads(o.history or '[]')[-24:],
+            'actions': [{'id': x.id, 'text': x.text, 'owner': _ems_name(x.owner_id), 'due_date': x.due_date.isoformat() if x.due_date else None,
+                         'done': bool(x.done_at)} for x in acts]}
+
+
+def _ems_obj_apply(o, b, cid):
+    if 'title' in b or o.id is None:
+        t = _rc_text(b.get('title'), 200)
+        if not t:
+            raise ValueError('Give the objective a title, e.g. "Cut diesel use".')
+        o.title = t
+    if 'metric' in b or o.id is None:
+        m = _rc_text(b.get('metric'), 120)
+        if not m:
+            raise ValueError('Say how it is measured (e.g. "litres of diesel per month").')
+        o.metric = m
+    if 'unit' in b:
+        o.unit = _rc_text(b.get('unit'), 30) or None
+    if 'baseline' in b:
+        o.baseline = _ems_num(b.get('baseline'), 'Baseline')
+    if 'target' in b or o.id is None:
+        t = _ems_num(b.get('target'), 'Target')
+        if t is None:
+            raise ValueError('Give a target value.')
+        o.target = t
+    if 'target_date' in b or o.id is None:
+        d = _gx_date(b.get('target_date'), 'target date')
+        if not d:
+            raise ValueError('Give a target date.')
+        o.target_date = d
+    if 'aspect_ids' in b:
+        ids = _ems_ids(b.get('aspect_ids'))
+        ok = [a.id for a in EmsAspect.query.filter(EmsAspect.company_id == cid, EmsAspect.id.in_(ids)).all()] if ids else []
+        o.aspect_ids = json.dumps(ok)
+    if 'owner_id' in b:
+        o.owner_id = _ems_owner(cid, b.get('owner_id'))
+    if 'current' in b:
+        c = _ems_num(b.get('current'), 'Current value')
+        if c is not None and c != o.current:
+            h = json.loads(o.history or '[]')
+            h.append({'on': datetime.utcnow().date().isoformat(), 'value': c})
+            o.history = json.dumps(h[-200:])
+        o.current = c
+
+
+@app.route('/api/ems/objectives', methods=['GET', 'POST'])
+@jwt_required
+def ems_objectives_route():
+    u, deny = _ems_user()
+    if deny:
+        return deny
+    if request.method == 'GET':
+        rows = EmsObjective.query.filter_by(company_id=u.company_id).order_by(EmsObjective.target_date).all()
+        return jsonify({'success': True, 'data': [_ems_obj_dict(o) for o in rows], 'people': _gx_people(u.company_id), 'can_edit': bool(_rc_staff(u))}), 200
+    d2 = _ems_staff_403(u)
+    if d2:
+        return d2
+    o = EmsObjective(company_id=u.company_id, created_by=u.id, created_at=datetime.utcnow())
+    try:
+        _ems_obj_apply(o, _in_body(), u.company_id)
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    db.session.add(o)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _ems_obj_dict(o, [])}), 201
+
+
+@app.route('/api/ems/objectives/<int:oid>', methods=['PUT', 'DELETE'])
+@jwt_required
+def ems_objective_route(oid):
+    u, deny = _ems_user()
+    if deny:
+        return deny
+    d2 = _ems_staff_403(u)
+    if d2:
+        return d2
+    o = EmsObjective.query.filter_by(id=oid, company_id=u.company_id).first()
+    if not o:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    if request.method == 'DELETE':
+        EmsObjectiveAction.query.filter_by(objective_id=o.id).delete(synchronize_session=False)
+        db.session.delete(o)
+        db.session.commit()
+        return jsonify({'success': True}), 200
+    try:
+        _ems_obj_apply(o, _in_body(), u.company_id)
+    except ValueError as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 400
+    o.updated_at = datetime.utcnow()
+    o.status = _ems_obj_status(o)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _ems_obj_dict(o)}), 200
+
+
+@app.route('/api/ems/objectives/<int:oid>/actions', methods=['POST'])
+@jwt_required
+def ems_objective_action_route(oid):
+    u, deny = _ems_user()
+    if deny:
+        return deny
+    d2 = _ems_staff_403(u)
+    if d2:
+        return d2
+    o = EmsObjective.query.filter_by(id=oid, company_id=u.company_id).first()
+    if not o:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    b = _in_body()
+    if b.get('action_id'):
+        x = EmsObjectiveAction.query.filter_by(id=b['action_id'], objective_id=o.id).first()
+        if not x:
+            return jsonify({'success': False, 'error': 'Action not found.'}), 404
+        x.done_at = datetime.utcnow() if b.get('done') else None
+    else:
+        t = _rc_text(b.get('text'), 300)
+        if not t:
+            return jsonify({'success': False, 'error': 'Describe the action.'}), 400
+        try:
+            x = EmsObjectiveAction(objective_id=o.id, company_id=u.company_id, text=t, owner_id=_ems_owner(u.company_id, b.get('owner_id')),
+                                   due_date=_gx_date(b.get('due_date'), 'due date'))
+        except ValueError as e:
+            return jsonify({'success': False, 'error': str(e)}), 400
+        db.session.add(x)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _ems_obj_dict(o)}), 200
+
+
+# ── internal audits (9.2) ──────────────────────────────────────────────────────────────────────────────────
+
+def _ems_audit_dict(a):
+    items = json.loads(a.checklist or '[]')
+    counts = {}
+    for it in items:
+        if it.get('result'):
+            counts[it['result']] = counts.get(it['result'], 0) + 1
+    return {'id': a.id, 'title': a.title, 'scope': a.scope, 'auditor': a.auditor, 'planned_on': a.planned_on.isoformat() if a.planned_on else None,
+            'done_on': a.done_on.isoformat() if a.done_on else None, 'status': a.status, 'checklist': items, 'summary': a.summary, 'counts': counts}
+
+
+@app.route('/api/ems/audits', methods=['GET', 'POST'])
+@jwt_required
+def ems_audits_route():
+    u, deny = _ems_user()
+    if deny:
+        return deny
+    if request.method == 'GET':
+        rows = EmsAudit.query.filter_by(company_id=u.company_id).order_by(EmsAudit.id.desc()).all()
+        return jsonify({'success': True, 'data': [_ems_audit_dict(a) for a in rows], 'results': EMS_RESULTS, 'people': _gx_people(u.company_id),
+                        'can_edit': bool(_rc_staff(u))}), 200
+    d2 = _ems_staff_403(u)
+    if d2:
+        return d2
+    b = _in_body()
+    t = _rc_text(b.get('title'), 200)
+    if not t:
+        return jsonify({'success': False, 'error': 'Give the audit a title, e.g. "EMS internal audit 2027 Q1".'}), 400
+    try:
+        planned = _gx_date(b.get('planned_on'), 'planned date')
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    a = EmsAudit(company_id=u.company_id, title=t, scope=_rc_text(b.get('scope'), 2000) or None, auditor=_rc_text(b.get('auditor'), 120) or None,
+                 planned_on=planned, created_by=u.id, checklist=json.dumps([{'clause': c, 'question': q, 'result': None, 'note': '', 'capa_id': None} for c, q in EMS_CHECKLIST]))
+    db.session.add(a)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _ems_audit_dict(a)}), 201
+
+
+@app.route('/api/ems/audits/<int:aid>', methods=['PUT', 'DELETE'])
+@jwt_required
+def ems_audit_route(aid):
+    u, deny = _ems_user()
+    if deny:
+        return deny
+    d2 = _ems_staff_403(u)
+    if d2:
+        return d2
+    a = EmsAudit.query.filter_by(id=aid, company_id=u.company_id).first()
+    if not a:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    if request.method == 'DELETE':
+        if a.status == 'done':
+            return jsonify({'success': False, 'error': 'A finished audit is kept as a record.'}), 409
+        db.session.delete(a)
+        db.session.commit()
+        return jsonify({'success': True}), 200
+    if a.status == 'done':
+        return jsonify({'success': False, 'error': 'This audit is finished and kept as it is.'}), 409
+    b = _in_body()
+    items = json.loads(a.checklist or '[]')
+    by = {it['clause']: it for it in items}
+    for ch in (b.get('checklist') or [])[:60]:
+        it = by.get(str(ch.get('clause')))
+        if not it:
+            continue
+        if ch.get('result') in EMS_RESULTS or ch.get('result') is None:
+            it['result'] = ch.get('result')
+        if 'note' in ch:
+            it['note'] = _rc_text(ch.get('note'), 2000) or ''
+    for k, n in (('scope', 2000), ('auditor', 120), ('summary', 4000)):
+        if k in b:
+            setattr(a, k, _rc_text(b.get(k), n) or None)
+    if b.get('finish'):
+        missing = [it['clause'] for it in items if not it.get('result')]
+        if missing:
+            return jsonify({'success': False, 'error': f"Answer every clause first: {', '.join(missing[:8])}{'...' if len(missing) > 8 else ''}."}), 400
+        bad = [it for it in items if it['result'] in ('minor', 'major') and not it.get('note')]
+        if bad:
+            return jsonify({'success': False, 'error': f"Describe the finding for clause {bad[0]['clause']} (what was seen and where)."}), 400
+        try:
+            for it in items:
+                if it['result'] in ('minor', 'major') and not it.get('capa_id'):
+                    ca = _gx_capa(u, b, f"EMS audit {it['clause']}: {EMS_RESULTS[it['result']].lower()}"[:255], 'audit', a.id,
+                                  f"{a.title}, clause {it['clause']}: {it['note']}", 'critical' if it['result'] == 'major' else 'high')
+                    it['capa_id'] = ca.id
+        except ValueError as e:
+            db.session.rollback()
+            return jsonify({'success': False, 'error': str(e)}), 400
+        a.status, a.done_on = 'done', datetime.utcnow().date()
+    a.checklist = json.dumps(items)
+    a.updated_at = datetime.utcnow()
+    db.session.commit()
+    return jsonify({'success': True, 'data': _ems_audit_dict(a)}), 200
+
+
+# ── management review (9.3) ────────────────────────────────────────────────────────────────────────────────
+
+def _ems_count(sql, params):
+    try:
+        return db.session.execute(_au_text(sql), params).scalar() or 0
+    except Exception:
+        db.session.rollback()
+        return None
+
+
+def _ems_inputs(cid, since):
+    """The inputs a management review must consider, gathered from the records."""
+    today = datetime.utcnow().date()
+    p = {'c': cid, 's': since}
+    prev = EmsReview.query.filter_by(company_id=cid).order_by(EmsReview.held_on.desc()).first()
+    prev_actions = []
+    if prev:
+        for d in json.loads(prev.decisions or '[]'):
+            st = None
+            if d.get('capa_id'):
+                ca = db.session.get(_TbtCAPA, d['capa_id'])
+                st = getattr(ca, 'status', None) if ca else None
+            prev_actions.append({'text': d.get('text'), 'capa_id': d.get('capa_id'), 'status': st})
+    legal = LegalObligation.query.filter_by(company_id=cid).all()
+    asp = EmsAspect.query.filter_by(company_id=cid, active=True).all()
+    objs = EmsObjective.query.filter_by(company_id=cid).all()
+    audits = EmsAudit.query.filter(EmsAudit.company_id == cid, EmsAudit.status == 'done', EmsAudit.done_on >= since).all()
+    findings = {}
+    for au in audits:
+        for it in json.loads(au.checklist or '[]'):
+            if it.get('result') in ('minor', 'major', 'ofi'):
+                findings[it['result']] = findings.get(it['result'], 0) + 1
+    ctx_changed = EmsContext.query.filter(EmsContext.company_id == cid, EmsContext.updated_at >= datetime.combine(since, datetime.min.time())).count()
+    return {
+        'since': since.isoformat(),
+        'previous_actions': prev_actions,
+        'context_changes': ctx_changed,
+        'significant_aspects': sum(1 for a in asp if a.significant), 'aspects': len(asp),
+        'compliance': {'total': len(legal), 'compliant': sum(1 for o in legal if o.status == 'compliant'),
+                       'partial': sum(1 for o in legal if o.status == 'partial'), 'non_compliant': sum(1 for o in legal if o.status == 'non_compliant'),
+                       'not_assessed': sum(1 for o in legal if o.status == 'not_assessed'),
+                       'overdue': sum(1 for o in legal if o.next_due and o.next_due < today)},
+        'objectives': [{'title': o.title, 'status': _ems_obj_status(o), 'current': o.current, 'target': o.target, 'unit': o.unit} for o in objs],
+        'audits': {'done': len(audits), 'findings': findings},
+        'open_capa': _ems_count("SELECT COUNT(*) FROM corrective_actions WHERE company_id = :c AND LOWER(COALESCE(status, '')) NOT IN ('closed', 'verified', 'done', 'completed', 'cancelled')", p),
+        'overdue_capa': _ems_count("SELECT COUNT(*) FROM corrective_actions WHERE company_id = :c AND due_date < :t AND LOWER(COALESCE(status, '')) NOT IN ('closed', 'verified', 'done', 'completed', 'cancelled')", {**p, 't': today}),
+        'exceedances': _ems_count('SELECT COUNT(*) FROM env_exceedances WHERE company_id = :c AND at >= :s', p),
+        'complaints': _ems_count('SELECT COUNT(*) FROM env_complaints WHERE company_id = :c AND created_at >= :s', p),
+        'env_incidents': _ems_count('SELECT COUNT(*) FROM environmental_incidents WHERE company_id = :c AND created_at >= :s', p),
+    }
+
+
+@app.route('/api/ems/reviews/inputs', methods=['GET'])
+@jwt_required
+def ems_review_inputs_route():
+    u, deny = _ems_user()
+    if deny:
+        return deny
+    prev = EmsReview.query.filter_by(company_id=u.company_id).order_by(EmsReview.held_on.desc()).first()
+    since = prev.held_on if prev else (datetime.utcnow().date() - timedelta(days=365))
+    return jsonify({'success': True, 'data': _ems_inputs(u.company_id, since)}), 200
+
+
+@app.route('/api/ems/reviews', methods=['GET', 'POST'])
+@jwt_required
+def ems_reviews_route():
+    u, deny = _ems_user()
+    if deny:
+        return deny
+    if request.method == 'GET':
+        rows = EmsReview.query.filter_by(company_id=u.company_id).order_by(EmsReview.held_on.desc()).all()
+        return jsonify({'success': True, 'data': [{'id': r.id, 'held_on': r.held_on.isoformat(), 'attendees': r.attendees, 'notes': r.notes,
+                                                   'inputs': json.loads(r.inputs or '{}'), 'decisions': json.loads(r.decisions or '[]')} for r in rows],
+                        'people': _gx_people(u.company_id), 'can_edit': bool(_rc_staff(u))}), 200
+    d2 = _ems_staff_403(u)
+    if d2:
+        return d2
+    b = _in_body()
+    try:
+        held = _gx_date(b.get('held_on'), 'meeting date') or datetime.utcnow().date()
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    att = _rc_text(b.get('attendees'), 1000)
+    if not att:
+        return jsonify({'success': False, 'error': 'Write who attended (top management must take part).'}), 400
+    prev = EmsReview.query.filter_by(company_id=u.company_id).order_by(EmsReview.held_on.desc()).first()
+    since = prev.held_on if prev else (held - timedelta(days=365))
+    decisions = []
+    try:
+        for d in (b.get('decisions') or [])[:40]:
+            t = _rc_text(d.get('text'), 500)
+            if not t:
+                continue
+            item = {'text': t, 'capa_id': None}
+            if d.get('raise_action'):
+                ca = _gx_capa(u, d, f'Management review: {t}'[:255], 'management_review', None, t, 'high')
+                item['capa_id'] = ca.id
+            decisions.append(item)
+    except ValueError as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 400
+    r = EmsReview(company_id=u.company_id, held_on=held, attendees=att, notes=_rc_text(b.get('notes'), 8000) or None,
+                  inputs=json.dumps(_ems_inputs(u.company_id, since)), decisions=json.dumps(decisions), created_by=u.id)
+    db.session.add(r)
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'id': r.id, 'held_on': r.held_on.isoformat(), 'decisions': decisions}}), 201
+
+
+# ── readiness by clause ────────────────────────────────────────────────────────────────────────────────────
+
+@app.route('/api/ems/overview', methods=['GET'])
+@jwt_required
+def ems_overview_route():
+    u, deny = _ems_user()
+    if deny:
+        return deny
+    cid = u.company_id
+    today = datetime.utcnow().date()
+    year_ago = today - timedelta(days=365)
+    s = _ems_settings(cid)
+    ctx = EmsContext.query.filter_by(company_id=cid, active=True).all()
+    asp = EmsAspect.query.filter_by(company_id=cid, active=True).all()
+    sig = [a for a in asp if a.significant]
+    objs = EmsObjective.query.filter_by(company_id=cid).all()
+    legal = LegalObligation.query.filter_by(company_id=cid).all()
+    env_legal = [o for o in legal if o.category in ('environment', 'chemicals')]
+    last_audit = EmsAudit.query.filter_by(company_id=cid, status='done').order_by(EmsAudit.done_on.desc()).first()
+    last_review = EmsReview.query.filter_by(company_id=cid).order_by(EmsReview.held_on.desc()).first()
+    p = {'c': cid, 's': today - timedelta(days=90), 't': today}
+    mon = _ems_count('SELECT COUNT(*) FROM env_mon_results WHERE company_id = :c AND created_at >= :s', p)
+    trn = _ems_count('SELECT COUNT(*) FROM training_records WHERE company_id = :c', p)
+    docs = _ems_count('SELECT COUNT(*) FROM documents WHERE company_id = :c', p)
+    capa_late = _ems_count("SELECT COUNT(*) FROM corrective_actions WHERE company_id = :c AND due_date < :t AND LOWER(COALESCE(status, '')) NOT IN ('closed', 'verified', 'done', 'completed', 'cancelled')", p)
+    comp = _ems_count('SELECT COUNT(*) FROM env_complaints WHERE company_id = :c', p)
+
+    def pl(n, one, many=None):
+        return f'{n} {one if n == 1 else (many or one + "s")}'
+
+    def row(clause, title, state, text, link):
+        return {'clause': clause, 'title': title, 'state': state, 'evidence': text, 'link': link}
+    rows = [
+        row('4.1', 'Context of the organisation', 'ok' if any(c.kind == 'internal_issue' for c in ctx) and any(c.kind == 'external_issue' for c in ctx) else ('attention' if ctx else 'missing'),
+            f"{sum(1 for c in ctx if c.kind == 'internal_issue')} internal and {pl(sum(1 for c in ctx if c.kind == 'external_issue'), 'external issue')}", 'context'),
+        row('4.2', 'Interested parties', 'ok' if any(c.kind == 'interested_party' for c in ctx) else 'missing', f"{pl(sum(1 for c in ctx if c.kind == 'interested_party'), 'interested party', 'interested parties')}, {pl(sum(1 for c in ctx if c.is_obligation), 'need adopted as an obligation', 'needs adopted as obligations')}", 'context'),
+        row('4.3', 'Scope', 'ok' if s and s.scope_text else 'missing', 'Scope written down' if s and s.scope_text else 'No scope yet', 'scope'),
+        row('5.2', 'Environmental policy', 'ok' if s and s.policy_title and s.policy_approved_on and s.policy_approved_on >= today - timedelta(days=3 * 365) else ('attention' if s and s.policy_title else 'missing'),
+            (f"{s.policy_title}, approved {s.policy_approved_on.isoformat()}" if s and s.policy_title and s.policy_approved_on else 'Record the approved policy (keep the document in Document control)'), 'scope'),
+        row('6.1.2', 'Environmental aspects', ('attention' if any(not a.reviewed_on or a.reviewed_on < year_ago for a in asp) else 'ok') if asp else 'missing',
+            f'{pl(len(asp), "aspect")}, {len(sig)} significant', 'aspects'),
+        row('6.1.3', 'Compliance obligations', 'ok' if env_legal else ('attention' if legal else 'missing'), f'{pl(len(env_legal), "environmental obligation")} in the legal register', '/legal-register'),
+        row('6.1.4', 'Planning action', ('ok' if all(a.controls for a in sig) else 'attention') if sig else ('missing' if not asp else 'ok'),
+            f"{sum(1 for a in sig if a.controls)} of {len(sig)} significant aspects have controls", 'aspects'),
+        row('6.2', 'Objectives and planning', ('attention' if any(_ems_obj_status(o) in ('at_risk', 'missed') for o in objs) else 'ok') if objs else 'missing',
+            f"{pl(len(objs), 'objective')}, {sum(1 for o in objs if _ems_obj_status(o) == 'achieved')} achieved, {sum(1 for o in objs if _ems_obj_status(o) in ('at_risk', 'missed'))} at risk or missed", 'objectives'),
+        row('7.2', 'Competence and awareness', 'ok' if trn else 'manual', f'{pl(trn, "training record")}' if trn else 'Record training in the competence matrix', '/competence'),
+        row('7.4', 'Communication and complaints', 'ok' if comp is not None else 'manual', f'{pl(comp or 0, "environmental complaint")} logged', '/environmental-management'),
+        row('7.5', 'Documented information', 'ok' if docs else 'manual', f'{pl(docs, "controlled document")}' if docs else 'Keep procedures in Document control', '/documents'),
+        row('8.1', 'Operational control', ('ok' if all(a.controls for a in sig) else 'attention') if sig else 'manual', 'Controls recorded on each significant aspect; permits and inspections in their modules', 'aspects'),
+        row('8.2', 'Emergency preparedness', 'manual', 'Check the emergency plans and drills cover spills and releases', '/emergency-plans'),
+        row('9.1.1', 'Monitoring and measurement', 'ok' if mon else 'manual', f'{pl(mon, "monitoring result")} in the last 90 days' if mon else 'No monitoring results in the last 90 days', '/environmental-management'),
+        row('9.1.2', 'Evaluation of compliance', ('attention' if any((o.next_due and o.next_due < today) or o.status == 'not_assessed' for o in env_legal) else 'ok') if env_legal else 'missing',
+            f"{sum(1 for o in env_legal if o.next_due and o.next_due < today)} evaluations overdue, {sum(1 for o in env_legal if o.status == 'not_assessed')} never assessed", '/legal-register'),
+        row('9.2', 'Internal audit', ('ok' if last_audit.done_on >= year_ago else 'attention') if last_audit else 'missing',
+            f'Last internal audit {last_audit.done_on.isoformat()}' if last_audit else 'No internal audit yet', 'audits'),
+        row('9.3', 'Management review', ('ok' if last_review.held_on >= year_ago else 'attention') if last_review else 'missing',
+            f'Last review {last_review.held_on.isoformat()}' if last_review else 'No management review yet', 'reviews'),
+        row('10.2', 'Nonconformity and corrective action', ('attention' if capa_late else 'ok') if capa_late is not None else 'manual', f'{pl(capa_late or 0, "corrective action")} overdue', '/capa'),
+    ]
+    score = sum(1 for r in rows if r['state'] == 'ok')
+    return jsonify({'success': True, 'clauses': rows, 'ok': score, 'total': len(rows),
+                    'note': 'A self-check of your records against the ISO 14001 clauses. It is not an audit or a certification.'}), 200
+
+
+# ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════
+# AVIATION SAFETY MANAGEMENT SYSTEM (2026-12-26; keyword research: "aviation safety management system", "SMS aviation")
+# Built on the ICAO SMS framework (4 components, 12 elements) and reusing the platform: CAPA, training, documents,
+# toolbox talks, anonymous Workplace Voice. New here:
+# - Occurrence and hazard reports with common-taxonomy categories (RE, RI, LOC-I, BIRD, GCOL, RAMP...), flight phase,
+#   classification (accident / serious incident / incident / occurrence / hazard), mandatory report to the authority,
+#   confidential reports (reporter shown only to the safety manager and admins) and anonymous ones (no reporter kept).
+# - Hazard register with the ICAO 5 x 5 matrix (probability 1-5 x severity A-E -> "4B"; intolerable / tolerable /
+#   acceptable), mitigations and residual risk; reports link to hazards; investigation actions go to CAPA.
+# - Safety performance indicators: monthly rate (count / exposure x per), target, alert levels at the baseline mean
+#   + 1, 2 and 3 standard deviations; counts can come from the reports automatically.
+# - SMS settings (accountable executive, safety manager, manual, policy, ERP) and a readiness view per ICAO element.
+# Routes /api/aviation/sms/*. Read: company members; change: supervisors / admins (_rc_staff). Reporting: everyone.
+# Tables: sql/2026-12-26_aviation_sms.sql.
+import statistics as _av_st
+from datetime import date as _av_date
+
+AV_SEVERITY = {'A': 'Catastrophic', 'B': 'Hazardous', 'C': 'Major', 'D': 'Minor', 'E': 'Negligible'}
+AV_PROB = {5: 'Frequent', 4: 'Occasional', 3: 'Remote', 2: 'Improbable', 1: 'Extremely improbable'}
+AV_INTOLERABLE = {'5A', '5B', '5C', '4A', '4B', '3A'}
+AV_ACCEPTABLE = {'3E', '2D', '2E', '1B', '1C', '1D', '1E'}
+AV_CATEGORIES = {
+    'ARC': 'Abnormal runway contact', 'ADRM': 'Aerodrome', 'ATM': 'ATM / CNS', 'BIRD': 'Birdstrike', 'CABIN': 'Cabin safety events',
+    'CFIT': 'Controlled flight into or toward terrain', 'F-NI': 'Fire / smoke (non-impact)', 'FUEL': 'Fuel related', 'GCOL': 'Ground collision',
+    'ICE': 'Icing', 'LOC-G': 'Loss of control on ground', 'LOC-I': 'Loss of control in flight', 'MAC': 'Airprox / near mid-air collision',
+    'MED': 'Medical', 'RAMP': 'Ground handling', 'RE': 'Runway excursion', 'RI': 'Runway incursion', 'SCF-NP': 'System / component failure (non-powerplant)',
+    'SCF-PP': 'Powerplant failure or malfunction', 'SEC': 'Security related', 'TURB': 'Turbulence encounter', 'WILD': 'Collision with wildlife',
+    'WSTRW': 'Wind shear or thunderstorm', 'FOD': 'Foreign object debris', 'MAINT': 'Maintenance error', 'OTHR': 'Other', 'UNK': 'Unknown',
+}
+AV_PHASES = {'standing': 'Standing / parked', 'pushback': 'Pushback / towing', 'taxi': 'Taxi', 'takeoff': 'Take-off', 'climb': 'Initial climb',
+             'enroute': 'En route', 'approach': 'Approach', 'landing': 'Landing', 'maintenance': 'Maintenance (ground)', 'other': 'Other / not relevant'}
+AV_CLASSES = {'accident': 'Accident', 'serious_incident': 'Serious incident', 'incident': 'Incident', 'occurrence': 'Occurrence', 'hazard': 'Hazard (no event)'}
+AV_REPORT_STATUS = {'new': 'New', 'assessed': 'Assessed', 'investigating': 'Investigating', 'closed': 'Closed'}
+AV_OPERATORS = {'airline': 'Airline / air operator', 'mro': 'Maintenance organisation (MRO)', 'aerodrome': 'Aerodrome / airport', 'ato': 'Flight school (ATO)',
+                'ground': 'Ground handling', 'other': 'Other'}
+
+
+def av_index(prob, sev):
+    return f'{int(prob)}{sev}'
+
+
+def av_tolerability(idx):
+    if idx in AV_INTOLERABLE:
+        return 'intolerable'
+    if idx in AV_ACCEPTABLE:
+        return 'acceptable'
+    return 'tolerable'
+
+
+class AvSmsSettings(db.Model):
+    __tablename__ = 'av_sms_settings'
+    __table_args__ = {'extend_existing': True}
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), primary_key=True)
+    operator_type = db.Column(db.String(12))
+    authority = db.Column(db.String(120))
+    accountable_exec = db.Column(db.String(120))
+    safety_manager_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    manual_title = db.Column(db.String(200))
+    policy_title = db.Column(db.String(200))
+    policy_signed_on = db.Column(db.Date)
+    erp_title = db.Column(db.String(200))
+    objectives = db.Column(db.Text)
+    updated_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class AvReport(db.Model):
+    __tablename__ = 'av_reports'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    ref = db.Column(db.String(20), nullable=False)
+    classification = db.Column(db.String(20), nullable=False, default='occurrence')
+    category = db.Column(db.String(8), nullable=False, default='OTHR')
+    phase = db.Column(db.String(12))
+    occurred_at = db.Column(db.DateTime, nullable=False, index=True)
+    location = db.Column(db.String(120))
+    aircraft = db.Column(db.String(60))
+    title = db.Column(db.String(200), nullable=False)
+    description = db.Column(db.Text, nullable=False)
+    immediate_action = db.Column(db.Text)
+    reporter_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    confidential = db.Column(db.Boolean, nullable=False, default=False)
+    anonymous = db.Column(db.Boolean, nullable=False, default=False)
+    reportable = db.Column(db.Boolean, nullable=False, default=False)
+    authority_ref = db.Column(db.String(80))
+    reported_to_authority_on = db.Column(db.Date)
+    status = db.Column(db.String(14), nullable=False, default='new')
+    hazard_id = db.Column(db.Integer)
+    capa_id = db.Column(db.Integer)
+    findings = db.Column(db.Text)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class AvHazard(db.Model):
+    __tablename__ = 'av_hazards'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    ref = db.Column(db.String(20), nullable=False)
+    title = db.Column(db.String(200), nullable=False)
+    area = db.Column(db.String(120))
+    consequence = db.Column(db.Text)
+    probability = db.Column(db.Integer, nullable=False, default=3)
+    severity = db.Column(db.String(1), nullable=False, default='C')
+    mitigations = db.Column(db.Text)
+    residual_probability = db.Column(db.Integer)
+    residual_severity = db.Column(db.String(1))
+    owner_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    status = db.Column(db.String(10), nullable=False, default='open')
+    review_on = db.Column(db.Date)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class AvSpi(db.Model):
+    __tablename__ = 'av_spis'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    name = db.Column(db.String(160), nullable=False)
+    per = db.Column(db.Integer, nullable=False, default=1000)
+    exposure_label = db.Column(db.String(60), nullable=False, default='movements')
+    source_category = db.Column(db.String(8))
+    target = db.Column(db.Float)
+    lower_better = db.Column(db.Boolean, nullable=False, default=True)
+    baseline_months = db.Column(db.Integer, nullable=False, default=12)
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class AvSpiValue(db.Model):
+    __tablename__ = 'av_spi_values'
+    __table_args__ = (db.UniqueConstraint('spi_id', 'month', name='uq_av_spi_values_month'), {'extend_existing': True})
+    id = db.Column(db.Integer, primary_key=True)
+    spi_id = db.Column(db.Integer, db.ForeignKey('av_spis.id', ondelete='CASCADE'), nullable=False, index=True)
+    company_id = db.Column(db.Integer, nullable=False)
+    month = db.Column(db.Date, nullable=False)
+    count = db.Column(db.Float)
+    exposure = db.Column(db.Float)
+
+
+def _av_user():
+    u = request.user
+    return u, _in_company_403(u)
+
+
+def _av_settings(cid, create=False):
+    s = db.session.get(AvSmsSettings, cid)
+    if s is None and create:
+        s = AvSmsSettings(company_id=cid)
+        db.session.add(s)
+    return s
+
+
+def _av_can_see_reporter(u, s):
+    return bool(u.user_type == 'admin' or (s and s.safety_manager_id == u.id))
+
+
+def _av_next_ref(model, cid, prefix):
+    n = model.query.filter_by(company_id=cid).count() + 1
+    while model.query.filter_by(company_id=cid, ref=f'{prefix}-{n:04d}').first():
+        n += 1
+    return f'{prefix}-{n:04d}'
+
+
+def _av_report_dict(r, u, s):
+    show = r.reporter_id and not r.anonymous and (not r.confidential or _av_can_see_reporter(u, s) or r.reporter_id == u.id)
+    return {'id': r.id, 'ref': r.ref, 'classification': r.classification, 'category': r.category, 'category_label': AV_CATEGORIES.get(r.category, r.category),
+            'phase': r.phase, 'occurred_at': r.occurred_at.isoformat(), 'location': r.location, 'aircraft': r.aircraft, 'title': r.title,
+            'description': r.description, 'immediate_action': r.immediate_action, 'status': r.status, 'reportable': bool(r.reportable),
+            'authority_ref': r.authority_ref, 'reported_to_authority_on': r.reported_to_authority_on.isoformat() if r.reported_to_authority_on else None,
+            'confidential': bool(r.confidential), 'anonymous': bool(r.anonymous),
+            'reporter': (_ems_name(r.reporter_id) if show else ('Anonymous' if r.anonymous else 'Confidential')),
+            'hazard_id': r.hazard_id, 'capa_id': r.capa_id, 'findings': r.findings, 'mine': r.reporter_id == u.id}
+
+
+def _av_hazard_dict(h):
+    idx = av_index(h.probability, h.severity)
+    ridx = av_index(h.residual_probability, h.residual_severity) if h.residual_probability and h.residual_severity else None
+    return {'id': h.id, 'ref': h.ref, 'title': h.title, 'area': h.area, 'consequence': h.consequence, 'probability': h.probability, 'severity': h.severity,
+            'index': idx, 'tolerability': av_tolerability(idx), 'mitigations': h.mitigations, 'residual_probability': h.residual_probability,
+            'residual_severity': h.residual_severity, 'residual_index': ridx, 'residual_tolerability': av_tolerability(ridx) if ridx else None,
+            'owner_id': h.owner_id, 'owner': _ems_name(h.owner_id), 'status': h.status, 'review_on': h.review_on.isoformat() if h.review_on else None,
+            'reports': AvReport.query.filter_by(company_id=h.company_id, hazard_id=h.id).count()}
+
+
+@app.route('/api/aviation/sms/meta', methods=['GET'])
+@jwt_required
+def av_meta_route():
+    u, deny = _av_user()
+    if deny:
+        return deny
+    matrix = [{'probability': p, 'label': AV_PROB[p], 'cells': [{'severity': s_, 'index': av_index(p, s_), 'tolerability': av_tolerability(av_index(p, s_))} for s_ in 'ABCDE']}
+              for p in (5, 4, 3, 2, 1)]
+    return jsonify({'success': True, 'categories': AV_CATEGORIES, 'phases': AV_PHASES, 'classes': AV_CLASSES, 'statuses': AV_REPORT_STATUS,
+                    'severity': AV_SEVERITY, 'probability': AV_PROB, 'matrix': matrix, 'operators': AV_OPERATORS,
+                    'people': _gx_people(u.company_id), 'can_edit': bool(_rc_staff(u))}), 200
+
+
+@app.route('/api/aviation/sms/settings', methods=['GET', 'PUT'])
+@jwt_required
+def av_settings_route():
+    u, deny = _av_user()
+    if deny:
+        return deny
+    s = _av_settings(u.company_id)
+    if request.method == 'PUT':
+        if not _rc_staff(u):
+            return jsonify({'success': False, 'error': 'Only supervisors and administrators can change the SMS settings.'}), 403
+        b = _in_body()
+        s = _av_settings(u.company_id, create=True)
+        try:
+            if 'operator_type' in b:
+                s.operator_type = b['operator_type'] if b['operator_type'] in AV_OPERATORS else None
+            if 'safety_manager_id' in b:
+                s.safety_manager_id = _ems_owner(u.company_id, b.get('safety_manager_id'))
+            if 'policy_signed_on' in b:
+                s.policy_signed_on = _gx_date(b.get('policy_signed_on'), 'policy signature date')
+        except ValueError as e:
+            db.session.rollback()
+            return jsonify({'success': False, 'error': str(e)}), 400
+        for k, n in (('authority', 120), ('accountable_exec', 120), ('manual_title', 200), ('policy_title', 200), ('erp_title', 200), ('objectives', 4000)):
+            if k in b:
+                setattr(s, k, _rc_text(b.get(k), n) or None)
+        s.updated_by, s.updated_at = u.id, datetime.utcnow()
+        db.session.commit()
+    d = {k: getattr(s, k) if s else None for k in ('operator_type', 'authority', 'accountable_exec', 'safety_manager_id', 'manual_title', 'policy_title', 'erp_title', 'objectives')}
+    d['policy_signed_on'] = s.policy_signed_on.isoformat() if s and s.policy_signed_on else None
+    d['safety_manager'] = _ems_name(s.safety_manager_id) if s else None
+    return jsonify({'success': True, 'data': d}), 200
+
+
+# ── reports ─────────────────────────────────────────────────────────────────────────────────────────────
+
+@app.route('/api/aviation/sms/reports', methods=['GET', 'POST'])
+@jwt_required
+def av_reports_route():
+    u, deny = _av_user()
+    if deny:
+        return deny
+    s = _av_settings(u.company_id)
+    if request.method == 'GET':
+        q = AvReport.query.filter_by(company_id=u.company_id)
+        if not _rc_staff(u):
+            q = q.filter(AvReport.reporter_id == u.id)          # staff see all; others see their own reports
+        a = request.args
+        if a.get('category') in AV_CATEGORIES:
+            q = q.filter(AvReport.category == a['category'])
+        if a.get('status') in AV_REPORT_STATUS:
+            q = q.filter(AvReport.status == a['status'])
+        rows = q.order_by(AvReport.occurred_at.desc()).limit(1000).all()
+        return jsonify({'success': True, 'data': [_av_report_dict(r, u, s) for r in rows]}), 200
+    b = _in_body()
+    title = _rc_text(b.get('title'), 200)
+    desc = _rc_text(b.get('description'), 8000)
+    if not title or not desc:
+        return jsonify({'success': False, 'error': 'Give a short title and say what happened or what the hazard is.'}), 400
+    try:
+        when = datetime.fromisoformat(str(b.get('occurred_at'))[:19]) if b.get('occurred_at') else datetime.utcnow()
+    except ValueError:
+        return jsonify({'success': False, 'error': 'The date and time could not be read.'}), 400
+    if when > datetime.utcnow() + timedelta(hours=24):
+        return jsonify({'success': False, 'error': 'The date is in the future.'}), 400
+    cls = b.get('classification') if b.get('classification') in AV_CLASSES else 'occurrence'
+    anon = bool(b.get('anonymous'))
+    r = AvReport(company_id=u.company_id, ref=_av_next_ref(AvReport, u.company_id, 'OR' if cls != 'hazard' else 'HR'), classification=cls,
+                 category=b.get('category') if b.get('category') in AV_CATEGORIES else 'OTHR', phase=b.get('phase') if b.get('phase') in AV_PHASES else None,
+                 occurred_at=when, location=_rc_text(b.get('location'), 120) or None, aircraft=_rc_text(b.get('aircraft'), 60) or None, title=title,
+                 description=desc, immediate_action=_rc_text(b.get('immediate_action'), 4000) or None, reporter_id=None if anon else u.id,
+                 confidential=bool(b.get('confidential')) and not anon, anonymous=anon,
+                 reportable=cls in ('accident', 'serious_incident') or bool(b.get('reportable')))
+    db.session.add(r)
+    db.session.commit()
+    try:
+        notify = [x for x in {s.safety_manager_id if s else None} if x]
+        for uid in notify:
+            create_notification(uid, f'New safety report {r.ref}', f'{AV_CLASSES[cls]}: {title}', 'warning' if cls in ('accident', 'serious_incident') else 'info')
+    except Exception:
+        pass
+    return jsonify({'success': True, 'data': _av_report_dict(r, u, s),
+                    'message': 'Thank you. The safety manager will review it.' + (' This must also be reported to the authority.' if r.reportable else '')}), 201
+
+
+@app.route('/api/aviation/sms/reports/<int:rid>', methods=['PUT'])
+@jwt_required
+def av_report_route(rid):
+    u, deny = _av_user()
+    if deny:
+        return deny
+    if not _rc_staff(u):
+        return jsonify({'success': False, 'error': 'Only the safety team can assess reports.'}), 403
+    r = AvReport.query.filter_by(id=rid, company_id=u.company_id).first()
+    if not r:
+        return jsonify({'success': False, 'error': 'Report not found.'}), 404
+    b = _in_body()
+    try:
+        if 'status' in b:
+            if b['status'] not in AV_REPORT_STATUS:
+                raise ValueError('Unknown status.')
+            if b['status'] == 'closed' and not (_rc_text(b.get('findings'), 8000) or r.findings):
+                raise ValueError('Write the findings before closing the report.')
+            if b['status'] == 'closed' and r.reportable and not (b.get('reported_to_authority_on') or r.reported_to_authority_on):
+                raise ValueError('This report must be sent to the authority first: record the date you reported it.')
+            r.status = b['status']
+        for k in ('classification', 'category', 'phase'):
+            if k in b:
+                allowed = {'classification': AV_CLASSES, 'category': AV_CATEGORIES, 'phase': AV_PHASES}[k]
+                if b[k] not in allowed:
+                    raise ValueError(f'Unknown {k}.')
+                setattr(r, k, b[k])
+        if 'findings' in b:
+            r.findings = _rc_text(b.get('findings'), 8000) or None
+        if 'reportable' in b:
+            r.reportable = bool(b['reportable']) or r.classification in ('accident', 'serious_incident')
+        if 'authority_ref' in b:
+            r.authority_ref = _rc_text(b.get('authority_ref'), 80) or None
+        if 'reported_to_authority_on' in b:
+            r.reported_to_authority_on = _gx_date(b.get('reported_to_authority_on'), 'date reported to the authority')
+        if 'hazard_id' in b:
+            hid = b.get('hazard_id')
+            if hid and not AvHazard.query.filter_by(id=hid, company_id=u.company_id).first():
+                raise ValueError('Hazard not found.')
+            r.hazard_id = int(hid) if hid else None
+        if b.get('raise_action') and not r.capa_id:
+            ca = _gx_capa(u, b, f'{r.ref}: {r.title}'[:255], 'incident', r.id, f"{AV_CLASSES[r.classification]} ({r.category}): {r.description[:400]}",
+                          'critical' if r.classification in ('accident', 'serious_incident') else 'high')
+            r.capa_id = ca.id
+    except ValueError as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 400
+    r.updated_at = datetime.utcnow()
+    db.session.commit()
+    return jsonify({'success': True, 'data': _av_report_dict(r, u, _av_settings(u.company_id))}), 200
+
+
+# ── hazard register ─────────────────────────────────────────────────────────────────────────────────────
+
+def _av_hazard_apply(h, b, cid):
+    if 'title' in b or h.id is None:
+        t = _rc_text(b.get('title'), 200)
+        if not t:
+            raise ValueError('Name the hazard, e.g. "Birds near runway 21 at dusk".')
+        h.title = t
+    for k, n in (('area', 120), ('consequence', 4000), ('mitigations', 4000)):
+        if k in b:
+            setattr(h, k, _rc_text(b.get(k), n) or None)
+    if 'probability' in b or h.id is None:
+        h.probability = _ems_int(b.get('probability', 3), 1, 5, 'Probability')
+    if 'severity' in b or h.id is None:
+        sv = str(b.get('severity', 'C')).upper()
+        if sv not in AV_SEVERITY:
+            raise ValueError('Severity must be A to E.')
+        h.severity = sv
+    if 'residual_probability' in b:
+        h.residual_probability = _ems_int(b['residual_probability'], 1, 5, 'Residual probability') if b['residual_probability'] not in (None, '') else None
+    if 'residual_severity' in b:
+        rs = str(b.get('residual_severity') or '').upper()
+        if rs and rs not in AV_SEVERITY:
+            raise ValueError('Residual severity must be A to E.')
+        h.residual_severity = rs or None
+    if 'owner_id' in b:
+        h.owner_id = _ems_owner(cid, b.get('owner_id'))
+    if 'review_on' in b:
+        h.review_on = _gx_date(b.get('review_on'), 'review date')
+    if 'status' in b:
+        if b['status'] not in ('open', 'monitoring', 'closed'):
+            raise ValueError('Unknown status.')
+        if b['status'] == 'closed':
+            ridx = av_index(h.residual_probability, h.residual_severity) if h.residual_probability and h.residual_severity else av_index(h.probability, h.severity)
+            if av_tolerability(ridx) == 'intolerable':
+                raise ValueError('An intolerable risk cannot be closed: add mitigations and a residual rating first.')
+        h.status = b['status']
+    idx = av_index(h.probability, h.severity)
+    if av_tolerability(idx) == 'intolerable' and not h.mitigations:
+        raise ValueError(f'Risk {idx} is intolerable: record the mitigations (stop or limit the operation until they are in place).')
+
+
+@app.route('/api/aviation/sms/hazards', methods=['GET', 'POST'])
+@jwt_required
+def av_hazards_route():
+    u, deny = _av_user()
+    if deny:
+        return deny
+    if request.method == 'GET':
+        rows = AvHazard.query.filter_by(company_id=u.company_id).order_by(AvHazard.status, AvHazard.id.desc()).all()
+        return jsonify({'success': True, 'data': [_av_hazard_dict(h) for h in rows]}), 200
+    if not _rc_staff(u):
+        return jsonify({'success': False, 'error': 'Only the safety team can add to the hazard register. Report a hazard instead.'}), 403
+    h = AvHazard(company_id=u.company_id, ref=_av_next_ref(AvHazard, u.company_id, 'HZ'), created_by=u.id)
+    try:
+        _av_hazard_apply(h, _in_body(), u.company_id)
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    db.session.add(h)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _av_hazard_dict(h)}), 201
+
+
+@app.route('/api/aviation/sms/hazards/<int:hid>', methods=['PUT'])
+@jwt_required
+def av_hazard_route(hid):
+    u, deny = _av_user()
+    if deny:
+        return deny
+    if not _rc_staff(u):
+        return jsonify({'success': False, 'error': 'Only the safety team can change the hazard register.'}), 403
+    h = AvHazard.query.filter_by(id=hid, company_id=u.company_id).first()
+    if not h:
+        return jsonify({'success': False, 'error': 'Hazard not found.'}), 404
+    try:
+        _av_hazard_apply(h, _in_body(), u.company_id)
+    except ValueError as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 400
+    h.updated_at = datetime.utcnow()
+    db.session.commit()
+    return jsonify({'success': True, 'data': _av_hazard_dict(h)}), 200
+
+
+# ── safety performance indicators ───────────────────────────────────────────────────────────────────────
+
+def _av_month(d):
+    return _av_date(d.year, d.month, 1)
+
+
+def _av_spi_series(spi):
+    vals = {v.month: v for v in AvSpiValue.query.filter_by(spi_id=spi.id).all()}
+    if spi.source_category:
+        rows = db.session.query(AvReport.occurred_at).filter(AvReport.company_id == spi.company_id, AvReport.category == spi.source_category).all()
+        auto = {}
+        for (t,) in rows:
+            m = _av_month(t)
+            auto[m] = auto.get(m, 0) + 1
+    else:
+        auto = {}
+    months = sorted(set(vals) | set(auto))
+    out = []
+    for m in months:
+        v = vals.get(m)
+        cnt = (v.count if v and v.count is not None else None)
+        if cnt is None:
+            cnt = auto.get(m, 0) if spi.source_category else None
+        exp = v.exposure if v else None
+        rate = round(cnt / exp * spi.per, 3) if cnt is not None and exp else (cnt if cnt is not None and not exp and spi.per == 1 else None)
+        out.append({'month': m.isoformat(), 'count': cnt, 'exposure': exp, 'rate': rate})
+    base = [x['rate'] for x in out[:spi.baseline_months] if x['rate'] is not None]
+    alerts = None
+    if len(base) >= 3:
+        mu, sd = _av_st.mean(base), _av_st.pstdev(base)
+        sign = 1 if spi.lower_better else -1
+        alerts = {'mean': round(mu, 3), 'sd': round(sd, 3), 'level1': round(mu + sign * sd, 3), 'level2': round(mu + sign * 2 * sd, 3), 'level3': round(mu + sign * 3 * sd, 3)}
+    for x in out:
+        x['alert'] = 0
+        if alerts and x['rate'] is not None:
+            for lv in (3, 2, 1):
+                lim = alerts[f'level{lv}']
+                if (spi.lower_better and x['rate'] > lim) or (not spi.lower_better and x['rate'] < lim):
+                    x['alert'] = lv
+                    break
+    return out, alerts
+
+
+def _av_spi_dict(spi):
+    series, alerts = _av_spi_series(spi)
+    last = next((x for x in reversed(series) if x['rate'] is not None), None)
+    meets = None
+    if last and spi.target is not None:
+        meets = last['rate'] <= spi.target if spi.lower_better else last['rate'] >= spi.target
+    return {'id': spi.id, 'name': spi.name, 'per': spi.per, 'exposure_label': spi.exposure_label, 'source_category': spi.source_category,
+            'target': spi.target, 'lower_better': bool(spi.lower_better), 'baseline_months': spi.baseline_months, 'series': series[-36:],
+            'alerts': alerts, 'latest': last, 'meets_target': meets}
+
+
+@app.route('/api/aviation/sms/spis', methods=['GET', 'POST'])
+@jwt_required
+def av_spis_route():
+    u, deny = _av_user()
+    if deny:
+        return deny
+    if request.method == 'GET':
+        rows = AvSpi.query.filter_by(company_id=u.company_id, active=True).order_by(AvSpi.id).all()
+        return jsonify({'success': True, 'data': [_av_spi_dict(s_) for s_ in rows]}), 200
+    if not _rc_staff(u):
+        return jsonify({'success': False, 'error': 'Only the safety team can set indicators.'}), 403
+    b = _in_body()
+    name = _rc_text(b.get('name'), 160)
+    if not name:
+        return jsonify({'success': False, 'error': 'Name the indicator, e.g. "Runway incursions per 10,000 movements".'}), 400
+    try:
+        per = _ems_int(b.get('per', 1000), 1, 1000000, 'Per')
+        base = _ems_int(b.get('baseline_months', 12), 3, 36, 'Baseline months')
+        tgt = _ems_num(b.get('target'), 'Target')
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    sc = b.get('source_category') if b.get('source_category') in AV_CATEGORIES else None
+    spi = AvSpi(company_id=u.company_id, name=name, per=per, exposure_label=_rc_text(b.get('exposure_label'), 60) or 'movements', source_category=sc,
+                target=tgt, lower_better=b.get('lower_better', True) is not False, baseline_months=base, created_by=u.id)
+    db.session.add(spi)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _av_spi_dict(spi)}), 201
+
+
+@app.route('/api/aviation/sms/spis/<int:sid>/values', methods=['POST'])
+@jwt_required
+def av_spi_values_route(sid):
+    u, deny = _av_user()
+    if deny:
+        return deny
+    if not _rc_staff(u):
+        return jsonify({'success': False, 'error': 'Only the safety team can enter indicator values.'}), 403
+    spi = AvSpi.query.filter_by(id=sid, company_id=u.company_id).first()
+    if not spi:
+        return jsonify({'success': False, 'error': 'Indicator not found.'}), 404
+    b = _in_body()
+    try:
+        m = _gx_date(str(b.get('month') or '')[:7] + '-01', 'month')
+        cnt = _ems_num(b.get('count'), 'Count')
+        exp = _ems_num(b.get('exposure'), 'Exposure')
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    if not m:
+        return jsonify({'success': False, 'error': 'Give the month (YYYY-MM).'}), 400
+    if exp is not None and exp <= 0:
+        return jsonify({'success': False, 'error': f'The number of {spi.exposure_label} must be above zero.'}), 400
+    v = AvSpiValue.query.filter_by(spi_id=spi.id, month=m).first() or AvSpiValue(spi_id=spi.id, company_id=u.company_id, month=m)
+    v.count, v.exposure = cnt, exp
+    db.session.add(v)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _av_spi_dict(spi)}), 200
+
+
+# ── readiness by ICAO element ───────────────────────────────────────────────────────────────────────────
+
+@app.route('/api/aviation/sms/overview', methods=['GET'])
+@jwt_required
+def av_overview_route():
+    u, deny = _av_user()
+    if deny:
+        return deny
+    cid = u.company_id
+    today = datetime.utcnow().date()
+    s = _av_settings(cid)
+    reps = AvReport.query.filter(AvReport.company_id == cid, AvReport.occurred_at >= datetime.utcnow() - timedelta(days=90)).count()
+    open_reps = AvReport.query.filter(AvReport.company_id == cid, AvReport.status != 'closed').count()
+    late_auth = AvReport.query.filter(AvReport.company_id == cid, AvReport.reportable.is_(True), AvReport.reported_to_authority_on.is_(None)).count()
+    hz = AvHazard.query.filter(AvHazard.company_id == cid, AvHazard.status != 'closed').all()
+    intol = [h for h in hz if av_tolerability(av_index(h.residual_probability, h.residual_severity) if h.residual_probability and h.residual_severity else av_index(h.probability, h.severity)) == 'intolerable']
+    spis = AvSpi.query.filter_by(company_id=cid, active=True).all()
+    recent = 0
+    for sp in spis:
+        ser, _a = _av_spi_series(sp)
+        if ser and ser[-1]['month'] >= (today.replace(day=1) - timedelta(days=62)).isoformat():
+            recent += 1
+    p = {'c': cid, 's': today - timedelta(days=90), 't': today}
+    trn = _ems_count('SELECT COUNT(*) FROM training_records WHERE company_id = :c', p)
+    tbt = _ems_count('SELECT COUNT(*) FROM toolbox_talks WHERE company_id = :c AND created_at >= :s', p)
+    capa_late = _ems_count("SELECT COUNT(*) FROM corrective_actions WHERE company_id = :c AND due_date < :t AND LOWER(COALESCE(status, '')) NOT IN ('closed', 'verified', 'done', 'completed', 'cancelled')", p)
+
+    def row(el, title, state, text, link):
+        return {'element': el, 'title': title, 'state': state, 'evidence': text, 'link': link}
+    rows = [
+        row('1.1', 'Management commitment (safety policy)', 'ok' if s and s.policy_title and s.policy_signed_on and s.policy_signed_on >= today - timedelta(days=3 * 365) else ('attention' if s and s.policy_title else 'missing'),
+            f"{s.policy_title}, signed {s.policy_signed_on.isoformat()}" if s and s.policy_title and s.policy_signed_on else 'Record the signed safety policy', 'sms-setup'),
+        row('1.2', 'Safety accountability (accountable executive)', 'ok' if s and s.accountable_exec else 'missing', s.accountable_exec if s and s.accountable_exec else 'Name the accountable executive', 'sms-setup'),
+        row('1.3', 'Key safety personnel (safety manager)', 'ok' if s and s.safety_manager_id else 'missing', _ems_name(s.safety_manager_id) if s and s.safety_manager_id else 'Choose the safety manager', 'sms-setup'),
+        row('1.4', 'Coordination of emergency response planning', 'ok' if s and s.erp_title else 'missing', s.erp_title if s and s.erp_title else 'Record the emergency response plan', 'sms-setup'),
+        row('1.5', 'SMS documentation', 'ok' if s and s.manual_title else 'missing', s.manual_title if s and s.manual_title else 'Record the SMS manual (keep it in Document control)', 'sms-setup'),
+        row('2.1', 'Hazard identification', ('ok' if reps and hz else 'attention') if (reps or hz) else 'missing', f'{reps} reports in the last 90 days, {len(hz)} open hazards', 'sms-reports'),
+        row('2.2', 'Safety risk assessment and mitigation', ('attention' if intol else 'ok') if hz else 'missing',
+            f'{len(intol)} intolerable risks still open' if intol else f'{len(hz)} hazards assessed on the ICAO matrix', 'sms-hazards'),
+        row('3.1', 'Safety performance monitoring and measurement', ('ok' if recent == len(spis) else 'attention') if spis else 'missing',
+            f'{len(spis)} indicators, {recent} with data in the last two months', 'sms-spis'),
+        row('3.2', 'Management of change', 'manual', 'Assess changes before they are made (Management of change)', '/hse/oil_gas?tab=moc'),
+        row('3.3', 'Continuous improvement', ('attention' if capa_late or late_auth else 'ok') if capa_late is not None else 'manual',
+            f'{capa_late or 0} corrective actions overdue, {late_auth} mandatory reports not yet sent, {open_reps} reports open', '/capa'),
+        row('4.1', 'Training and education', 'ok' if trn else 'manual', f'{trn} training records' if trn else 'Record SMS training in the competence matrix', '/competence'),
+        row('4.2', 'Safety communication', 'ok' if tbt else 'manual', f'{tbt} toolbox talks in the last 90 days' if tbt else 'Share lessons in toolbox talks and bulletins', '/toolbox-talks'),
+    ]
+    return jsonify({'success': True, 'elements': rows, 'ok': sum(1 for r in rows if r['state'] == 'ok'), 'total': len(rows),
+                    'counts': {'reports_90d': reps, 'open_reports': open_reps, 'mandatory_not_sent': late_auth, 'open_hazards': len(hz), 'intolerable': len(intol)},
+                    'note': 'A self-check against the ICAO safety management framework (Annex 19, Doc 9859). It is not an approval by your authority.'}), 200
+
+
+# ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════
+# CONTRACTOR SELF-SERVICE PORTAL (2026-12-26; keyword research: "contractor safety management software", high bids)
+# - Staff make a portal link for a contractor firm (POST /api/contractors/<fid>/portal-link): shown once, stored as a
+#   hash for lookup and encrypted so reminders can include it; valid 1-180 days; revocable.
+# - The contractor needs no account: /contractor-portal/<token> shows why the firm or a worker may not work yet (the
+#   same rules as the gate check) and lets them answer pre-qualification, upload firm and worker documents with number
+#   and expiry, and propose workers. GET/POST /api/public/contractor-portal/<token>[/prequal|/docs|/workers].
+# - Nothing counts until staff accept it: submissions wait in a review queue (contractor_portal_items);
+#   GET /api/contractors/portal-queue, POST /api/contractors/portal-items/<id>/review {accept|reject, note}. Accepting
+#   creates the real contractor document / worker / answers, so the existing approval and gate rules apply unchanged.
+# - Reminders: documents expiring in 30 days, 7 days or expired are e-mailed to the firm's contact with the portal link.
+# Tables: sql/2026-12-26_contractor_portal.sql.
+
+CP_MAX_DAYS = 180
+CP_ITEM_KINDS = ('prequal', 'doc', 'worker')
+
+
+class ContractorPortalLink(db.Model):
+    __tablename__ = 'contractor_portal_links'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    firm_id = db.Column(db.Integer, db.ForeignKey('contractor_firms.id', ondelete='CASCADE'), nullable=False, index=True)
+    token_hash = db.Column(db.String(64), nullable=False, unique=True)
+    token_enc = db.Column(db.Text, nullable=False)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    revoked_at = db.Column(db.DateTime)
+    last_used_at = db.Column(db.DateTime)
+    uses = db.Column(db.Integer, nullable=False, default=0)
+
+
+class ContractorPortalItem(db.Model):
+    __tablename__ = 'contractor_portal_items'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    firm_id = db.Column(db.Integer, db.ForeignKey('contractor_firms.id', ondelete='CASCADE'), nullable=False, index=True)
+    link_id = db.Column(db.Integer, db.ForeignKey('contractor_portal_links.id', ondelete='SET NULL'))
+    kind = db.Column(db.String(10), nullable=False)
+    payload = db.Column(db.Text, nullable=False, default='{}')
+    file_name = db.Column(db.String(200))
+    file_mime = db.Column(db.String(60))
+    state = db.Column(db.String(10), nullable=False, default='pending')
+    review_note = db.Column(db.String(500))
+    reviewed_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    reviewed_at = db.Column(db.DateTime)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class ContractorPortalReminder(db.Model):
+    __tablename__ = 'contractor_portal_reminders'
+    __table_args__ = {'extend_existing': True}
+    doc_id = db.Column(db.Integer, db.ForeignKey('contractor_docs.id', ondelete='CASCADE'), primary_key=True)
+    stage = db.Column(db.Integer, nullable=False, default=0)
+    sent_at = db.Column(db.DateTime)
+
+
+def _cp_link_for(token):
+    if not token or len(token) > 120:
+        return None
+    lk = ContractorPortalLink.query.filter_by(token_hash=_es_hl.sha256(token.encode()).hexdigest()).first()
+    if lk is None or lk.revoked_at or lk.expires_at < datetime.utcnow():
+        return None
+    return lk
+
+
+def _cp_url(raw):
+    return f"{_sa.DEFAULT_ORIGINS[0]}/contractor-portal/{raw}"
+
+
+def _cp_public(lk):
+    """What the contractor sees: their own firm only, and only what they need to fix."""
+    f = db.session.get(ContractorFirm, lk.firm_id)
+    co = db.session.get(Company, lk.company_id)
+    today = datetime.utcnow().date()
+    docs = ContractorDoc.query.filter(ContractorDoc.firm_id == f.id).all()
+    workers = ContractorWorker.query.filter(ContractorWorker.firm_id == f.id, ContractorWorker.status == 'active').order_by(ContractorWorker.name).all()
+    items = ContractorPortalItem.query.filter_by(firm_id=f.id).order_by(ContractorPortalItem.id.desc()).limit(200).all()
+    answers = _tbt_json(f.prequal, {})
+    return {
+        'company': co.name if co else '', 'firm': f.name, 'status': f.status, 'expires_at': lk.expires_at.isoformat() + 'Z',
+        'issues': _ct_firm_issues(f, docs, today),
+        'prequal': [{'key': q, 'text': t, 'answer': answers.get(q)} for q, t in CT_PREQUAL],
+        'firm_doc_types': CT_FIRM_DOCS, 'worker_doc_types': CT_WORKER_DOCS,
+        'documents': [{'type': d.doc_type, 'label': (CT_WORKER_DOCS if d.worker_id else CT_FIRM_DOCS).get(d.doc_type, d.doc_type), 'title': d.title,
+                       'worker': next((w.name for w in workers if w.id == d.worker_id), None) if d.worker_id else None,
+                       'expires_on': d.expires_on.isoformat() if d.expires_on else None, 'state': _ct_doc_state(d, today)} for d in docs],
+        'workers': [{'id': w.id, 'name': w.name, 'role': w.role, 'inducted': bool(w.inducted_on), 'issues': _ct_worker_issues(w, f, docs, today)} for w in workers],
+        'submissions': [{'id': i.id, 'kind': i.kind, 'state': i.state, 'note': i.review_note, 'created_at': i.created_at.isoformat() + 'Z',
+                         'summary': _cp_summary(i)} for i in items],
+    }
+
+
+def _cp_summary(i):
+    p = json.loads(i.payload or '{}')
+    if i.kind == 'doc':
+        return f"{(CT_WORKER_DOCS if p.get('worker_id') or p.get('worker_name') else CT_FIRM_DOCS).get(p.get('doc_type'), p.get('doc_type'))}" + (f" for {p['worker_name']}" if p.get('worker_name') else '') + (f", expires {p['expires_on']}" if p.get('expires_on') else '')
+    if i.kind == 'worker':
+        return f"Worker {p.get('name')}" + (f" ({p['role']})" if p.get('role') else '')
+    return 'Pre-qualification answers'
+
+
+def _cp_touch(lk):
+    lk.last_used_at = datetime.utcnow()
+    lk.uses = (lk.uses or 0) + 1
+
+
+def _cp_nocache(resp):
+    resp.headers['Cache-Control'] = 'no-store'
+    resp.headers['X-Robots-Tag'] = 'noindex, nofollow'
+    resp.headers['Referrer-Policy'] = 'no-referrer'
+    return resp
+
+
+@app.route('/api/contractors/<int:fid>/portal-link', methods=['GET', 'POST', 'DELETE'])
+@jwt_required
+def cp_link_route(fid):
+    user = request.user
+    deny = _ct_staff_or_403(user)
+    if deny:
+        return deny
+    f = _ct_firm(user, fid)
+    if not f:
+        return jsonify({'success': False, 'error': 'Contractor not found.'}), 404
+    now = datetime.utcnow()
+    active = ContractorPortalLink.query.filter(ContractorPortalLink.firm_id == f.id, ContractorPortalLink.revoked_at.is_(None),
+                                               ContractorPortalLink.expires_at > now).order_by(ContractorPortalLink.id.desc()).all()
+    if request.method == 'GET':
+        return jsonify({'success': True, 'data': [{'id': lk.id, 'expires_at': lk.expires_at.isoformat() + 'Z', 'last_used_at': _mu_iso(lk.last_used_at),
+                                                   'uses': lk.uses} for lk in active]}), 200
+    if request.method == 'DELETE':
+        for lk in active:
+            lk.revoked_at = now
+        db.session.commit()
+        log_admin_action(user.id, f'Contractor portal links stopped for {f.name}', resource_type='contractor', resource_id=f.id)
+        return jsonify({'success': True}), 200
+    b = _mu_body()
+    try:
+        days = max(1, min(CP_MAX_DAYS, int(b.get('days') or 30)))
+    except (TypeError, ValueError):
+        days = 30
+    for lk in active:                     # one live link per firm
+        lk.revoked_at = now
+    raw = 'ctp_' + _es_secrets.token_urlsafe(32)
+    lk = ContractorPortalLink(company_id=f.company_id, firm_id=f.id, token_hash=_es_hl.sha256(raw.encode()).hexdigest(),
+                              token_enc=_es_fernet().encrypt(raw.encode()).decode(), created_by=user.id, expires_at=now + timedelta(days=days))
+    db.session.add(lk)
+    db.session.commit()
+    url = _cp_url(raw)
+    sent = False
+    if b.get('email') and f.contact_email:
+        try:
+            send_email(f.contact_email, f'Your documents for {getattr(db.session.get(Company, f.company_id), "name", "our site")}',
+                       f'<p>Hello {f.contact_name or ""},</p><p>Please use this link to send your safety documents and worker details. You do not need an account.</p>'
+                       f'<p><a href="{url}">{url}</a></p><p>The link works until {lk.expires_at:%d %b %Y}.</p>')
+            sent = True
+        except Exception as e:
+            logger.error(f'contractor portal e-mail: {e}')
+    log_admin_action(user.id, f'Contractor portal link made for {f.name} ({days} days{", e-mailed" if sent else ""})', resource_type='contractor', resource_id=f.id)
+    return jsonify({'success': True, 'url': url, 'expires_at': lk.expires_at.isoformat() + 'Z', 'emailed': sent}), 201
+
+
+@app.route('/api/public/contractor-portal/<token>', methods=['GET'])
+@limiter.limit("60 per minute")
+def cp_public_route(token):
+    lk = _cp_link_for(token)
+    if not lk:
+        return _cp_nocache(jsonify({'success': False, 'error': 'This link is not valid or has expired. Ask the company for a new one.'})), 404
+    _cp_touch(lk)
+    db.session.commit()
+    return _cp_nocache(jsonify({'success': True, 'data': _cp_public(lk)})), 200
+
+
+def _cp_pending_count(f):
+    return ContractorPortalItem.query.filter_by(firm_id=f.id, state='pending').count()
+
+
+@app.route('/api/public/contractor-portal/<token>/prequal', methods=['POST'])
+@limiter.limit("20 per hour")
+def cp_public_prequal_route(token):
+    lk = _cp_link_for(token)
+    if not lk:
+        return _cp_nocache(jsonify({'success': False, 'error': 'This link is not valid or has expired.'})), 404
+    b = _mu_body()
+    ans = {q: b.get('answers', {}).get(q) for q, _ in CT_PREQUAL if (b.get('answers') or {}).get(q) in ('yes', 'no')}
+    if len(ans) != len(CT_PREQUAL):
+        return _cp_nocache(jsonify({'success': False, 'error': 'Answer every question.'})), 400
+    f = db.session.get(ContractorFirm, lk.firm_id)
+    if _cp_pending_count(f) >= 100:
+        return _cp_nocache(jsonify({'success': False, 'error': 'Many items are waiting for review. Please wait for the company to review them.'})), 429
+    db.session.add(ContractorPortalItem(company_id=lk.company_id, firm_id=lk.firm_id, link_id=lk.id, kind='prequal',
+                                        payload=json.dumps({'answers': ans, 'notes': _rc_text(b.get('notes'), 2000) or None})))
+    _cp_touch(lk)
+    db.session.commit()
+    return _cp_nocache(jsonify({'success': True, 'message': 'Sent for review.', 'data': _cp_public(lk)})), 201
+
+
+@app.route('/api/public/contractor-portal/<token>/workers', methods=['POST'])
+@limiter.limit("60 per hour")
+def cp_public_worker_route(token):
+    lk = _cp_link_for(token)
+    if not lk:
+        return _cp_nocache(jsonify({'success': False, 'error': 'This link is not valid or has expired.'})), 404
+    b = _mu_body()
+    name = _rc_text(b.get('name'), 160)
+    if not name:
+        return _cp_nocache(jsonify({'success': False, 'error': 'Give the worker\'s full name.'})), 400
+    f = db.session.get(ContractorFirm, lk.firm_id)
+    if _cp_pending_count(f) >= 100:
+        return _cp_nocache(jsonify({'success': False, 'error': 'Many items are waiting for review.'})), 429
+    db.session.add(ContractorPortalItem(company_id=lk.company_id, firm_id=lk.firm_id, link_id=lk.id, kind='worker',
+                                        payload=json.dumps({'name': name, 'role': _rc_text(b.get('role'), 120) or None, 'phone': _rc_text(b.get('phone'), 40) or None})))
+    _cp_touch(lk)
+    db.session.commit()
+    return _cp_nocache(jsonify({'success': True, 'message': 'Sent for review.', 'data': _cp_public(lk)})), 201
+
+
+@app.route('/api/public/contractor-portal/<token>/docs', methods=['POST'])
+@limiter.limit("60 per hour")
+def cp_public_doc_route(token):
+    lk = _cp_link_for(token)
+    if not lk:
+        return _cp_nocache(jsonify({'success': False, 'error': 'This link is not valid or has expired.'})), 404
+    form = request.form
+    f = db.session.get(ContractorFirm, lk.firm_id)
+    wid = form.get('worker_id')
+    w = None
+    if wid not in (None, '', 'null'):
+        try:
+            w = ContractorWorker.query.filter(ContractorWorker.id == int(wid), ContractorWorker.firm_id == f.id, ContractorWorker.status == 'active').first()
+        except (TypeError, ValueError):
+            w = None
+        if not w:
+            return _cp_nocache(jsonify({'success': False, 'error': 'Worker not found.'})), 404
+    kinds = CT_WORKER_DOCS if w else CT_FIRM_DOCS
+    if form.get('doc_type') not in kinds:
+        return _cp_nocache(jsonify({'success': False, 'error': 'Choose the document type.'})), 400
+    try:
+        exp = _ct_date(form.get('expires_on'))
+    except ValueError as e:
+        return _cp_nocache(jsonify({'success': False, 'error': str(e)})), 400
+    if exp and exp < datetime.utcnow().date():
+        return _cp_nocache(jsonify({'success': False, 'error': 'This document has already expired. Send the current one.'})), 400
+    up = request.files.get('file')
+    if not up or not up.filename:
+        return _cp_nocache(jsonify({'success': False, 'error': 'Attach the document (PDF, PNG or JPG).'})), 400
+    raw = up.read(CT_MAX_FILE + 1)
+    if len(raw) > CT_MAX_FILE:
+        return _cp_nocache(jsonify({'success': False, 'error': 'The file is larger than 10 MB.'})), 400
+    kind = next((v for k, v in CT_MIME.items() if raw.startswith(k)), None)
+    if not kind:
+        return _cp_nocache(jsonify({'success': False, 'error': 'Only PDF, PNG or JPG files.'})), 400
+    if _cp_pending_count(f) >= 100:
+        return _cp_nocache(jsonify({'success': False, 'error': 'Many items are waiting for review.'})), 429
+    folder = _ct_dir(f.company_id)
+    os.makedirs(folder, exist_ok=True)
+    fname = f'{uuid.uuid4().hex}.{kind[1]}'
+    with open(os.path.join(folder, fname), 'wb') as fh:
+        fh.write(raw)
+    db.session.add(ContractorPortalItem(company_id=lk.company_id, firm_id=f.id, link_id=lk.id, kind='doc', file_name=fname, file_mime=kind[0],
+                                        payload=json.dumps({'doc_type': form['doc_type'], 'worker_id': w.id if w else None, 'worker_name': w.name if w else None,
+                                                            'title': _rc_text(form.get('title'), 200) or None, 'number': _rc_text(form.get('number'), 100) or None,
+                                                            'expires_on': exp.isoformat() if exp else None})))
+    _cp_touch(lk)
+    db.session.commit()
+    return _cp_nocache(jsonify({'success': True, 'message': 'Sent for review.', 'data': _cp_public(lk)})), 201
+
+
+# ── staff review ────────────────────────────────────────────────────────────────────────────────────────
+
+@app.route('/api/contractors/portal-queue', methods=['GET'])
+@jwt_required
+def cp_queue_route():
+    user = request.user
+    deny = _ct_staff_or_403(user)
+    if deny:
+        return deny
+    rows = ContractorPortalItem.query.filter_by(company_id=user.company_id, state='pending').order_by(ContractorPortalItem.id).limit(500).all()
+    firms = {f.id: f.name for f in ContractorFirm.query.filter(ContractorFirm.id.in_({r.firm_id for r in rows})).all()} if rows else {}
+    return jsonify({'success': True, 'data': [{'id': r.id, 'firm_id': r.firm_id, 'firm': firms.get(r.firm_id), 'kind': r.kind, 'summary': _cp_summary(r),
+                                               'payload': json.loads(r.payload or '{}'), 'has_file': bool(r.file_name), 'created_at': _mu_iso(r.created_at)} for r in rows]}), 200
+
+
+@app.route('/api/contractors/portal-items/<int:iid>/file', methods=['GET'])
+@jwt_required
+def cp_item_file_route(iid):
+    user = request.user
+    deny = _ct_staff_or_403(user)
+    if deny:
+        return deny
+    r = ContractorPortalItem.query.filter_by(id=iid, company_id=user.company_id).first()
+    if not r or not r.file_name or not re.fullmatch(r'[0-9a-f]{32}\.(pdf|png|jpg)', r.file_name):
+        return jsonify({'success': False, 'error': 'File not found.'}), 404
+    path = os.path.join(_ct_dir(r.company_id), r.file_name)
+    if not os.path.exists(path):
+        return jsonify({'success': False, 'error': 'File not found.'}), 404
+    resp = send_file(path, mimetype=r.file_mime)
+    resp.headers['X-Content-Type-Options'] = 'nosniff'
+    resp.headers['Cache-Control'] = 'private, no-store'
+    return resp
+
+
+@app.route('/api/contractors/portal-items/<int:iid>/review', methods=['POST'])
+@jwt_required
+def cp_review_route(iid):
+    user = request.user
+    deny = _ct_staff_or_403(user)
+    if deny:
+        return deny
+    r = ContractorPortalItem.query.filter_by(id=iid, company_id=user.company_id).first()
+    if not r:
+        return jsonify({'success': False, 'error': 'Item not found.'}), 404
+    if r.state != 'pending':
+        return jsonify({'success': False, 'error': 'This item was already reviewed.'}), 409
+    b = _mu_body()
+    act = b.get('action')
+    if act not in ('accept', 'reject'):
+        return jsonify({'success': False, 'error': 'Accept or reject.'}), 400
+    note = _rc_text(b.get('note'), 500) or None
+    if act == 'reject' and not note:
+        return jsonify({'success': False, 'error': 'Tell the contractor why (they see this note).'}), 400
+    f = db.session.get(ContractorFirm, r.firm_id)
+    p = json.loads(r.payload or '{}')
+    if act == 'accept':
+        if r.kind == 'doc':
+            w = db.session.get(ContractorWorker, p['worker_id']) if p.get('worker_id') else None
+            if p.get('worker_id') and (not w or w.firm_id != f.id):
+                return jsonify({'success': False, 'error': 'The worker is no longer on this contractor.'}), 409
+            kinds = CT_WORKER_DOCS if w else CT_FIRM_DOCS
+            db.session.add(ContractorDoc(company_id=f.company_id, firm_id=f.id, worker_id=w.id if w else None, doc_type=p['doc_type'],
+                                         title=p.get('title') or kinds.get(p['doc_type'], p['doc_type']), number=p.get('number'),
+                                         expires_on=_ct_date(p.get('expires_on')), file_name=r.file_name, file_mime=r.file_mime,
+                                         uploaded_by=user.id, notified_stage=0))
+        elif r.kind == 'worker':
+            db.session.add(ContractorWorker(company_id=f.company_id, firm_id=f.id, name=p['name'], role=p.get('role'), phone=p.get('phone'), status='active'))
+        elif r.kind == 'prequal':
+            f.prequal = json.dumps(p.get('answers') or {})
+            if f.status == 'approved' and _ct_firm_issues(f, ContractorDoc.query.filter_by(firm_id=f.id).all(), datetime.utcnow().date()):
+                f.status = 'pending'          # same rule as a staff edit: a broken condition drops the firm back to pending
+    r.state, r.review_note, r.reviewed_by, r.reviewed_at = ('accepted' if act == 'accept' else 'rejected'), note, user.id, datetime.utcnow()
+    db.session.commit()
+    log_admin_action(user.id, f"Contractor portal: {act}ed {_cp_summary(r)} from {f.name}", resource_type='contractor', resource_id=f.id)
+    return jsonify({'success': True, 'data': _ct_firm_dict(f, datetime.utcnow().date(), full=True)}), 200
+
+
+# ── reminders to the contractor ─────────────────────────────────────────────────────────────────────────
+
+def cp_contractor_reminders(today=None):
+    """E-mail the firm's contact once at 30 days, 7 days and on expiry, with their live portal link."""
+    today = today or datetime.utcnow().date()
+    now = datetime.utcnow()
+    docs = ContractorDoc.query.filter(ContractorDoc.expires_on.isnot(None), ContractorDoc.expires_on <= today + timedelta(days=30)).limit(1000).all()
+    per_firm = {}
+    for d in docs:
+        days = (d.expires_on - today).days
+        stage = 3 if days < 0 else 2 if days <= 7 else 1
+        rem = db.session.get(ContractorPortalReminder, d.id)
+        if rem and rem.stage >= stage:
+            continue
+        per_firm.setdefault(d.firm_id, []).append((d, stage, days))
+    sent = 0
+    for fid, items in per_firm.items():
+        f = db.session.get(ContractorFirm, fid)
+        if not f or not f.contact_email:
+            continue
+        lk = ContractorPortalLink.query.filter(ContractorPortalLink.firm_id == fid, ContractorPortalLink.revoked_at.is_(None),
+                                               ContractorPortalLink.expires_at > now).order_by(ContractorPortalLink.id.desc()).first()
+        link = ''
+        if lk:
+            try:
+                link = _cp_url(_es_fernet().decrypt(lk.token_enc.encode()).decode())
+            except Exception:
+                link = ''
+        lines = ''.join(f"<li>{d.title or d.doc_type}: {'expired' if days < 0 else f'expires in {days} days'}</li>" for d, _s, days in items[:20])
+        co = db.session.get(Company, f.company_id)
+        try:
+            send_email(f.contact_email, f'Documents to renew for {co.name if co else "your client"}',
+                       f'<p>Hello {f.contact_name or ""},</p><p>These documents need renewing before your team can keep working on site:</p><ul>{lines}</ul>'
+                       + (f'<p>Send the new ones here: <a href="{link}">{link}</a></p>' if link else '<p>Ask your contact at the company for a link to send them.</p>'))
+        except Exception as e:
+            logger.error(f'contractor reminder e-mail: {e}')
+            continue
+        for d, stage, _days in items:
+            rem = db.session.get(ContractorPortalReminder, d.id) or ContractorPortalReminder(doc_id=d.id)
+            rem.stage, rem.sent_at = stage, now
+            db.session.add(rem)
+        db.session.commit()
+        sent += 1
+    return sent
+
+
+_cp_orig_expiry_alerts = _ct_expiry_alerts
+
+
+def _ct_expiry_alerts(today=None):   # noqa: F811  (the 6-hourly watcher also reminds the contractor)
+    n = _cp_orig_expiry_alerts(today)
+    try:
+        cp_contractor_reminders(today)
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'contractor reminders: {e}')
+    return n
+
+
+# ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════
+# OFFLINE INCIDENT REPORTS (2026-12-26): the app keeps a report made without signal on the phone and sends it when the
+# connection returns, with a client_id. A report sent twice (patchy connection) is recognised and not created again.
+# Table: sql/2026-12-26_incident_offline.sql.
+class IncidentClientId(db.Model):
+    __tablename__ = 'incident_client_ids'
+    __table_args__ = {'extend_existing': True}
+    client_id = db.Column(db.String(64), primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False)
+    incident_id = db.Column(db.Integer, nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _io_wrap(endpoint):
+    before = app.view_functions.get(endpoint)
+    if before is None:
+        return
+
+    def view(*a, **kw):
+        cid = None
+        uid = None
+        try:
+            if request.method == 'POST':
+                v = (request.get_json(silent=True) or {}).get('client_id')
+                if isinstance(v, str) and re.fullmatch(r'[A-Za-z0-9_-]{8,64}', v):
+                    cid, uid = v, _cr_uid_from_token()
+            if cid and uid:
+                row = db.session.get(IncidentClientId, cid)
+                if row is not None and row.user_id == uid:
+                    return jsonify({'success': True, 'duplicate': True, 'message': 'This report was already received.',
+                                    'incident': {'id': row.incident_id}}), 200
+        except Exception as e:
+            db.session.rollback()
+            logger.warning(f'offline incident check: {str(e)[:160]}')
+        resp = app.make_response(before(*a, **kw))
+        if cid and uid and resp.status_code == 201:
+            try:
+                d = resp.get_json(silent=True) or {}
+                inc = d.get('incident') if isinstance(d.get('incident'), dict) else (d.get('data') if isinstance(d.get('data'), dict) else {})
+                iid = inc.get('id') if isinstance(inc, dict) else None
+                if iid:
+                    db.session.add(IncidentClientId(client_id=cid, user_id=uid, incident_id=int(iid)))
+                    db.session.commit()
+            except Exception as e:
+                db.session.rollback()
+                logger.warning(f'offline incident record: {str(e)[:160]}')
+        return resp
+    view.__name__ = before.__name__
+    app.view_functions[endpoint] = view
+
+
+for _io_ep in ('create_incident', 'report_incident'):
+    _io_wrap(_io_ep)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════
+# EQUIPMENT MAINTENANCE (2026-12-26; keyword research: "construction equipment tracking / maintenance software")
+# - Service plans per equipment item: every N days and / or every N hours on the hour meter; last done; next due.
+# - Hour meter readings (must not go backwards); a service log (work done, parts, cost, hours) that resets the plan.
+# - The tag follows: an overdue service shows a warning; a plan marked critical makes the tag say DO NOT USE until the
+#   service is done. Inspection, certificate and out-of-service rules still come first.
+# - GET /api/equipment/<id>/maintenance, POST/PUT/DELETE .../maintenance/plans[/<pid>], POST .../meter,
+#   POST .../maintenance/done, GET /api/equipment/maintenance/due (company list). Tables: sql/2026-12-26_equipment_maintenance.sql.
+
+class EqServicePlan(db.Model):
+    __tablename__ = 'eq_service_plans'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    equipment_id = db.Column(db.Integer, db.ForeignKey('equipment_items.id', ondelete='CASCADE'), nullable=False, index=True)
+    task = db.Column(db.String(160), nullable=False)
+    every_days = db.Column(db.Integer)
+    every_hours = db.Column(db.Float)
+    critical = db.Column(db.Boolean, nullable=False, default=False)
+    last_done_on = db.Column(db.Date)
+    last_done_hours = db.Column(db.Float)
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class EqMeter(db.Model):
+    __tablename__ = 'eq_meters'
+    __table_args__ = {'extend_existing': True}
+    equipment_id = db.Column(db.Integer, db.ForeignKey('equipment_items.id', ondelete='CASCADE'), primary_key=True)
+    company_id = db.Column(db.Integer, nullable=False)
+    hours = db.Column(db.Float, nullable=False)
+    read_on = db.Column(db.Date, nullable=False)
+    read_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+
+
+class EqServiceLog(db.Model):
+    __tablename__ = 'eq_service_log'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, nullable=False, index=True)
+    equipment_id = db.Column(db.Integer, db.ForeignKey('equipment_items.id', ondelete='CASCADE'), nullable=False, index=True)
+    plan_id = db.Column(db.Integer, db.ForeignKey('eq_service_plans.id', ondelete='SET NULL'))
+    done_on = db.Column(db.Date, nullable=False)
+    hours = db.Column(db.Float)
+    work_done = db.Column(db.Text, nullable=False)
+    parts = db.Column(db.Text)
+    cost = db.Column(db.Float)
+    done_by = db.Column(db.String(120))
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _em_due(p, meter, today):
+    """-> {'due_on', 'due_hours', 'overdue', 'soon', 'reason'}"""
+    due_on = (p.last_done_on + timedelta(days=p.every_days)) if p.every_days and p.last_done_on else None
+    due_h = (p.last_done_hours + p.every_hours) if p.every_hours and p.last_done_hours is not None else None
+    over, soon, why = False, False, []
+    if p.every_days and not p.last_done_on:
+        over, why = True, ['never done']
+    if due_on:
+        if due_on < today:
+            over = True; why.append(f'due {due_on.isoformat()}')
+        elif (due_on - today).days <= 14:
+            soon = True
+    if due_h is not None and meter is not None:
+        if meter.hours >= due_h:
+            over = True; why.append(f'due at {due_h:g} h (now {meter.hours:g} h)')
+        elif due_h - meter.hours <= max(10.0, 0.1 * (p.every_hours or 0)):
+            soon = True
+    return {'due_on': due_on.isoformat() if due_on else None, 'due_hours': due_h, 'overdue': over, 'soon': soon and not over, 'reason': ', '.join(why)}
+
+
+_EM_CACHE = {}
+
+
+def _em_overdue_map(cid, today):
+    """equipment_id -> (task, critical) for overdue plans; cached briefly so a long register list is one query."""
+    k = (cid, today)
+    hit = _EM_CACHE.get(k)
+    if hit and hit[0] > _cr_time.time():
+        return hit[1]
+    plans = EqServicePlan.query.filter_by(company_id=cid, active=True).all()
+    meters = {m.equipment_id: m for m in EqMeter.query.filter_by(company_id=cid).all()} if plans else {}
+    out = {}
+    for p in plans:
+        if _em_due(p, meters.get(p.equipment_id), today)['overdue']:
+            cur = out.get(p.equipment_id)
+            if not cur or (p.critical and not cur[1]):
+                out[p.equipment_id] = (p.task, bool(p.critical))
+    if len(_EM_CACHE) > 2000:
+        _EM_CACHE.clear()
+    _EM_CACHE[k] = (_cr_time.time() + 20, out)
+    return out
+
+
+def _em_forget(cid):
+    for k in [k for k in _EM_CACHE if k[0] == cid]:
+        _EM_CACHE.pop(k, None)
+
+
+_em_orig_eq_state = _eq_state
+
+
+def _eq_state(e, today=None):   # noqa: F811  (maintenance can change what the tag says)
+    today = today or datetime.utcnow().date()
+    code, label, level = _em_orig_eq_state(e, today)
+    if level in ('red', 'grey') or today != datetime.utcnow().date():          # plans hold only today's state, not past days
+        return code, label, level
+    try:
+        hit = _em_overdue_map(e.company_id, today).get(e.id)
+    except Exception:
+        db.session.rollback()
+        hit = None
+    if hit:
+        task, critical = hit
+        if critical:
+            return 'service_overdue_block', f'{task} overdue: do not use', 'red'
+        if code == 'ok':
+            return 'service_overdue', f'{task} overdue: service soon', 'orange'
+    return code, label, level
+
+
+def _em_plan_dict(p, meter, today):
+    return {'id': p.id, 'task': p.task, 'every_days': p.every_days, 'every_hours': p.every_hours, 'critical': bool(p.critical),
+            'last_done_on': p.last_done_on.isoformat() if p.last_done_on else None, 'last_done_hours': p.last_done_hours, **_em_due(p, meter, today)}
+
+
+def _em_item(user, eid):
+    deny = _in_company_403(user)
+    if deny:
+        return None, deny
+    e = _eq_get(user, eid)
+    if not e:
+        return None, (jsonify({'success': False, 'error': 'Equipment not found.'}), 404)
+    return e, None
+
+
+def _em_view(e):
+    today = datetime.utcnow().date()
+    meter = db.session.get(EqMeter, e.id)
+    plans = EqServicePlan.query.filter_by(equipment_id=e.id, active=True).order_by(EqServicePlan.id).all()
+    log = EqServiceLog.query.filter_by(equipment_id=e.id).order_by(EqServiceLog.done_on.desc(), EqServiceLog.id.desc()).limit(100).all()
+    code, label, level = _eq_state(e, today)
+    return {'equipment': {'id': e.id, 'tag_no': e.tag_no, 'name': e.name, 'state': code, 'state_label': label, 'state_level': level},
+            'meter': {'hours': meter.hours, 'read_on': meter.read_on.isoformat()} if meter else None,
+            'plans': [_em_plan_dict(p, meter, today) for p in plans],
+            'log': [{'id': x.id, 'done_on': x.done_on.isoformat(), 'hours': x.hours, 'work_done': x.work_done, 'parts': x.parts, 'cost': x.cost,
+                     'done_by': x.done_by, 'plan': next((p.task for p in plans if p.id == x.plan_id), None)} for x in log],
+            'total_cost': round(sum(x.cost or 0 for x in log), 2)}
+
+
+@app.route('/api/equipment/<int:eid>/maintenance', methods=['GET'])
+@jwt_required
+def em_view_route(eid):
+    e, err = _em_item(request.user, eid)
+    if err:
+        return err
+    return jsonify({'success': True, 'data': _em_view(e), 'can_edit': bool(_rc_staff(request.user))}), 200
+
+
+def _em_plan_apply(p, b):
+    if 'task' in b or p.id is None:
+        t = _rc_text(b.get('task'), 160)
+        if not t:
+            raise ValueError('Name the service, e.g. "250-hour service" or "Brake check".')
+        p.task = t
+    for k, lo, hi, cast in (('every_days', 1, 3650, int), ('every_hours', 1, 100000, float)):
+        if k in b:
+            v = b.get(k)
+            if v in (None, ''):
+                setattr(p, k, None)
+            else:
+                try:
+                    v = cast(v)
+                except (TypeError, ValueError):
+                    raise ValueError(f'{k.replace("_", " ")} must be a number.')
+                if not lo <= v <= hi:
+                    raise ValueError(f'{k.replace("_", " ")} must be from {lo} to {hi}.')
+                setattr(p, k, v)
+    if not p.every_days and not p.every_hours:
+        raise ValueError('Give an interval in days, in hours, or both.')
+    if 'critical' in b:
+        p.critical = bool(b['critical'])
+    if 'last_done_on' in b:
+        p.last_done_on = _ct_date(b.get('last_done_on'))
+    if 'last_done_hours' in b:
+        try:
+            p.last_done_hours = float(b['last_done_hours']) if b.get('last_done_hours') not in (None, '') else None
+        except (TypeError, ValueError):
+            raise ValueError('Last done hours must be a number.')
+
+
+@app.route('/api/equipment/<int:eid>/maintenance/plans', methods=['POST'])
+@jwt_required
+def em_plan_add_route(eid):
+    u = request.user
+    e, err = _em_item(u, eid)
+    if err:
+        return err
+    deny = _eq_staff_403(u)
+    if deny:
+        return deny
+    b = _in_body()
+    p = EqServicePlan(company_id=e.company_id, equipment_id=e.id, created_by=u.id)
+    try:
+        _em_plan_apply(p, b)
+    except ValueError as ex:
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    if EqServicePlan.query.filter_by(equipment_id=e.id, active=True).count() >= 30:
+        return jsonify({'success': False, 'error': 'Up to 30 service plans per item.'}), 400
+    db.session.add(p)
+    _eq_log(e, 'maintenance', f'Service plan added: {p.task}', u.id)
+    db.session.commit()
+    _em_forget(e.company_id)
+    return jsonify({'success': True, 'data': _em_view(e)}), 201
+
+
+@app.route('/api/equipment/<int:eid>/maintenance/plans/<int:pid>', methods=['PUT', 'DELETE'])
+@jwt_required
+def em_plan_route(eid, pid):
+    u = request.user
+    e, err = _em_item(u, eid)
+    if err:
+        return err
+    deny = _eq_staff_403(u)
+    if deny:
+        return deny
+    p = EqServicePlan.query.filter_by(id=pid, equipment_id=e.id).first()
+    if not p:
+        return jsonify({'success': False, 'error': 'Service plan not found.'}), 404
+    if request.method == 'DELETE':
+        p.active = False
+        _eq_log(e, 'maintenance', f'Service plan removed: {p.task}', u.id)
+    else:
+        try:
+            _em_plan_apply(p, _in_body())
+        except ValueError as ex:
+            db.session.rollback()
+            return jsonify({'success': False, 'error': str(ex)}), 400
+    db.session.commit()
+    _em_forget(e.company_id)
+    return jsonify({'success': True, 'data': _em_view(e)}), 200
+
+
+@app.route('/api/equipment/<int:eid>/meter', methods=['POST'])
+@jwt_required
+def em_meter_route(eid):
+    u = request.user
+    e, err = _em_item(u, eid)
+    if err:
+        return err
+    b = _in_body()
+    try:
+        h = float(b.get('hours'))
+    except (TypeError, ValueError):
+        return jsonify({'success': False, 'error': 'Give the hour meter reading.'}), 400
+    if not 0 <= h <= 1000000:
+        return jsonify({'success': False, 'error': 'That reading is out of range.'}), 400
+    m = db.session.get(EqMeter, e.id)
+    if m and h < m.hours and not b.get('meter_replaced'):
+        return jsonify({'success': False, 'error': f'The reading is lower than the last one ({m.hours:g} h). If the meter was replaced, say so.'}), 400
+    today = datetime.utcnow().date()
+    if m is None:
+        m = EqMeter(equipment_id=e.id, company_id=e.company_id, hours=h, read_on=today, read_by=u.id)
+        db.session.add(m)
+    else:
+        if b.get('meter_replaced'):                                           # keep the hours run since each service
+            for p in EqServicePlan.query.filter_by(equipment_id=e.id, active=True).all():
+                if p.last_done_hours is not None:
+                    p.last_done_hours = h - max(0.0, m.hours - p.last_done_hours)
+        m.hours, m.read_on, m.read_by = h, today, u.id
+    _eq_log(e, 'maintenance', f'Hour meter {h:g} h' + (' (meter replaced)' if b.get('meter_replaced') else ''), u.id)
+    db.session.commit()
+    _em_forget(e.company_id)
+    return jsonify({'success': True, 'data': _em_view(e)}), 200
+
+
+@app.route('/api/equipment/<int:eid>/maintenance/done', methods=['POST'])
+@jwt_required
+def em_done_route(eid):
+    u = request.user
+    e, err = _em_item(u, eid)
+    if err:
+        return err
+    deny = _eq_staff_403(u)
+    if deny:
+        return deny
+    b = _in_body()
+    work = _rc_text(b.get('work_done'), 4000)
+    if not work:
+        return jsonify({'success': False, 'error': 'Describe the work done.'}), 400
+    try:
+        done_on = _ct_date(b.get('done_on')) or datetime.utcnow().date()
+    except ValueError as ex:
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    try:
+        hours = float(b['hours']) if b.get('hours') not in (None, '') else None
+        cost = float(b['cost']) if b.get('cost') not in (None, '') else None
+    except (TypeError, ValueError):
+        return jsonify({'success': False, 'error': 'Hours and cost must be numbers.'}), 400
+    if done_on > datetime.utcnow().date():
+        return jsonify({'success': False, 'error': 'The date is in the future.'}), 400
+    p = None
+    if b.get('plan_id'):
+        try:
+            pid = int(b['plan_id'])
+        except (TypeError, ValueError):
+            pid = 0
+        p = EqServicePlan.query.filter_by(id=pid, equipment_id=e.id, active=True).first()
+        if not p:
+            return jsonify({'success': False, 'error': 'Service plan not found.'}), 404
+        if p.every_hours and hours is None:
+            m = db.session.get(EqMeter, e.id)
+            hours = m.hours if m else None
+            if hours is None:
+                return jsonify({'success': False, 'error': 'This plan runs on hours: give the hour meter reading.'}), 400
+        p.last_done_on, p.last_done_hours = done_on, hours if hours is not None else p.last_done_hours
+    if hours is not None:
+        m = db.session.get(EqMeter, e.id)
+        if m is None:
+            db.session.add(EqMeter(equipment_id=e.id, company_id=e.company_id, hours=hours, read_on=done_on, read_by=u.id))
+        elif hours > m.hours:
+            m.hours, m.read_on, m.read_by = hours, done_on, u.id
+    db.session.add(EqServiceLog(company_id=e.company_id, equipment_id=e.id, plan_id=p.id if p else None, done_on=done_on, hours=hours, work_done=work,
+                                parts=_rc_text(b.get('parts'), 2000) or None, cost=cost, done_by=_rc_text(b.get('done_by'), 120) or None, created_by=u.id))
+    _eq_log(e, 'maintenance', f"Service done: {p.task if p else work[:80]}", u.id)
+    db.session.commit()
+    _em_forget(e.company_id)
+    return jsonify({'success': True, 'data': _em_view(e)}), 201
+
+
+@app.route('/api/equipment/maintenance/due', methods=['GET'])
+@jwt_required
+def em_due_route():
+    u = request.user
+    deny = _in_company_403(u)
+    if deny:
+        return deny
+    today = datetime.utcnow().date()
+    plans = EqServicePlan.query.filter_by(company_id=u.company_id, active=True).all()
+    meters = {m.equipment_id: m for m in EqMeter.query.filter_by(company_id=u.company_id).all()}
+    items = {x.id: x for x in EquipmentItem.query.filter(EquipmentItem.company_id == u.company_id, EquipmentItem.id.in_({p.equipment_id for p in plans})).all()} if plans else {}
+    rows = []
+    for p in plans:
+        d = _em_due(p, meters.get(p.equipment_id), today)
+        e = items.get(p.equipment_id)
+        if e and e.status != 'retired' and (d['overdue'] or d['soon']):
+            rows.append({'equipment_id': e.id, 'tag_no': e.tag_no, 'name': e.name, 'location': e.location, 'task': p.task, 'critical': bool(p.critical), **d})
+    rows.sort(key=lambda r: (not r['overdue'], not r['critical'], r['due_on'] or '9999'))
+    return jsonify({'success': True, 'data': rows, 'overdue': sum(1 for r in rows if r['overdue']), 'soon': sum(1 for r in rows if r['soon'])}), 200
+
+
+# ============================================================================
+# MANUFACTURING PART 2: NOISE & HEARING CONSERVATION, COMBUSTIBLE DUST (2026-12-26)
+# ============================================================================
+# Noise: task-based exposure per job or area (ISO 9612 style: measured LAeq and hours for each task).
+#   EU (Directive 2003/10/EC): LEX,8h = 10 log10( sum (t/8) 10^(L/10) ); lower action 80, upper action 85, limit 87 dB(A)
+#   with hearing protection taken into account; peak 135 / 137 / 140 dB(C).
+#   OSHA 29 CFR 1910.95: dose = 100 sum C/T with T = 8 / 2^((L-90)/5); TWA = 16.61 log10(D/100) + 90. Action level dose
+#   counts 80-130 dB(A) (Appendix A), the PEL dose counts 90 dB(A) and up. Action level 85 TWA, PEL 90 TWA.
+#   Hearing protector: OSHA Technical Manual derating, protected = TWA - (NRR - 7) x 50 %. Below 70 dB(A) is flagged as
+#   over-protection (people can stop hearing warnings).
+# Audiograms (1910.95(g)): thresholds 500-6000 Hz per ear. Standard threshold shift = average change at 2, 3 and 4 kHz of
+#   10 dB or more against the baseline in either ear (no age correction applied; the rule allows it but does not
+#   require it). Recordable (29 CFR 1904.10): STS in an ear AND that ear's average at 2, 3, 4 kHz is 25 dB or more.
+#   The worker must be told in writing within 21 days; annual test due 1 year after the last. Health data: only safety
+#   staff and the worker see audiograms.
+# Combustible dust: register of dusts by area with Kst (St class), MIE, and the date of the dust hazard analysis (NFPA 652
+#   asks for a review at least every 5 years). Housekeeping checks: a layer of 0.8 mm (1/32 in) or more over more than 5 %
+#   of the floor area, or over more than 93 m2 (1,000 ft2), is unacceptable (NFPA 654 / OSHA dust NEP) -> clean now.
+# DB: mf_noise_assessments, mf_audiograms, mf_dust_areas, mf_dust_checks -> sql/2026-12-26_mfg_noise_dust.sql
+
+import math as _mn_math
+
+MF_FREQS = (500, 1000, 2000, 3000, 4000, 6000)
+MF_DUST_LAYER_MM = 0.8
+MF_DUST_AREA_PCT = 5.0
+MF_DUST_AREA_M2 = 93.0
+
+
+class MfNoiseAssessment(db.Model):
+    __tablename__ = 'mf_noise_assessments'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    name = db.Column(db.String(160), nullable=False)                         # job or similar exposure group
+    location = db.Column(db.String(160))
+    segments = db.Column(db.Text, nullable=False)                            # JSON [{task, laeq, hours}]
+    peak_dbc = db.Column(db.Float)
+    hpd_name = db.Column(db.String(120))
+    hpd_nrr = db.Column(db.Float)
+    people = db.Column(db.Text)                                              # JSON [user ids]
+    measured_on = db.Column(db.Date, nullable=False)
+    instrument = db.Column(db.String(160))
+    notes = db.Column(db.Text)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class MfAudiogram(db.Model):
+    __tablename__ = 'mf_audiograms'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True)
+    tested_on = db.Column(db.Date, nullable=False)
+    kind = db.Column(db.String(12), nullable=False, default='annual')       # baseline | annual | retest
+    left = db.Column(db.Text, nullable=False)                                # JSON {freq: dB HL}
+    right = db.Column(db.Text, nullable=False)
+    tester = db.Column(db.String(160))
+    notified_on = db.Column(db.Date)
+    notes = db.Column(db.Text)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class MfDustArea(db.Model):
+    __tablename__ = 'mf_dust_areas'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    area = db.Column(db.String(160), nullable=False)
+    material = db.Column(db.String(160), nullable=False)
+    kst = db.Column(db.Float)                                                # bar.m/s
+    mie_mj = db.Column(db.Float)
+    dha_on = db.Column(db.Date)
+    check_every_days = db.Column(db.Integer, nullable=False, default=7)
+    controls = db.Column(db.Text)
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class MfDustCheck(db.Model):
+    __tablename__ = 'mf_dust_checks'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, nullable=False, index=True)
+    area_id = db.Column(db.Integer, db.ForeignKey('mf_dust_areas.id', ondelete='CASCADE'), nullable=False, index=True)
+    checked_on = db.Column(db.Date, nullable=False)
+    layer_mm = db.Column(db.Float, nullable=False)
+    area_pct = db.Column(db.Float)
+    area_m2 = db.Column(db.Float)
+    overhead = db.Column(db.Boolean, nullable=False, default=False)          # dust on beams, ducts, light fittings
+    level = db.Column(db.String(8), nullable=False)
+    note = db.Column(db.Text)
+    capa_id = db.Column(db.Integer)
+    checked_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+# ---------------------------------------------------------------- noise maths
+def mf_noise_calc(segments, peak=None, nrr=None):
+    segs = [(float(s['laeq']), float(s['hours'])) for s in segments]
+    total_h = sum(h for _, h in segs)
+    e = sum((h / 8.0) * 10 ** (L / 10.0) for L, h in segs)
+    lex = 10 * _mn_math.log10(e) if e > 0 else 0.0
+
+    def dose(threshold):
+        d = 0.0
+        for L, h in segs:
+            if L >= threshold and h > 0:
+                d += h / (8.0 / 2 ** ((min(L, 140.0) - 90.0) / 5.0))
+        return 100.0 * d
+    d_al, d_pel = dose(80.0), dose(90.0)
+    twa = lambda d: 16.61 * _mn_math.log10(d / 100.0) + 90.0 if d > 0 else None   # noqa: E731
+    twa_al, twa_pel = twa(d_al), twa(d_pel)
+    lex = round(lex, 1)
+    twa_al = round(twa_al, 1) if twa_al is not None else None
+    twa_pel = round(twa_pel, 1) if twa_pel is not None else None
+    eu = 'limit' if lex > 87 else 'upper' if lex >= 85 else 'lower' if lex >= 80 else 'below'
+    peak_band = None
+    if peak is not None:
+        peak_band = 'limit' if peak > 140 else 'upper' if peak >= 137 else 'lower' if peak >= 135 else 'below'
+    osha = 'over_pel' if (twa_pel or 0) >= 90 else 'action' if (twa_al or 0) >= 85 else 'below'
+    worst = max(lex, twa_al or 0)
+    protected = None
+    if nrr is not None and nrr > 7:
+        protected = worst - (nrr - 7) * 0.5
+    actions = []
+    if eu in ('lower', 'upper', 'limit') or osha != 'below':
+        actions.append('Make hearing protection available and train the people exposed.')
+    if eu in ('upper', 'limit') or osha != 'below':
+        actions.append('Hearing protection must be worn; mark the area as a hearing protection zone.')
+        actions.append('Put the people exposed in the hearing conservation programme: baseline and yearly audiograms.')
+        actions.append('Plan noise controls at source (enclosures, damping, maintenance, quieter machines).')
+    elif eu == 'lower':
+        actions.append('Offer hearing checks (audiometry).')
+    if protected is not None and protected > 85:
+        actions.append(f'The protector is not enough: about {protected:.0f} dB(A) at the ear. Choose a higher rating or reduce the noise.')
+    if protected is not None and protected < 70:
+        actions.append(f'Over-protection: about {protected:.0f} dB(A) at the ear. People may not hear warnings; a lower rating may be better.')
+    if peak_band in ('upper', 'limit'):
+        actions.append('Peak noise is at or over 137 dB(C): check impulse noise sources and protector suitability.')
+    hcp = eu in ('upper', 'limit') or osha != 'below'
+    r1 = lambda x: round(x, 1) if x is not None else None   # noqa: E731
+    return {'hours': r1(total_h), 'lex_8h': r1(lex), 'eu_band': eu, 'peak_band': peak_band, 'osha_dose_action': r1(d_al), 'osha_twa_action': r1(twa_al),
+            'osha_dose_pel': r1(d_pel), 'osha_twa_pel': r1(twa_pel), 'osha_band': osha, 'protected_dba': r1(protected),
+            'protector_ok': None if protected is None else (70 <= protected <= 85), 'hearing_programme': hcp, 'actions': actions}
+
+
+# ---------------------------------------------------------------- audiogram maths
+def _mf_ear(raw, side):
+    if not isinstance(raw, dict):
+        raise ValueError(f'Give the {side} ear thresholds.')
+    out = {}
+    for f in MF_FREQS:
+        v = raw.get(str(f), raw.get(f))
+        if v in (None, ''):
+            if f in (2000, 3000, 4000):
+                raise ValueError(f'The {side} ear needs 2000, 3000 and 4000 Hz.')
+            continue
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            raise ValueError(f'{side.capitalize()} ear {f} Hz must be a number.')
+        if not -10 <= v <= 120:
+            raise ValueError(f'{side.capitalize()} ear {f} Hz must be from -10 to 120 dB.')
+        out[str(f)] = v
+    return out
+
+
+def _mf_avg234(ear):
+    return round(sum(ear[str(f)] for f in (2000, 3000, 4000)) / 3.0, 1)
+
+
+def mf_sts(baseline, test):
+    """baseline/test: {'left': {...}, 'right': {...}} -> per-ear shift, STS and recordable."""
+    res = {}
+    for side in ('left', 'right'):
+        shift = round(_mf_avg234(test[side]) - _mf_avg234(baseline[side]), 1)
+        sts = shift >= 10
+        res[side] = {'shift': shift, 'sts': sts, 'avg_234': _mf_avg234(test[side]), 'recordable': sts and _mf_avg234(test[side]) >= 25}
+    res['sts'] = res['left']['sts'] or res['right']['sts']
+    res['recordable'] = res['left']['recordable'] or res['right']['recordable']
+    return res
+
+
+def _mf_aud_rows(cid, uid):
+    return MfAudiogram.query.filter_by(company_id=cid, user_id=uid).order_by(MfAudiogram.tested_on, MfAudiogram.id).all()
+
+
+def _mf_aud_eval(rows):
+    """Baseline = latest row marked baseline (a revised baseline replaces the first)."""
+    out, base = [], None
+    for a in rows:
+        ears = {'left': _tbt_json(a.left, {}), 'right': _tbt_json(a.right, {})}
+        d = {'id': a.id, 'tested_on': a.tested_on.isoformat(), 'kind': a.kind, 'left': ears['left'], 'right': ears['right'], 'tester': a.tester,
+             'notified_on': a.notified_on.isoformat() if a.notified_on else None, 'notes': a.notes, 'sts': None}
+        if a.kind == 'baseline':
+            base = ears
+        elif base:
+            d['sts'] = mf_sts(base, ears)
+            if d['sts']['sts']:
+                due = a.tested_on + timedelta(days=21)
+                d['notify_by'] = due.isoformat()
+                d['notify_late'] = not a.notified_on and due < datetime.utcnow().date()
+        out.append(d)
+    return out
+
+
+def _mf_person(cid, uid):
+    try:
+        return _in_user_in_company(cid, uid)
+    except ValueError:
+        return None
+
+
+def _mf_staff_or_403(user):
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Only supervisors and admins can do this.'}), 403
+    return None
+
+
+def _mf_noise_dict(a, names):
+    segs = _tbt_json(a.segments, [])
+    ppl = _tbt_json(a.people, [])
+    return {'id': a.id, 'name': a.name, 'location': a.location, 'segments': segs, 'peak_dbc': a.peak_dbc, 'hpd_name': a.hpd_name, 'hpd_nrr': a.hpd_nrr,
+            'people': [{'id': i, 'name': names.get(i)} for i in ppl], 'measured_on': a.measured_on.isoformat(), 'instrument': a.instrument, 'notes': a.notes,
+            'result': mf_noise_calc(segs, a.peak_dbc, a.hpd_nrr), 'by': names.get(a.created_by), 'at': _in_iso(a.created_at)}
+
+
+@app.route('/api/mfg/noise', methods=['GET', 'POST'])
+@jwt_required
+def mf_noise_route():
+    u = request.user
+    deny = _in_company_403(u)
+    if deny:
+        return deny
+    cid = u.company_id
+    if request.method == 'GET':
+        rows = MfNoiseAssessment.query.filter_by(company_id=cid).order_by(MfNoiseAssessment.measured_on.desc(), MfNoiseAssessment.id.desc()).limit(500).all()
+        latest = {}
+        for r in rows:
+            latest.setdefault(r.name.lower(), r)
+        ids = {r.created_by for r in latest.values()} | {i for r in latest.values() for i in _tbt_json(r.people, [])}
+        names = _in_names([i for i in ids if i])
+        out = [_mf_noise_dict(r, names) for r in latest.values()]
+        order = {'limit': 0, 'upper': 1, 'lower': 2, 'below': 3}
+        out.sort(key=lambda x: (order[x['result']['eu_band']], -x['result']['lex_8h']))
+        return jsonify({'success': True, 'data': out, 'can_edit': bool(_rc_staff(u)), 'people': _gx_people(cid) if _rc_staff(u) else []}), 200
+    deny = _mf_staff_or_403(u)
+    if deny:
+        return deny
+    b = _in_body()
+    name = _rc_text(b.get('name'), 160)
+    if len(name) < 2:
+        return jsonify({'success': False, 'error': 'Name the job or area.'}), 400
+    segs = []
+    for s in (b.get('segments') or [])[:20]:
+        try:
+            L, h = float(s.get('laeq')), float(s.get('hours'))
+        except (TypeError, ValueError, AttributeError):
+            return jsonify({'success': False, 'error': 'Each task needs a noise level and hours.'}), 400
+        if not 40 <= L <= 140 or not 0 < h <= 24:
+            return jsonify({'success': False, 'error': 'Noise levels must be 40 to 140 dB(A) and hours 0 to 24.'}), 400
+        segs.append({'task': _rc_text(s.get('task'), 120) or 'Task', 'laeq': L, 'hours': h})
+    if not segs:
+        return jsonify({'success': False, 'error': 'Add at least one task with its noise level and hours.'}), 400
+    if sum(s['hours'] for s in segs) > 24:
+        return jsonify({'success': False, 'error': 'The tasks add up to more than 24 hours.'}), 400
+    try:
+        peak = float(b['peak_dbc']) if b.get('peak_dbc') not in (None, '') else None
+        nrr = float(b['hpd_nrr']) if b.get('hpd_nrr') not in (None, '') else None
+        measured = _ct_date(b.get('measured_on')) or datetime.utcnow().date()
+    except (TypeError, ValueError) as ex:
+        return jsonify({'success': False, 'error': str(ex) if 'Dates' in str(ex) else 'Peak and NRR must be numbers.'}), 400
+    if peak is not None and not 80 <= peak <= 170:
+        return jsonify({'success': False, 'error': 'Peak must be 80 to 170 dB(C).'}), 400
+    if nrr is not None and not 0 <= nrr <= 40:
+        return jsonify({'success': False, 'error': 'NRR must be 0 to 40.'}), 400
+    people = []
+    for pid in (b.get('people') or [])[:200]:
+        x = _mf_person(cid, pid)
+        if not x:
+            return jsonify({'success': False, 'error': 'Someone in the list is not in your company.'}), 400
+        people.append(x)
+    a = MfNoiseAssessment(company_id=cid, name=name, location=_rc_text(b.get('location'), 160) or None, segments=json.dumps(segs), peak_dbc=peak,
+                          hpd_name=_rc_text(b.get('hpd_name'), 120) or None, hpd_nrr=nrr, people=json.dumps(sorted(set(people))), measured_on=measured,
+                          instrument=_rc_text(b.get('instrument'), 160) or None, notes=_rc_text(b.get('notes'), 2000) or None, created_by=u.id)
+    db.session.add(a)
+    db.session.commit()
+    names = _in_names(list(set(people) | {u.id}))
+    d = _mf_noise_dict(a, names)
+    if d['result']['eu_band'] == 'limit' or d['result']['osha_band'] == 'over_pel':
+        _in_notify([(x.id, getattr(x, 'email', None)) for x in _rc_staff_users(cid, u.id)], f'Noise over the limit: {name}'[:200],
+                   f"LEX,8h {d['result']['lex_8h']} dB(A), OSHA TWA {d['result']['osha_twa_pel']}. " + ' '.join(d['result']['actions'])[:700],
+                   '/hse-management/industry/general?tab=noise', 'high')
+    return jsonify({'success': True, 'data': d}), 201
+
+
+@app.route('/api/mfg/noise/calc', methods=['POST'])
+@jwt_required
+def mf_noise_calc_route():
+    b = _in_body()
+    try:
+        segs = [{'laeq': float(s['laeq']), 'hours': float(s['hours'])} for s in (b.get('segments') or [])[:20] if float(s['hours']) > 0]
+        peak = float(b['peak_dbc']) if b.get('peak_dbc') not in (None, '') else None
+        nrr = float(b['hpd_nrr']) if b.get('hpd_nrr') not in (None, '') else None
+    except (TypeError, ValueError, KeyError):
+        return jsonify({'success': False, 'error': 'Levels, hours, peak and NRR must be numbers.'}), 400
+    if not segs or any(not 40 <= s['laeq'] <= 140 or s['hours'] > 24 for s in segs):
+        return jsonify({'success': False, 'error': 'Add tasks with 40 to 140 dB(A) and up to 24 hours.'}), 400
+    return jsonify({'success': True, 'data': mf_noise_calc(segs, peak, nrr)}), 200
+
+
+@app.route('/api/mfg/hearing', methods=['GET'])
+@jwt_required
+def mf_hearing_route():
+    """Staff: everyone in the programme with their status. Workers: only their own audiograms."""
+    u = request.user
+    deny = _in_company_403(u)
+    if deny:
+        return deny
+    cid = u.company_id
+    today = datetime.utcnow().date()
+    staff = bool(_rc_staff(u))
+    q = MfAudiogram.query.filter_by(company_id=cid)
+    if not staff:
+        q = q.filter_by(user_id=u.id)
+    rows = q.order_by(MfAudiogram.user_id, MfAudiogram.tested_on, MfAudiogram.id).all()
+    by = {}
+    for a in rows:
+        by.setdefault(a.user_id, []).append(a)
+    exposed = set()
+    if staff:
+        for r in MfNoiseAssessment.query.filter_by(company_id=cid).all():
+            if mf_noise_calc(_tbt_json(r.segments, []), r.peak_dbc, r.hpd_nrr)['hearing_programme']:
+                exposed |= set(_tbt_json(r.people, []))
+    ids = set(by) | exposed
+    names = _in_names(list(ids))
+    people = []
+    for uid in ids:
+        ev = _mf_aud_eval(by.get(uid, []))
+        last = ev[-1] if ev else None
+        has_base = any(x['kind'] == 'baseline' for x in ev)
+        due = (datetime.strptime(last['tested_on'], '%Y-%m-%d').date() + timedelta(days=365)) if last else None
+        last_sts = next((x for x in reversed(ev) if x['sts']), None)
+        status = ('no_baseline' if not has_base else 'overdue' if due and due < today else
+                  'sts' if last and last['sts'] and last['sts']['sts'] else 'ok')
+        people.append({'user_id': uid, 'name': names.get(uid), 'exposed': uid in exposed, 'tests': ev, 'next_due': due.isoformat() if due else None,
+                       'status': status, 'recordable': bool(last_sts and last_sts['sts']['recordable']),
+                       'notify_late': any(x.get('notify_late') for x in ev)})
+    order = {'sts': 0, 'no_baseline': 1, 'overdue': 2, 'ok': 3}
+    people.sort(key=lambda p: (order[p['status']], p['name'] or ''))
+    return jsonify({'success': True, 'data': people, 'staff': staff, 'people': _gx_people(cid) if staff else []}), 200
+
+
+@app.route('/api/mfg/hearing/audiograms', methods=['POST'])
+@jwt_required
+def mf_audiogram_add_route():
+    u = request.user
+    deny = _in_company_403(u) or _mf_staff_or_403(u)
+    if deny:
+        return deny
+    cid = u.company_id
+    b = _in_body()
+    uid = _mf_person(cid, b.get('user_id'))
+    if not uid:
+        return jsonify({'success': False, 'error': 'Choose the person tested.'}), 400
+    kind = b.get('kind') if b.get('kind') in ('baseline', 'annual', 'retest') else None
+    if not kind:
+        return jsonify({'success': False, 'error': 'Say if this is a baseline, annual or retest audiogram.'}), 400
+    try:
+        tested = _ct_date(b.get('tested_on')) or datetime.utcnow().date()
+        left, right = _mf_ear(b.get('left'), 'left'), _mf_ear(b.get('right'), 'right')
+    except ValueError as ex:
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    if tested > datetime.utcnow().date():
+        return jsonify({'success': False, 'error': 'The test date is in the future.'}), 400
+    prior = _mf_aud_rows(cid, uid)
+    if kind != 'baseline' and not any(a.kind == 'baseline' for a in prior):
+        return jsonify({'success': False, 'error': 'Record a baseline audiogram first.'}), 400
+    a = MfAudiogram(company_id=cid, user_id=uid, tested_on=tested, kind=kind, left=json.dumps(left), right=json.dumps(right),
+                    tester=_rc_text(b.get('tester'), 160) or None, notes=_rc_text(b.get('notes'), 2000) or None, created_by=u.id)
+    db.session.add(a)
+    db.session.commit()
+    ev = _mf_aud_eval(_mf_aud_rows(cid, uid))
+    me = next(x for x in ev if x['id'] == a.id)
+    if me['sts'] and me['sts']['sts']:
+        _in_notify([(x.id, getattr(x, 'email', None)) for x in _rc_staff_users(cid, u.id)], 'Hearing shift found (standard threshold shift)',
+                   'An audiogram shows a standard threshold shift. Tell the worker in writing within 21 days, check their hearing protection and consider a retest.'
+                   + (' It may be recordable on the injury log.' if me['sts']['recordable'] else ''), '/hse-management/industry/general?tab=hearing', 'high')
+    return jsonify({'success': True, 'data': me}), 201
+
+
+@app.route('/api/mfg/hearing/audiograms/<int:aid>', methods=['POST'])
+@jwt_required
+def mf_audiogram_action_route(aid):
+    """{action: 'notified', on} or {action: 'make_baseline'} (revised baseline after a persistent shift)."""
+    u = request.user
+    deny = _in_company_403(u) or _mf_staff_or_403(u)
+    if deny:
+        return deny
+    a = MfAudiogram.query.filter_by(id=aid, company_id=u.company_id).first()
+    if not a:
+        return jsonify({'success': False, 'error': 'Audiogram not found.'}), 404
+    b = _in_body()
+    if b.get('action') == 'notified':
+        try:
+            a.notified_on = _ct_date(b.get('on')) or datetime.utcnow().date()
+        except ValueError as ex:
+            return jsonify({'success': False, 'error': str(ex)}), 400
+    elif b.get('action') == 'make_baseline':
+        if a.kind == 'baseline':
+            return jsonify({'success': False, 'error': 'This is already a baseline.'}), 400
+        a.kind = 'baseline'
+        a.notes = ((a.notes + '\n') if a.notes else '') + f'Made the revised baseline on {datetime.utcnow().date().isoformat()}.'
+    else:
+        return jsonify({'success': False, 'error': 'Unknown action.'}), 400
+    db.session.commit()
+    ev = _mf_aud_eval(_mf_aud_rows(u.company_id, a.user_id))
+    return jsonify({'success': True, 'data': next(x for x in ev if x['id'] == a.id)}), 200
+
+
+# ---------------------------------------------------------------- combustible dust
+def mf_st_class(kst):
+    if kst is None:
+        return None
+    return 'St 0' if kst <= 0 else 'St 1' if kst <= 200 else 'St 2' if kst <= 300 else 'St 3'
+
+
+def mf_dust_level(layer_mm, area_pct=None, area_m2=None, overhead=False):
+    if layer_mm >= MF_DUST_LAYER_MM and ((area_pct or 0) > MF_DUST_AREA_PCT or (area_m2 or 0) > MF_DUST_AREA_M2):
+        return 'red'
+    if layer_mm >= MF_DUST_LAYER_MM or overhead:
+        return 'amber'
+    return 'green'
+
+
+MF_DUST_ACTION = {'red': 'Unacceptable layer: stop hot work and ignition sources nearby and clean now with approved methods (no compressed air blowing).',
+                  'amber': 'Clean before the layer spreads; find and fix the dust leak.',
+                  'green': 'Acceptable. Keep the cleaning routine.'}
+
+
+def _mf_dust_area_dict(a, last, today):
+    dha_due = (a.dha_on + timedelta(days=5 * 365)) if a.dha_on else None
+    next_check = (last.checked_on + timedelta(days=a.check_every_days)) if last else None
+    issues = []
+    if not a.dha_on:
+        issues.append('No dust hazard analysis recorded')
+    elif dha_due < today:
+        issues.append('Dust hazard analysis older than 5 years')
+    if not last:
+        issues.append('No housekeeping check yet')
+    elif next_check < today:
+        issues.append('Housekeeping check overdue')
+    level = last.level if last else None
+    return {'id': a.id, 'area': a.area, 'material': a.material, 'kst': a.kst, 'st_class': mf_st_class(a.kst), 'mie_mj': a.mie_mj,
+            'dha_on': a.dha_on.isoformat() if a.dha_on else None, 'dha_due': dha_due.isoformat() if dha_due else None,
+            'check_every_days': a.check_every_days, 'controls': a.controls, 'next_check': next_check.isoformat() if next_check else None,
+            'last': {'checked_on': last.checked_on.isoformat(), 'layer_mm': last.layer_mm, 'area_pct': last.area_pct, 'area_m2': last.area_m2,
+                     'overhead': last.overhead, 'level': last.level, 'action': MF_DUST_ACTION[last.level], 'note': last.note, 'capa_id': last.capa_id} if last else None,
+            'level': level, 'issues': issues,
+            'sensitive': a.mie_mj is not None and a.mie_mj < 10}
+
+
+@app.route('/api/mfg/dust', methods=['GET', 'POST'])
+@jwt_required
+def mf_dust_route():
+    u = request.user
+    deny = _in_company_403(u)
+    if deny:
+        return deny
+    cid = u.company_id
+    today = datetime.utcnow().date()
+    if request.method == 'GET':
+        areas = MfDustArea.query.filter_by(company_id=cid, active=True).order_by(MfDustArea.area).all()
+        lasts = {}
+        if areas:
+            for c in MfDustCheck.query.filter(MfDustCheck.area_id.in_([a.id for a in areas])).order_by(MfDustCheck.checked_on, MfDustCheck.id).all():
+                lasts[c.area_id] = c
+        out = [_mf_dust_area_dict(a, lasts.get(a.id), today) for a in areas]
+        order = {'red': 0, 'amber': 1, None: 2, 'green': 3}
+        out.sort(key=lambda x: (order[x['level']], -len(x['issues']), x['area']))
+        return jsonify({'success': True, 'data': out, 'can_edit': bool(_rc_staff(u)), 'people': _gx_people(cid),
+                        'rule': {'layer_mm': MF_DUST_LAYER_MM, 'area_pct': MF_DUST_AREA_PCT, 'area_m2': MF_DUST_AREA_M2}}), 200
+    deny = _mf_staff_or_403(u)
+    if deny:
+        return deny
+    b = _in_body()
+    area, material = _rc_text(b.get('area'), 160), _rc_text(b.get('material'), 160)
+    if len(area) < 2 or len(material) < 2:
+        return jsonify({'success': False, 'error': 'Give the area and the dust (material).'}), 400
+    try:
+        kst = float(b['kst']) if b.get('kst') not in (None, '') else None
+        mie = float(b['mie_mj']) if b.get('mie_mj') not in (None, '') else None
+        every = int(b.get('check_every_days') or 7)
+        dha = _ct_date(b.get('dha_on'))
+    except ValueError as ex:
+        return jsonify({'success': False, 'error': str(ex) if 'Dates' in str(ex) else 'Kst, MIE and the check interval must be numbers.'}), 400
+    if kst is not None and not 0 <= kst <= 1000:
+        return jsonify({'success': False, 'error': 'Kst must be 0 to 1000 bar.m/s.'}), 400
+    if mie is not None and not 0 < mie <= 10000:
+        return jsonify({'success': False, 'error': 'MIE must be above 0 and up to 10000 mJ.'}), 400
+    if not 1 <= every <= 365:
+        return jsonify({'success': False, 'error': 'Check every 1 to 365 days.'}), 400
+    a = MfDustArea(company_id=cid, area=area, material=material, kst=kst, mie_mj=mie, dha_on=dha, check_every_days=every,
+                   controls=_rc_text(b.get('controls'), 2000) or None, created_by=u.id)
+    db.session.add(a)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _mf_dust_area_dict(a, None, today)}), 201
+
+
+@app.route('/api/mfg/dust/<int:aid>', methods=['PUT', 'DELETE'])
+@jwt_required
+def mf_dust_edit_route(aid):
+    u = request.user
+    deny = _in_company_403(u) or _mf_staff_or_403(u)
+    if deny:
+        return deny
+    a = MfDustArea.query.filter_by(id=aid, company_id=u.company_id, active=True).first()
+    if not a:
+        return jsonify({'success': False, 'error': 'Area not found.'}), 404
+    if request.method == 'DELETE':
+        a.active = False
+        db.session.commit()
+        return jsonify({'success': True}), 200
+    b = _in_body()
+    try:
+        if 'dha_on' in b:
+            a.dha_on = _ct_date(b.get('dha_on'))
+        if 'check_every_days' in b:
+            v = int(b['check_every_days'])
+            if not 1 <= v <= 365:
+                raise ValueError('Check every 1 to 365 days.')
+            a.check_every_days = v
+        if 'kst' in b:
+            a.kst = float(b['kst']) if b['kst'] not in (None, '') else None
+        if 'mie_mj' in b:
+            a.mie_mj = float(b['mie_mj']) if b['mie_mj'] not in (None, '') else None
+    except (TypeError, ValueError) as ex:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(ex) if ('Dates' in str(ex) or 'Check' in str(ex)) else 'Numbers only.'}), 400
+    if 'controls' in b:
+        a.controls = _rc_text(b.get('controls'), 2000) or None
+    db.session.commit()
+    last = MfDustCheck.query.filter_by(area_id=a.id).order_by(MfDustCheck.checked_on.desc(), MfDustCheck.id.desc()).first()
+    return jsonify({'success': True, 'data': _mf_dust_area_dict(a, last, datetime.utcnow().date())}), 200
+
+
+@app.route('/api/mfg/dust/<int:aid>/checks', methods=['GET', 'POST'])
+@jwt_required
+def mf_dust_check_route(aid):
+    """Anyone in the company can record a housekeeping check; a red result alerts supervisors and can raise a CAPA."""
+    u = request.user
+    deny = _in_company_403(u)
+    if deny:
+        return deny
+    a = MfDustArea.query.filter_by(id=aid, company_id=u.company_id, active=True).first()
+    if not a:
+        return jsonify({'success': False, 'error': 'Area not found.'}), 404
+    if request.method == 'GET':
+        rows = MfDustCheck.query.filter_by(area_id=a.id).order_by(MfDustCheck.checked_on.desc(), MfDustCheck.id.desc()).limit(200).all()
+        names = _in_names([r.checked_by for r in rows if r.checked_by])
+        return jsonify({'success': True, 'data': [{'id': r.id, 'checked_on': r.checked_on.isoformat(), 'layer_mm': r.layer_mm, 'area_pct': r.area_pct,
+                                                   'area_m2': r.area_m2, 'overhead': r.overhead, 'level': r.level, 'note': r.note, 'capa_id': r.capa_id,
+                                                   'by': names.get(r.checked_by)} for r in rows]}), 200
+    b = _in_body()
+    try:
+        layer = float(b.get('layer_mm'))
+        pct = float(b['area_pct']) if b.get('area_pct') not in (None, '') else None
+        m2 = float(b['area_m2']) if b.get('area_m2') not in (None, '') else None
+        on = _ct_date(b.get('checked_on')) or datetime.utcnow().date()
+    except (TypeError, ValueError) as ex:
+        return jsonify({'success': False, 'error': str(ex) if 'Dates' in str(ex) else 'Give the deepest layer in mm (0 if clean).'}), 400
+    if not 0 <= layer <= 500 or (pct is not None and not 0 <= pct <= 100) or (m2 is not None and not 0 <= m2 <= 1000000):
+        return jsonify({'success': False, 'error': 'Layer 0 to 500 mm, area 0 to 100 %.'}), 400
+    if on > datetime.utcnow().date():
+        return jsonify({'success': False, 'error': 'The date is in the future.'}), 400
+    overhead = bool(b.get('overhead'))
+    level = mf_dust_level(layer, pct, m2, overhead)
+    note = _rc_text(b.get('note'), 2000) or None
+    if level != 'green' and not note:
+        return jsonify({'success': False, 'error': 'Say where the dust is and where it comes from.'}), 400
+    c = MfDustCheck(company_id=u.company_id, area_id=a.id, checked_on=on, layer_mm=layer, area_pct=pct, area_m2=m2, overhead=overhead,
+                    level=level, note=note, checked_by=u.id)
+    db.session.add(c)
+    db.session.flush()
+    if level == 'red' and b.get('owner_id'):
+        try:
+            ca = _gx_capa(u, b, f'Combustible dust layer: {a.area}'[:200], 'dust_check', c.id,
+                          f'{layer:g} mm of {a.material} over {pct if pct is not None else "?"} % of the floor ({m2 if m2 is not None else "?"} m2). {note}', 'high')
+            c.capa_id = ca.id
+        except ValueError as ex:
+            db.session.rollback()
+            return jsonify({'success': False, 'error': str(ex)}), 400
+    db.session.commit()
+    if level == 'red':
+        _in_notify([(x.id, getattr(x, 'email', None)) for x in _rc_staff_users(u.company_id, u.id)], f'Combustible dust: clean now at {a.area}'[:200],
+                   f'{layer:g} mm of {a.material}. {MF_DUST_ACTION["red"]} {note}'[:900], '/hse-management/industry/general?tab=dust', 'critical')
+    last = c
+    return jsonify({'success': True, 'data': _mf_dust_area_dict(a, last, datetime.utcnow().date())}), 201
+
+
+CAPA_SOURCE_NAMES.update({'dust_check': 'Combustible dust check'})
+
+
+# ============================================================================
+# HOSPITAL ACCOUNTS & SECURITY (2026-12-26) - hospital.safetrackproglobal.com
+# ============================================================================
+# Hospital accounts are a separate realm (users.realm = 'hospital'). A SafeTrack HSE login never opens patient data and a
+# hospital login only reaches hospital APIs. Controls (aligned with the HIPAA Security Rule and ISO/IEC 27001 Annex A;
+# no certification is claimed):
+#  - sign-up of a hospital organisation with its admin; staff join by e-mail invite with a clinical role
+#  - two-factor sign-in (TOTP) for EVERY hospital user, with one-time recovery codes and replay protection
+#  - server-side sessions: 15 min idle sign-out, 8 h hard cap, revocable (logout, password change, deactivation)
+#  - NIST SP 800-63B passwords: 12-128 characters, any characters, blocklist of common choices, no forced rotation
+#  - lockout: 5 failed sign-ins per account or 20 per IP in 15 min -> locked for 15 min (same generic message)
+#  - every request to hospital data is written to a hash-chained audit log (who, what record, when, from where)
+#  - secrets are encrypted at rest (Fernet, keys from HOSPITAL_DATA_KEYS; rotation supported)
+#  - hospital responses are never cached (no-store)
+# The legacy doctor login (/api/auth/doctor/*, employee id + password, no MFA) is closed: doctors are invited instead.
+# DB: users.realm, users.hosp_role, hosp_orgs, hosp_mfa, hosp_sessions, hosp_invites, hosp_tokens, hosp_audit,
+#     hosp_audit_head, hosp_guard -> sql/2026-12-26_hospital_accounts.sql
+
+import hashlib as _hs_hash
+from models import hosp_fernet as _hosp_models_fernet, hosp_set_fallback_secret as _hosp_set_fallback, hosp_is_token as _hosp_is_token, HOSP_PATIENT_ENCRYPTED as _HOSP_PATIENT_ENC   # noqa: E402
+_hosp_set_fallback(app.config['SECRET_KEY'])
+import hmac as _hs_hmac
+import base64 as _hs_b64
+from cryptography.fernet import Fernet as _HsFernet, MultiFernet as _HsMultiFernet, InvalidToken as _HsInvalid
+
+HOSP_IDLE_MIN = 15
+HOSP_SESSION_HOURS = 8
+HOSP_TRIAL_DAYS = int(os.environ.get('HOSPITAL_TRIAL_DAYS', '30') or 30)
+HOSP_LOCK_MIN = 15
+HOSP_MAX_FAILS_ACCOUNT = 5
+HOSP_MAX_FAILS_IP = 20
+HOSP_ROLES = {
+    'hospital_admin': 'Hospital administrator', 'medical_director': 'Medical director', 'doctor': 'Doctor', 'nurse': 'Nurse',
+    'pharmacist': 'Pharmacist', 'lab_scientist': 'Laboratory scientist', 'radiographer': 'Radiographer',
+    'quality_officer': 'Quality and patient safety officer', 'infection_control': 'Infection prevention and control',
+    'reception': 'Reception and admissions', 'other_staff': 'Other staff',
+}
+HOSP_ADMIN_ROLES = ('hospital_admin',)
+HOSP_AUDIT_READERS = ('hospital_admin', 'quality_officer', 'medical_director')
+# Paths that hold patient or clinical data. Only hospital-realm sessions may use them.
+HOSP_DATA_PREFIXES = ('/api/hospital/', '/api/doctor/', '/api/doctors', '/api/nurses', '/api/patients/', '/api/ai/medical/',
+                      '/api/medical-ai/', '/api/hse/healthcare/analytics/patient-safety')
+HOSP_DATA_EXACT = ('/api/hospital', '/api/doctor', '/api/patients')
+_HOSP_DATA_RE = re.compile(r'^/api/companies/\d+/medical-staff$')
+HOSP_FIXED_SEGMENTS = {'staff', 'beds', 'departments', 'analytics', 'ai-services'}      # /api/hospital/<word>/... (no id)
+HOSP_COMMON = {
+    'password1234', 'password12345', 'password123!', 'password@123', 'passw0rd1234', '123456789012', '1234567890123', '111111111111',
+    '000000000000', 'qwertyuiop12', 'qwerty123456', '1q2w3e4r5t6y', 'qwertyuiopas', 'asdfghjkl123', 'zxcvbnm12345', 'iloveyou1234',
+    'welcome12345', 'welcome@1234', 'admin1234567', 'administrator', 'letmein12345', 'abc123456789', 'abcdefghijkl', 'hospital1234',
+    'hospital@123', 'hospital2024', 'hospital2025', 'hospital2026', 'safetrack123', 'changeme1234', 'trustno11234', 'monkey123456',
+    'football1234', 'baseball1234', 'sunshine1234', 'princess1234', 'dragon123456', 'superman1234', 'master123456', 'doctor123456',
+}
+HOSP_COMMON_BASES = ('password', 'passw0rd', 'qwerty', 'welcome', 'letmein', 'admin', 'iloveyou', 'monkey', 'dragon', 'football',
+                     'baseball', 'sunshine', 'princess', 'hospital', 'doctor', 'nurse', 'health', 'medical', 'clinic', 'changeme',
+                     'safetrack', 'summer', 'winter', 'spring', 'autumn')
+
+
+def _hosp_frontend():
+    return (os.environ.get('HOSPITAL_FRONTEND_URL') or 'https://hospital.safetrackproglobal.com').rstrip('/')
+
+
+# ---------------------------------------------------------------- encryption at rest
+def _hosp_fernet():
+    return _hosp_models_fernet()          # one key source with the encrypted patient columns (models.hosp_fernet)
+
+
+def hosp_encrypt(text):
+    if text is None:
+        return None
+    return _hosp_fernet().encrypt(str(text).encode('utf-8')).decode('ascii')
+
+
+def hosp_decrypt(token):
+    if not token:
+        return None
+    try:
+        return _hosp_fernet().decrypt(token.encode('ascii')).decode('utf-8')
+    except (_HsInvalid, ValueError):
+        logger.error('hospital data could not be decrypted (wrong or rotated-out key)')
+        return None
+
+
+def _hosp_digest(v):
+    return _hs_hmac.new((str(app.config['SECRET_KEY']) + ':hospital-token').encode(), str(v).encode(), _hs_hash.sha256).hexdigest()
+
+
+# ---------------------------------------------------------------- tables
+class HospOrg(db.Model):
+    __tablename__ = 'hosp_orgs'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    hospital_id = db.Column(db.Integer, db.ForeignKey('hospitals.id', ondelete='CASCADE'), nullable=False, unique=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    country = db.Column(db.String(80))
+    trial_ends_at = db.Column(db.DateTime)
+    status = db.Column(db.String(12), nullable=False, default='active')      # active | suspended
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class HospMfa(db.Model):
+    __tablename__ = 'hosp_mfa'
+    __table_args__ = {'extend_existing': True}
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    secret_enc = db.Column(db.Text, nullable=False)
+    enabled_at = db.Column(db.DateTime)
+    recovery = db.Column(db.Text)                                            # JSON list of digests of unused codes
+    last_step = db.Column(db.BigInteger)                                     # last accepted TOTP time step (no replay)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class HospSession(db.Model):
+    __tablename__ = 'hosp_sessions'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.String(64), primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True)
+    hospital_id = db.Column(db.Integer, nullable=False, index=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    last_seen = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    revoked_at = db.Column(db.DateTime)
+    revoke_reason = db.Column(db.String(40))
+    ip = db.Column(db.String(64))
+    user_agent = db.Column(db.String(300))
+
+
+class HospInvite(db.Model):
+    __tablename__ = 'hosp_invites'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    hospital_id = db.Column(db.Integer, nullable=False, index=True)
+    email = db.Column(db.String(128), nullable=False)
+    name = db.Column(db.String(160))
+    role = db.Column(db.String(30), nullable=False)
+    token_hash = db.Column(db.String(64), nullable=False, unique=True)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    accepted_at = db.Column(db.DateTime)
+    revoked_at = db.Column(db.DateTime)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class HospToken(db.Model):
+    __tablename__ = 'hosp_tokens'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True)
+    kind = db.Column(db.String(12), nullable=False)                          # verify | reset
+    token_hash = db.Column(db.String(64), nullable=False, unique=True)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    used_at = db.Column(db.DateTime)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class HospAudit(db.Model):
+    __tablename__ = 'hosp_audit'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.BigInteger().with_variant(db.Integer, 'sqlite'), primary_key=True)
+    hospital_id = db.Column(db.Integer, nullable=False, index=True)
+    user_id = db.Column(db.Integer, index=True)
+    session_id = db.Column(db.String(64))
+    action = db.Column(db.String(20), nullable=False)                        # view | create | update | delete | login | ...
+    method = db.Column(db.String(8))
+    path = db.Column(db.String(300))
+    resource = db.Column(db.String(60))
+    resource_id = db.Column(db.String(40))
+    status = db.Column(db.Integer)
+    detail = db.Column(db.String(300))
+    ip = db.Column(db.String(64))
+    at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+    prev_hash = db.Column(db.String(64))
+    hash = db.Column(db.String(64), nullable=False)
+
+
+class HospAuditHead(db.Model):
+    __tablename__ = 'hosp_audit_head'
+    __table_args__ = {'extend_existing': True}
+    hospital_id = db.Column(db.Integer, primary_key=True)
+    last_hash = db.Column(db.String(64))
+    count = db.Column(db.BigInteger, nullable=False, default=0)
+
+
+class HospGuard(db.Model):
+    __tablename__ = 'hosp_guard'
+    __table_args__ = {'extend_existing': True}
+    key = db.Column(db.String(80), primary_key=True)                         # a:<digest of email> | i:<ip> | s:<ip> (sign-ups)
+    fails = db.Column(db.Integer, nullable=False, default=0)
+    window_start = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    locked_until = db.Column(db.DateTime)
+
+
+# ---------------------------------------------------------------- small helpers
+def _hosp_ip():
+    try:
+        return _sec_ip()
+    except Exception:
+        return request.remote_addr
+
+
+def _hosp_email(v):
+    e = str(v or '').strip().lower()
+    return e if re.fullmatch(r'[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,63}', e) else None
+
+
+def hosp_password_problem(pw, email=None, name=None, org=None):
+    """NIST SP 800-63B: length and a blocklist; no composition rules. Returns the problem or None."""
+    if not isinstance(pw, str):
+        return 'Choose a password.'
+    if len(pw) < 12:
+        return 'Use at least 12 characters. A short sentence you can remember works well.'
+    if len(pw) > 128:
+        return 'Use 128 characters or fewer.'
+    low = pw.lower()
+    if low in HOSP_COMMON or len(set(low)) <= 2:
+        return 'That password is too common. Choose something less predictable.'
+    core = re.sub(r'[^a-z]', '', low)
+    if core in HOSP_COMMON_BASES or (core and any(core == b or core == b + b for b in HOSP_COMMON_BASES)):
+        return 'A common word with numbers or symbols is easy to guess. Choose something less predictable.'
+    seq = '01234567890123456789abcdefghijklmnopqrstuvwxyzqwertyuiopasdfghjklzxcvbnm'
+    if any(low[i:i + 6] in seq or low[i:i + 6] in seq[::-1] for i in range(len(low) - 5)):
+        return 'Avoid sequences like 123456, abcdef or qwerty.'
+    flat = re.sub(r'[^0-9a-z]', '', low)
+    for part in [str(email or '').split('@')[0]] + str(name or '').split() + [str(name or ''), str(org or '')] + str(org or '').split():
+        p = re.sub(r'[^0-9a-z]', '', part.lower())
+        if len(p) >= 3 and p in flat:
+            return 'Do not use your name, e-mail or hospital name in the password.'
+    return None
+
+
+def _hosp_guard_locked(key):
+    g = db.session.get(HospGuard, key)
+    now = datetime.utcnow()
+    if g and g.locked_until and g.locked_until > now:
+        return int((g.locked_until - now).total_seconds() // 60) + 1
+    return 0
+
+
+def _hosp_guard_fail(key, limit):
+    now = datetime.utcnow()
+    g = db.session.get(HospGuard, key)
+    if g is None:
+        g = HospGuard(key=key, fails=0, window_start=now)
+        db.session.add(g)
+    if now - g.window_start > timedelta(minutes=HOSP_LOCK_MIN):
+        g.fails, g.window_start = 0, now
+    g.fails += 1
+    if g.fails >= limit:
+        g.locked_until, g.fails, g.window_start = now + timedelta(minutes=HOSP_LOCK_MIN), 0, now
+
+
+def _hosp_guard_clear(key):
+    g = db.session.get(HospGuard, key)
+    if g:
+        db.session.delete(g)
+
+
+def _hosp_audit(hospital_id, action, user_id=None, session_id=None, method=None, path=None, resource=None, resource_id=None,
+                status=None, detail=None):
+    """Append one row to the hospital's hash chain. Commits on its own."""
+    try:
+        head = HospAuditHead.query.filter_by(hospital_id=hospital_id).with_for_update().first()
+        if head is None:
+            head = HospAuditHead(hospital_id=hospital_id, last_hash=None, count=0)
+            db.session.add(head)
+            db.session.flush()
+        at = datetime.utcnow().replace(microsecond=0)
+        ip = _hosp_ip() if request else None
+        body = '|'.join(str(x if x is not None else '') for x in (head.last_hash, hospital_id, user_id, session_id, action, method, path,
+                                                                   resource, resource_id, status, detail, ip, at.isoformat()))
+        h = _hs_hash.sha256(body.encode()).hexdigest()
+        db.session.add(HospAudit(hospital_id=hospital_id, user_id=user_id, session_id=session_id, action=action, method=method,
+                                 path=(path or '')[:300] or None, resource=resource, resource_id=(str(resource_id)[:40] if resource_id else None),
+                                 status=status, detail=(detail or '')[:300] or None, ip=ip, at=at, prev_hash=head.last_hash, hash=h))
+        head.last_hash, head.count = h, (head.count or 0) + 1
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'hospital audit write failed: {e}')
+
+
+def _hosp_audit_body(r):
+    return '|'.join(str(x if x is not None else '') for x in (r.prev_hash, r.hospital_id, r.user_id, r.session_id, r.action, r.method, r.path,
+                                                              r.resource, r.resource_id, r.status, r.detail, r.ip, r.at.replace(microsecond=0).isoformat()))
+
+
+def _hosp_user_realm(uid):
+    try:
+        return db.session.query(User.realm).filter(User.id == int(uid)).scalar()
+    except Exception:
+        db.session.rollback()
+        return None
+
+
+def _hosp_org_for(hospital_id):
+    return HospOrg.query.filter_by(hospital_id=hospital_id).first()
+
+
+def _hosp_ticket(user, purpose, minutes):
+    now = int(time.time())
+    return pyjwt.encode({'sub': str(user.id), 'user_id': user.id, 'purpose': purpose, 'realm': 'hospital', 'iat': now, 'exp': now + minutes * 60,
+                         'tv': getattr(user, 'token_version', 1) or 1}, app.config['JWT_SECRET_KEY'], algorithm='HS256')
+
+
+def _hosp_read_ticket(tok, purposes):
+    try:
+        c = pyjwt.decode(str(tok or ''), app.config['JWT_SECRET_KEY'], algorithms=['HS256'])
+    except Exception:
+        return None, None
+    if c.get('purpose') not in purposes or c.get('realm') != 'hospital':
+        return None, None
+    u = db.session.get(User, int(c.get('user_id') or 0))
+    if not u or _hosp_user_realm(u.id) != 'hospital' or (getattr(u, 'token_version', 1) or 1) != c.get('tv'):
+        return None, None
+    return u, c
+
+
+def _hosp_start_session(user):
+    now = datetime.utcnow()
+    sid = secrets.token_hex(24)
+    s = HospSession(id=sid, user_id=user.id, hospital_id=user.hospital_id, created_at=now, last_seen=now,
+                    expires_at=now + timedelta(hours=HOSP_SESSION_HOURS), ip=_hosp_ip(), user_agent=(request.headers.get('User-Agent') or '')[:300])
+    db.session.add(s)
+    user.last_login = now
+    db.session.commit()
+    iat = int(time.time())
+    tok = pyjwt.encode({'sub': str(user.id), 'user_id': user.id, 'email': user.email, 'user_type': user.user_type, 'realm': 'hospital', 'sid': sid,
+                        'hid': user.hospital_id, 'token_version': getattr(user, 'token_version', 1) or 1, 'type': 'access',
+                        'iat': iat, 'exp': iat + HOSP_SESSION_HOURS * 3600}, app.config['JWT_SECRET_KEY'], algorithm='HS256')
+    _hosp_audit(user.hospital_id, 'login', user.id, sid, 'POST', request.path, status=200)
+    return tok, s
+
+
+def _hosp_me(user, s=None):
+    h = db.session.get(Hospital, user.hospital_id) if user.hospital_id else None
+    org = _hosp_org_for(user.hospital_id) if user.hospital_id else None
+    mfa = db.session.get(HospMfa, user.id)
+    return {'id': user.id, 'name': user.name, 'email': user.email, 'role': user.hosp_role, 'role_name': HOSP_ROLES.get(user.hosp_role or '', 'Staff'),
+            'is_admin': user.hosp_role in HOSP_ADMIN_ROLES, 'mfa': bool(mfa and mfa.enabled_at),
+            'hospital': {'id': h.id, 'name': h.name, 'country': h.country} if h else None,
+            'trial_ends_at': org.trial_ends_at.isoformat() if org and org.trial_ends_at else None,
+            'session': {'expires_at': s.expires_at.isoformat(), 'idle_minutes': HOSP_IDLE_MIN} if s else None}
+
+
+def _hosp_send(to, subject, text):
+    try:
+        send_email(to=to, subject=subject, body=text)
+    except Exception as e:
+        logger.error(f'hospital e-mail failed: {e}')
+
+
+def _hosp_issue_token(user, kind, hours):
+    raw = secrets.token_urlsafe(32)
+    HospToken.query.filter_by(user_id=user.id, kind=kind, used_at=None).delete()
+    db.session.add(HospToken(user_id=user.id, kind=kind, token_hash=_hosp_digest(raw), expires_at=datetime.utcnow() + timedelta(hours=hours)))
+    return raw
+
+
+def _hosp_use_token(raw, kind):
+    t = HospToken.query.filter_by(token_hash=_hosp_digest(str(raw or '')), kind=kind).first()
+    if not t or t.used_at or t.expires_at < datetime.utcnow():
+        return None
+    t.used_at = datetime.utcnow()
+    return db.session.get(User, t.user_id)
+
+
+def _hosp_revoke_all(user_id, reason):
+    HospSession.query.filter(HospSession.user_id == user_id, HospSession.revoked_at.is_(None)).update(
+        {'revoked_at': datetime.utcnow(), 'revoke_reason': reason}, synchronize_session=False)
+
+
+# ---------------------------------------------------------------- the gate (runs before every request)
+def _hosp_is_data_path(p):
+    return p in HOSP_DATA_EXACT or p.startswith(HOSP_DATA_PREFIXES) or bool(_HOSP_DATA_RE.match(p))
+
+
+@app.before_request
+def _hosp_gate():
+    g.hosp = None
+    p = request.path or ''
+    if request.method == 'OPTIONS' or not p.startswith('/api/'):
+        return None
+    if p.startswith('/api/auth/doctor'):
+        return jsonify({'success': False, 'code': 'MOVED', 'error': 'Doctors now sign in at the hospital site with two-factor sign-in.',
+                        'url': _hosp_frontend()}), 410
+    data_path = _hosp_is_data_path(p)
+    hosp_api = p.startswith('/api/hosp/')
+    auth = request.headers.get('Authorization') or ''
+    claims = None
+    if auth.startswith('Bearer '):
+        try:
+            claims = pyjwt.decode(auth[7:].strip(), app.config['JWT_SECRET_KEY'], algorithms=['HS256'])
+        except Exception:
+            claims = None
+    is_hosp = bool(claims and claims.get('realm') == 'hospital' and claims.get('sid') and not claims.get('purpose'))
+    if not is_hosp:
+        if data_path:
+            return jsonify({'success': False, 'code': 'HOSPITAL_ACCOUNT_REQUIRED', 'url': _hosp_frontend(),
+                            'error': 'Patient data is only available to hospital accounts at the hospital site.'}), 403
+        return None
+    # a hospital session
+    if not (data_path or hosp_api):
+        return jsonify({'success': False, 'code': 'HOSPITAL_SCOPE', 'error': 'Hospital sign-ins can only use the hospital system.'}), 403
+    s = db.session.get(HospSession, str(claims.get('sid')))
+    now = datetime.utcnow()
+    if not s or s.revoked_at or s.user_id != int(claims.get('user_id') or 0):
+        return jsonify({'success': False, 'code': 'SESSION_ENDED', 'error': 'You have been signed out. Sign in again.'}), 401
+    if now >= s.expires_at:
+        s.revoked_at, s.revoke_reason = now, 'expired'
+        db.session.commit()
+        return jsonify({'success': False, 'code': 'SESSION_EXPIRED', 'error': f'Sessions last {HOSP_SESSION_HOURS} hours. Sign in again.'}), 401
+    if now - s.last_seen > timedelta(minutes=HOSP_IDLE_MIN):
+        s.revoked_at, s.revoke_reason = now, 'idle'
+        db.session.commit()
+        return jsonify({'success': False, 'code': 'SESSION_IDLE', 'error': f'You were signed out after {HOSP_IDLE_MIN} minutes without activity.'}), 401
+    org = _hosp_org_for(s.hospital_id)
+    if org and org.status != 'active':
+        return jsonify({'success': False, 'code': 'HOSPITAL_SUSPENDED', 'error': 'This hospital account is suspended. Contact support.'}), 403
+    m = re.match(r'^/api/hospital/([^/]+)(?:/|$)', p)
+    if m and m.group(1) not in HOSP_FIXED_SEGMENTS and m.group(1) != str(s.hospital_id):
+        return jsonify({'success': False, 'code': 'ACCESS_DENIED', 'error': 'Access denied to this hospital.'}), 403
+    if p == '/api/hospital' and request.method != 'GET':
+        return jsonify({'success': False, 'code': 'ACCESS_DENIED', 'error': 'Hospitals are created by signing up.'}), 403
+    mo = re.match(r'^/api/hospital/(beds|departments|staff)/(\d+)(?:/|$)', p)   # old routes without the hospital in the path
+    if mo:
+        model = {'beds': 'Bed', 'departments': 'Department', 'staff': 'User'}[mo.group(1)]
+        obj = db.session.get(globals()[model], int(mo.group(2)))
+        if obj is None or getattr(obj, 'hospital_id', None) != s.hospital_id:
+            return jsonify({'success': False, 'code': 'NOT_FOUND', 'error': 'Not found.'}), 404
+    if (now - s.last_seen).total_seconds() > 30:
+        s.last_seen = now
+        db.session.commit()
+    g.hosp = {'sid': s.id, 'uid': s.user_id, 'hid': s.hospital_id, 'data': data_path}
+    return None
+
+
+_HOSP_ACTIONS = {'GET': 'view', 'POST': 'create', 'PUT': 'update', 'PATCH': 'update', 'DELETE': 'delete'}
+
+
+@app.after_request
+def _hosp_after(resp):
+    try:
+        ctx = getattr(g, 'hosp', None)
+        p = request.path or ''
+        if ctx or _hosp_is_data_path(p) or p.startswith('/api/hosp/'):
+            resp.headers['Cache-Control'] = 'no-store, max-age=0'
+            resp.headers['Pragma'] = 'no-cache'
+            resp.headers['X-Content-Type-Options'] = 'nosniff'
+        if ctx and ctx.get('data'):
+            parts = [x for x in p.split('/') if x][1:]                          # drop 'api'
+            if parts and parts[0] == 'hospital' and len(parts) > 1 and parts[1] == str(ctx['hid']):
+                parts = parts[2:]
+            elif parts:
+                parts = parts[1:] if parts[0] == 'hospital' else parts
+            resource = parts[0][:60] if parts else 'hospital'
+            rid = next((x for x in parts[1:] if x.isdigit()), None)
+            _hosp_audit(ctx['hid'], _HOSP_ACTIONS.get(request.method, request.method.lower()), ctx['uid'], ctx['sid'], request.method, p,
+                        resource, rid, resp.status_code)
+    except Exception as e:
+        logger.error(f'hospital after_request: {e}')
+    return resp
+
+
+# hospital accounts cannot sign in on the HSE site (password, social or SSO): they use the hospital site
+_hosp_orig_finish_login = _finish_login
+
+
+def _finish_login(user):   # noqa: F811
+    if _hosp_user_realm(user.id) == 'hospital':
+        return jsonify({'success': False, 'code': 'USE_HOSPITAL_SITE', 'url': _hosp_frontend(),
+                        'error': 'This is a hospital account. Sign in at the hospital site.'}), 403
+    return _hosp_orig_finish_login(user)
+
+
+# ---------------------------------------------------------------- sign-up and e-mail verification
+@app.route('/api/hosp/auth/signup', methods=['POST'])
+def hosp_signup():
+    b = request.get_json(silent=True) or {}
+    ip = _hosp_ip()
+    if _hosp_guard_locked(f's:{ip}'):
+        return jsonify({'success': False, 'error': 'Too many sign-ups from this network. Try again later.'}), 429
+    org_name = _rc_text(b.get('organisation'), 200)
+    admin_name = _rc_text(b.get('name'), 160)
+    email = _hosp_email(b.get('email'))
+    country = _rc_text(b.get('country'), 80)
+    if len(org_name) < 2 or len(admin_name) < 2 or not email or len(country) < 2:
+        return jsonify({'success': False, 'error': 'Give the hospital name, country, your name and a work e-mail.'}), 400
+    if b.get('accept_terms') is not True:
+        return jsonify({'success': False, 'error': 'Accept the terms and the privacy policy to continue.'}), 400
+    prob = hosp_password_problem(b.get('password'), email, admin_name, org_name)
+    if prob:
+        return jsonify({'success': False, 'error': prob, 'field': 'password'}), 400
+    _hosp_guard_fail(f's:{ip}', 5)                        # at most 5 sign-ups per network per 15 minutes
+    generic = {'success': True, 'message': 'Check your e-mail to confirm your address, then sign in and set up two-factor sign-in.'}
+    if User.query.filter(func.lower(User.email) == email).first() or Company.query.filter(func.lower(Company.email) == email).first():
+        db.session.commit()
+        _hosp_send(email, 'Sign-up attempt with your e-mail',
+                   'Someone tried to create a hospital account with this e-mail address, which already has an account.\n'
+                   f'If this was you, sign in instead ({_hosp_frontend()}/login) or use another e-mail address. If not, you can ignore this message.')
+        return jsonify(generic), 201
+    now = datetime.utcnow()
+    co = Company(name=org_name, company_number='H-' + secrets.token_hex(5).upper(), email=email, plan='free')
+    db.session.add(co)
+    db.session.flush()
+    h = Hospital(name=org_name, country=country, city=_rc_text(b.get('city'), 128) or None, type=_rc_text(b.get('hospital_type'), 128) or None,
+                 contact_email=email, company_id=co.id, status='active')
+    db.session.add(h)
+    db.session.flush()
+    trial = now + timedelta(days=HOSP_TRIAL_DAYS)
+    db.session.add(HospOrg(hospital_id=h.id, company_id=co.id, country=country, trial_ends_at=trial))
+    u = User(name=admin_name, email=email, password_hash=generate_password_hash(b['password']), company_id=co.id, hospital_id=h.id,
+             user_type='hospital_admin', role='Hospital administrator', is_active=True)
+    for k, v in (('realm', 'hospital'), ('hosp_role', 'hospital_admin'), ('verified', False), ('approval_status', 'approved'),
+                 ('token_version', 1), ('trial_plan', 'enterprise'), ('trial_ends_at', trial),
+                 ('terms_version', CURRENT_TERMS_VERSION), ('privacy_version', CURRENT_PRIVACY_VERSION)):
+        if hasattr(u, k):
+            setattr(u, k, v)
+    db.session.add(u)
+    db.session.flush()
+    raw = _hosp_issue_token(u, 'verify', 48)
+    db.session.commit()
+    _hosp_audit(h.id, 'signup', u.id, detail='Hospital account created')
+    _hosp_send(email, 'Confirm your e-mail for SafeTrack Hospital',
+               f'Hello {admin_name},\n\nConfirm your e-mail address to finish creating the account for {org_name}:\n'
+               f'{_hosp_frontend()}/verify-email?token={raw}\n\nThe link works for 48 hours. After that, sign in and set up two-factor sign-in.')
+    return jsonify(generic), 201
+
+
+@app.route('/api/hosp/auth/verify-email', methods=['POST'])
+def hosp_verify_email():
+    u = _hosp_use_token((request.get_json(silent=True) or {}).get('token'), 'verify')
+    if not u or _hosp_user_realm(u.id) != 'hospital':
+        db.session.rollback()
+        return jsonify({'success': False, 'error': 'This link is not valid or has expired. Ask for a new one.'}), 400
+    u.verified = True
+    db.session.commit()
+    _hosp_audit(u.hospital_id, 'email_verified', u.id)
+    return jsonify({'success': True, 'message': 'E-mail confirmed. Sign in to set up two-factor sign-in.'}), 200
+
+
+@app.route('/api/hosp/auth/resend-verification', methods=['POST'])
+def hosp_resend_verification():
+    email = _hosp_email((request.get_json(silent=True) or {}).get('email'))
+    u = User.query.filter(func.lower(User.email) == email).first() if email else None
+    if u and _hosp_user_realm(u.id) == 'hospital' and not u.verified and not _hosp_guard_locked(f'v:{u.id}'):
+        _hosp_guard_fail(f'v:{u.id}', 3)
+        raw = _hosp_issue_token(u, 'verify', 48)
+        db.session.commit()
+        _hosp_send(u.email, 'Confirm your e-mail for SafeTrack Hospital', f'Confirm your e-mail address:\n{_hosp_frontend()}/verify-email?token={raw}')
+    return jsonify({'success': True, 'message': 'If that address needs confirming, we have sent a new link.'}), 200
+
+
+# ---------------------------------------------------------------- sign-in with mandatory two-factor
+@app.route('/api/hosp/auth/login', methods=['POST'])
+def hosp_login():
+    b = request.get_json(silent=True) or {}
+    email = _hosp_email(b.get('email'))
+    ip = _hosp_ip()
+    akey = f'a:{_hosp_digest(email or "")[:40]}'
+    wait = max(_hosp_guard_locked(akey), _hosp_guard_locked(f'i:{ip}'))
+    if wait:
+        return jsonify({'success': False, 'code': 'LOCKED', 'error': f'Too many attempts. Try again in {wait} minute(s).'}), 429
+    u = User.query.filter(func.lower(User.email) == email).first() if email else None
+    ok = bool(u and _hosp_user_realm(u.id) == 'hospital' and u.password_hash and isinstance(b.get('password'), str)
+              and check_password_hash(u.password_hash, b['password']))
+    if not ok:
+        _hosp_guard_fail(akey, HOSP_MAX_FAILS_ACCOUNT)
+        _hosp_guard_fail(f'i:{ip}', HOSP_MAX_FAILS_IP)
+        db.session.commit()
+        if u and u.hospital_id and _hosp_user_realm(u.id) == 'hospital':
+            _hosp_audit(u.hospital_id, 'login_failed', u.id, detail='wrong password')
+        return jsonify({'success': False, 'code': 'BAD_CREDENTIALS', 'error': 'The e-mail or password is not right.'}), 401
+    if not u.verified:
+        return jsonify({'success': False, 'code': 'VERIFY_EMAIL', 'error': 'Confirm your e-mail first. We can send a new link.'}), 403
+    if not u.is_active:
+        return jsonify({'success': False, 'code': 'INACTIVE', 'error': 'Your account is switched off. Ask your hospital administrator.'}), 403
+    org = _hosp_org_for(u.hospital_id)
+    if not org or org.status != 'active':
+        return jsonify({'success': False, 'code': 'HOSPITAL_SUSPENDED', 'error': 'This hospital account is suspended. Contact support.'}), 403
+    _hosp_guard_clear(akey)
+    db.session.commit()
+    mfa = db.session.get(HospMfa, u.id)
+    if mfa and mfa.enabled_at:
+        return jsonify({'success': True, 'stage': 'mfa', 'ticket': _hosp_ticket(u, 'hosp_mfa', 5),
+                        'message': 'Enter the 6-digit code from your authenticator app.'}), 200
+    return jsonify({'success': True, 'stage': 'mfa_setup', 'ticket': _hosp_ticket(u, 'hosp_mfa_setup', 15),
+                    'message': 'Two-factor sign-in is required. Set it up now.'}), 200
+
+
+def _hosp_totp_ok(m, code):
+    """Accepts the current step or one either side; refuses a step that was already used."""
+    if pyotp is None:
+        raise RuntimeError('pyotp missing')
+    secret = hosp_decrypt(m.secret_enc)
+    if not secret or not re.fullmatch(r'\d{6}', str(code or '')):
+        return False
+    totp = pyotp.TOTP(secret)
+    now_step = int(time.time()) // 30
+    for step in (now_step - 1, now_step, now_step + 1):
+        if _hs_hmac.compare_digest(totp.at(step * 30), str(code)):
+            if m.last_step is not None and step <= m.last_step:
+                return False
+            m.last_step = step
+            return True
+    return False
+
+
+@app.route('/api/hosp/auth/mfa/setup', methods=['POST'])
+def hosp_mfa_setup():
+    u, _c = _hosp_read_ticket((request.get_json(silent=True) or {}).get('ticket'), ('hosp_mfa_setup',))
+    if not u:
+        return jsonify({'success': False, 'code': 'TICKET', 'error': 'This step has expired. Sign in again.'}), 401
+    m = db.session.get(HospMfa, u.id)
+    if m and m.enabled_at:
+        return jsonify({'success': False, 'error': 'Two-factor sign-in is already set up.'}), 409
+    if pyotp is None:
+        return jsonify({'success': False, 'error': 'Two-factor sign-in is temporarily unavailable.'}), 503
+    secret = pyotp.random_base32()
+    if m is None:
+        m = HospMfa(user_id=u.id, secret_enc=hosp_encrypt(secret))
+        db.session.add(m)
+    else:
+        m.secret_enc, m.last_step = hosp_encrypt(secret), None
+    db.session.commit()
+    uri = pyotp.totp.TOTP(secret).provisioning_uri(name=u.email, issuer_name='SafeTrack Hospital')
+    qr = None
+    try:
+        qr = 'data:image/png;base64,' + _hs_b64.b64encode(_dcp_qr_png(uri, 6)).decode()
+    except Exception:
+        qr = None
+    return jsonify({'success': True, 'otpauth_uri': uri, 'secret': secret, 'qr': qr}), 200
+
+
+@app.route('/api/hosp/auth/mfa/enable', methods=['POST'])
+def hosp_mfa_enable():
+    b = request.get_json(silent=True) or {}
+    u, _c = _hosp_read_ticket(b.get('ticket'), ('hosp_mfa_setup',))
+    if not u:
+        return jsonify({'success': False, 'code': 'TICKET', 'error': 'This step has expired. Sign in again.'}), 401
+    m = db.session.get(HospMfa, u.id)
+    if not m or m.enabled_at:
+        return jsonify({'success': False, 'error': 'Start the set-up again.'}), 400
+    key = f'm:{u.id}'
+    if _hosp_guard_locked(key):
+        return jsonify({'success': False, 'code': 'LOCKED', 'error': 'Too many wrong codes. Wait 15 minutes.'}), 429
+    if not _hosp_totp_ok(m, b.get('code')):
+        _hosp_guard_fail(key, 5)
+        db.session.commit()
+        return jsonify({'success': False, 'error': 'That code is not right. Check the time on your phone and try again.'}), 400
+    codes = [f'{secrets.randbelow(10**5):05d}-{secrets.randbelow(10**5):05d}' for _ in range(10)]
+    m.recovery = json.dumps([_hosp_digest(c) for c in codes])
+    m.enabled_at = datetime.utcnow()
+    _hosp_guard_clear(key)
+    db.session.commit()
+    _hosp_audit(u.hospital_id, 'mfa_enabled', u.id)
+    tok, s = _hosp_start_session(u)
+    return jsonify({'success': True, 'token': tok, 'recovery_codes': codes, 'me': _hosp_me(u, s),
+                    'message': 'Two-factor sign-in is on. Keep the recovery codes somewhere safe: each works once.'}), 200
+
+
+@app.route('/api/hosp/auth/mfa/verify', methods=['POST'])
+def hosp_mfa_verify():
+    b = request.get_json(silent=True) or {}
+    u, _c = _hosp_read_ticket(b.get('ticket'), ('hosp_mfa',))
+    if not u:
+        return jsonify({'success': False, 'code': 'TICKET', 'error': 'This step has expired. Sign in again.'}), 401
+    m = db.session.get(HospMfa, u.id)
+    if not m or not m.enabled_at:
+        return jsonify({'success': False, 'error': 'Two-factor sign-in is not set up.'}), 400
+    key = f'm:{u.id}'
+    if _hosp_guard_locked(key):
+        return jsonify({'success': False, 'code': 'LOCKED', 'error': 'Too many wrong codes. Wait 15 minutes.'}), 429
+    ok, used_recovery = False, False
+    rc = str(b.get('recovery_code') or '').strip()
+    if rc:
+        left = _tbt_json(m.recovery, [])
+        d = _hosp_digest(rc)
+        if d in left:
+            left.remove(d)
+            m.recovery = json.dumps(left)
+            ok, used_recovery = True, True
+    else:
+        ok = _hosp_totp_ok(m, b.get('code'))
+    if not ok:
+        _hosp_guard_fail(key, 5)
+        db.session.commit()
+        _hosp_audit(u.hospital_id, 'mfa_failed', u.id)
+        return jsonify({'success': False, 'error': 'That code is not right.'}), 400
+    _hosp_guard_clear(key)
+    db.session.commit()
+    if used_recovery:
+        _hosp_audit(u.hospital_id, 'recovery_code_used', u.id, detail=f'{len(_tbt_json(m.recovery, []))} left')
+    tok, s = _hosp_start_session(u)
+    return jsonify({'success': True, 'token': tok, 'me': _hosp_me(u, s),
+                    'recovery_codes_left': len(_tbt_json(m.recovery, []))}), 200
+
+
+def _hosp_session_user():
+    ctx = getattr(g, 'hosp', None)
+    if not ctx:
+        return None, None, (jsonify({'success': False, 'code': 'AUTH_REQUIRED', 'error': 'Sign in first.'}), 401)
+    u = db.session.get(User, ctx['uid'])
+    s = db.session.get(HospSession, ctx['sid'])
+    if not u or not u.is_active:
+        return None, None, (jsonify({'success': False, 'code': 'INACTIVE', 'error': 'Your account is switched off.'}), 403)
+    return u, s, None
+
+
+def _hosp_admin(u):
+    if u.hosp_role not in HOSP_ADMIN_ROLES:
+        return jsonify({'success': False, 'code': 'ROLE_DENIED', 'error': 'Only hospital administrators can do this.'}), 403
+    return None
+
+
+@app.route('/api/hosp/auth/session', methods=['GET'])
+def hosp_session():
+    u, s, err = _hosp_session_user()
+    if err:
+        return err
+    return jsonify({'success': True, 'me': _hosp_me(u, s)}), 200
+
+
+@app.route('/api/hosp/auth/logout', methods=['POST'])
+def hosp_logout():
+    u, s, err = _hosp_session_user()
+    if err:
+        return err
+    s.revoked_at, s.revoke_reason = datetime.utcnow(), 'logout'
+    db.session.commit()
+    _hosp_audit(u.hospital_id, 'logout', u.id, s.id)
+    return jsonify({'success': True}), 200
+
+
+@app.route('/api/hosp/auth/password/forgot', methods=['POST'])
+def hosp_password_forgot():
+    email = _hosp_email((request.get_json(silent=True) or {}).get('email'))
+    u = User.query.filter(func.lower(User.email) == email).first() if email else None
+    if u and _hosp_user_realm(u.id) == 'hospital' and u.is_active and not _hosp_guard_locked(f'r:{u.id}'):
+        _hosp_guard_fail(f'r:{u.id}', 3)
+        raw = _hosp_issue_token(u, 'reset', 1)
+        db.session.commit()
+        _hosp_send(u.email, 'Reset your SafeTrack Hospital password',
+                   f'Use this link within 1 hour to choose a new password:\n{_hosp_frontend()}/reset-password?token={raw}\n\n'
+                   'If you did not ask for this, ignore this message. Your password stays the same.')
+        _hosp_audit(u.hospital_id, 'password_reset_requested', u.id)
+    return jsonify({'success': True, 'message': 'If that address has a hospital account, we have sent a reset link.'}), 200
+
+
+@app.route('/api/hosp/auth/password/reset', methods=['POST'])
+def hosp_password_reset():
+    b = request.get_json(silent=True) or {}
+    t = HospToken.query.filter_by(token_hash=_hosp_digest(str(b.get('token') or '')), kind='reset').first()
+    u = db.session.get(User, t.user_id) if t and not t.used_at and t.expires_at >= datetime.utcnow() else None
+    if not u:
+        return jsonify({'success': False, 'error': 'This link is not valid or has expired. Ask for a new one.'}), 400
+    prob = hosp_password_problem(b.get('password'), u.email, u.name)
+    if prob:
+        return jsonify({'success': False, 'error': prob, 'field': 'password'}), 400
+    t.used_at = datetime.utcnow()
+    u.password_hash = generate_password_hash(b['password'])
+    u.token_version = (u.token_version or 1) + 1
+    _hosp_revoke_all(u.id, 'password_reset')
+    db.session.commit()
+    _hosp_audit(u.hospital_id, 'password_reset', u.id)
+    return jsonify({'success': True, 'message': 'Password changed. Sign in with the new password and your code.'}), 200
+
+
+@app.route('/api/hosp/auth/password/change', methods=['POST'])
+def hosp_password_change():
+    u, s, err = _hosp_session_user()
+    if err:
+        return err
+    b = request.get_json(silent=True) or {}
+    if not check_password_hash(u.password_hash, str(b.get('current') or '')):
+        return jsonify({'success': False, 'error': 'Your current password is not right.'}), 400
+    prob = hosp_password_problem(b.get('password'), u.email, u.name)
+    if prob:
+        return jsonify({'success': False, 'error': prob, 'field': 'password'}), 400
+    u.password_hash = generate_password_hash(b['password'])
+    u.token_version = (u.token_version or 1) + 1
+    _hosp_revoke_all(u.id, 'password_change')
+    db.session.commit()
+    _hosp_audit(u.hospital_id, 'password_change', u.id, s.id)
+    return jsonify({'success': True, 'message': 'Password changed. Sign in again on every device.'}), 200
+
+
+@app.route('/api/hosp/auth/recovery-codes', methods=['POST'])
+def hosp_recovery_regenerate():
+    u, s, err = _hosp_session_user()
+    if err:
+        return err
+    m = db.session.get(HospMfa, u.id)
+    if not m or not _hosp_totp_ok(m, (request.get_json(silent=True) or {}).get('code')):
+        db.session.rollback()
+        return jsonify({'success': False, 'error': 'Enter a current code from your authenticator app.'}), 400
+    codes = [f'{secrets.randbelow(10**5):05d}-{secrets.randbelow(10**5):05d}' for _ in range(10)]
+    m.recovery = json.dumps([_hosp_digest(c) for c in codes])
+    db.session.commit()
+    _hosp_audit(u.hospital_id, 'recovery_codes_renewed', u.id, s.id)
+    return jsonify({'success': True, 'recovery_codes': codes}), 200
+
+
+# ---------------------------------------------------------------- invites and staff (hospital administrators)
+@app.route('/api/hosp/invites', methods=['GET', 'POST'])
+def hosp_invites():
+    u, s, err = _hosp_session_user()
+    if err:
+        return err
+    deny = _hosp_admin(u)
+    if deny:
+        return deny
+    if request.method == 'GET':
+        rows = HospInvite.query.filter(HospInvite.hospital_id == u.hospital_id, HospInvite.accepted_at.is_(None), HospInvite.revoked_at.is_(None),
+                                       HospInvite.expires_at > datetime.utcnow()).order_by(HospInvite.created_at.desc()).all()
+        return jsonify({'success': True, 'data': [{'id': r.id, 'email': r.email, 'name': r.name, 'role': r.role, 'role_name': HOSP_ROLES.get(r.role),
+                                                   'expires_at': r.expires_at.isoformat()} for r in rows],
+                        'roles': [{'key': k, 'name': v} for k, v in HOSP_ROLES.items()]}), 200
+    b = request.get_json(silent=True) or {}
+    email = _hosp_email(b.get('email'))
+    role = b.get('role') if b.get('role') in HOSP_ROLES else None
+    if not email or not role:
+        return jsonify({'success': False, 'error': 'Give the e-mail and choose a role.'}), 400
+    if User.query.filter(func.lower(User.email) == email).first():
+        return jsonify({'success': False, 'error': 'That e-mail already has an account. Hospital staff need their own work e-mail for the hospital system.'}), 409
+    if HospInvite.query.filter(HospInvite.hospital_id == u.hospital_id, HospInvite.accepted_at.is_(None), HospInvite.revoked_at.is_(None)).count() >= 500:
+        return jsonify({'success': False, 'error': 'Too many open invites. Remove some first.'}), 400
+    HospInvite.query.filter(HospInvite.hospital_id == u.hospital_id, func.lower(HospInvite.email) == email, HospInvite.accepted_at.is_(None),
+                            HospInvite.revoked_at.is_(None)).update({'revoked_at': datetime.utcnow()}, synchronize_session=False)
+    raw = secrets.token_urlsafe(32)
+    inv = HospInvite(hospital_id=u.hospital_id, email=email, name=_rc_text(b.get('name'), 160) or None, role=role, token_hash=_hosp_digest(raw),
+                     expires_at=datetime.utcnow() + timedelta(days=7), created_by=u.id)
+    db.session.add(inv)
+    db.session.commit()
+    h = db.session.get(Hospital, u.hospital_id)
+    _hosp_send(email, f'You are invited to {h.name if h else "a hospital"} on SafeTrack Hospital',
+               f'{u.name} invited you to join {h.name if h else "their hospital"} as {HOSP_ROLES[role]}.\n'
+               f'Accept within 7 days: {_hosp_frontend()}/accept-invite?token={raw}\n\nYou will set a password and two-factor sign-in.')
+    _hosp_audit(u.hospital_id, 'invite_sent', u.id, s.id, detail=f'{role} {email}')
+    return jsonify({'success': True, 'data': {'id': inv.id, 'email': email, 'role': role}}), 201
+
+
+@app.route('/api/hosp/invites/<int:iid>', methods=['DELETE'])
+def hosp_invite_revoke(iid):
+    u, s, err = _hosp_session_user()
+    if err:
+        return err
+    deny = _hosp_admin(u)
+    if deny:
+        return deny
+    inv = HospInvite.query.filter_by(id=iid, hospital_id=u.hospital_id).first()
+    if not inv or inv.accepted_at:
+        return jsonify({'success': False, 'error': 'Invite not found.'}), 404
+    inv.revoked_at = datetime.utcnow()
+    db.session.commit()
+    _hosp_audit(u.hospital_id, 'invite_revoked', u.id, s.id, detail=inv.email)
+    return jsonify({'success': True}), 200
+
+
+def _hosp_invite_from(raw):
+    inv = HospInvite.query.filter_by(token_hash=_hosp_digest(str(raw or ''))).first()
+    if not inv or inv.accepted_at or inv.revoked_at or inv.expires_at < datetime.utcnow():
+        return None
+    return inv
+
+
+@app.route('/api/hosp/invites/check', methods=['POST'])
+def hosp_invite_check():
+    inv = _hosp_invite_from((request.get_json(silent=True) or {}).get('token'))
+    if not inv:
+        return jsonify({'success': False, 'error': 'This invite is not valid or has expired. Ask your administrator for a new one.'}), 404
+    h = db.session.get(Hospital, inv.hospital_id)
+    return jsonify({'success': True, 'data': {'hospital': h.name if h else None, 'role_name': HOSP_ROLES.get(inv.role), 'email': inv.email,
+                                              'name': inv.name}}), 200
+
+
+@app.route('/api/hosp/invites/accept', methods=['POST'])
+def hosp_invite_accept():
+    b = request.get_json(silent=True) or {}
+    inv = _hosp_invite_from(b.get('token'))
+    if not inv:
+        return jsonify({'success': False, 'error': 'This invite is not valid or has expired. Ask your administrator for a new one.'}), 404
+    name = _rc_text(b.get('name') or inv.name, 160)
+    if len(name) < 2:
+        return jsonify({'success': False, 'error': 'Give your full name.'}), 400
+    if b.get('accept_terms') is not True:
+        return jsonify({'success': False, 'error': 'Accept the terms and the privacy policy to continue.'}), 400
+    h = db.session.get(Hospital, inv.hospital_id)
+    prob = hosp_password_problem(b.get('password'), inv.email, name, h.name if h else None)
+    if prob:
+        return jsonify({'success': False, 'error': prob, 'field': 'password'}), 400
+    if User.query.filter(func.lower(User.email) == inv.email.lower()).first():
+        return jsonify({'success': False, 'error': 'That e-mail already has an account.'}), 409
+    org = _hosp_org_for(inv.hospital_id)
+    u = User(name=name, email=inv.email, password_hash=generate_password_hash(b['password']), company_id=org.company_id if org else None,
+             hospital_id=inv.hospital_id, user_type='hospital_admin' if inv.role in HOSP_ADMIN_ROLES else 'hospital_staff',
+             role=HOSP_ROLES[inv.role], is_active=True)
+    for k, v in (('realm', 'hospital'), ('hosp_role', inv.role), ('verified', True), ('approval_status', 'approved'), ('token_version', 1),
+                 ('trial_plan', 'enterprise'), ('trial_ends_at', org.trial_ends_at if org else None),
+                 ('terms_version', CURRENT_TERMS_VERSION), ('privacy_version', CURRENT_PRIVACY_VERSION)):
+        if hasattr(u, k):
+            setattr(u, k, v)
+    db.session.add(u)
+    inv.accepted_at = datetime.utcnow()
+    db.session.commit()
+    _hosp_audit(inv.hospital_id, 'invite_accepted', u.id, detail=inv.role)
+    return jsonify({'success': True, 'message': 'Account created. Sign in to set up two-factor sign-in.'}), 201
+
+
+@app.route('/api/hosp/staff', methods=['GET'])
+def hosp_staff():
+    u, s, err = _hosp_session_user()
+    if err:
+        return err
+    deny = _hosp_admin(u)
+    if deny:
+        return deny
+    rows = User.query.filter(User.hospital_id == u.hospital_id, User.realm == 'hospital').order_by(User.name).limit(5000).all()
+    mfa = {m.user_id: m for m in HospMfa.query.filter(HospMfa.user_id.in_([r.id for r in rows])).all()} if rows else {}
+    seen = dict(db.session.query(HospSession.user_id, func.max(HospSession.last_seen)).filter(HospSession.hospital_id == u.hospital_id)
+                .group_by(HospSession.user_id).all())
+    return jsonify({'success': True, 'data': [{'id': r.id, 'name': r.name, 'email': r.email, 'role': r.hosp_role, 'role_name': HOSP_ROLES.get(r.hosp_role or ''),
+                                               'active': bool(r.is_active), 'mfa': bool(mfa.get(r.id) and mfa[r.id].enabled_at),
+                                               'last_seen': seen[r.id].isoformat() if seen.get(r.id) else None} for r in rows],
+                    'roles': [{'key': k, 'name': v} for k, v in HOSP_ROLES.items()]}), 200
+
+
+@app.route('/api/hosp/staff/<int:uid>', methods=['PUT'])
+def hosp_staff_edit(uid):
+    u, s, err = _hosp_session_user()
+    if err:
+        return err
+    deny = _hosp_admin(u)
+    if deny:
+        return deny
+    t = User.query.filter(User.id == uid, User.hospital_id == u.hospital_id, User.realm == 'hospital').first()
+    if not t:
+        return jsonify({'success': False, 'error': 'Staff member not found.'}), 404
+    b = request.get_json(silent=True) or {}
+    admins = User.query.filter(User.hospital_id == u.hospital_id, User.realm == 'hospital', User.hosp_role.in_(HOSP_ADMIN_ROLES), User.is_active.is_(True)).count()
+    losing_admin = t.hosp_role in HOSP_ADMIN_ROLES and t.is_active and (
+        ('role' in b and b['role'] not in HOSP_ADMIN_ROLES) or ('active' in b and not b['active']))
+    if losing_admin and admins <= 1:
+        return jsonify({'success': False, 'error': 'The hospital needs at least one active administrator.'}), 400
+    changes = []
+    if 'role' in b:
+        if b['role'] not in HOSP_ROLES:
+            return jsonify({'success': False, 'error': 'Unknown role.'}), 400
+        if b['role'] != t.hosp_role:
+            changes.append(f'role {t.hosp_role} -> {b["role"]}')
+            t.hosp_role, t.role = b['role'], HOSP_ROLES[b['role']]
+            t.user_type = 'hospital_admin' if b['role'] in HOSP_ADMIN_ROLES else 'hospital_staff'
+            t.token_version = (t.token_version or 1) + 1
+            _hosp_revoke_all(t.id, 'role_change')
+    if 'active' in b and bool(b['active']) != bool(t.is_active):
+        t.is_active = bool(b['active'])
+        changes.append('activated' if t.is_active else 'deactivated')
+        if not t.is_active:
+            t.token_version = (t.token_version or 1) + 1
+            _hosp_revoke_all(t.id, 'deactivated')
+    if b.get('reset_mfa'):
+        m = db.session.get(HospMfa, t.id)
+        if m:
+            db.session.delete(m)
+            changes.append('two-factor reset')
+            _hosp_revoke_all(t.id, 'mfa_reset')
+    db.session.commit()
+    if changes:
+        _hosp_audit(u.hospital_id, 'staff_change', u.id, s.id, resource='staff', resource_id=t.id, detail='; '.join(changes))
+    return jsonify({'success': True}), 200
+
+
+@app.route('/api/hosp/sessions', methods=['GET'])
+def hosp_sessions():
+    u, s, err = _hosp_session_user()
+    if err:
+        return err
+    q = HospSession.query.filter(HospSession.hospital_id == u.hospital_id, HospSession.revoked_at.is_(None), HospSession.expires_at > datetime.utcnow())
+    if u.hosp_role not in HOSP_ADMIN_ROLES:
+        q = q.filter(HospSession.user_id == u.id)
+    rows = q.order_by(HospSession.last_seen.desc()).limit(1000).all()
+    names = _in_names([r.user_id for r in rows])
+    idle = timedelta(minutes=HOSP_IDLE_MIN)
+    now = datetime.utcnow()
+    return jsonify({'success': True, 'data': [{'id': r.id[:12], 'user': names.get(r.user_id), 'user_id': r.user_id, 'started': r.created_at.isoformat(),
+                                               'last_seen': r.last_seen.isoformat(), 'ip': r.ip, 'device': (r.user_agent or '')[:120],
+                                               'current': r.id == s.id} for r in rows if now - r.last_seen <= idle]}), 200
+
+
+@app.route('/api/hosp/sessions/<sid_prefix>/revoke', methods=['POST'])
+def hosp_session_revoke(sid_prefix):
+    u, s, err = _hosp_session_user()
+    if err:
+        return err
+    if not re.fullmatch(r'[0-9a-f]{12}', sid_prefix or ''):
+        return jsonify({'success': False, 'error': 'Session not found.'}), 404
+    q = HospSession.query.filter(HospSession.hospital_id == u.hospital_id, HospSession.id.like(sid_prefix + '%'), HospSession.revoked_at.is_(None))
+    if u.hosp_role not in HOSP_ADMIN_ROLES:
+        q = q.filter(HospSession.user_id == u.id)
+    t = q.first()
+    if not t:
+        return jsonify({'success': False, 'error': 'Session not found.'}), 404
+    t.revoked_at, t.revoke_reason = datetime.utcnow(), 'revoked'
+    db.session.commit()
+    _hosp_audit(u.hospital_id, 'session_revoked', u.id, s.id, detail=f'user {t.user_id}')
+    return jsonify({'success': True}), 200
+
+
+# ---------------------------------------------------------------- audit log (administrators, quality, medical director)
+@app.route('/api/hosp/audit', methods=['GET'])
+def hosp_audit_list():
+    u, s, err = _hosp_session_user()
+    if err:
+        return err
+    if u.hosp_role not in HOSP_AUDIT_READERS:
+        return jsonify({'success': False, 'code': 'ROLE_DENIED', 'error': 'Only administrators and quality staff can read the audit log.'}), 403
+    q = HospAudit.query.filter(HospAudit.hospital_id == u.hospital_id)
+    a = request.args
+    if a.get('user_id', '').isdigit():
+        q = q.filter(HospAudit.user_id == int(a['user_id']))
+    if a.get('resource'):
+        q = q.filter(HospAudit.resource == a['resource'][:60])
+    if a.get('resource_id'):
+        q = q.filter(HospAudit.resource_id == a['resource_id'][:40])
+    if a.get('action'):
+        q = q.filter(HospAudit.action == a['action'][:20])
+    try:
+        if a.get('from'):
+            q = q.filter(HospAudit.at >= datetime.strptime(a['from'][:10], '%Y-%m-%d'))
+        if a.get('to'):
+            q = q.filter(HospAudit.at < datetime.strptime(a['to'][:10], '%Y-%m-%d') + timedelta(days=1))
+    except ValueError:
+        return jsonify({'success': False, 'error': 'Dates must look like 2026-12-31.'}), 400
+    rows = q.order_by(HospAudit.id.desc()).limit(min(int(a.get('limit', 200) or 200), 1000)).all()
+    names = _in_names([r.user_id for r in rows if r.user_id])
+    _hosp_audit(u.hospital_id, 'audit_read', u.id, s.id)
+    return jsonify({'success': True, 'data': [{'id': r.id, 'at': r.at.isoformat(), 'user': names.get(r.user_id), 'user_id': r.user_id, 'action': r.action,
+                                               'resource': r.resource, 'resource_id': r.resource_id, 'status': r.status, 'detail': r.detail,
+                                               'ip': r.ip, 'path': r.path} for r in rows]}), 200
+
+
+@app.route('/api/hosp/audit/verify', methods=['GET'])
+def hosp_audit_verify():
+    """Walk the hash chain: any edited, removed or inserted row breaks it."""
+    u, s, err = _hosp_session_user()
+    if err:
+        return err
+    if u.hosp_role not in HOSP_AUDIT_READERS:
+        return jsonify({'success': False, 'code': 'ROLE_DENIED', 'error': 'Only administrators and quality staff can check the audit log.'}), 403
+    prev, n = None, 0
+    for r in HospAudit.query.filter(HospAudit.hospital_id == u.hospital_id).order_by(HospAudit.id).yield_per(2000):
+        if r.prev_hash != prev or _hs_hash.sha256(_hosp_audit_body(r).encode()).hexdigest() != r.hash:
+            return jsonify({'success': True, 'intact': False, 'broken_at': r.id, 'checked': n}), 200
+        prev, n = r.hash, n + 1
+    head = db.session.get(HospAuditHead, u.hospital_id)
+    intact = (head is None and n == 0) or (head is not None and head.last_hash == prev and head.count == n)
+    return jsonify({'success': True, 'intact': bool(intact), 'checked': n}), 200
+
+
+# ============================================================================
+# HOSPITAL STAGE 2: CLINICAL + OPERATIONAL RECORDS, MISSING MODULE ENDPOINTS (2026-12-26)
+# ============================================================================
+# Every endpoint the hospital screens call now exists. Only hospital-realm sessions reach these paths (see _hosp_gate),
+# the hospital id in the path is the session's own, and every request is written to the hospital audit chain.
+#  - One records engine (hx_records) for 19 record kinds. Record content is encrypted at rest (hosp_encrypt); only the
+#    patient link, kind, status and times are plain. Each kind has a field schema (types, limits, choices, required) and
+#    role rules (minimum necessary: reception cannot read clinical notes, only lab staff and doctors enter lab results ...).
+#  - Every change keeps the previous version (hx_record_versions). Clinical records are never wiped: "delete" marks them
+#    entered in error with a reason; they stay in the history.
+#  - Vital signs get a NEWS2 score (Royal College of Physicians, scale 1) when all parameters are present: decision
+#    support only, the clinical team decides.
+#  - Edit / delete for the existing modules (adverse events, beds, competencies, departments, diseases, emergencies,
+#    emergency plans, infection control, risk assessments, safety equipment, safety goals, staff) with hospital scoping of
+#    the record and of every link (department, patient, staff). Deletes keep an encrypted snapshot for recovery.
+# DB: hx_records, hx_record_versions, hx_reads -> sql/2026-12-26_hospital_records.sql
+
+from models import AdverseEvent, StaffCompetency, Bed, Department, Patient, DiseaseSurveillance, Emergency, EmergencyPreparedness, SafetyEquipment, PatientSafetyGoal, InfectionControlProtocol, QualityIndicator   # noqa: E402 (not all are in models.__all__)
+
+CL = {'hospital_admin', 'medical_director', 'doctor', 'nurse', 'pharmacist', 'lab_scientist', 'radiographer', 'quality_officer', 'infection_control'}
+ALLR = set(HOSP_ROLES)
+ADM = {'hospital_admin'}
+GOV = {'hospital_admin', 'medical_director', 'quality_officer'}
+CLINICAL_KINDS = {'clinical_note', 'lab_result', 'imaging_study', 'prescription', 'vital', 'medical_record'}
+
+# field spec: (type, arg, required) ; types: str(maxlen) text(maxlen) int((lo,hi)) float((lo,hi)) bool date datetime enum(list) list(maxitems)
+HX_KINDS = {
+    'clinical_note': {'path': 'clinical-notes', 'patient': True, 'read': CL, 'write': {'doctor', 'nurse', 'medical_director'}, 'title': 'summary',
+                      'fields': {'type': ('enum', ['progress', 'admission', 'discharge', 'consultation', 'procedure', 'nursing', 'other'], False),
+                                 'summary': ('str', 256, False), 'content': ('text', 20000, True), 'author': ('str', 128, False),
+                                 'attachments': ('list', 20, False)}},
+    'lab_result': {'path': 'lab-results', 'patient': True, 'read': CL, 'write': {'lab_scientist', 'doctor', 'medical_director'}, 'title': 'test_name',
+                   'fields': {'test_name': ('str', 128, True), 'ordered_by': ('str', 128, False), 'ordered_date': ('datetime', None, False),
+                              'performed_date': ('datetime', None, False),
+                              'status': ('enum', ['Pending', 'In Progress', 'Completed', 'Cancelled'], False),
+                              'results': ('list', 100, False), 'critical': ('bool', None, False), 'notes': ('text', 4000, False)}},
+    'imaging_study': {'path': 'imaging-studies', 'patient': True, 'read': CL, 'write': {'radiographer', 'doctor', 'medical_director'}, 'title': 'study_type',
+                      'fields': {'study_type': ('str', 128, True),
+                                 'modality': ('enum', ['X-ray', 'CT', 'MRI', 'Ultrasound', 'Mammography', 'Nuclear medicine', 'Fluoroscopy', 'Other'], False),
+                                 'ordered_by': ('str', 128, False), 'ordered_date': ('datetime', None, False), 'performed_date': ('datetime', None, False),
+                                 'status': ('enum', ['Scheduled', 'In Progress', 'Completed', 'Reported', 'Cancelled'], False),
+                                 'findings': ('text', 8000, False), 'impressions': ('text', 4000, False), 'images': ('list', 50, False)}},
+    'prescription': {'path': 'prescriptions', 'patient': True, 'read': CL, 'write': {'doctor', 'medical_director', 'pharmacist'}, 'title': 'medication',
+                     'fields': {'medication': ('str', 128, True), 'dosage': ('str', 64, False), 'frequency': ('str', 64, False),
+                                'route': ('enum', ['Oral', 'IV', 'IM', 'SC', 'Topical', 'Inhaled', 'Rectal', 'Sublingual', 'Other'], False),
+                                'prescribed_by': ('str', 128, False), 'start_date': ('datetime', None, False), 'end_date': ('datetime', None, False),
+                                'status': ('enum', ['Active', 'Completed', 'Stopped', 'On hold'], False), 'is_high_alert': ('bool', None, False),
+                                'notes': ('text', 4000, False)}},
+    'vital': {'path': 'vitals', 'patient': True, 'read': CL, 'write': {'nurse', 'doctor', 'medical_director'}, 'title': None,
+              'fields': {'blood_pressure': ('str', 16, False), 'heart_rate': ('int', (20, 250), False), 'temperature': ('float', (30.0, 45.0), False),
+                         'oxygen_saturation': ('float', (50.0, 100.0), False), 'respiratory_rate': ('int', (3, 70), False),
+                         'on_oxygen': ('bool', None, False), 'consciousness': ('enum', ['A', 'C', 'V', 'P', 'U'], False),
+                         'weight': ('float', (0.3, 400.0), False), 'height': ('float', (20.0, 260.0), False),
+                         'recorded_at': ('datetime', None, False), 'recorded_by': ('str', 128, False), 'notes': ('text', 2000, False)}},
+    'medical_record': {'path': 'medical-records', 'patient': True, 'read': CL, 'write': {'doctor', 'nurse', 'medical_director'}, 'title': 'title',
+                       'fields': {'record_type': ('enum', ['diagnosis', 'allergy', 'procedure', 'immunization', 'history', 'document', 'other'], True),
+                                  'title': ('str', 200, True), 'description': ('text', 8000, False), 'code': ('str', 40, False),
+                                  'recorded_on': ('date', None, False), 'status': ('enum', ['active', 'resolved', 'inactive'], False)}},
+    'clinical_protocol': {'path': 'clinical-protocols', 'patient': False, 'read': ALLR, 'write': GOV | {'infection_control'}, 'title': 'name',
+                          'fields': {'name': ('str', 200, True), 'category': ('str', 80, False), 'version': ('str', 20, False), 'owner': ('str', 128, False),
+                                     'effective_date': ('date', None, False), 'review_date': ('date', None, False),
+                                     'status': ('enum', ['Draft', 'Active', 'Under review', 'Retired'], False),
+                                     'content': ('text', 20000, False), 'references': ('text', 4000, False)}},
+    'clinical_trial': {'path': 'clinical-trials', 'patient': False, 'read': CL, 'write': GOV | {'doctor'}, 'title': 'title',
+                       'fields': {'title': ('str', 250, True), 'protocol_number': ('str', 60, False), 'sponsor': ('str', 160, False),
+                                  'phase': ('enum', ['Phase I', 'Phase II', 'Phase III', 'Phase IV', 'Observational'], False),
+                                  'principal_investigator': ('str', 128, False), 'ethics_approval_ref': ('str', 80, False),
+                                  'ethics_approval_date': ('date', None, False), 'start_date': ('date', None, False), 'end_date': ('date', None, False),
+                                  'target_enrolment': ('int', (0, 1000000), False), 'enrolled': ('int', (0, 1000000), False),
+                                  'status': ('enum', ['Planning', 'Recruiting', 'Active', 'Suspended', 'Completed', 'Terminated'], False),
+                                  'notes': ('text', 4000, False)}},
+    'compliance_item': {'path': 'compliance', 'patient': False, 'read': GOV | {'infection_control'}, 'write': GOV, 'title': 'requirement',
+                        'fields': {'requirement': ('str', 250, True), 'standard': ('str', 80, False), 'category': ('str', 80, False),
+                                   'owner': ('str', 128, False), 'due_date': ('date', None, False),
+                                   'status': ('enum', ['Compliant', 'Partially compliant', 'Non-compliant', 'Not assessed'], False),
+                                   'evidence': ('text', 4000, False), 'last_reviewed': ('date', None, False)}},
+    'cyber_control': {'path': 'cybersecurity', 'patient': False, 'read': GOV, 'write': ADM, 'title': 'control',
+                      'fields': {'framework': ('str', 80, True), 'control': ('str', 200, True),
+                                 'status': ('enum', ['Implemented', 'Partially implemented', 'Planned', 'Not applicable'], False),
+                                 'owner': ('str', 128, False), 'last_reviewed': ('date', None, False), 'notes': ('text', 4000, False)}},
+    'security_incident': {'path': 'security-incidents', 'patient': False, 'read': GOV, 'write': ALLR, 'title': 'title',
+                          'fields': {'title': ('str', 200, True),
+                                     'category': ('enum', ['Phishing', 'Lost or stolen device', 'Unauthorised access', 'Malware', 'Data sent to the wrong person', 'Other'], False),
+                                     'description': ('text', 8000, True), 'occurred_at': ('datetime', None, False), 'patient_data_involved': ('bool', None, False),
+                                     'status': ('enum', ['Reported', 'Investigating', 'Contained', 'Closed'], False), 'actions': ('text', 4000, False)}},
+    'data_standard': {'path': 'data-standards', 'patient': False, 'read': ALLR, 'write': ADM, 'title': 'standard',
+                      'fields': {'standard': ('str', 80, True), 'scope': ('str', 200, False), 'version': ('str', 40, False),
+                                 'status': ('enum', ['In use', 'Planned', 'Retired'], False), 'notes': ('text', 4000, False)}},
+    'medical_equipment': {'path': 'equipment', 'patient': False, 'read': ALLR, 'write': GOV | {'radiographer', 'lab_scientist', 'nurse'}, 'title': 'name',
+                          'fields': {'name': ('str', 200, True), 'category': ('str', 80, False), 'manufacturer': ('str', 120, False), 'model': ('str', 120, False),
+                                     'serial_number': ('str', 120, False), 'location': ('str', 160, False), 'department': ('str', 120, False),
+                                     'status': ('enum', ['In service', 'Out of service', 'Under maintenance', 'Retired'], False),
+                                     'last_maintenance': ('date', None, False), 'next_maintenance': ('date', None, False),
+                                     'calibration_due': ('date', None, False), 'notes': ('text', 4000, False)}},
+    'patient_feedback': {'path': 'feedback', 'patient': 'optional', 'read': GOV, 'write': ALLR, 'title': 'category',
+                         'fields': {'channel': ('enum', ['In person', 'Phone', 'Email', 'Survey', 'Online', 'Other'], False), 'rating': ('int', (1, 5), False),
+                                    'category': ('str', 80, False), 'comments': ('text', 8000, True),
+                                    'status': ('enum', ['New', 'Reviewing', 'Responded', 'Closed'], False), 'response': ('text', 4000, False)}},
+    'global_health': {'path': 'global-health', 'patient': False, 'read': ALLR, 'write': GOV, 'title': 'title',
+                      'fields': {'title': ('str', 200, True), 'partner': ('str', 160, False), 'focus_area': ('str', 120, False), 'country': ('str', 80, False),
+                                 'start_date': ('date', None, False), 'end_date': ('date', None, False), 'beneficiaries': ('int', (0, 100000000), False),
+                                 'status': ('enum', ['Planned', 'Active', 'Completed', 'Paused'], False), 'notes': ('text', 4000, False)}},
+    'sustainability': {'path': 'sustainability', 'patient': False, 'read': ALLR, 'write': GOV, 'title': 'metric',
+                       'fields': {'metric': ('str', 120, True), 'category': ('enum', ['Energy', 'Water', 'Waste', 'Emissions', 'Other'], False),
+                                  'period': ('str', 7, True), 'value': ('float', (-1e12, 1e12), True), 'unit': ('str', 20, False),
+                                  'target': ('float', (-1e12, 1e12), False), 'notes': ('text', 2000, False)}},
+    'waste_report': {'path': 'waste-reports', 'patient': False, 'read': ALLR, 'write': CL, 'title': 'waste_stream',
+                     'fields': {'date': ('date', None, True),
+                                'waste_stream': ('enum', ['General', 'Infectious', 'Sharps', 'Pathological', 'Pharmaceutical', 'Chemical', 'Radioactive', 'Recyclable'], True),
+                                'quantity_kg': ('float', (0.0, 1e7), True), 'disposal_method': ('str', 120, False), 'contractor': ('str', 160, False),
+                                'manifest_no': ('str', 80, False), 'notes': ('text', 2000, False)}},
+    'notification': {'path': 'notifications', 'patient': False, 'read': ALLR, 'write': GOV | {'infection_control', 'doctor', 'nurse'}, 'title': 'title',
+                     'fields': {'title': ('str', 160, True), 'message': ('text', 2000, True), 'priority': ('enum', ['low', 'normal', 'high', 'urgent'], False),
+                                'target_role': ('enum', list(HOSP_ROLES), False), 'target_user_id': ('int', (1, 2 ** 31), False)}},
+    'report': {'path': 'reports', 'patient': False, 'read': GOV, 'write': GOV, 'title': 'title', 'fields': {}},
+}
+HX_BY_PATH = {v['path']: k for k, v in HX_KINDS.items()}
+HX_HAZARDOUS_STREAMS = {'Infectious', 'Sharps', 'Pathological', 'Pharmaceutical', 'Chemical', 'Radioactive'}
+
+
+class HxRecord(db.Model):
+    __tablename__ = 'hx_records'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    hospital_id = db.Column(db.Integer, nullable=False, index=True)
+    kind = db.Column(db.String(30), nullable=False, index=True)
+    patient_id = db.Column(db.Integer, index=True)
+    status = db.Column(db.String(40))
+    data_enc = db.Column(db.Text, nullable=False)
+    version = db.Column(db.Integer, nullable=False, default=1)
+    created_by = db.Column(db.Integer)
+    updated_by = db.Column(db.Integer)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    deleted_at = db.Column(db.DateTime)
+    deleted_by = db.Column(db.Integer)
+    delete_reason = db.Column(db.String(300))
+
+
+class HxRecordVersion(db.Model):
+    __tablename__ = 'hx_record_versions'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    record_id = db.Column(db.Integer, db.ForeignKey('hx_records.id', ondelete='CASCADE'), nullable=False, index=True)
+    version = db.Column(db.Integer, nullable=False)
+    data_enc = db.Column(db.Text, nullable=False)
+    status = db.Column(db.String(40))
+    changed_by = db.Column(db.Integer)
+    changed_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class HxRead(db.Model):
+    __tablename__ = 'hx_reads'
+    __table_args__ = {'extend_existing': True}
+    record_id = db.Column(db.Integer, db.ForeignKey('hx_records.id', ondelete='CASCADE'), primary_key=True)
+    user_id = db.Column(db.Integer, primary_key=True)
+    read_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+# ---------------------------------------------------------------- context, validation, serialisation
+def _hx_ctx(hospital_id):
+    """(user, role, error). The gate already checked the session and that hospital_id is the session's own."""
+    ctx = getattr(g, 'hosp', None)
+    if not ctx or ctx.get('hid') != hospital_id:
+        return None, None, (jsonify({'success': False, 'code': 'HOSPITAL_ACCOUNT_REQUIRED', 'error': 'Sign in with your hospital account.'}), 403)
+    u = db.session.get(User, ctx['uid'])
+    if not u or not u.is_active:
+        return None, None, (jsonify({'success': False, 'code': 'INACTIVE', 'error': 'Your account is switched off.'}), 403)
+    return u, (u.hosp_role or 'other_staff'), None
+
+
+def _hx_denied(what='do this'):
+    return jsonify({'success': False, 'code': 'ROLE_DENIED', 'error': f'Your role cannot {what}.'}), 403
+
+
+def _hx_parse_dt(v, with_time):
+    s = str(v).strip()
+    for fmt in ('%Y-%m-%dT%H:%M:%S.%fZ', '%Y-%m-%dT%H:%M:%SZ', '%Y-%m-%dT%H:%M:%S.%f', '%Y-%m-%dT%H:%M:%S', '%Y-%m-%dT%H:%M', '%Y-%m-%d %H:%M:%S', '%Y-%m-%d'):
+        try:
+            d = datetime.strptime(s[:26] if '.' in s else s, fmt)
+            return d.isoformat() if with_time else d.date().isoformat()
+        except ValueError:
+            continue
+    raise ValueError('a date like 2026-12-31')
+
+
+def _hx_clean(kind, body, partial=False):
+    """Validate a body against the kind's schema -> clean dict. Unknown fields are ignored."""
+    spec = HX_KINDS[kind]['fields']
+    out = {}
+    for name, (typ, arg, req) in spec.items():
+        if name not in body:
+            if req and not partial:
+                raise ValueError(f'{name.replace("_", " ").capitalize()} is required.')
+            continue
+        v = body.get(name)
+        if v in (None, '') and typ not in ('bool',):
+            if req:
+                raise ValueError(f'{name.replace("_", " ").capitalize()} is required.')
+            out[name] = None
+            continue
+        label = name.replace('_', ' ')
+        try:
+            if typ in ('str', 'text'):
+                v = str(v).strip()
+                if len(v) > arg:
+                    raise ValueError(f'{label} is longer than {arg} characters.')
+                v = v.replace('\x00', '')
+            elif typ == 'int':
+                v = int(v)
+                if not arg[0] <= v <= arg[1]:
+                    raise ValueError(f'{label} must be from {arg[0]} to {arg[1]}.')
+            elif typ == 'float':
+                v = float(v)
+                if v != v or not arg[0] <= v <= arg[1]:
+                    raise ValueError(f'{label} must be from {arg[0]:g} to {arg[1]:g}.')
+            elif typ == 'bool':
+                v = bool(v) if not isinstance(v, str) else v.strip().lower() in ('1', 'true', 'yes', 'on')
+            elif typ in ('date', 'datetime'):
+                v = _hx_parse_dt(v, typ == 'datetime')
+            elif typ == 'enum':
+                if v not in arg:
+                    match = next((a for a in arg if str(a).lower() == str(v).strip().lower()), None)
+                    if match is None:
+                        raise ValueError(f'{label} must be one of: {", ".join(map(str, arg))}.')
+                    v = match
+            elif typ == 'list':
+                if not isinstance(v, list) or len(v) > arg:
+                    raise ValueError(f'{label} must be a list of up to {arg} items.')
+                v = json.loads(json.dumps(v)[:200000])
+        except (TypeError, ValueError) as ex:
+            msg = str(ex)
+            raise ValueError(msg if msg and not msg.startswith(('invalid literal', 'could not convert')) else f'{label} has the wrong format.')
+        out[name] = v
+    if kind == 'vital':
+        bp = out.get('blood_pressure')
+        if bp and not re.fullmatch(r'\d{2,3}/\d{2,3}', bp):
+            raise ValueError('Blood pressure looks like 120/80.')
+    if kind == 'sustainability' and out.get('period') and not re.fullmatch(r'\d{4}-(0[1-9]|1[0-2])', out['period']):
+        raise ValueError('Period looks like 2026-12.')
+    return out
+
+
+def hx_news2(v):
+    """NEWS2 (RCP 2017, SpO2 scale 1). Returns None unless every parameter is present."""
+    try:
+        rr, spo2, hr, temp = v['respiratory_rate'], v['oxygen_saturation'], v['heart_rate'], v['temperature']
+        sbp = int(str(v['blood_pressure']).split('/')[0])
+        acvpu, o2 = v['consciousness'], bool(v.get('on_oxygen'))
+        if None in (rr, spo2, hr, temp, acvpu):
+            return None
+    except (KeyError, ValueError, TypeError, AttributeError):
+        return None
+    s = {}
+    s['respiration'] = 3 if rr <= 8 else 1 if rr <= 11 else 0 if rr <= 20 else 2 if rr <= 24 else 3
+    s['spo2'] = 3 if spo2 <= 91 else 2 if spo2 <= 93 else 1 if spo2 <= 95 else 0
+    s['oxygen'] = 2 if o2 else 0
+    s['systolic_bp'] = 3 if sbp <= 90 else 2 if sbp <= 100 else 1 if sbp <= 110 else 0 if sbp <= 219 else 3
+    s['pulse'] = 3 if hr <= 40 else 1 if hr <= 50 else 0 if hr <= 90 else 1 if hr <= 110 else 2 if hr <= 130 else 3
+    s['consciousness'] = 0 if acvpu == 'A' else 3
+    s['temperature'] = 3 if temp <= 35.0 else 1 if temp <= 36.0 else 0 if temp <= 38.0 else 1 if temp <= 39.0 else 2
+    total = sum(s.values())
+    if total >= 7:
+        risk, resp = 'high', 'Emergency response: urgent assessment by a team with critical care skills; usually continuous monitoring.'
+    elif total >= 5:
+        risk, resp = 'medium', 'Urgent response: urgent review by a clinician competent in assessing acutely ill patients; at least hourly observations.'
+    elif 3 in s.values():
+        risk, resp = 'low-medium', 'A single parameter scores 3: urgent ward-based review by a clinician.'
+    else:
+        risk, resp = 'low', 'Ward-based response: continue routine observations (minimum every 12 hours; every 4-6 hours for a score of 1-4).'
+    return {'score': total, 'risk': risk, 'response': resp, 'parts': s,
+            'note': 'NEWS2 supports clinical judgement; it does not replace it. Not for children or pregnancy.'}
+
+
+def _hx_extras(kind, d):
+    today = datetime.utcnow().date().isoformat()
+    x = {}
+    if kind == 'vital':
+        n = hx_news2(d)
+        if n:
+            x['news2'] = n
+        w, h = d.get('weight'), d.get('height')
+        if w and h:
+            x['bmi'] = round(w / ((h / 100.0) ** 2), 1)
+    elif kind == 'medical_equipment':
+        x['maintenance_overdue'] = bool(d.get('next_maintenance') and d['next_maintenance'] < today)
+        x['calibration_overdue'] = bool(d.get('calibration_due') and d['calibration_due'] < today)
+    elif kind == 'compliance_item':
+        x['overdue'] = bool(d.get('due_date') and d['due_date'] < today and d.get('status') != 'Compliant')
+    elif kind == 'clinical_protocol':
+        x['review_overdue'] = bool(d.get('review_date') and d['review_date'] < today)
+    elif kind == 'security_incident' and d.get('patient_data_involved'):
+        x['breach_check'] = ('Patient data may be involved: assess whether this is a reportable breach. HIPAA: notify affected people without '
+                             'unreasonable delay and within 60 days of discovery. GDPR: tell the supervisory authority within 72 hours where required.')
+    elif kind == 'waste_report':
+        x['hazardous'] = d.get('waste_stream') in HX_HAZARDOUS_STREAMS
+    return x
+
+
+def _hx_dict(r, names=None, kind_for=None):
+    d = json.loads(hosp_decrypt(r.data_enc) or '{}')
+    names = names or {}
+    out = {'id': r.id, 'kind': r.kind, 'patient_id': r.patient_id, **d, 'status': r.status if r.status is not None else d.get('status'),
+           'version': r.version, 'created_at': r.created_at.isoformat(), 'updated_at': r.updated_at.isoformat(),
+           'created_by': names.get(r.created_by), 'entered_in_error': bool(r.deleted_at)}
+    if r.deleted_at:
+        out['delete_reason'] = r.delete_reason
+    out.update(_hx_extras(r.kind, d))
+    return out
+
+
+def _hx_patient_ok(hid, pid):
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return None
+    p = db.session.get(Patient, pid)
+    return p.id if p and p.hospital_id == hid else None
+
+
+def _hx_save_version(r, uid):
+    db.session.add(HxRecordVersion(record_id=r.id, version=r.version, data_enc=r.data_enc, status=r.status, changed_by=uid))
+
+
+# ---------------------------------------------------------------- generic list / create / update / delete
+def _hx_list(hid, kind, patient_id=None):
+    u, role, err = _hx_ctx(hid)
+    if err:
+        return err
+    k = HX_KINDS[kind]
+    if role not in k['read'] and kind != 'notification':
+        return _hx_denied('read these records')
+    q = HxRecord.query.filter(HxRecord.hospital_id == hid, HxRecord.kind == kind)
+    if patient_id is not None:
+        pid = _hx_patient_ok(hid, patient_id)
+        if not pid:
+            return jsonify({'success': False, 'error': 'Patient not found.'}), 404
+        q = q.filter(HxRecord.patient_id == pid)
+    elif request.args.get('patient_id'):
+        pid = _hx_patient_ok(hid, request.args.get('patient_id'))
+        q = q.filter(HxRecord.patient_id == (pid or -1))
+    if request.args.get('include_errors') != '1':
+        q = q.filter(HxRecord.deleted_at.is_(None))
+    if request.args.get('status'):
+        q = q.filter(HxRecord.status == request.args.get('status')[:40])
+    rows = q.order_by(HxRecord.created_at.desc(), HxRecord.id.desc()).limit(2000).all()
+    names = _in_names([r.created_by for r in rows if r.created_by])
+    data = [_hx_dict(r, names) for r in rows]
+    if kind == 'notification':
+        reads = {x.record_id for x in HxRead.query.filter(HxRead.user_id == u.id, HxRead.record_id.in_([r.id for r in rows])).all()} if rows else set()
+        data = [dict(x, read=x['id'] in reads) for x in data
+                if (not x.get('target_user_id') or x.get('target_user_id') == u.id) and (not x.get('target_role') or x.get('target_role') == role)]
+    return jsonify({'success': True, 'data': data, 'count': len(data), 'can_write': role in k['write']}), 200
+
+
+def _hx_create(hid, kind, body=None):
+    u, role, err = _hx_ctx(hid)
+    if err:
+        return err
+    k = HX_KINDS[kind]
+    if role not in k['write']:
+        return _hx_denied('add these records')
+    b = body if body is not None else (request.get_json(silent=True) or {})
+    try:
+        d = _hx_clean(kind, b)
+    except ValueError as ex:
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    pid = None
+    if k['patient']:
+        if k['patient'] is True or b.get('patient_id'):
+            pid = _hx_patient_ok(hid, b.get('patient_id'))
+            if not pid:
+                return jsonify({'success': False, 'error': 'Choose a patient of this hospital.'}), 400
+    if kind == 'notification' and d.get('target_user_id'):
+        t = db.session.get(User, d['target_user_id'])
+        if not t or t.hospital_id != hid:
+            return jsonify({'success': False, 'error': 'That person is not in this hospital.'}), 400
+    if HxRecord.query.filter(HxRecord.hospital_id == hid, HxRecord.kind == kind).count() >= 200000:
+        return jsonify({'success': False, 'error': 'Record limit reached for this list.'}), 400
+    status = d.pop('status', None) if 'status' in d else None
+    r = HxRecord(hospital_id=hid, kind=kind, patient_id=pid, status=status, data_enc=hosp_encrypt(json.dumps(d)), created_by=u.id, updated_by=u.id)
+    db.session.add(r)
+    db.session.commit()
+    if kind == 'security_incident' and d.get('patient_data_involved'):
+        admins = User.query.filter(User.hospital_id == hid, User.realm == 'hospital', User.hosp_role.in_(list(GOV)), User.is_active.is_(True)).all()
+        _in_notify([(a.id, a.email) for a in admins if a.id != u.id], 'Security incident: patient data may be involved',
+                   'A security incident involving patient data was reported. Check it now: breach notification deadlines may apply.', '/security', 'high', email=True)
+    if kind == 'vital':
+        n = hx_news2(d)
+        if n and n['score'] >= 5:
+            team = User.query.filter(User.hospital_id == hid, User.realm == 'hospital', User.hosp_role.in_(['doctor', 'medical_director']), User.is_active.is_(True)).all()
+            _in_notify([(a.id, None) for a in team], f'NEWS2 {n["score"]} ({n["risk"]}) for patient #{pid}', n['response'], f'/patients/{pid}', 'critical' if n['score'] >= 7 else 'high')
+    return jsonify({'success': True, 'data': _hx_dict(r, _in_names([u.id]))}), 201
+
+
+def _hx_record(hid, kind, rid):
+    return HxRecord.query.filter_by(id=rid, hospital_id=hid, kind=kind).first()
+
+
+def _hx_update(hid, kind, rid):
+    u, role, err = _hx_ctx(hid)
+    if err:
+        return err
+    k = HX_KINDS[kind]
+    if role not in k['write']:
+        return _hx_denied('change these records')
+    r = _hx_record(hid, kind, rid)
+    if not r or r.deleted_at:
+        return jsonify({'success': False, 'error': 'Record not found.'}), 404
+    b = request.get_json(silent=True) or {}
+    try:
+        d = _hx_clean(kind, b, partial=True)
+    except ValueError as ex:
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    if b.get('version') not in (None, '') and str(b.get('version')) != str(r.version):
+        return jsonify({'success': False, 'code': 'STALE', 'error': 'Someone else changed this record. Reload it and try again.'}), 409
+    cur = json.loads(hosp_decrypt(r.data_enc) or '{}')
+    _hx_save_version(r, u.id)
+    if 'status' in d:
+        r.status = d.pop('status')
+    cur.update(d)
+    if kind in HX_KINDS and HX_KINDS[kind]['fields']:
+        for name, (typ, arg, req) in HX_KINDS[kind]['fields'].items():
+            if req and name != 'status' and cur.get(name) in (None, ''):
+                db.session.rollback()
+                return jsonify({'success': False, 'error': f'{name.replace("_", " ").capitalize()} is required.'}), 400
+    r.data_enc, r.version, r.updated_by, r.updated_at = hosp_encrypt(json.dumps(cur)), r.version + 1, u.id, datetime.utcnow()
+    db.session.commit()
+    return jsonify({'success': True, 'data': _hx_dict(r, _in_names([r.created_by]))}), 200
+
+
+def _hx_delete(hid, kind, rid):
+    u, role, err = _hx_ctx(hid)
+    if err:
+        return err
+    k = HX_KINDS[kind]
+    r = _hx_record(hid, kind, rid)
+    if not r or r.deleted_at:
+        return jsonify({'success': False, 'error': 'Record not found.'}), 404
+    if kind == 'notification':
+        if role not in k['write'] and r.created_by != u.id:
+            d = json.loads(hosp_decrypt(r.data_enc) or '{}')
+            if d.get('target_user_id') != u.id:
+                return _hx_denied('remove this notification')
+    elif role not in k['write']:
+        return _hx_denied('remove these records')
+    reason = _rc_text((request.get_json(silent=True) or {}).get('reason') or request.args.get('reason'), 300)
+    if kind in CLINICAL_KINDS and len(reason) < 5:
+        return jsonify({'success': False, 'code': 'REASON_REQUIRED', 'error': 'Clinical records are not deleted: give the reason it was entered in error.'}), 400
+    _hx_save_version(r, u.id)
+    r.deleted_at, r.deleted_by, r.delete_reason = datetime.utcnow(), u.id, reason or 'removed'
+    db.session.commit()
+    return jsonify({'success': True, 'entered_in_error': kind in CLINICAL_KINDS}), 200
+
+
+def _hx_history(hid, kind, rid):
+    u, role, err = _hx_ctx(hid)
+    if err:
+        return err
+    if role not in HX_KINDS[kind]['read']:
+        return _hx_denied('read these records')
+    r = _hx_record(hid, kind, rid)
+    if not r:
+        return jsonify({'success': False, 'error': 'Record not found.'}), 404
+    vs = HxRecordVersion.query.filter_by(record_id=r.id).order_by(HxRecordVersion.version).all()
+    names = _in_names([v.changed_by for v in vs if v.changed_by] + [r.created_by])
+    return jsonify({'success': True, 'data': {'current': _hx_dict(r, names),
+                                              'versions': [{'version': v.version, 'status': v.status, 'changed_by': names.get(v.changed_by),
+                                                            'changed_at': v.changed_at.isoformat(), **json.loads(hosp_decrypt(v.data_enc) or '{}')} for v in vs]}}), 200
+
+
+# register the generic routes: /<path> GET POST, /<path>/<id> PUT DELETE, /<path>/<id>/history GET
+def _hx_register(kind):
+    path = HX_KINDS[kind]['path']
+    ep = kind
+
+    def coll(hospital_id):
+        return _hx_list(hospital_id, kind) if request.method == 'GET' else _hx_create(hospital_id, kind)
+
+    def item(hospital_id, rid):
+        return _hx_update(hospital_id, kind, rid) if request.method in ('PUT', 'PATCH') else _hx_delete(hospital_id, kind, rid)
+
+    def hist(hospital_id, rid):
+        return _hx_history(hospital_id, kind, rid)
+    if f'hx_coll_{ep}' not in app.view_functions:
+        app.add_url_rule(f'/api/hospital/<int:hospital_id>/{path}', f'hx_coll_{ep}', jwt_required(coll), methods=['GET', 'POST', 'OPTIONS'])
+        app.add_url_rule(f'/api/hospital/<int:hospital_id>/{path}/<int:rid>', f'hx_item_{ep}', jwt_required(item), methods=['PUT', 'PATCH', 'DELETE', 'OPTIONS'])
+        app.add_url_rule(f'/api/hospital/<int:hospital_id>/{path}/<int:rid>/history', f'hx_hist_{ep}', jwt_required(hist), methods=['GET', 'OPTIONS'])
+
+
+for _k in HX_KINDS:
+    if _k not in ('vital', 'report'):
+        _hx_register(_k)
+
+
+# patient-centred reads and the vitals entry point the screens use
+_HX_PATIENT_LISTS = {'clinical-notes': 'clinical_note', 'lab-results': 'lab_result', 'imaging-studies': 'imaging_study',
+                     'medications': 'prescription', 'vitals': 'vital', 'medical-records': 'medical_record'}
+
+
+@app.route('/api/hospital/<int:hospital_id>/patients/<int:patient_id>/<any("clinical-notes","lab-results","imaging-studies","medications","vitals","medical-records"):what>',
+           methods=['GET', 'OPTIONS'])
+@jwt_required
+def hx_patient_list(hospital_id, patient_id, what):
+    return _hx_list(hospital_id, _HX_PATIENT_LISTS[what], patient_id=patient_id)
+
+
+@app.route('/api/hospital/<int:hospital_id>/patients/vitals', methods=['POST', 'OPTIONS'])
+@jwt_required
+def hx_vitals_add(hospital_id):
+    return _hx_create(hospital_id, 'vital')
+
+
+@app.route('/api/hospital/<int:hospital_id>/vitals/<int:rid>', methods=['PUT', 'DELETE', 'OPTIONS'])
+@jwt_required
+def hx_vitals_item(hospital_id, rid):
+    return _hx_update(hospital_id, 'vital', rid) if request.method == 'PUT' else _hx_delete(hospital_id, 'vital', rid)
+
+
+@app.route('/api/hospital/<int:hospital_id>/notifications/<int:rid>/read', methods=['PATCH', 'POST', 'OPTIONS'])
+@jwt_required
+def hx_notification_read(hospital_id, rid):
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    r = _hx_record(hospital_id, 'notification', rid)
+    if not r or r.deleted_at:
+        return jsonify({'success': False, 'error': 'Notification not found.'}), 404
+    if not db.session.get(HxRead, (r.id, u.id)):
+        db.session.add(HxRead(record_id=r.id, user_id=u.id))
+        db.session.commit()
+    return jsonify({'success': True}), 200
+
+
+# ---------------------------------------------------------------- summaries: waste, compliance report, analytics, system health
+def _hx_waste_data(hid):
+    rows = [_hx_dict(r) for r in HxRecord.query.filter_by(hospital_id=hid, kind='waste_report', deleted_at=None).all()]
+    by_stream, by_month = {}, {}
+    for x in rows:
+        by_stream[x['waste_stream']] = round(by_stream.get(x['waste_stream'], 0) + (x.get('quantity_kg') or 0), 2)
+        m = (x.get('date') or '')[:7]
+        by_month[m] = round(by_month.get(m, 0) + (x.get('quantity_kg') or 0), 2)
+    total = sum(by_stream.values())
+    hazardous = sum(v for k, v in by_stream.items() if k in HX_HAZARDOUS_STREAMS)
+    return {'total_kg': round(total, 2), 'hazardous_kg': round(hazardous, 2), 'hazardous_pct': round(100 * hazardous / total, 1) if total else None,
+            'by_stream': by_stream, 'by_month': dict(sorted(by_month.items())), 'reports': len(rows),
+            'reference': 'WHO: about 15% of health-care waste is hazardous when waste is segregated well; a much higher share usually means poor segregation.'}
+
+
+@app.route('/api/hospital/<int:hospital_id>/waste-management', methods=['GET', 'OPTIONS'])
+@jwt_required
+def hx_waste_summary(hospital_id):
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    return jsonify({'success': True, 'data': _hx_waste_data(hospital_id)}), 200
+
+
+def _hx_compliance_summary(hid):
+    items = [_hx_dict(r) for r in HxRecord.query.filter_by(hospital_id=hid, kind='compliance_item', deleted_at=None).all()]
+    counts = {}
+    for x in items:
+        counts[x.get('status') or 'Not assessed'] = counts.get(x.get('status') or 'Not assessed', 0) + 1
+    assessed = len(items) - counts.get('Not assessed', 0)
+    score = round(100 * (counts.get('Compliant', 0) + 0.5 * counts.get('Partially compliant', 0)) / assessed, 1) if assessed else None
+    by_std = {}
+    for x in items:
+        by_std.setdefault(x.get('standard') or 'Other', {}).setdefault(x.get('status') or 'Not assessed', 0)
+        by_std[x.get('standard') or 'Other'][x.get('status') or 'Not assessed'] += 1
+    return {'items': len(items), 'by_status': counts, 'score_pct': score, 'overdue': [x for x in items if x.get('overdue')][:100],
+            'by_standard': by_std, 'method': 'Compliant = 1, partially compliant = 0.5, over the items that have been assessed.'}
+
+
+@app.route('/api/hospital/<int:hospital_id>/compliance-report', methods=['GET', 'OPTIONS'])
+@jwt_required
+def hx_compliance_report(hospital_id):
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    if role not in HX_KINDS['compliance_item']['read']:
+        return _hx_denied('read compliance reports')
+    return jsonify({'success': True, 'data': _hx_compliance_summary(hospital_id)}), 200
+
+
+def _hx_count(model, **flt):
+    try:
+        return model.query.filter_by(**flt).count()
+    except Exception:
+        db.session.rollback()
+        return None
+
+
+def _hx_analytics(hid):
+    since = datetime.utcnow() - timedelta(days=30)
+    out = {'generated_at': datetime.utcnow().isoformat()}
+    try:
+        pats = Patient.query.filter_by(hospital_id=hid).all()
+        st = {}
+        for p in pats:
+            st[(p.status or 'unknown')] = st.get(p.status or 'unknown', 0) + 1
+        out['patients'] = {'total': len(pats), 'by_status': st}
+    except Exception:
+        db.session.rollback()
+    try:
+        beds = Bed.query.filter_by(hospital_id=hid).all()
+        occ = sum(1 for b in beds if (b.status or '').lower() == 'occupied' or b.patient_id)
+        out['beds'] = {'total': len(beds), 'occupied': occ, 'occupancy_pct': round(100 * occ / len(beds), 1) if beds else None}
+    except Exception:
+        db.session.rollback()
+    try:
+        ae = AdverseEvent.query.filter(AdverseEvent.hospital_id == hid, AdverseEvent.event_date >= since).all()
+        sev = {}
+        for a in ae:
+            sev[a.severity or 'unknown'] = sev.get(a.severity or 'unknown', 0) + 1
+        out['adverse_events_30d'] = {'total': len(ae), 'by_severity': sev,
+                                     'open': AdverseEvent.query.filter(AdverseEvent.hospital_id == hid, AdverseEvent.status.notin_(['resolved', 'Resolved', 'closed', 'Closed'])).count()}
+    except Exception:
+        db.session.rollback()
+    for kind, key in (('lab_result', 'lab_results_pending'), ('imaging_study', 'imaging_scheduled')):
+        rows = HxRecord.query.filter(HxRecord.hospital_id == hid, HxRecord.kind == kind, HxRecord.deleted_at.is_(None),
+                                     HxRecord.status.in_(['Pending', 'In Progress', 'Scheduled'])).count()
+        out[key] = rows
+    vit = HxRecord.query.filter(HxRecord.hospital_id == hid, HxRecord.kind == 'vital', HxRecord.deleted_at.is_(None), HxRecord.created_at >= since).all()
+    hi = [n for n in (hx_news2(json.loads(hosp_decrypt(r.data_enc) or '{}')) for r in vit) if n and n['score'] >= 5]
+    out['news2_5_or_more_30d'] = len(hi)
+    out['staff'] = User.query.filter(User.hospital_id == hid, User.realm == 'hospital', User.is_active.is_(True)).count()
+    return out
+
+
+@app.route('/api/hospital/<int:hospital_id>/analytics', methods=['GET', 'OPTIONS'])
+@jwt_required
+def hx_analytics(hospital_id):
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    if role not in CL:
+        return _hx_denied('read hospital analytics')
+    return jsonify({'success': True, 'data': _hx_analytics(hospital_id)}), 200
+
+
+@app.route('/api/hospital/<int:hospital_id>/system-health', methods=['GET', 'OPTIONS'])
+@jwt_required
+def hx_system_health(hospital_id):
+    """Only measured facts: database round trip, sessions in the last 15 minutes, open work, configuration checks, uptime."""
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    t0 = time.time()
+    db_ok = True
+    try:
+        db.session.execute(text('SELECT 1'))
+    except Exception:
+        db.session.rollback()
+        db_ok = False
+    ms = int((time.time() - t0) * 1000)
+    active = HospSession.query.filter(HospSession.hospital_id == hospital_id, HospSession.revoked_at.is_(None),
+                                      HospSession.last_seen >= datetime.utcnow() - timedelta(minutes=HOSP_IDLE_MIN)).count()
+    pending = HxRecord.query.filter(HxRecord.hospital_id == hospital_id, HxRecord.deleted_at.is_(None),
+                                    HxRecord.status.in_(['Pending', 'In Progress', 'Scheduled', 'Reported', 'Investigating', 'New'])).count()
+    uptime = None
+    try:
+        uptime = st_summary(30).get('uptime_pct')
+    except Exception:
+        uptime = None
+    staff = User.query.filter(User.hospital_id == hospital_id, User.realm == 'hospital', User.is_active.is_(True)).all()
+    mfa_on = HospMfa.query.filter(HospMfa.user_id.in_([s.id for s in staff]), HospMfa.enabled_at.isnot(None)).count() if staff else 0
+    keys_set = bool((os.environ.get('HOSPITAL_DATA_KEYS') or '').strip())
+    services = [
+        {'name': 'Database', 'status': 'operational' if db_ok else 'down', 'detail': f'{ms} ms round trip'},
+        {'name': 'Encryption keys', 'status': 'operational' if keys_set else 'warning', 'detail': 'Dedicated keys set' if keys_set else 'Using the fallback key: set HOSPITAL_DATA_KEYS'},
+        {'name': 'Two-factor sign-in', 'status': 'operational', 'detail': f'{mfa_on} of {len(staff)} active staff have set it up (required at sign-in)'},
+        {'name': 'Audit log', 'status': 'operational', 'detail': f'{(db.session.get(HospAuditHead, hospital_id).count if db.session.get(HospAuditHead, hospital_id) else 0)} entries in the hash chain'},
+    ]
+    return jsonify({'success': True, 'data': {'uptime': f'{uptime}%' if uptime is not None else None, 'uptime_window_days': 30, 'responseTime': f'{ms}ms',
+                                              'activeUsers': active, 'pendingJobs': pending, 'services': services, 'integrations': []}}), 200
+
+
+# ---------------------------------------------------------------- reports (generated snapshots)
+HX_REPORTS = {
+    'patient-safety': 'Patient safety (adverse events)', 'quality': 'Quality summary', 'compliance': 'Compliance', 'occupancy': 'Bed occupancy',
+    'infection-control': 'Infection control', 'waste': 'Waste management', 'feedback': 'Patient feedback', 'staff-competency': 'Staff competency',
+}
+
+
+def _hx_build_report(hid, rtype):
+    since = datetime.utcnow() - timedelta(days=90)
+    if rtype in ('quality', 'patient-safety', 'occupancy'):
+        a = _hx_analytics(hid)
+        data = {'analytics': a}
+        if rtype in ('quality', 'patient-safety'):
+            try:
+                qi = QualityIndicator.query.filter_by(hospital_id=hid).all()
+                data['quality_indicators'] = [{'name': q.name, 'current': getattr(q, 'current_value', None), 'target': getattr(q, 'target_value', None)} for q in qi][:200]
+            except Exception:
+                db.session.rollback()
+        return data
+    if rtype == 'compliance':
+        return _hx_compliance_summary(hid)
+    if rtype == 'waste':
+        return _hx_waste_data(hid)
+    if rtype == 'feedback':
+        fb = [_hx_dict(r) for r in HxRecord.query.filter(HxRecord.hospital_id == hid, HxRecord.kind == 'patient_feedback', HxRecord.deleted_at.is_(None),
+                                                         HxRecord.created_at >= since).all()]
+        rated = [x['rating'] for x in fb if x.get('rating')]
+        return {'feedback_90d': len(fb), 'average_rating': round(sum(rated) / len(rated), 2) if rated else None,
+                'by_status': {s: sum(1 for x in fb if x.get('status') == s) for s in ('New', 'Reviewing', 'Responded', 'Closed')}}
+    if rtype == 'infection-control':
+        try:
+            dep_ids = [d.id for d in Department.query.filter_by(hospital_id=hid).all()]
+            prots = InfectionControlProtocol.query.filter(InfectionControlProtocol.department_id.in_(dep_ids)).all() if dep_ids else []
+            rates = [p.compliance_rate for p in prots if p.compliance_rate is not None]
+            return {'protocols': len(prots), 'average_compliance': round(sum(rates) / len(rates), 1) if rates else None}
+        except Exception:
+            db.session.rollback()
+            return {}
+    if rtype == 'staff-competency':
+        try:
+            comps = StaffCompetency.query.filter_by(hospital_id=hid).all()
+            today = datetime.utcnow().date()
+            exp = [c for c in comps if c.expiry_date and (c.expiry_date.date() if hasattr(c.expiry_date, 'date') else c.expiry_date) < today]
+            return {'competencies': len(comps), 'expired': len(exp)}
+        except Exception:
+            db.session.rollback()
+            return {}
+    return {}
+
+
+@app.route('/api/hospital/<int:hospital_id>/reports', methods=['GET', 'OPTIONS'])
+@jwt_required
+def hx_reports_list(hospital_id):
+    resp = _hx_list(hospital_id, 'report')
+    return resp
+
+
+@app.route('/api/hospital/<int:hospital_id>/reports/<rkey>', methods=['POST', 'DELETE', 'OPTIONS'])
+@jwt_required
+def hx_report_item(hospital_id, rkey):
+    if request.method == 'DELETE':
+        if not str(rkey).isdigit():
+            return jsonify({'success': False, 'error': 'Report not found.'}), 404
+        return _hx_delete(hospital_id, 'report', int(rkey))
+    return _hx_generate_report(hospital_id, rkey)
+
+
+def _hx_generate_report(hospital_id, rkey):
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    if role not in GOV:
+        return _hx_denied('generate reports')
+    if rkey not in HX_REPORTS:
+        return jsonify({'success': False, 'error': 'Unknown report.', 'reports': HX_REPORTS}), 400
+    data = _hx_build_report(hospital_id, rkey)
+    r = HxRecord(hospital_id=hospital_id, kind='report', status='ready', created_by=u.id, updated_by=u.id,
+                 data_enc=hosp_encrypt(json.dumps({'title': HX_REPORTS[rkey], 'report_type': rkey, 'data': data}, default=str)))
+    db.session.add(r)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _hx_dict(r, _in_names([u.id]))}), 201
+
+
+@app.route('/api/hospital/<int:hospital_id>/quality-report', methods=['POST', 'OPTIONS'])
+@jwt_required
+def hx_quality_report(hospital_id):
+    return _hx_generate_report(hospital_id, 'quality')
+
+
+# ---------------------------------------------------------------- audit log through the hospital API
+@app.route('/api/hospital/<int:hospital_id>/audit-logs', methods=['GET', 'POST', 'OPTIONS'])
+@jwt_required
+def hx_audit_logs(hospital_id):
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    if request.method == 'POST':
+        note = _rc_text((request.get_json(silent=True) or {}).get('note') or (request.get_json(silent=True) or {}).get('details'), 300)
+        if len(note) < 3:
+            return jsonify({'success': False, 'error': 'Write the note to add to the audit log.'}), 400
+        _hosp_audit(hospital_id, 'note', u.id, g.hosp['sid'], 'POST', request.path, detail=note)
+        return jsonify({'success': True}), 201
+    return hosp_audit_list()
+
+
+# ---------------------------------------------------------------- AI services switches (decision support, off by default)
+HX_AI = {'clinical_text_analysis': 'Clinical text analysis', 'symptom_triage': 'Symptom triage support', 'lab_interpretation': 'Lab result interpretation support',
+         'disease_prediction': 'Outbreak and disease trend support', 'safety_analysis': 'Patient safety event analysis'}
+
+
+def _hx_ai_state(hid):
+    try:
+        return _dm_setting_get('hosp_ai', hid, {}) or {}
+    except Exception:
+        return {}
+
+
+@app.route('/api/hospital/<int:hospital_id>/ai-capabilities', methods=['GET', 'OPTIONS'])
+@jwt_required
+def hx_ai_capabilities(hospital_id):
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    st = _hx_ai_state(hospital_id)
+    return jsonify({'success': True, 'data': [{'key': k, 'name': v, 'enabled': bool(st.get(k))} for k, v in HX_AI.items()],
+                    'note': 'AI suggestions support qualified staff; they are not diagnoses. Patient details are removed before text is sent.'}), 200
+
+
+@app.route('/api/hospital/<int:hospital_id>/ai-services/<name>', methods=['PATCH', 'PUT', 'OPTIONS'])
+@jwt_required
+def hx_ai_toggle(hospital_id, name):
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    if role not in ADM:
+        return _hx_denied('switch AI services')
+    if name not in HX_AI:
+        return jsonify({'success': False, 'error': 'Unknown AI service.'}), 404
+    st = dict(_hx_ai_state(hospital_id))
+    st[name] = bool((request.get_json(silent=True) or {}).get('enabled'))
+    _dm_setting_put('hosp_ai', hospital_id, st, u.id)
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'key': name, 'enabled': st[name]}}), 200
+
+
+# ---------------------------------------------------------------- edit / delete for the existing modules
+_HX_PROTECTED = {'id', 'hospital_id', 'company_id', 'created_at', 'updated_at', 'created_by', 'user_id', 'reported_by', 'assessed_by',
+                 'event_number', 'goal_number', 'assessment_number', 'plan_number', 'emergency_number', 'competency_code', 'equipment_code', 'industry_id'}
+
+
+def _hx_coerce(col, v):
+    if v in (None, ''):
+        if not col.nullable:
+            raise ValueError(f'{col.name.replace("_", " ")} is required.')
+        return None
+    try:
+        py = col.type.python_type
+    except Exception:
+        py = str
+    if py is bool:
+        return v if isinstance(v, bool) else str(v).strip().lower() in ('1', 'true', 'yes', 'on')
+    if py is int:
+        return int(v)
+    if py is float:
+        f = float(v)
+        if f != f:
+            raise ValueError(f'{col.name} is not a number.')
+        return f
+    if py is datetime:
+        return datetime.fromisoformat(_hx_parse_dt(v, True))
+    if py.__name__ == 'date':
+        return datetime.fromisoformat(_hx_parse_dt(v, False)).date()
+    if py in (dict, list):
+        return v
+    s = str(v).strip()
+    ln = getattr(col.type, 'length', None)
+    if ln and len(s) > ln:
+        raise ValueError(f'{col.name.replace("_", " ")} is longer than {ln} characters.')
+    return s
+
+
+def _hx_links_ok(hid, data):
+    if data.get('department_id') not in (None, ''):
+        d = db.session.get(Department, int(data['department_id']))
+        if not d or d.hospital_id != hid:
+            raise ValueError('That department is not in this hospital.')
+    if data.get('patient_id') not in (None, ''):
+        if not _hx_patient_ok(hid, data['patient_id']):
+            raise ValueError('That patient is not in this hospital.')
+    if data.get('staff_member_id') not in (None, ''):
+        s = db.session.get(User, int(data['staff_member_id']))
+        if not s or s.hospital_id != hid:
+            raise ValueError('That staff member is not in this hospital.')
+
+
+def _hx_snapshot(hid, uid, obj):
+    row = {c.name: getattr(obj, c.name) for c in obj.__table__.columns}
+    db.session.add(HxRecord(hospital_id=hid, kind='deleted_row', status=obj.__tablename__, created_by=uid, updated_by=uid,
+                            data_enc=hosp_encrypt(json.dumps({'table': obj.__tablename__, 'row': row}, default=str))))
+
+
+def _hx_legacy(hospital_id, obj_id, model, roles, scope=None, delete_check=None, label='Record'):
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    if role not in roles:
+        return _hx_denied('change these records')
+    obj = scope(obj_id) if scope else model.query.filter_by(id=obj_id, hospital_id=hospital_id).first()
+    if not obj:
+        return jsonify({'success': False, 'error': f'{label} not found.'}), 404
+    if request.method == 'DELETE':
+        if delete_check:
+            msg = delete_check(obj)
+            if msg:
+                return jsonify({'success': False, 'error': msg}), 409
+        _hx_snapshot(hospital_id, u.id, obj)
+        db.session.delete(obj)
+        db.session.commit()
+        return jsonify({'success': True}), 200
+    b = request.get_json(silent=True) or {}
+    cols = {c.name: c for c in model.__table__.columns}
+    clean = {}
+    try:
+        for k, v in b.items():
+            k = str(k)
+            if k in cols and k not in _HX_PROTECTED:
+                clean[k] = _hx_coerce(cols[k], v)
+        _hx_links_ok(hospital_id, clean)
+    except (TypeError, ValueError) as ex:
+        return jsonify({'success': False, 'error': str(ex) or 'A value has the wrong format.'}), 400
+    for k, v in clean.items():
+        setattr(obj, k, v)
+    if 'updated_at' in cols:
+        obj.updated_at = datetime.utcnow()
+    db.session.commit()
+    d = obj.to_dict() if hasattr(obj, 'to_dict') else {c: getattr(obj, c) for c in cols}
+    return jsonify({'success': True, 'data': json.loads(json.dumps(d, default=str))}), 200
+
+
+def _hx_icp_scope(hid):
+    def f(pid):
+        p = db.session.get(InfectionControlProtocol, pid)
+        if not p:
+            return None
+        d = db.session.get(Department, p.department_id) if p.department_id else None
+        return p if d and d.hospital_id == hid else None
+    return f
+
+
+GOVQ = GOV | {'infection_control'}
+_HX_LEGACY = [
+    ('adverse-events', 'AdverseEvent', GOV, 'Adverse event'),
+    ('beds', 'Bed', ADM | {'nurse', 'reception'}, 'Bed'),
+    ('competencies', 'StaffCompetency', GOV, 'Competency'),
+    ('departments', 'Department', ADM, 'Department'),
+    ('diseases', 'DiseaseSurveillance', GOVQ | {'doctor'}, 'Disease record'),
+    ('emergencies', 'Emergency', ADM | {'medical_director'}, 'Emergency'),
+    ('emergency-plans', 'EmergencyPreparedness', GOV, 'Emergency plan'),
+    ('risk-assessments', 'RiskAssessment', GOVQ, 'Risk assessment'),
+    ('safety-equipment', 'SafetyEquipment', GOV, 'Safety equipment'),
+    ('safety-goals', 'PatientSafetyGoal', GOV, 'Safety goal'),
+]
+
+
+def _hx_delete_checks(path):
+    if path == 'beds':
+        return lambda b: 'A patient is in this bed. Move or discharge the patient first.' if b.patient_id else None
+    if path == 'departments':
+        return lambda d: 'This department still has beds. Move or remove them first.' if Bed.query.filter_by(hospital_id=d.hospital_id, department=d.name).count() else None
+    return None
+
+
+def _hx_register_legacy(path, model_name, roles, label):
+    model = globals().get(model_name)
+    if model is None:
+        logger.error(f'hospital stage 2: model {model_name} missing; /{path}/<id> not registered')
+        return
+    methods = ['DELETE', 'OPTIONS'] if path == 'emergencies' else ['PUT', 'DELETE', 'OPTIONS']
+    chk = _hx_delete_checks(path)
+
+    def view(hospital_id, obj_id):
+        return _hx_legacy(hospital_id, obj_id, model, roles, delete_check=chk, label=label)
+    ep = 'hx_legacy_' + path.replace('-', '_')
+    if ep not in app.view_functions:
+        app.add_url_rule(f'/api/hospital/<int:hospital_id>/{path}/<int:obj_id>', ep, jwt_required(view), methods=methods)
+
+
+for _p, _m, _r, _l in _HX_LEGACY:
+    _hx_register_legacy(_p, _m, _r, _l)
+
+
+@app.route('/api/hospital/<int:hospital_id>/infection-control/protocols/<int:obj_id>', methods=['PUT', 'DELETE', 'OPTIONS'])
+@jwt_required
+def hx_icp_protocol(hospital_id, obj_id):
+    return _hx_legacy(hospital_id, obj_id, InfectionControlProtocol, GOVQ, scope=_hx_icp_scope(hospital_id), label='Protocol')
+
+
+@app.route('/api/hospital/<int:hospital_id>/infection-control/reports/<int:obj_id>', methods=['PUT', 'DELETE', 'OPTIONS'])
+@jwt_required
+def hx_icp_report(hospital_id, obj_id):
+    return _hx_legacy(hospital_id, obj_id, InfectionControlProtocol, GOVQ, scope=_hx_icp_scope(hospital_id), label='Report')
+
+
+@app.route('/api/hospital/<int:hospital_id>/adverse-events/<int:obj_id>/resolve', methods=['PATCH', 'POST', 'OPTIONS'])
+@jwt_required
+def hx_adverse_resolve(hospital_id, obj_id):
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    if role not in GOV:
+        return _hx_denied('close adverse events')
+    a = AdverseEvent.query.filter_by(id=obj_id, hospital_id=hospital_id).first()
+    if not a:
+        return jsonify({'success': False, 'error': 'Adverse event not found.'}), 404
+    b = request.get_json(silent=True) or {}
+    rc = _rc_text(b.get('root_cause') or a.root_cause, 4000)
+    ca = _rc_text(b.get('corrective_actions') or a.corrective_actions, 4000)
+    if len(rc) < 5 or len(ca) < 5:
+        return jsonify({'success': False, 'error': 'Record the root cause and the corrective actions before closing.'}), 400
+    a.root_cause, a.corrective_actions = rc, ca
+    if b.get('preventive_measures'):
+        a.preventive_measures = _rc_text(b.get('preventive_measures'), 4000)
+    a.status, a.resolved_date = 'resolved', datetime.utcnow()
+    db.session.commit()
+    return jsonify({'success': True, 'data': json.loads(json.dumps(a.to_dict() if hasattr(a, 'to_dict') else {'id': a.id}, default=str))}), 200
+
+
+@app.route('/api/hospital/<int:hospital_id>/departments/<int:obj_id>/stats', methods=['GET', 'OPTIONS'])
+@jwt_required
+def hx_department_stats(hospital_id, obj_id):
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    d = Department.query.filter_by(id=obj_id, hospital_id=hospital_id).first()
+    if not d:
+        return jsonify({'success': False, 'error': 'Department not found.'}), 404
+    beds = Bed.query.filter_by(hospital_id=hospital_id, department=d.name).all()
+    occ = sum(1 for b in beds if (b.status or '').lower() == 'occupied' or b.patient_id)
+    patients = None
+    try:
+        patients = Patient.query.filter_by(hospital_id=hospital_id, department=d.name).count()
+    except Exception:
+        db.session.rollback()
+    ae = AdverseEvent.query.filter(AdverseEvent.hospital_id == hospital_id, AdverseEvent.department_id == d.id,
+                                   AdverseEvent.event_date >= datetime.utcnow() - timedelta(days=90)).count()
+    return jsonify({'success': True, 'data': {'department': d.name, 'beds': len(beds), 'occupied_beds': occ,
+                                              'occupancy_pct': round(100 * occ / len(beds), 1) if beds else None, 'patients': patients,
+                                              'staff_count': d.staff_count, 'adverse_events_90d': ae}}), 200
+
+
+@app.route('/api/hospital/<int:hospital_id>/staff/<int:uid>', methods=['PUT', 'DELETE', 'OPTIONS'])
+@jwt_required
+def hx_staff_item(hospital_id, uid):
+    """Staff records are hospital accounts: PUT changes name / role, DELETE switches the account off (never wipes it)."""
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    if role not in ADM:
+        return _hx_denied('manage staff')
+    b = request.get_json(silent=True) or {}
+    t = User.query.filter(User.id == uid, User.hospital_id == hospital_id, User.realm == 'hospital').first()
+    if not t:
+        return jsonify({'success': False, 'error': 'Staff member not found.'}), 404
+    if request.method == 'PUT' and b.get('name'):
+        n = _rc_text(b.get('name'), 160)
+        if len(n) >= 2:
+            t.name = n
+            db.session.commit()
+    admins = User.query.filter(User.hospital_id == hospital_id, User.realm == 'hospital', User.hosp_role.in_(HOSP_ADMIN_ROLES), User.is_active.is_(True)).count()
+    new_role = b.get('hosp_role') or b.get('role')
+    if request.method == 'PUT' and new_role and new_role not in HOSP_ROLES:
+        return jsonify({'success': False, 'error': 'Unknown role.'}), 400
+    losing = t.hosp_role in HOSP_ADMIN_ROLES and t.is_active and (request.method == 'DELETE' or (new_role and new_role not in HOSP_ADMIN_ROLES))
+    if losing and admins <= 1:
+        return jsonify({'success': False, 'error': 'The hospital needs at least one active administrator.'}), 400
+    change = None
+    if request.method == 'DELETE':
+        t.is_active, change = False, 'deactivated'
+    elif new_role and new_role != t.hosp_role:
+        t.hosp_role, t.role, change = new_role, HOSP_ROLES[new_role], f'role -> {new_role}'
+        t.user_type = 'hospital_admin' if new_role in HOSP_ADMIN_ROLES else 'hospital_staff'
+    if change:
+        t.token_version = (t.token_version or 1) + 1
+        _hosp_revoke_all(t.id, 'staff_change')
+    db.session.commit()
+    if change:
+        _hosp_audit(hospital_id, 'staff_change', u.id, g.hosp.get('sid'), resource='staff', resource_id=t.id, detail=change)
+    return jsonify({'success': True}), 200
+
+
+# ---------------------------------------------------------------- AI analytics: measured figures only
+# The old view crashed (MedicalAnalysis has no hospital_id) and, when a helper module was missing, filled the page with
+# invented numbers (engagement 75.5 %, ROI 185.5 %, accuracy 89.7 % ...). Replaced with what the system really records.
+def hx_ai_analytics_view(hospital_id):
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    since = datetime.utcnow() - timedelta(days=30)
+    staff_ids = [x.id for x in User.query.filter(User.hospital_id == hospital_id, User.realm == 'hospital').all()]
+    ai_calls = None
+    try:
+        from models import AIGenerationLog as _HxAiLog
+        ai_calls = _HxAiLog.query.filter(_HxAiLog.user_id.in_(staff_ids), _HxAiLog.created_at >= since).count() if staff_ids else 0
+    except Exception:
+        db.session.rollback()
+    st = _hx_ai_state(hospital_id)
+    active_30 = db.session.query(func.count(func.distinct(HospSession.user_id))).filter(HospSession.hospital_id == hospital_id, HospSession.last_seen >= since).scalar() or 0
+    failed = HospAudit.query.filter(HospAudit.hospital_id == hospital_id, HospAudit.action.in_(['login_failed', 'mfa_failed']), HospAudit.at >= since).count()
+    return jsonify({'success': True, 'data': {
+        'ai_services': [{'key': k, 'name': v, 'enabled': bool(st.get(k))} for k, v in HX_AI.items()],
+        'ai_requests_30d': ai_calls, 'staff': len(staff_ids), 'staff_active_30d': active_30,
+        'active_now': HospSession.query.filter(HospSession.hospital_id == hospital_id, HospSession.revoked_at.is_(None),
+                                               HospSession.last_seen >= datetime.utcnow() - timedelta(minutes=HOSP_IDLE_MIN)).count(),
+        'failed_sign_ins_30d': failed,
+        'note': 'Only figures the system records are shown. Accuracy and savings are not estimated.'}}), 200
+
+
+app.view_functions['hospital_ai_analytics'] = jwt_required(hx_ai_analytics_view)
+
+
+# The two old AI-services lists showed fixed "accuracy" figures (89.7 % ... 99.9 %) that were never measured.
+def hx_ai_services_view(hospital_id=None):
+    hid = hospital_id or (getattr(g, 'hosp', None) or {}).get('hid')
+    if not hid:
+        return jsonify({'success': False, 'code': 'HOSPITAL_ACCOUNT_REQUIRED', 'error': 'Sign in with your hospital account.'}), 403
+    return _hx_ai_list(hid)
+
+
+def _hx_ai_list(hid):
+    u, role, err = _hx_ctx(hid)
+    if err:
+        return err
+    st = _hx_ai_state(hid)
+    return jsonify({'success': True, 'data': [{'key': k, 'name': v, 'enabled': bool(st.get(k)), 'accuracy': None} for k, v in HX_AI.items()],
+                    'note': 'Accuracy is not shown because it has not been measured for your hospital.'}), 200
+
+
+for _ep in ('get_hospital_ai_services', 'hospital_ai_services'):
+    if _ep in app.view_functions:
+        app.view_functions[_ep] = jwt_required(hx_ai_services_view)
+
+
+# Four old hospital lists crashed as soon as a hospital had one record: SafetyTraining and LabSafety have no to_dict and
+# SafetyIncident / SafetyInspection raise inside theirs. Every caller now gets the original output when it works, else the
+# plain column values.
+def _hx_safe_to_dict(model):
+    orig = model.__dict__.get('to_dict')
+
+    def to_dict(self):
+        if orig is not None:
+            try:
+                return orig(self)
+            except Exception:
+                pass
+        out = {}
+        for c in self.__table__.columns:
+            v = getattr(self, c.name, None)
+            out[c.name] = v.isoformat() if hasattr(v, 'isoformat') else v
+        return out
+    model.to_dict = to_dict
+
+
+for _mn in ('SafetyIncident', 'SafetyInspection', 'SafetyTraining', 'LabSafety'):
+    _mdl = globals().get(_mn)
+    if _mdl is None:
+        try:
+            import usermodels as _hx_um
+            _mdl = getattr(_hx_um, _mn, None)
+        except Exception:
+            _mdl = None
+    if _mdl is not None:
+        _hx_safe_to_dict(_mdl)
+
+
+# ============================================================================
+# PATIENT DETAILS: ENCRYPT EXISTING ROWS (2026-12-26)
+# ============================================================================
+# models.Patient now stores names, date of birth, contact and clinical details as Fernet tokens (HospEncrypted). Rows
+# written before that hold plain text, which stays readable until this start-up job encrypts it. Idempotent, batched,
+# one worker at a time (advisory lock). Off with HOSPITAL_BACKFILL=0.
+_HOSP_BACKFILL_LOCK = 7311026
+
+
+def _hosp_patient_backfill(batch=500):
+    if os.environ.get('HOSPITAL_BACKFILL', '1') == '0':
+        return 0
+    cols = list(_HOSP_PATIENT_ENC)
+    done = 0
+    conn = db.engine.connect().execution_options(isolation_level='AUTOCOMMIT')
+    pg = db.engine.dialect.name == 'postgresql'
+    try:
+        if pg and not conn.execute(db.text('SELECT pg_try_advisory_lock(:k)'), {'k': _HOSP_BACKFILL_LOCK}).scalar():
+            return 0
+        f = _hosp_models_fernet()
+        last = 0
+        while True:
+            rows = conn.execute(db.text(f"SELECT id, {', '.join(cols)} FROM patients WHERE id > :last ORDER BY id LIMIT :n"), {'last': last, 'n': batch}).fetchall()
+            if not rows:
+                break
+            for r in rows:
+                last = r[0]
+                upd = {}
+                for i, c in enumerate(cols, start=1):
+                    v = r[i]
+                    if v is None or _hosp_is_token(v):
+                        continue
+                    raw = v if isinstance(v, str) else (json.dumps(v, default=str) if isinstance(v, (list, dict)) else str(v))
+                    upd[c] = f.encrypt(raw.encode('utf-8')).decode('ascii')
+                if upd:
+                    conn.execute(db.text(f"UPDATE patients SET {', '.join(f'{c} = :{c}' for c in upd)} WHERE id = :id"), {**upd, 'id': r[0]})
+                    done += 1
+        if done:
+            logger.info(f'patient encryption backfill: {done} patient row(s) encrypted')
+    except Exception as e:
+        logger.error(f'patient encryption backfill failed (plain rows stay readable; retried next start): {e}')
+    finally:
+        if pg:
+            try:
+                conn.execute(db.text('SELECT pg_advisory_unlock(:k)'), {'k': _HOSP_BACKFILL_LOCK})
+            except Exception:
+                pass
+        conn.close()
+    return done
+
+
+try:
+    with app.app_context():
+        _hosp_patient_backfill()
+except Exception as _hbf_err:
+    logger.error(f'patient encryption backfill could not start: {_hbf_err}')
+
+
+# Old hospital routes compare user_type with the old account types ('doctor', 'nurse', 'admin', 'safety_manager' ...).
+# Hospital accounts carry a clinical role instead; inside patient-data routes the role is translated for those checks.
+_HOSP_LEGACY_TYPE = {'hospital_admin': 'admin', 'medical_director': 'doctor', 'doctor': 'doctor', 'nurse': 'nurse',
+                     'quality_officer': 'safety_manager', 'infection_control': 'safety_manager'}
+
+
+def _hosp_utype(u):
+    try:
+        ctx = getattr(g, 'hosp', None)
+        if ctx and getattr(u, 'id', None) == ctx.get('uid'):
+            role = getattr(u, 'hosp_role', None) or db.session.query(User.hosp_role).filter(User.id == u.id).scalar()
+            return _HOSP_LEGACY_TYPE.get(role, 'employee')
+    except Exception:
+        pass
+    return getattr(u, 'user_type', None)
 
 
 if __name__ == '__main__':

@@ -31,6 +31,9 @@ class User(db.Model):
     company_logo = db.Column(db.String(512))
     timezone = db.Column(db.String(64), default='UTC')
     user_type = db.Column(db.String(20), default='user')
+    # 'hse' = SafeTrack HSE account; 'hospital' = hospital.safetrackproglobal.com account (patient data). Never both.
+    realm = db.Column(db.String(12), nullable=False, default='hse', server_default='hse', index=True)
+    hosp_role = db.Column(db.String(30))                                     # clinical role inside the hospital realm
     role = db.Column(db.String(64), default='user')
     is_system_team = db.Column(db.Boolean, default=False)
     
