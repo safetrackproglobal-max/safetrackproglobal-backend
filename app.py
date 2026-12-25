@@ -957,6 +957,9 @@ PLANS = {
         "features": [
             "All Pro features",
             "Every company tool: permits, inspections, CAPA, site sign-in, roll call, first aid, competence",
+            "Company single sign-on (SAML / OpenID Connect) and SCIM user provisioning",
+            "Custom roles by area and a tamper-evident audit trail",
+            "API keys, signed webhooks and network (IP) rules",
             "Oil & gas process safety: isolations, gas tests, SIMOPS, MOC, bow-ties, HAZOP",
             "ESG reporting with audit trail, satellite site monitoring",
             "Company checklists and forms you build yourself",
