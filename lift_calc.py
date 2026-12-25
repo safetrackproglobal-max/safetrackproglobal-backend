@@ -513,6 +513,14 @@ def evaluate(data, cranes_state=None, accessories_state=None, people_state=None)
             missing.append('Allowable ground bearing pressure')
     elif has_ground:
         missing.append('Outrigger / track load and mat size')
+    mat_rated = _f(ground.get('mat_rated_t'))
+    if otl and mat_rated and mat_rated > 0:
+        if otl > mat_rated:
+            check('mat', 'stop', f'Outrigger / track load {otl:g} t is more than the mat is rated for ({mat_rated:g} t). Use a stronger mat.')
+        elif otl > 0.9 * mat_rated:
+            check('mat', 'warn', f'Outrigger / track load {otl:g} t is over 90 % of the mat rating ({mat_rated:g} t).')
+        else:
+            check('mat', 'ok', f'Outrigger / track load {otl:g} t within the mat rating ({mat_rated:g} t).')
     if has_ground and (ground.get('ground_known') or '') in ('', 'unknown'):
         complex_r.append('Ground bearing capacity not assessed')
 
@@ -560,6 +568,17 @@ def evaluate(data, cranes_state=None, accessories_state=None, people_state=None)
         if tv is not None and tv < lift_path['suggested_travel_height_m'] - 1e-6:
             check('travel', 'warn', f"Travel height {tv:g} m is below the {lift_path['suggested_travel_height_m']:g} m needed to clear the obstacles crossed.")
     # ── ground: estimated outrigger / track loads, mats, underground features ──
+    # ground slope at the set-up (entered on site, or from the site terrain): most makers allow about 1 % for duty
+    slope = _f(ground.get('slope_pct'))
+    if slope is not None and etype not in ('tower_crane', 'luffing_tower_crane', 'overhead_crane', 'gantry_crane', 'hoist', 'floating_crane', 'offshore_crane'):
+        lim = _f(crane.get('max_slope_pct')) or 1.0
+        src = 'measured on site' if ground.get('slope_source') == 'measured' else 'from terrain data (about 30 m grid, not the pad itself)'
+        if slope > lim:
+            check('ground_slope', 'stop' if ground.get('slope_source') == 'measured' else 'warn',
+                  f'Ground slope {slope:g} % ({src}) is more than the {lim:g} % the machine allows: level the set-up or use mats / packing to the maker\'s limit.',
+                  "Maker's set-up limits; BS 7121-3 / ASME B30.5 level set-up")
+        elif ground.get('slope_source') != 'measured':
+            check('ground_slope', 'info', f'Site terrain slope is about {slope:g} %: measure the level at the crane position on the day.', None)
     ground_est = None
     try:
         hd = heading if heading is not None else None

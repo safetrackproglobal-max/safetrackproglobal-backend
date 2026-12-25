@@ -177230,9 +177230,9 @@ def _lift_clean_data(raw):
 def _lift_clean_drawing(raw):
     if not isinstance(raw, dict):
         return {}
-    kinds = {'crane', 'pick', 'setdown', 'obstacle', 'exclusion', 'powerline', 'path', 'text', 'measure', 'underground'}
+    kinds = {'crane', 'pick', 'setdown', 'obstacle', 'exclusion', 'powerline', 'path', 'text', 'measure', 'underground', 'cad', 'cad_text'}
     shapes = []
-    for s in (raw.get('shapes') or [])[:300]:
+    for s in (raw.get('shapes') or [])[:1500]:          # DXF imports add many reference lines
         if not isinstance(s, dict) or s.get('type') not in kinds:
             continue
         o = {'id': _rc_text(s.get('id'), 40), 'type': s['type'], 'label': _rc_text(s.get('label'), 80)}
@@ -177242,14 +177242,23 @@ def _lift_clean_drawing(raw):
                 o[k] = round(v, 3)
         if isinstance(s.get('points'), list):
             pts = []
-            for a in s['points'][:200]:
+            for a in s['points'][:1000]:
                 if isinstance(a, dict):
                     x, y = _lc._f(a.get('x')), _lc._f(a.get('y'))
                     if x is not None and y is not None and abs(x) < 100000 and abs(y) < 100000:
                         pts.append({'x': round(x, 3), 'y': round(y, 3)})
             o['points'] = pts
-        if s['type'] == 'text':
+        if s['type'] in ('text', 'cad_text'):
             o['text'] = _rc_text(s.get('text'), 200)
+        if s['type'] in ('cad', 'cad_text', 'obstacle') and s.get('layer'):
+            o['layer'] = _rc_text(s.get('layer'), 40)
+        if s['type'] == 'cad':
+            o['closed'] = bool(s.get('closed'))
+        if s.get('source') in ('osm', 'dxf', 'model', 'traced'):
+            o['source'] = s['source']
+        for k in ('osm_id', 'model_file'):
+            if isinstance(s.get(k), int) and not isinstance(s.get(k), bool):
+                o[k] = s[k]
         if s['type'] == 'underground' and s.get('kind') in _lg.UNDERGROUND_KINDS:
             o['kind'] = s['kind']
         if s.get('height_kind') in ('measured', 'estimated'):
@@ -177781,7 +177790,7 @@ def lift_file_route(fid):
     p = _lift_get(user, a.plan_id) if a else None
     if not a or not p:
         return jsonify({'success': False, 'error': 'File not found.'}), 404
-    ok_name = re.fullmatch(r'[0-9a-f]{32}\.(png|jpg|pdf|webp)', a.file_name or '')
+    ok_name = re.fullmatch(r'[0-9a-f]{32}\.(png|jpg|pdf|webp|glb|obj|ifc|zip)', a.file_name or '')
     path = os.path.join(_lift_dir(p), a.file_name) if ok_name else None
     if request.method == 'DELETE':
         if p.status in ('completed', 'stopped', 'cancelled') or not (a.uploaded_by == user.id or _rc_staff(user)):
@@ -180146,7 +180155,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -205452,6 +205461,1603 @@ def _lg_accounts_view(*a, **kw):
 
 if _lg_accounts_before_age is not None:
     app.view_functions['lg_accounts_route'] = _lg_accounts_view
+
+
+
+
+# =====================================================================================================
+# INCIDENT AI TRIAGE (2026-12-24)
+# When an incident is reported, the AI suggests severity, worst credible outcome, category and SIF potential with its
+# reasons and confidence; without AI, keyword rules (SIF_WORDS) give a basic suggestion. A supervisor accepts or changes
+# it: the suggestion never overwrites the reported severity by itself. High / critical or SIF-potential suggestions alert
+# the company's supervisors. DB: incident_triage -> sql/2026-12-24_incident_triage.sql (auto migration).
+TRIAGE_LEVELS = ('Low', 'Medium', 'High', 'Critical')
+
+
+class IncidentTriage(db.Model):
+    __tablename__ = 'incident_triage'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=True, index=True)
+    incident_id = db.Column(db.Integer, db.ForeignKey('incidents.id', ondelete='CASCADE'), nullable=False, unique=True)
+    source = db.Column(db.String(10), nullable=False)                     # ai | rules
+    severity = db.Column(db.String(12))
+    potential_severity = db.Column(db.String(12))
+    category = db.Column(db.String(80))
+    sif_potential = db.Column(db.Boolean, nullable=False, default=False)
+    reasons = db.Column(db.Text)                                          # JSON list
+    missing_info = db.Column(db.Text)                                     # JSON list
+    confidence = db.Column(db.Integer)
+    decision = db.Column(db.String(10))                                   # accepted | changed
+    decided_severity = db.Column(db.String(12))
+    decided_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    decided_at = db.Column(db.DateTime)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _tri_level(v):
+    v = str(v or '').strip().lower()
+    m = {'low': 'Low', 'minor': 'Low', 'medium': 'Medium', 'moderate': 'Medium', 'high': 'High', 'major': 'High',
+         'serious': 'High', 'critical': 'Critical', 'severe': 'Critical', 'fatal': 'Critical'}
+    return m.get(v)
+
+
+def _tri_rules(inc):
+    """Keyword suggestion when the AI is not available: high-energy words -> High with SIF potential."""
+    s = _sif_suggest(inc)
+    text = f'{inc.title or ""} {inc.description or ""}'.lower()
+    critical = bool(re.search(r'\b(fatal|died|death|killed|amputat|unconscious|not breathing)\b', text)) or bool(s.get('serious'))
+    high = bool(s.get('high_key'))
+    medium = bool(re.search(r'\b(hospital|fracture|broken|burn|fell|fall|lost time|stitch|sutur|laceration|injured)', text))
+    if not medium and re.search(r'\b(cut|bruise|sprain|strain|injur)', text) and not re.search(r'\b(minor|small|first aid|plaster|graze)\b', text):
+        medium = True
+    sev = 'Critical' if critical else 'High' if high else 'Medium' if medium else 'Low'
+    reasons = []
+    if s.get('energy_types'):
+        reasons.append('High-energy words in the report: ' + ', '.join(s['energy_types']))
+    if critical:
+        reasons.append('The report describes a life-changing or fatal outcome, or a linked injury case is serious.')
+    if not reasons:
+        reasons.append('No high-energy or serious-injury words found in the report.')
+    return {'source': 'rules', 'severity': sev, 'potential_severity': 'Critical' if high else sev,
+            'category': (inc.incident_type or '')[:80] or None, 'sif_potential': high or critical, 'reasons': reasons,
+            'missing_info': ['AI suggestion not available: rules from the words in the report only.'], 'confidence': 40 if (high or critical) else 25}
+
+
+def _tri_ai(inc):
+    prompt = (
+        'You triage workplace safety incident reports for a supervisor. From the report below, return JSON with keys: '
+        'severity (Low|Medium|High|Critical: what actually happened), potential_severity (Low|Medium|High|Critical: the worst '
+        'credible outcome if it happened again with less luck), category (short, e.g. "Fall from height", "Struck by vehicle", '
+        '"Chemical exposure"), sif_potential (true when the worst credible outcome is a fatality or life-changing injury), '
+        'reasons (list of short reasons quoting this report), missing_info (list of facts the supervisor should check), '
+        'confidence (0-100, lower when the report is short or vague). Use only what the report says.\n\n'
+        f'Title: {(inc.title or "")[:300]}\nType: {(inc.incident_type or "")[:80]}\nReported severity: {inc.severity or ""}\n'
+        f'Location: {(inc.location or "")[:200]}\nDescription: {(inc.description or "")[:3500]}')
+    result, _m, _u, _d = call_gemini(prompt, json_mode=True, temperature=0.1, max_tokens=900, feature='incident_triage',
+                                     company_id=inc.company_id, incident_id=inc.id, use_cache=False)
+    r = result if isinstance(result, dict) else {}
+    sev, pot = _tri_level(r.get('severity')), _tri_level(r.get('potential_severity'))
+    if not sev:
+        raise ValueError('AI returned no severity')
+    try:
+        conf = max(0, min(100, int(round(float(r.get('confidence', 50))))))
+    except (TypeError, ValueError):
+        conf = 50
+    return {'source': 'ai', 'severity': sev, 'potential_severity': pot or sev, 'category': str(r.get('category') or '')[:80] or None,
+            'sif_potential': bool(r.get('sif_potential')) or pot == 'Critical',
+            'reasons': [str(x)[:300] for x in (r.get('reasons') or [])][:8],
+            'missing_info': [str(x)[:300] for x in (r.get('missing_info') or [])][:8], 'confidence': conf}
+
+
+def _tri_dict(t):
+    if not t:
+        return None
+    return {'source': t.source, 'severity': t.severity, 'potential_severity': t.potential_severity, 'category': t.category,
+            'sif_potential': bool(t.sif_potential), 'reasons': _tbt_json(t.reasons, []), 'missing_info': _tbt_json(t.missing_info, []),
+            'confidence': t.confidence, 'decision': t.decision, 'decided_severity': t.decided_severity,
+            'decided_at': _in_iso(t.decided_at), 'created_at': _in_iso(t.created_at),
+            'note': 'Suggestion only. A supervisor accepts or changes it; it does not change the reported severity by itself.'}
+
+
+def _tri_run(incident_id, exclude_user=None):
+    """Make (or remake) the suggestion for one incident. Safe to call in a thread inside an app context."""
+    inc = db.session.get(Incident, incident_id)
+    if not inc:
+        return None
+    try:
+        s = _tri_ai(inc)
+    except Exception as e:  # noqa  AI down, quota, bad JSON -> rules
+        logger.info(f'incident triage AI unavailable for {incident_id}: {str(e)[:120]}')
+        s = _tri_rules(inc)
+    t = IncidentTriage.query.filter_by(incident_id=inc.id).first() or IncidentTriage(incident_id=inc.id, company_id=inc.company_id)
+    for k in ('source', 'severity', 'potential_severity', 'category', 'sif_potential', 'confidence'):
+        setattr(t, k, s[k])
+    t.reasons, t.missing_info = json.dumps(s['reasons']), json.dumps(s['missing_info'])
+    t.created_at = datetime.utcnow()
+    db.session.add(t)
+    db.session.commit()
+    if inc.company_id and (s['severity'] in ('High', 'Critical') or s['sif_potential']):
+        what = 'possible serious injury or fatality' if s['sif_potential'] else f'{s["severity"].lower()} severity'
+        _rc_alert(inc.company_id, exclude_user, f'Incident {inc.incident_number or inc.id}: {what} suggested',
+                  f'{(inc.title or "")[:120]} - {s["category"] or ""}. Check the suggestion on the incident and accept or change it.',
+                  'high')
+    return t
+
+
+def _tri_thread(incident_id, exclude_user):
+    def run():
+        with app.app_context():
+            try:
+                _tri_run(incident_id, exclude_user)
+            except Exception as e:  # noqa
+                db.session.rollback()
+                logger.warning(f'incident triage failed for {incident_id}: {str(e)[:200]}')
+    threading.Thread(target=run, daemon=True).start()
+
+
+def _tri_incident(user, iid):
+    inc = db.session.get(Incident, iid)
+    if not inc or not user or not getattr(user, 'company_id', None) or inc.company_id != user.company_id:
+        return None
+    return inc
+
+
+@app.route('/api/incidents/<int:iid>/triage', methods=['GET'])
+@jwt_required
+def tri_get_route(iid):
+    inc = _tri_incident(request.user, iid)
+    if not inc or not check_incident_access(request.user, inc):
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    return jsonify({'success': True, 'data': _tri_dict(IncidentTriage.query.filter_by(incident_id=iid).first()),
+                    'reported_severity': inc.severity}), 200
+
+
+@app.route('/api/incidents/<int:iid>/triage/run', methods=['POST'])
+@jwt_required
+@limiter.limit('20 per hour')
+def tri_run_route(iid):
+    u = request.user
+    inc = _tri_incident(u, iid)
+    if not inc:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    if not _rc_staff(u):
+        return jsonify({'success': False, 'error': 'Only supervisors, managers and admins can re-run the suggestion.'}), 403
+    t = IncidentTriage.query.filter_by(incident_id=iid).first()
+    if t and t.decision:
+        return jsonify({'success': False, 'error': 'A supervisor has already decided the severity for this incident.'}), 409
+    return jsonify({'success': True, 'data': _tri_dict(_tri_run(iid, u.id))}), 200
+
+
+@app.route('/api/incidents/<int:iid>/triage/decide', methods=['POST'])
+@jwt_required
+def tri_decide_route(iid):
+    """Body: {"severity": "Low|Medium|High|Critical"} (the suggestion's value = accepted, another value = changed)."""
+    u = request.user
+    inc = _tri_incident(u, iid)
+    if not inc:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    if not _rc_staff(u):
+        return jsonify({'success': False, 'error': 'Only supervisors, managers and admins can decide the severity.'}), 403
+    t = IncidentTriage.query.filter_by(incident_id=iid).first()
+    if not t:
+        return jsonify({'success': False, 'error': 'There is no suggestion yet for this incident.'}), 404
+    sev = _tri_level((request.get_json(silent=True) or {}).get('severity'))
+    if sev not in TRIAGE_LEVELS:
+        return jsonify({'success': False, 'error': 'Choose Low, Medium, High or Critical.'}), 400
+    t.decision = 'accepted' if sev == t.severity else 'changed'
+    t.decided_severity, t.decided_by, t.decided_at = sev, u.id, datetime.utcnow()
+    old = inc.severity
+    inc.severity = sev
+    try:
+        log_incident_audit(inc.id, 'severity_decided', f'Severity set to {sev} (was {old}); the {t.source} suggestion was {t.severity} ({t.decision}).',
+                           current_user=u, old_values={'severity': old}, new_values={'severity': sev})
+    except Exception as e:  # noqa  the decision still counts without the audit row
+        logger.warning(f'triage audit log: {str(e)[:120]}')
+    db.session.commit()
+    return jsonify({'success': True, 'data': _tri_dict(t), 'reported_severity': inc.severity}), 200
+
+
+def _tri_wrap(endpoint):
+    before = app.view_functions.get(endpoint)
+    if before is None:
+        return
+
+    def view(*a, **kw):
+        resp = app.make_response(before(*a, **kw))
+        try:
+            if resp.status_code == 201:
+                d = resp.get_json(silent=True) or {}
+                inc = d.get('incident') if isinstance(d.get('incident'), dict) else (d.get('data') if isinstance(d.get('data'), dict) else {})
+                iid = inc.get('id') if isinstance(inc, dict) else None
+                if iid:
+                    _tri_thread(int(iid), getattr(getattr(request, 'user', None), 'id', None))
+        except Exception as e:  # noqa  triage must never break reporting
+            logger.warning(f'incident triage hook: {str(e)[:160]}')
+        return resp
+    view.__name__ = before.__name__
+    app.view_functions[endpoint] = view
+
+
+for _tri_ep in ('create_incident', 'report_incident'):
+    _tri_wrap(_tri_ep)
+
+
+
+
+# =====================================================================================================
+# RISK FORECAST (2026-12-24): predictive analytics from the company's own records, on top of the Site Safety Index.
+# Model (pooled over the company's sites, weekly): incidents in the next 2 weeks = a + b x (100 - index this week),
+# fitted by least squares on every (site, week) pair that has an index and 2 weeks of follow-up. Each site's index is
+# projected 2 weeks ahead from today's value along the slope of its last 6 weekly values. Expected incidents for the next 2 weeks come from
+# the projected index. Honesty rules: needs >= 12 pairs and >= 3 incidents in the history; the model must show a
+# positive link (b > 0) and its back-test error is compared with "same as the site's average" (naive). If it does not
+# beat the naive forecast it is labelled indicative. Never a promise that an incident will or will not happen.
+RF_WEEKS = 16
+RF_MIN_PAIRS = 12
+RF_MIN_INCIDENTS = 3
+
+
+def _rf_lsq(xs, ys):
+    n = len(xs)
+    if n < 2:
+        return None, None
+    mx, my = sum(xs) / n, sum(ys) / n
+    sxx = sum((x - mx) ** 2 for x in xs)
+    if sxx == 0:
+        return my, 0.0
+    b = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sxx
+    return my - b * mx, b
+
+
+def _rf_compute(cid, today=None):
+    ssi = _ssi_compute(cid, 'week', RF_WEEKS, today)
+    pairs = []                                   # (risk = 100 - index, incidents next 2 weeks, site key)
+    for s in ssi['sites']:
+        ser = s['series']
+        for i in range(len(ser) - 2):
+            if ser[i]['index'] is None:
+                continue
+            nxt = ser[i + 1]['counts']['incidents'] + ser[i + 2]['counts']['incidents']
+            pairs.append((100 - ser[i]['index'], nxt, s['key']))
+    total_inc = sum(p[1] for p in pairs)
+    model = {'pairs': len(pairs), 'incidents_in_history': total_inc, 'status': 'not_enough_data', 'a': None, 'b': None,
+             'mae_model': None, 'mae_naive': None, 'better_than_naive_pct': None}
+    a = b = None
+    if len(pairs) >= RF_MIN_PAIRS and total_inc >= RF_MIN_INCIDENTS:
+        a, b = _rf_lsq([p[0] for p in pairs], [p[1] for p in pairs])
+        if b is None or b <= 0:
+            model['status'] = 'no_link'
+            a = b = None
+        else:
+            site_avg = {}
+            for _r, y, k in pairs:
+                site_avg.setdefault(k, []).append(y)
+            site_avg = {k: sum(v) / len(v) for k, v in site_avg.items()}
+            mae_m = sum(abs(max(0.0, a + b * r) - y) for r, y, _k in pairs) / len(pairs)
+            mae_n = sum(abs(site_avg[k] - y) for _r, y, k in pairs) / len(pairs)
+            model.update({'a': round(a, 4), 'b': round(b, 4), 'mae_model': round(mae_m, 3), 'mae_naive': round(mae_n, 3),
+                          'better_than_naive_pct': round(100 * (mae_n - mae_m) / mae_n, 1) if mae_n else None,
+                          'status': 'ok' if mae_m < mae_n else 'indicative'})
+    out = []
+    for s in ssi['sites']:
+        ser = s['series']
+        idx = [(i, x['index']) for i, x in enumerate(ser) if x['index'] is not None][-6:]
+        if len(idx) < 3:
+            out.append({'key': s['key'], 'name': s['name'], 'state': 'not_enough_data', 'index_now': s['latest'],
+                        'drivers': s['drivers'], 'weakest': s['weakest']})
+            continue
+        ia, ib = _rf_lsq([i for i, _v in idx], [v for _i, v in idx])
+        now_i = idx[-1][1]
+        proj = max(0.0, min(100.0, round(now_i + 2 * ib, 1)))   # from today's index along the recent slope
+        hist = [ser[i]['counts']['incidents'] for i in range(len(ser))]
+        avg2 = round(2 * sum(hist) / len(hist), 2) if hist else 0.0
+        exp2 = round(max(0.0, a + b * (100 - proj)), 2) if a is not None else None
+        slope = round(ib, 2)
+        if exp2 is not None:
+            state = 'rising' if (exp2 >= max(0.5, 1.3 * avg2) or slope <= -2.5) else 'falling' if (exp2 <= 0.7 * avg2 and slope >= 2.5) else 'steady'
+        else:
+            state = 'rising' if slope <= -2.5 else 'falling' if slope >= 2.5 else 'steady'
+        out.append({'key': s['key'], 'name': s['name'], 'state': state, 'index_now': now_i, 'index_in_2_weeks': proj,
+                    'index_slope_per_week': slope, 'expected_incidents_2_weeks': exp2, 'average_incidents_2_weeks': avg2,
+                    'drivers': s['drivers'], 'weakest': s['weakest']})
+    order = {'rising': 0, 'steady': 1, 'falling': 2, 'not_enough_data': 3}
+    out.sort(key=lambda x: (order[x['state']], -(x.get('expected_incidents_2_weeks') or 0)))
+    return {'sites': out, 'model': model, 'weeks': RF_WEEKS, 'cycles': ssi['cycles'], 'has_places': ssi['has_places'],
+            'method': ('Each site\'s Site Safety Index (controls, inspections, permits, corrective actions, near-miss reporting, incidents, '
+                       'weather) is followed week by week. The forecast learns from your own last 16 weeks how a lower index was followed by '
+                       'incidents in the next 2 weeks, and projects each site\'s index from its recent trend.'),
+            'note': ('A forecast from your records, not a promise. It needs at least 12 site-weeks and 3 incidents of history; it is checked '
+                     'against simply assuming each site\'s average, and is labelled "indicative" when it does not beat that.')}
+
+
+@app.route('/api/risk-forecast', methods=['GET'])
+@jwt_required
+def rf_route():
+    u = request.user
+    if not getattr(u, 'company_id', None):
+        return jsonify({'success': False, 'error': 'The risk forecast is for company accounts.'}), 403
+    if not _rc_staff(u):
+        return jsonify({'success': False, 'error': 'The risk forecast is for supervisors, managers and admins.'}), 403
+    try:
+        return jsonify({'success': True, 'data': _rf_compute(u.company_id)}), 200
+    except Exception as e:  # noqa
+        db.session.rollback()
+        logger.error(f'risk forecast: {e}')
+        return jsonify({'success': False, 'error': 'Could not work out the forecast right now.'}), 500
+
+
+
+
+# =====================================================================================================
+# REAL-TIME ENVIRONMENTAL MONITORING (2026-12-24)
+# Air-quality sensors push readings themselves: POST /api/environmental/ingest with header X-Device-Key (one key per
+# sensor, shown once, stored hashed). Every reading is checked against the sensor's limits: the company's permit limit
+# when set, otherwise the WHO 2021 guideline value (a single reading above a 24-hour guideline is an early warning, not a
+# breach of that guideline). An exceedance alerts the company's supervisors at once (at most once an hour per sensor and
+# pollutant). GET /api/environmental/live gives every sensor's latest reading, age (live under 5 minutes) and exceedances.
+# DB: env_device_keys, env_sensor_limits, env_exceedances -> sql/2026-12-24_env_live.sql (auto migration).
+ENVL_POLLUTANTS = {   # key: (label, unit, WHO 2021 guideline, averaging period)
+    'pm2_5': ('PM2.5', 'ug/m3', 15.0, '24-hour'), 'pm10': ('PM10', 'ug/m3', 45.0, '24-hour'),
+    'no2': ('NO2', 'ug/m3', 25.0, '24-hour'), 'so2': ('SO2', 'ug/m3', 40.0, '24-hour'),
+    'o3': ('O3', 'ug/m3', 100.0, '8-hour'), 'co': ('CO', 'mg/m3', 4.0, '24-hour')}
+ENVL_LIVE_SECONDS = 300
+ENVL_ALERT_GAP = timedelta(hours=1)
+
+
+class EnvDeviceKey(db.Model):
+    __tablename__ = 'env_device_keys'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    sensor_id = db.Column(db.Integer, db.ForeignKey('air_quality_sensors.id', ondelete='CASCADE'), nullable=False, index=True)
+    key_hash = db.Column(db.String(64), nullable=False, unique=True)
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    last_seen_at = db.Column(db.DateTime)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class EnvSensorLimit(db.Model):
+    __tablename__ = 'env_sensor_limits'
+    __table_args__ = (db.UniqueConstraint('sensor_id', 'pollutant'), {'extend_existing': True})
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    sensor_id = db.Column(db.Integer, db.ForeignKey('air_quality_sensors.id', ondelete='CASCADE'), nullable=False)
+    pollutant = db.Column(db.String(8), nullable=False)
+    limit_value = db.Column(db.Float, nullable=False)
+    source = db.Column(db.String(200))                                    # e.g. "Permit EPA/123, condition 4"
+    updated_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class EnvExceedance(db.Model):
+    __tablename__ = 'env_exceedances'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    sensor_id = db.Column(db.Integer, db.ForeignKey('air_quality_sensors.id', ondelete='CASCADE'), nullable=False, index=True)
+    pollutant = db.Column(db.String(8), nullable=False)
+    value = db.Column(db.Float, nullable=False)
+    limit_value = db.Column(db.Float, nullable=False)
+    limit_source = db.Column(db.String(16), nullable=False)               # permit | who
+    at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+    alerted = db.Column(db.Boolean, nullable=False, default=False)
+
+
+def _envl_hash(key):
+    return hashlib.sha256((key or '').encode()).hexdigest()
+
+
+def _envl_limits(sensor):
+    own = {x.pollutant: x for x in EnvSensorLimit.query.filter_by(sensor_id=sensor.id).all()}
+    out = {}
+    for k, (label, unit, who, period) in ENVL_POLLUTANTS.items():
+        if k in own:
+            out[k] = {'pollutant': k, 'label': label, 'unit': unit, 'limit': own[k].limit_value, 'source': 'permit', 'source_text': own[k].source}
+        else:
+            out[k] = {'pollutant': k, 'label': label, 'unit': unit, 'limit': who, 'source': 'who',
+                      'source_text': f'WHO 2021 {period} guideline; replace with your permit limit'}
+    return out
+
+
+def _envl_check(sensor, reading, alert=True):
+    """Store exceedances for one reading; alert supervisors (once an hour per sensor and pollutant). Returns the list."""
+    lims, found = _envl_limits(sensor), []
+    for k, lim in lims.items():
+        v = getattr(reading, k, None)
+        if v is None or v <= lim['limit']:
+            continue
+        recent = EnvExceedance.query.filter(EnvExceedance.sensor_id == sensor.id, EnvExceedance.pollutant == k, EnvExceedance.alerted.is_(True),
+                                            EnvExceedance.at >= datetime.utcnow() - ENVL_ALERT_GAP).first()
+        x = EnvExceedance(company_id=sensor.company_id, sensor_id=sensor.id, pollutant=k, value=float(v), limit_value=lim['limit'],
+                          limit_source=lim['source'], at=reading.timestamp or datetime.utcnow(), alerted=bool(alert and not recent))
+        db.session.add(x)
+        found.append({'pollutant': k, 'label': lim['label'], 'value': v, 'limit': lim['limit'], 'unit': lim['unit'], 'source': lim['source'], 'alert': x.alerted})
+    db.session.commit()
+    to_alert = [f for f in found if f['alert']]
+    if to_alert and sensor.company_id:
+        what = ', '.join(f"{f['label']} {round(f['value'], 1)} {f['unit']} (limit {f['limit']})" for f in to_alert)
+        kind = 'permit limit' if any(f['source'] == 'permit' for f in to_alert) else 'WHO guideline value'
+        _rc_alert(sensor.company_id, None, f'Air quality above the {kind} at {sensor.name or sensor.device_id}',
+                  f'{what} at {sensor.location or "the sensor"}. Check the source and the people nearby.', 'high')
+    return found
+
+
+def _envl_store(sensor, it):
+    def num(k, lo, hi):
+        v = it.get(k)
+        if v in (None, ''):
+            return None
+        v = float(v)
+        if not (lo <= v <= hi):
+            raise ValueError(f'{k} is out of range')
+        return v
+    pm25, pm10 = num('pm2_5', 0, 5000), num('pm10', 0, 10000)
+    vals = {k: num(k, 0, 100000) for k in ('co', 'no2', 'o3', 'so2')}
+    if pm25 is None and pm10 is None and all(v is None for v in vals.values()):
+        raise ValueError('no pollutant values')
+    at = None
+    if it.get('at'):
+        try:
+            at = datetime.fromisoformat(str(it['at']).replace('Z', '+00:00')).replace(tzinfo=None)
+        except ValueError:
+            raise ValueError('at must be an ISO date-time')
+        if at > datetime.utcnow() + timedelta(minutes=5) or at < datetime.utcnow() - timedelta(days=7):
+            raise ValueError('at must be within the last 7 days')
+    aqi = int(round(calculate_aqi_from_pm25(pm25))) if pm25 is not None else None
+    r = AirQualityReading(sensor_id=sensor.id, pm2_5=pm25, pm10=pm10, temperature=num('temperature', -80, 80),
+                          humidity=num('humidity', 0, 100), pressure=num('pressure', 300, 1200), aqi=aqi,
+                          aqi_category=get_aqi_category(aqi) if aqi is not None else None, timestamp=at or datetime.utcnow(),
+                          raw_data=json.dumps({'source': 'device'}), **vals)
+    db.session.add(r)
+    db.session.flush()
+    return r
+
+
+def _envl_sensor(user, sid):
+    s = db.session.get(AirQualitySensor, sid)
+    return s if s and user and getattr(user, 'company_id', None) and s.company_id == user.company_id else None
+
+
+@app.route('/api/environmental/sensors/<int:sid>/device-key', methods=['POST'])
+@jwt_required
+def envl_key_route(sid):
+    u = request.user
+    s = _envl_sensor(u, sid)
+    if not s:
+        return jsonify({'success': False, 'error': 'Sensor not found.'}), 404
+    if not _rc_staff(u):
+        return jsonify({'success': False, 'error': 'Only supervisors, managers and admins can create device keys.'}), 403
+    EnvDeviceKey.query.filter_by(sensor_id=s.id, active=True).update({'active': False})
+    key = 'envd_' + secrets.token_urlsafe(32)
+    db.session.add(EnvDeviceKey(company_id=s.company_id, sensor_id=s.id, key_hash=_envl_hash(key), created_by=u.id))
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'key': key, 'sensor_id': s.id, 'endpoint': '/api/environmental/ingest',
+                                              'note': 'Shown once. Any earlier key for this sensor no longer works.'}}), 201
+
+
+@app.route('/api/environmental/sensors/<int:sid>/limits', methods=['GET', 'PUT'])
+@jwt_required
+def envl_limits_route(sid):
+    """PUT body: {"limits": [{"pollutant": "pm10", "limit": 50, "source": "Permit EPA/123 cond. 4"}, ...]}; limit null = back to WHO."""
+    u = request.user
+    s = _envl_sensor(u, sid)
+    if not s:
+        return jsonify({'success': False, 'error': 'Sensor not found.'}), 404
+    if request.method == 'PUT':
+        if not _rc_staff(u):
+            return jsonify({'success': False, 'error': 'Only supervisors, managers and admins can change limits.'}), 403
+        for it in ((request.get_json(silent=True) or {}).get('limits') or [])[:20]:
+            k = str((it or {}).get('pollutant') or '')
+            if k not in ENVL_POLLUTANTS:
+                return jsonify({'success': False, 'error': f'Unknown pollutant: {k}'}), 400
+            row = EnvSensorLimit.query.filter_by(sensor_id=s.id, pollutant=k).first()
+            if it.get('limit') in (None, ''):
+                if row:
+                    db.session.delete(row)
+                continue
+            try:
+                v = float(it['limit'])
+            except (TypeError, ValueError):
+                return jsonify({'success': False, 'error': 'Limits must be numbers.'}), 400
+            if v <= 0:
+                return jsonify({'success': False, 'error': 'Limits must be above zero.'}), 400
+            row = row or EnvSensorLimit(company_id=s.company_id, sensor_id=s.id, pollutant=k)
+            row.limit_value, row.source, row.updated_by, row.updated_at = v, str(it.get('source') or '')[:200] or None, u.id, datetime.utcnow()
+            db.session.add(row)
+        db.session.commit()
+    return jsonify({'success': True, 'data': list(_envl_limits(s).values())}), 200
+
+
+@app.route('/api/environmental/ingest', methods=['POST'])
+@limiter.limit('120 per minute')
+def envl_ingest_route():
+    """Readings from a connected sensor. Header X-Device-Key. Body: {"pm2_5","pm10","no2","so2","o3","co","temperature",
+    "humidity","pressure","at"} or a list of those (max 200)."""
+    key = (request.headers.get('X-Device-Key') or '').strip()
+    if not key.startswith('envd_') or len(key) > 120:
+        return jsonify({'success': False, 'error': 'Device key missing or not valid.'}), 401
+    dk = EnvDeviceKey.query.filter_by(key_hash=_envl_hash(key), active=True).first()
+    s = db.session.get(AirQualitySensor, dk.sensor_id) if dk else None
+    if not dk or not s or s.company_id != dk.company_id:
+        return jsonify({'success': False, 'error': 'Device key missing or not valid.'}), 401
+    body = request.get_json(silent=True)
+    items = body if isinstance(body, list) else [body] if isinstance(body, dict) else []
+    if not items:
+        return jsonify({'success': False, 'error': 'Send a JSON reading or a list of readings.'}), 400
+    stored, errors, exceed = 0, [], []
+    for n, it in enumerate(items[:200]):
+        if not isinstance(it, dict):
+            errors.append({'item': n, 'error': 'not an object'})
+            continue
+        try:
+            r = _envl_store(s, it)
+        except (TypeError, ValueError) as e:
+            db.session.rollback()
+            errors.append({'item': n, 'error': str(e)[:120]})
+            continue
+        stored += 1
+        exceed += _envl_check(s, r)
+    dk.last_seen_at = datetime.utcnow()
+    db.session.commit()
+    return jsonify({'success': stored > 0, 'data': {'stored': stored, 'errors': errors[:20], 'exceedances': exceed}}), 202 if stored else 400
+
+
+@app.route('/api/environmental/live', methods=['GET'])
+@jwt_required
+def envl_live_route():
+    u = request.user
+    if not getattr(u, 'company_id', None):
+        return jsonify({'success': True, 'data': {'sensors': [], 'live_seconds': ENVL_LIVE_SECONDS}}), 200
+    now = datetime.utcnow()
+    out = []
+    for s in AirQualitySensor.query.filter_by(company_id=u.company_id).order_by(AirQualitySensor.name).limit(200).all():
+        r = AirQualityReading.query.filter_by(sensor_id=s.id).order_by(AirQualityReading.timestamp.desc()).first()
+        lims = _envl_limits(s)
+        age = int((now - r.timestamp).total_seconds()) if r and r.timestamp else None
+        values = {}
+        if r:
+            for k, lim in lims.items():
+                v = getattr(r, k, None)
+                if v is not None:
+                    values[k] = {'value': v, 'label': lim['label'], 'unit': lim['unit'], 'limit': lim['limit'], 'limit_source': lim['source'], 'over': v > lim['limit']}
+        ex = EnvExceedance.query.filter(EnvExceedance.sensor_id == s.id, EnvExceedance.at >= now - timedelta(hours=24)).order_by(EnvExceedance.at.desc()).limit(20).all()
+        dk = EnvDeviceKey.query.filter_by(sensor_id=s.id, active=True).first()
+        out.append({'id': s.id, 'name': s.name or s.device_id, 'location': s.location, 'connected': bool(dk),
+                    'device_last_seen': _in_iso(dk.last_seen_at) if dk else None, 'last_reading_at': _in_iso(r.timestamp) if r else None,
+                    'age_seconds': age, 'state': 'no_data' if age is None else 'live' if age <= ENVL_LIVE_SECONDS else 'stale',
+                    'aqi': r.aqi if r else None, 'aqi_category': r.aqi_category if r else None, 'values': values,
+                    'exceedances_24h': [{'pollutant': x.pollutant, 'value': x.value, 'limit': x.limit_value, 'source': x.limit_source, 'at': _in_iso(x.at)} for x in ex]})
+    return jsonify({'success': True, 'data': {'sensors': out, 'live_seconds': ENVL_LIVE_SECONDS, 'checked_at': _in_iso(now),
+                                              'note': 'Limits are your permit limits where set, otherwise WHO 2021 guideline values. A single reading above a 24-hour guideline is an early warning.'}}), 200
+
+
+
+
+# =====================================================================================================
+# LIFTING: REAL SITE, CAD, 3D MODELS, LIVE TWIN, CHART IMPORT (2026-12-25)
+# - Site location: plan data.geo = {lat, lon, north_deg} (where the drawn crane stands, and the true bearing of "plan up").
+# - GET  /api/lifting/<pid>/site/imagery?size=200   satellite ground image (JPEG) cut to the plan square; rect in
+#        header X-Plan-Rect (plan metres). Tiles cached on disk; the image cached per plan / location / size.
+# - GET  /api/lifting/<pid>/site/buildings?radius=150   OpenStreetMap outlines in plan metres (heights measured /
+#        estimated from levels / unknown); the UI adds the chosen ones to the drawing as outline obstacles.
+# - POST /api/lifting/<pid>/site/dxf   read a DXF (CAD lines + outline obstacles) for the UI to add to the drawing.
+# - GET  /api/lifting/<pid>/drawing.dxf   the plan drawing + slew path as DXF (metres).
+# - POST /api/lifting/<pid>/models   upload a GLB, OBJ, textured OBJ zip (OBJ+MTL+images) or IFC model (stored as a plan file of kind 'model').
+# - Live twin: POST /api/lifting/ingest also accepts slew_deg / radius_m / hook_m (pose) -> lift_poses;
+#        GET /api/lifting/<pid>/pose returns the latest pose (live under 10 s).
+# - POST /api/lifting/charts/from-pdf   AI reads a load chart page from a maker's PDF into the paste grid for a person
+#        to check; never saved by itself (the crane library's confirm-by-supervisor rule still applies).
+# DB: lift_poses -> sql/2026-12-25_lift_site.sql (auto migration).
+import lift_site as _ls
+import lift_dxf as _ldxf
+
+LIFT_POSE_LIVE_S = 10
+LIFT_MODEL_MAX = 20 * 1024 * 1024
+LIFT_MODEL_ZIP_MAX = 60 * 1024 * 1024        # textured drone / photogrammetry export: OBJ + MTL + images in one zip
+LIFT_MODEL_ZIP_UNPACKED = 200 * 1024 * 1024
+LIFT_MODEL_ZIP_EXT = ('.obj', '.mtl', '.jpg', '.jpeg', '.png', '.webp')
+
+
+def _lift_check_model_zip(raw):
+    """A textured OBJ in a zip: exactly one .obj, optional .mtl and images; no paths outside the zip, no zip bomb.
+    Returns an error text or None. Other files in the zip are ignored by the viewer."""
+    import zipfile as _zf
+    try:
+        z = _zf.ZipFile(io.BytesIO(raw))
+        infos = z.infolist()
+    except Exception:
+        return 'The zip file could not be read.'
+    if len(infos) > 400:
+        return 'The zip has too many files (400 at most).'
+    total, objs, mtls = 0, 0, 0
+    for i in infos:
+        n = i.filename.replace('\\', '/')
+        if n.startswith('/') or '..' in n.split('/') or ':' in n:
+            return 'The zip has file paths that are not allowed.'
+        if i.flag_bits & 0x1:
+            return 'Password-protected zips are not supported.'
+        total += i.file_size
+        if i.compress_size and i.file_size / max(i.compress_size, 1) > 200:
+            return 'The zip looks unsafe (packed far too tightly).'
+        low = n.lower()
+        objs += low.endswith('.obj')
+        mtls += low.endswith('.mtl')
+    if total > LIFT_MODEL_ZIP_UNPACKED:
+        return 'The zip unpacks to more than 200 MB.'
+    if objs != 1:
+        return 'The zip must hold exactly one .obj model (with its .mtl and texture images).'
+    return None
+
+
+class LiftPose(db.Model):
+    __tablename__ = 'lift_poses'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'))
+    plan_id = db.Column(db.Integer, db.ForeignKey('lift_plans.id', ondelete='CASCADE'), nullable=False, index=True)
+    slew_deg = db.Column(db.Float)
+    radius_m = db.Column(db.Float)
+    hook_m = db.Column(db.Float)
+    load_t = db.Column(db.Float)
+    device_id = db.Column(db.Integer, db.ForeignKey('lift_devices.id', ondelete='SET NULL'))
+    recorded_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+
+
+def _lsite_origin(p):
+    dr = _tbt_json(p.drawing, {})
+    c = next((s for s in (dr.get('shapes') or []) if s.get('type') == 'crane'), None)
+    try:
+        return (float(c['x']), float(c['y'])) if c else (0.0, 0.0)
+    except (TypeError, ValueError, KeyError):
+        return (0.0, 0.0)
+
+
+def _lsite_geo(p):
+    return _ls.geo_ok((_tbt_json(p.data, {}) or {}).get('geo'))
+
+
+def _lsite_tile_cache():
+    folder = os.path.join(_lift_dir_root(), 'tiles')
+    os.makedirs(folder, exist_ok=True)
+
+    class Cache(dict):
+        def get(self, k, d=None):
+            fp = os.path.join(folder, re.sub(r'[^0-9_]', '', k) + '.jpg')
+            if os.path.exists(fp):
+                with open(fp, 'rb') as fh:
+                    return fh.read()
+            return d
+
+        def __setitem__(self, k, v):
+            with open(os.path.join(folder, re.sub(r'[^0-9_]', '', k) + '.jpg'), 'wb') as fh:
+                fh.write(v)
+    return Cache()
+
+
+def _lift_dir_root():
+    return os.path.join(BASE_UPLOAD_DIR, 'lift_site')
+
+
+@app.route('/api/lifting/<int:pid>/site/imagery', methods=['GET'])
+@jwt_required
+@limiter.limit('30 per hour')
+def lsite_imagery_route(pid):
+    p = _lift_get(request.user, pid)
+    if not p:
+        return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+    geo = _lsite_geo(p)
+    if not geo:
+        return jsonify({'success': False, 'error': 'Set the site location first (where the crane stands).'}), 400
+    try:
+        size = max(40.0, min(float(request.args.get('size') or 200), 1500.0))
+    except ValueError:
+        size = 200.0
+    origin = _lsite_origin(p)
+    key = hashlib.sha1(f"{geo['lat']:.6f},{geo['lon']:.6f},{geo['north_deg']:.2f},{origin},{size:.0f}".encode()).hexdigest()[:20]
+    folder = _lift_dir(p)
+    os.makedirs(folder, exist_ok=True)
+    fp, mp = os.path.join(folder, f'site_{key}.jpg'), os.path.join(folder, f'site_{key}.json')
+    if not (os.path.exists(fp) and os.path.exists(mp)):
+        try:
+            jpg, rect, meta = _ls.imagery_png(geo, origin, size, tile_cache=_lsite_tile_cache())
+        except Exception as e:  # noqa
+            return jsonify({'success': False, 'error': f'Satellite image not available: {str(e)[:120]}'}), 502
+        with open(fp, 'wb') as fh:
+            fh.write(jpg)
+        with open(mp, 'w') as fh:
+            json.dump({'rect': rect, **meta}, fh)
+    with open(mp) as fh:
+        meta = json.load(fh)
+    if request.args.get('meta'):
+        return jsonify({'success': True, 'data': meta}), 200
+    resp = send_file(fp, mimetype='image/jpeg', max_age=3600)
+    resp.headers['X-Plan-Rect'] = json.dumps(meta['rect'])
+    resp.headers['X-Attribution'] = meta.get('attribution', '')
+    resp.headers['Access-Control-Expose-Headers'] = 'X-Plan-Rect, X-Attribution'
+    return resp
+
+
+@app.route('/api/lifting/<int:pid>/site/buildings', methods=['GET'])
+@jwt_required
+@limiter.limit('20 per hour')
+def lsite_buildings_route(pid):
+    p = _lift_get(request.user, pid)
+    if not p:
+        return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+    geo = _lsite_geo(p)
+    if not geo:
+        return jsonify({'success': False, 'error': 'Set the site location first (where the crane stands).'}), 400
+    try:
+        radius = max(30.0, min(float(request.args.get('radius') or 150), 800.0))
+    except ValueError:
+        radius = 150.0
+    try:
+        b = _ls.osm_buildings(geo, _lsite_origin(p), radius)
+    except Exception as e:  # noqa
+        return jsonify({'success': False, 'error': str(e)[:200]}), 502
+    return jsonify({'success': True, 'data': {'buildings': b, 'attribution': _ls.OSM_ATTRIBUTION,
+                                              'note': 'Heights: measured where mapped, estimated from floor count (3 m a floor), or unknown. '
+                                                      'Estimated and unknown heights go on the pre-lift checklist to confirm on site.'}}), 200
+
+
+@app.route('/api/lifting/<int:pid>/site/dxf', methods=['POST'])
+@jwt_required
+def lsite_dxf_in_route(pid):
+    p = _lift_get(request.user, pid)
+    if not p:
+        return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+    up = request.files.get('file')
+    if not up:
+        return jsonify({'success': False, 'error': 'Choose a DXF file.'}), 400
+    raw = up.read(LIFT_MODEL_MAX + 1)
+    if len(raw) > LIFT_MODEL_MAX:
+        return jsonify({'success': False, 'error': 'The DXF is larger than 20 MB.'}), 400
+    if raw[:22] == b'AutoCAD Binary DXF\r\n\x1a\x00'[:22]:
+        return jsonify({'success': False, 'error': 'Binary DXF is not supported: save it as ASCII DXF in your CAD program.'}), 400
+    units = request.form.get('units')
+    um = {'mm': 4, 'cm': 5, 'm': 6, 'in': 1, 'ft': 2}.get(units) if units else None
+    try:
+        out = _ldxf.read_dxf(raw.decode('utf-8', errors='replace'), um)
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    return jsonify({'success': True, 'data': out}), 200
+
+
+@app.route('/api/lifting/<int:pid>/drawing.dxf', methods=['GET'])
+@jwt_required
+def lsite_dxf_out_route(pid):
+    p = _lift_get(request.user, pid)
+    if not p:
+        return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+    dr = _tbt_json(p.drawing, {})
+    txt = _ldxf.write_dxf(dr.get('shapes') or [], _tbt_json(p.result, {}), f'{p.ref} {p.title}')
+    resp = app.response_class(txt, mimetype='application/dxf')
+    resp.headers['Content-Disposition'] = f'attachment; filename="{re.sub(r"[^A-Za-z0-9_-]", "_", p.ref)}_lift_plan.dxf"'
+    return resp
+
+
+@app.route('/api/lifting/<int:pid>/models', methods=['POST'])
+@jwt_required
+def lsite_model_route(pid):
+    user = request.user
+    p = _lift_get(user, pid)
+    if not p:
+        return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+    if p.status in ('completed', 'stopped', 'cancelled'):
+        return jsonify({'success': False, 'error': 'Files of a closed lift are kept as they are.'}), 409
+    up = request.files.get('file')
+    if not up or not up.filename:
+        return jsonify({'success': False, 'error': 'Choose a GLB, OBJ, textured OBJ zip or IFC file.'}), 400
+    raw = up.read(LIFT_MODEL_ZIP_MAX + 1)
+    is_zip = raw[:4] == b'PK\x03\x04'
+    if len(raw) > (LIFT_MODEL_ZIP_MAX if is_zip else LIFT_MODEL_MAX):
+        return jsonify({'success': False, 'error': 'The textured model zip is larger than 60 MB.' if is_zip else 'The model is larger than 20 MB.'}), 400
+    if is_zip:
+        bad = _lift_check_model_zip(raw)
+        if bad:
+            return jsonify({'success': False, 'error': bad}), 400
+        ext, mime = 'zip', 'application/zip'
+    elif raw[:4] == b'glTF':
+        ext, mime = 'glb', 'model/gltf-binary'
+    else:
+        head = raw[:200000].decode('utf-8', errors='ignore')
+        if re.search(r'(?m)^v\s+-?[\d.]+\s+-?[\d.]+\s+-?[\d.]+', head) and re.search(r'(?m)^f\s+\d', head):
+            ext, mime = 'obj', 'model/obj'
+        elif head.lstrip().startswith('ISO-10303-21;') and re.search(r"FILE_SCHEMA\s*\(\s*\(\s*'IFC", head, re.I):
+            ext, mime = 'ifc', 'application/x-step'   # BIM model, read in the browser
+        else:
+            return jsonify({'success': False, 'error': 'Only GLB (binary glTF), OBJ, a zip of OBJ + MTL + textures, or IFC (BIM) models.'}), 400
+    if LiftAttachment.query.filter(LiftAttachment.plan_id == p.id).count() >= LIFT_MAX_FILES:
+        return jsonify({'success': False, 'error': f'Up to {LIFT_MAX_FILES} files per lift plan.'}), 400
+    folder = _lift_dir(p)
+    os.makedirs(folder, exist_ok=True)
+    name = f'{uuid.uuid4().hex}.{ext}'
+    with open(os.path.join(folder, name), 'wb') as fh:
+        fh.write(raw)
+    a = LiftAttachment(plan_id=p.id, company_id=p.company_id, kind='model', file_name=name, original_name=_rc_text(up.filename, 200),
+                       mime=mime, file_size=len(raw), has_preview=False, uploaded_by=user.id)
+    db.session.add(a)
+    _lift_log(p, 'file', f'Added 3D model: {a.original_name}', user.id)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _lift_file_dict(a)}), 201
+
+
+def _lpose_dict(x):
+    if not x:
+        return None
+    age = (datetime.utcnow() - x.recorded_at).total_seconds()
+    return {'slew_deg': x.slew_deg, 'radius_m': x.radius_m, 'hook_m': x.hook_m, 'load_t': x.load_t, 'at': _in_iso(x.recorded_at),
+            'age_seconds': int(age), 'live': age <= LIFT_POSE_LIVE_S}
+
+
+@app.route('/api/lifting/<int:pid>/pose', methods=['GET'])
+@jwt_required
+def lsite_pose_route(pid):
+    p = _lift_get(request.user, pid)
+    if not p:
+        return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+    x = LiftPose.query.filter_by(plan_id=p.id).order_by(LiftPose.recorded_at.desc()).first()
+    al = LiftLog.query.filter(LiftLog.plan_id == p.id, LiftLog.kind == 'alarm', LiftLog.text.like('Live twin:%'),
+                              LiftLog.created_at >= datetime.utcnow() - timedelta(seconds=90)).order_by(LiftLog.created_at.desc()).first()
+    out = _lpose_dict(x)
+    if out is not None:
+        out['alarm'] = al.text.replace('Live twin: ', '', 1) if al else None
+    return jsonify({'success': True, 'data': out, 'live_seconds': LIFT_POSE_LIVE_S}), 200
+
+
+def _lpose_store(p, d, it):
+    def num(k, lo, hi):
+        try:
+            v = float(it.get(k))
+        except (TypeError, ValueError):
+            return None
+        return v if lo <= v <= hi else None
+    slew, rad, hook = num('slew_deg', -720, 720), num('radius_m', 0, 300), num('hook_m', -100, 400)
+    if slew is None and rad is None and hook is None:
+        return False
+    at = None
+    if it.get('at'):
+        try:
+            at = datetime.fromisoformat(str(it['at']).replace('Z', '+00:00')).replace(tzinfo=None)
+        except ValueError:
+            at = None
+    now = datetime.utcnow()
+    if at is None or at > now + timedelta(minutes=2) or at < now - timedelta(days=2):
+        at = now
+    db.session.add(LiftPose(company_id=p.company_id, plan_id=p.id, slew_deg=(slew % 360) if slew is not None else None, radius_m=rad, hook_m=hook,
+                            load_t=num('load_t', 0, 5000), device_id=d.id, recorded_at=at))
+    return True
+
+
+_lsite_ingest_before = app.view_functions.get('lift_ingest_route')
+
+
+def _lsite_ingest_view(*a, **kw):
+    """Same as before, plus pose fields (slew_deg, radius_m, hook_m) for the live 3D twin."""
+    body = request.get_json(silent=True)
+    items = body if isinstance(body, list) else [body] if isinstance(body, dict) else []
+    resp = app.make_response(_lsite_ingest_before(*a, **kw))
+    if resp.status_code not in (200, 202) and not any(isinstance(i, dict) and ('slew_deg' in i or 'hook_m' in i) for i in items):
+        return resp
+    key = (request.headers.get('X-Device-Key') or '').strip()
+    d = LiftDevice.query.filter_by(key_hash=hashlib.sha256(key.encode()).hexdigest(), active=True).first() if key else None
+    p = db.session.get(LiftPlan, d.plan_id) if d and d.plan_id else None
+    if not d or not p or p.company_id != d.company_id or p.status not in ('approved', 'in_progress'):
+        return resp
+    n = sum(1 for it in items[:200] if isinstance(it, dict) and _lpose_store(p, d, it))
+    if n:
+        d.last_seen_at = datetime.utcnow()
+        db.session.commit()
+        old = LiftPose.query.filter_by(plan_id=p.id).order_by(LiftPose.recorded_at.desc()).offset(5000).first()
+        if old:
+            LiftPose.query.filter(LiftPose.plan_id == p.id, LiftPose.recorded_at < old.recorded_at).delete()
+            db.session.commit()
+        if resp.status_code not in (200, 202):
+            return jsonify({'success': True, 'data': {'stored': 0, 'poses': n}}), 202
+        try:
+            js = resp.get_json() or {}
+            js.setdefault('data', {})['poses'] = n
+            return jsonify(js), resp.status_code
+        except Exception:  # noqa
+            return resp
+    return resp
+
+
+if _lsite_ingest_before is not None:
+    app.view_functions['lift_ingest_route'] = _lsite_ingest_view
+
+
+@app.route('/api/lifting/charts/from-pdf', methods=['POST'])
+@jwt_required
+@limiter.limit('20 per hour')
+def lsite_chart_pdf_route():
+    """Form: file (PDF), page (1-based, optional), boom_hint (optional text). Returns the grid text in the crane library's
+    paste format (first row: label + boom lengths; first column: radius; capacities in tonnes) plus the parse problems."""
+    up = request.files.get('file')
+    if not up:
+        return jsonify({'success': False, 'error': 'Choose the load chart PDF.'}), 400
+    raw = up.read(LIFT_MODEL_MAX + 1)
+    if not raw.startswith(b'%PDF') or len(raw) > LIFT_MODEL_MAX:
+        return jsonify({'success': False, 'error': 'Only PDF files up to 20 MB.'}), 400
+    try:
+        import fitz as _fz
+        with _fz.open(stream=raw, filetype='pdf') as doc:
+            pg = max(1, min(int(request.form.get('page') or 1), doc.page_count))
+            text = doc[pg - 1].get_text('text')[:12000]
+            pages = doc.page_count
+    except Exception:  # noqa
+        return jsonify({'success': False, 'error': 'The PDF could not be read.'}), 400
+    if len(text.strip()) < 40:
+        return jsonify({'success': False, 'error': 'This page has no readable text (a scanned image). Type the chart in, or use a text PDF.'}), 400
+    hint = _rc_text(request.form.get('boom_hint'), 200) or ''
+    prompt = ('Below is the text of one page of a crane load chart. Rebuild the main capacity table as tab-separated text: '
+              'first row = the word "Radius" then each boom length in metres; each next row = radius in metres then the capacity in '
+              'tonnes for each boom length; leave a cell empty where the chart has no value. Convert lbs/ft to t/m only if the chart '
+              'is in those units, and say so. Return JSON: {"grid": "<tab separated text>", "units_note": "...", "configuration": '
+              '"<counterweight / outriggers / zone the table is for>", "warnings": ["..."]}. Use only numbers that appear on the page.'
+              f'{" Table to use: " + hint if hint else ""}\n\nPAGE TEXT:\n{text}')
+    try:
+        r, _m, _u, _d = call_gemini(prompt, json_mode=True, temperature=0.0, max_tokens=4000, feature='lift_chart_import',
+                                    current_user=request.user, use_cache=False)
+    except Exception as e:  # noqa
+        return jsonify({'success': False, 'error': 'The AI chart reader is not available right now. Paste the table instead.'}), 503
+    r = r if isinstance(r, dict) else {}
+    grid = str(r.get('grid') or '').replace('\\t', '\t')[:20000]
+    import lift_charts as _lch
+    booms, radii, table, problems = _lch.parse_grid(grid)
+    return jsonify({'success': True, 'data': {'grid': grid, 'booms': booms, 'radii': radii, 'cells': sum(1 for row in table for c in row if c is not None),
+                                              'problems': problems[:20], 'units_note': str(r.get('units_note') or '')[:300],
+                                              'configuration': str(r.get('configuration') or '')[:300],
+                                              'warnings': [str(x)[:300] for x in (r.get('warnings') or [])][:10], 'page': pg, 'pages': pages,
+                                              'note': 'Read by AI from the PDF text. Check every number against the maker\'s chart before saving; '
+                                                      'a supervisor must confirm the chart in the crane library before it is used.'}}), 200
+
+
+
+
+# =====================================================================================================
+# LIFTING: REAL SITE PART 2 (2026-12-25)
+# - Imagery provider: Mapbox satellite when MAPBOX_ACCESS_TOKEN is set (commercial terms of the company's own Mapbox
+#   account), otherwise World Imagery tiles. GET /api/lifting/site/config gives the map picker the same source.
+# - Terrain: GET /api/lifting/<pid>/site/terrain -> 5 x 5 elevation grid over the lift area (Copernicus DEM via
+#   Open-Meteo; OPEN_METEO_API_KEY uses the commercial host), plane fit -> slope % and the direction it falls. The UI can
+#   copy the slope into the plan (ground.slope_pct, source 'terrain'); lift_calc warns above the machine limit.
+# - Live twin alarm: every pose pushed by the crane is checked against the plan's obstacles (outline or box, with
+#   height): load inside the footprint and below its top -> alarm in the lift log + supervisors notified (once a minute).
+# - GET /api/lifting/<pid>/poses -> recorded poses for the lift-day replay (oldest first, up to 5000).
+MAPBOX_TILE = 'https://api.mapbox.com/v4/mapbox.satellite/{z}/{x}/{y}@2x.jpg90?access_token={token}'
+LIFT_TWIN_ALARM_GAP = timedelta(seconds=60)
+_lift_twin_last = {}
+
+
+def _lsite_provider():
+    tok = os.environ.get('MAPBOX_ACCESS_TOKEN')
+    if tok:
+        return {'provider': 'mapbox', 'tile_url': MAPBOX_TILE.replace('{token}', tok), 'attribution': '(c) Mapbox (c) Maxar', 'tile_px': 512}
+    return {'provider': 'esri', 'tile_url': _ls.TILE_URL, 'attribution': _ls.TILE_ATTRIBUTION, 'tile_px': 256}
+
+
+@app.route('/api/lifting/site/config', methods=['GET'])
+@jwt_required
+def lsite_config_route():
+    pv = _lsite_provider()
+    return jsonify({'success': True, 'data': {'provider': pv['provider'], 'tile_url': pv['tile_url'], 'attribution': pv['attribution']}}), 200
+
+
+_lsite_imagery_before = _ls.imagery_png
+
+
+def _lsite_imagery_with_provider(geo, origin, size_m=200.0, fetch=None, tile_cache=None):
+    pv = _lsite_provider()
+    old_url, old_attr = _ls.TILE_URL, _ls.TILE_ATTRIBUTION
+    try:
+        if pv['provider'] == 'mapbox':
+            _ls.TILE_URL, _ls.TILE_ATTRIBUTION = pv['tile_url'], pv['attribution']
+        return _lsite_imagery_before(geo, origin, size_m, fetch=fetch, tile_cache=tile_cache if pv['provider'] == 'esri' else None)
+    finally:
+        _ls.TILE_URL, _ls.TILE_ATTRIBUTION = old_url, old_attr
+
+
+if os.environ.get('MAPBOX_ACCESS_TOKEN'):
+    _ls.imagery_png = _lsite_imagery_with_provider
+
+
+def _lsite_elevations(points):
+    """[(lat, lon)] -> [metres] from Open-Meteo elevation (Copernicus DEM, about 90 m grid, smoothed)."""
+    key = os.environ.get('OPEN_METEO_API_KEY')
+    host = 'https://customer-api.open-meteo.com' if key else 'https://api.open-meteo.com'
+    params = {'latitude': ','.join(f'{a:.6f}' for a, _ in points), 'longitude': ','.join(f'{b:.6f}' for _, b in points)}
+    if key:
+        params['apikey'] = key
+    r = requests.get(f'{host}/v1/elevation', params=params, timeout=30)
+    if r.status_code != 200:
+        raise ValueError(f'elevation service refused the request ({r.status_code})')
+    ev = r.json().get('elevation') or []
+    if len(ev) != len(points):
+        raise ValueError('elevation service returned a different number of points')
+    return [float(x) for x in ev]
+
+
+def _lsite_plane(pts):
+    """Least-squares plane z = a + b x + c y through [(x, y, z)] (plan metres). Returns (a, b, c)."""
+    n = len(pts)
+    sx = sum(p[0] for p in pts); sy = sum(p[1] for p in pts); sz = sum(p[2] for p in pts)
+    sxx = sum(p[0] ** 2 for p in pts); syy = sum(p[1] ** 2 for p in pts); sxy = sum(p[0] * p[1] for p in pts)
+    sxz = sum(p[0] * p[2] for p in pts); syz = sum(p[1] * p[2] for p in pts)
+    M = [[n, sx, sy], [sx, sxx, sxy], [sy, sxy, syy]]
+    v = [sz, sxz, syz]
+
+    def det(m):
+        return (m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+                + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]))
+    D = det(M)
+    if abs(D) < 1e-9:
+        return sz / n, 0.0, 0.0
+    out = []
+    for k in range(3):
+        Mk = [row[:] for row in M]
+        for i in range(3):
+            Mk[i][k] = v[i]
+        out.append(det(Mk) / D)
+    return tuple(out)
+
+
+@app.route('/api/lifting/<int:pid>/site/terrain', methods=['GET'])
+@jwt_required
+@limiter.limit('20 per hour')
+def lsite_terrain_route(pid):
+    p = _lift_get(request.user, pid)
+    if not p:
+        return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+    geo = _lsite_geo(p)
+    if not geo:
+        return jsonify({'success': False, 'error': 'Set the site location first (where the crane stands).'}), 400
+    try:
+        span = max(20.0, min(float(request.args.get('size') or 60), 400.0))
+    except ValueError:
+        span = 60.0
+    origin = _lsite_origin(p)
+    grid = []
+    for i in range(5):
+        for j in range(5):
+            px, py = origin[0] - span / 2 + span * j / 4, origin[1] - span / 2 + span * i / 4
+            grid.append((px, py, *_ls.to_geo(geo, origin, px, py)))
+    try:
+        z = _lsite_elevations([(g[2], g[3]) for g in grid])
+    except Exception as e:  # noqa
+        return jsonify({'success': False, 'error': f'Terrain not available: {str(e)[:150]}'}), 502
+    pts = [(g[0], -g[1], zz) for g, zz in zip(grid, z)]     # y up for the plane
+    a, b, c = _lsite_plane(pts)
+    slope = math.hypot(b, c) * 100
+    falls_bearing = (math.degrees(math.atan2(-b, -c)) + (geo['north_deg'] or 0)) % 360 if slope > 0.05 else None
+    z0 = a + b * origin[0] + c * (-origin[1])
+    return jsonify({'success': True, 'data': {
+        'slope_pct': round(slope, 2), 'falls_towards_deg': round(falls_bearing, 0) if falls_bearing is not None else None,
+        'crane_elevation_m': round(z0, 1), 'min_m': round(min(z), 1), 'max_m': round(max(z), 1), 'span_m': span,
+        'grid': [{'x': round(g[0], 2), 'y': round(g[1], 2), 'dz': round(zz - z0, 2)} for g, zz in zip(grid, z)],
+        'source': 'Copernicus DEM GLO-90 via Open-Meteo', 'note': 'Terrain data is a smoothed 90 m model: it shows the lie of the land, not the level of the crane pad. Measure the level on the day.'}}), 200
+
+
+def _lsite_twin_check(p, pose):
+    """Hits of the load at this pose against the plan's obstacles with a height. Returns [text]."""
+    res = _tbt_json(p.result, {})
+    lp = res.get('lift_path') or {}
+    if pose.slew_deg is None or pose.radius_m is None or pose.hook_m is None:
+        return []
+    ox, oy = (lp.get('origin') or [0, 0])[:2]
+    b = math.radians(pose.slew_deg)
+    x, y = ox + pose.radius_m * math.sin(b), oy - pose.radius_m * math.cos(b)
+    vals = (res.get('diagram') or {}).get('values') or {}
+    load = _tbt_json(p.data, {}).get('load') or {}
+    try:
+        lh = float(((load.get('dims') or {}).get('h')) or 1.0)
+    except (TypeError, ValueError):
+        lh = 1.0
+    try:
+        sling = float(vals.get('sling_length_m') or 2.0)
+    except (TypeError, ValueError):
+        sling = 2.0
+    bottom = pose.hook_m - sling - lh
+    out = []
+    import lift_path as _lpth
+    for ob in lp.get('obstacles') or []:
+        h = ob.get('height')
+        if h is None:
+            continue
+        if ob.get('poly') or (ob.get('points') and len(ob['points']) >= 3):
+            poly = [tuple(q) for q in (ob.get('poly') or _lpth._hull([tuple(q) for q in ob['points']]))]
+            inside = _lpth._poly_pt(poly, (x, y)) <= 0.0
+        else:
+            inside = _lpth._dist_pt_rect(x, y, ob['x'], ob['y'], ob['w'], ob['h']) <= 0.0
+        if inside and bottom < h:
+            out.append(f"Load over {ob.get('label') or 'an obstacle'} below its top ({bottom:.1f} m against {h:g} m) at slew {pose.slew_deg:.0f}°, radius {pose.radius_m:.1f} m.")
+    return out
+
+
+_lsite_store_before = _lpose_store
+
+
+def _lpose_store_checked(p, d, it):
+    okk = _lsite_store_before(p, d, it)
+    if not okk:
+        return okk
+    db.session.flush()
+    last = LiftPose.query.filter_by(plan_id=p.id).order_by(LiftPose.recorded_at.desc(), LiftPose.id.desc()).first()
+    hits = _lsite_twin_check(p, last) if last else []
+    now = datetime.utcnow()
+    if hits and now - _lift_twin_last.get(p.id, datetime(2000, 1, 1)) > LIFT_TWIN_ALARM_GAP:
+        _lift_twin_last[p.id] = now
+        _lift_log(p, 'alarm', f'Live twin: {hits[0]}'[:1000])
+        try:
+            targets = _lift_staff_targets(p) + [t for t in (_lift_user_target(p.supervisor_id), _lift_user_target(p.created_by)) if t]
+            _lift_notify(list({t[0]: t for t in targets}.values()), f'STOP - lift {p.ref}', f'{p.title}: {hits[0]}', f'/lifting/{p.id}', priority='high')
+        except Exception as e:  # noqa
+            logger.warning(f'twin alarm notify: {str(e)[:120]}')
+    return okk
+
+
+_lpose_store = _lpose_store_checked
+
+
+@app.route('/api/lifting/<int:pid>/poses', methods=['GET'])
+@jwt_required
+def lsite_poses_route(pid):
+    p = _lift_get(request.user, pid)
+    if not p:
+        return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+    q = LiftPose.query.filter_by(plan_id=p.id)
+    if request.args.get('since'):
+        try:
+            q = q.filter(LiftPose.recorded_at >= datetime.fromisoformat(request.args['since'].replace('Z', '')))
+        except ValueError:
+            pass
+    rows = q.order_by(LiftPose.recorded_at.asc(), LiftPose.id.asc()).limit(5000).all()
+    alarms = [{'text': l.text, 'at': _in_iso(l.created_at)} for l in LiftLog.query.filter(LiftLog.plan_id == p.id, LiftLog.kind == 'alarm')
+              .order_by(LiftLog.created_at.asc()).limit(200).all()]
+    return jsonify({'success': True, 'data': {'poses': [{'slew_deg': r.slew_deg, 'radius_m': r.radius_m, 'hook_m': r.hook_m, 'load_t': r.load_t,
+                                                         'at': _in_iso(r.recorded_at)} for r in rows], 'alarms': alarms}}), 200
+
+
+
+
+# LIFTING: REAL SITE PHOTOS (2026-12-25): GPS position / direction / time from a photo already uploaded to the plan
+# (kind photo or setup). The UI keeps the placed photos in plan data.site_photos [{file_id, lat, lon, direction_deg,
+# taken_at, caption, placed: 'gps' | 'manual'}] and shows them on the map and in the 3D view.
+@app.route('/api/lifting/files/<int:fid>/gps', methods=['GET'])
+@jwt_required
+def lsite_photo_gps_route(fid):
+    a = db.session.get(LiftAttachment, fid)
+    p = _lift_get(request.user, a.plan_id) if a else None
+    if not a or not p:
+        return jsonify({'success': False, 'error': 'File not found.'}), 404
+    if not re.fullmatch(r'[0-9a-f]{32}\.(png|jpg|webp)', a.file_name or ''):
+        return jsonify({'success': False, 'error': 'Only photos have a position.'}), 400
+    try:
+        with open(os.path.join(_lift_dir(p), a.file_name), 'rb') as fh:
+            raw = fh.read(LIFT_MAX_FILE)
+    except OSError:
+        return jsonify({'success': False, 'error': 'File not found.'}), 404
+    g = _ls.photo_gps(raw)
+    geo = _lsite_geo(p)
+    if g.get('lat') is not None and geo:
+        x, y = _ls.to_plan(geo, _lsite_origin(p), g['lat'], g['lon'])
+        g['plan'] = {'x': round(x, 2), 'y': round(y, 2)}
+        g['distance_m'] = round(math.hypot(x - _lsite_origin(p)[0], y - _lsite_origin(p)[1]), 1)
+    return jsonify({'success': True, 'data': g, 'note': None if g.get('lat') is not None else 'This photo has no GPS position: place it by clicking the map.'}), 200
+
+
+
+
+# =====================================================================================================
+# LIFTING: CRANE FINDER + 3D SHARE LINKS (2026-12-25, from the market check)
+# - POST /api/lifting/crane-finder {gross_t, radius_m, hook_height_m?, equipment_type?, deflection_pct?}: every crane /
+#   configuration / boom length in the company's library that can make the lift (chart read the conservative way at the
+#   radius plus the deflection allowance; a telescopic geometry check of the hook height when given). Ranked: smallest
+#   suitable crane first, then shortest boom. Charts not checked by a supervisor are flagged.
+# - Share a lift plan in 3D: POST /api/lifting/<pid>/share -> link shown once (sha256 stored), valid 1-90 days;
+#   DELETE /api/lifting/<pid>/share/<sid> revokes; GET /api/public/lift/<token> -> read-only plan for the 3D viewer:
+#   no person names, no files except the satellite ground. Tables: lift_shares (sql/2026-12-25_lift_shares.sql).
+import lift_charts as _lch2
+
+LIFT_BOOM_FOOT_M = 2.5        # boom foot pin height used for the geometry check (typical all-terrain carrier)
+LIFT_RIG_ALLOW_M = 3.0        # block + rigging allowance above the hook point
+
+
+class LiftShare(db.Model):
+    __tablename__ = 'lift_shares'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'))
+    plan_id = db.Column(db.Integer, db.ForeignKey('lift_plans.id', ondelete='CASCADE'), nullable=False, index=True)
+    token_hash = db.Column(db.String(64), nullable=False, unique=True)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    revoked = db.Column(db.Boolean, nullable=False, default=False)
+    views = db.Column(db.Integer, nullable=False, default=0)
+    last_view_at = db.Column(db.DateTime)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+@app.route('/api/lifting/crane-finder', methods=['POST'])
+@jwt_required
+def lfind_route():
+    u = request.user
+    b = request.get_json(silent=True) or {}
+    try:
+        gross, radius = float(b.get('gross_t')), float(b.get('radius_m'))
+    except (TypeError, ValueError):
+        return jsonify({'success': False, 'error': 'Enter the gross load (t) and the radius (m).'}), 400
+    if not (0 < gross < 5000 and 0 < radius < 300):
+        return jsonify({'success': False, 'error': 'Load or radius out of range.'}), 400
+    try:
+        hook_h = float(b['hook_height_m']) if b.get('hook_height_m') not in (None, '') else None
+    except (TypeError, ValueError):
+        hook_h = None
+    etype = b.get('equipment_type') or None
+    out, looked = [], 0
+    for m in _lcm_scope(LiftCraneModel.query, u).filter(LiftCraneModel.archived.is_(False)).limit(500).all():
+        if etype and m.equipment_type != etype:
+            continue
+        try:
+            defl = float(b['deflection_pct']) if b.get('deflection_pct') not in (None, '') else _lch2.DEFLECTION_DEFAULT.get(m.equipment_type, 0.0)
+        except (TypeError, ValueError):
+            defl = _lch2.DEFLECTION_DEFAULT.get(m.equipment_type, 0.0)
+        r_eff = radius * (1 + defl / 100)
+        for cfg in (_tbt_json(m.data, {}).get('configs') or []):
+            for boom in sorted(cfg.get('boom_lengths') or []):
+                looked += 1
+                cap, zone = _lch2.capacity(cfg, boom, r_eff)
+                if cap is None or cap < gross:
+                    continue
+                if boom <= radius:
+                    continue
+                tip_h = LIFT_BOOM_FOOT_M + math.sqrt(max(0.0, boom ** 2 - radius ** 2))
+                height_ok = None if hook_h is None else (tip_h - LIFT_RIG_ALLOW_M >= hook_h)
+                if height_ok is False:
+                    continue
+                util = round(100 * gross / cap, 1)
+                out.append({'model_id': m.id, 'crane': _lcm_label(m), 'equipment_type': m.equipment_type, 'max_capacity_t': m.max_capacity_t,
+                            'config_id': cfg.get('id'), 'config': cfg.get('label') or cfg.get('id'), 'boom_m': boom, 'capacity_t': cap, 'zone': zone,
+                            'utilisation_pct': util, 'category': 'critical' if util > 90 else 'complex' if util > 75 else 'routine',
+                            'tip_height_m': round(tip_h, 1), 'height_checked': height_ok is not None,
+                            'chart_checked': bool(m.verified_at), 'example': bool(m.is_example)})
+                break                       # shortest boom that works for this configuration
+    out.sort(key=lambda x: (x['example'], x['max_capacity_t'] or 1e9, x['boom_m'], -x['utilisation_pct']))
+    return jsonify({'success': True, 'data': {'options': out[:30], 'looked_at': looked, 'radius_read_at_m': None,
+                                              'note': ('Chart read at the next larger radius including the boom deflection allowance; between boom lengths the '
+                                                       'lower capacity is used. The hook height check is a simple telescopic geometry estimate: confirm it on the '
+                                                       "maker's range diagram. Only charts checked by a supervisor should be used for the lift.")}}), 200
+
+
+def _lshare_public_plan(p):
+    """What a share link may show: the 3D scene, path, site context and figures; no person names or private files."""
+    res = _tbt_json(p.result, {})
+    data = _tbt_json(p.data, {})
+    dr = _tbt_json(p.drawing, {})
+    keep_types = {'crane', 'pick', 'setdown', 'obstacle', 'exclusion', 'powerline', 'underground', 'cad'}
+    shapes = [{k: v for k, v in s.items() if k not in ('note',)} for s in (dr.get('shapes') or []) if s.get('type') in keep_types]
+    return {'ref': p.ref, 'title': p.title, 'site': p.site, 'equipment_type': p.equipment_type, 'status': p.status, 'category': p.category,
+            'planned_start': _in_iso(p.planned_start),
+            'result': {k: res.get(k) for k in ('diagram', 'lift_path', 'slew', 'utilization_pct', 'gross_t', 'capacity_t', 'governing_radius_m',
+                                               'category', 'wind_limit_ms', 'ground_kpa', 'ground_est')},
+            'data': {'load': data.get('load'), 'crane': {k: v for k, v in (data.get('crane') or {}).items() if not str(k).startswith('_')},
+                     'geo': data.get('geo'), 'site3d': {k: v for k, v in (data.get('site3d') or {}).items() if k in ('ground', 'size_m')},
+                     'wind': data.get('wind')},
+            'drawing': {'shapes': shapes}}
+
+
+@app.route('/api/lifting/<int:pid>/share', methods=['GET', 'POST'])
+@jwt_required
+def lshare_route(pid):
+    u = request.user
+    p = _lift_get(u, pid)
+    if not p:
+        return jsonify({'success': False, 'error': 'Lift plan not found.'}), 404
+    if request.method == 'POST':
+        if not (p.created_by == u.id or _rc_staff(u)):
+            return jsonify({'success': False, 'error': 'Only the planner or a supervisor can share the plan.'}), 403
+        try:
+            days = max(1, min(int((request.get_json(silent=True) or {}).get('days') or 14), 90))
+        except (TypeError, ValueError):
+            days = 14
+        tok = secrets.token_urlsafe(24)
+        sh = LiftShare(company_id=p.company_id, plan_id=p.id, token_hash=hashlib.sha256(tok.encode()).hexdigest(),
+                       expires_at=datetime.utcnow() + timedelta(days=days), created_by=u.id)
+        db.session.add(sh)
+        _lift_log(p, 'share', f'3D share link created, valid {days} days', u.id)
+        db.session.commit()
+        return jsonify({'success': True, 'data': {'id': sh.id, 'token': tok, 'path': f'/lift/{tok}', 'expires_at': _in_iso(sh.expires_at),
+                                                  'note': 'Shown once. Anyone with the link can view the lift in 3D (read-only, no names).'}}), 201
+    rows = LiftShare.query.filter_by(plan_id=p.id).order_by(LiftShare.created_at.desc()).limit(50).all()
+    return jsonify({'success': True, 'data': [{'id': r.id, 'expires_at': _in_iso(r.expires_at), 'revoked': r.revoked, 'views': r.views,
+                                               'last_view_at': _in_iso(r.last_view_at), 'active': (not r.revoked) and r.expires_at > datetime.utcnow()} for r in rows]}), 200
+
+
+@app.route('/api/lifting/<int:pid>/share/<int:sid>', methods=['DELETE'])
+@jwt_required
+def lshare_revoke_route(pid, sid):
+    u = request.user
+    p = _lift_get(u, pid)
+    sh = LiftShare.query.filter_by(id=sid, plan_id=pid).first() if p else None
+    if not sh:
+        return jsonify({'success': False, 'error': 'Link not found.'}), 404
+    if not (p.created_by == u.id or _rc_staff(u)):
+        return jsonify({'success': False, 'error': 'Only the planner or a supervisor can stop a link.'}), 403
+    sh.revoked = True
+    _lift_log(p, 'share', '3D share link stopped', u.id)
+    db.session.commit()
+    return jsonify({'success': True}), 200
+
+
+def _lshare_find(token):
+    if not token or len(token) > 100:
+        return None, None
+    sh = LiftShare.query.filter_by(token_hash=hashlib.sha256(token.encode()).hexdigest()).first()
+    if not sh or sh.revoked or sh.expires_at < datetime.utcnow():
+        return None, None
+    p = db.session.get(LiftPlan, sh.plan_id)
+    return (sh, p) if p and p.company_id == sh.company_id else (None, None)
+
+
+@app.route('/api/public/lift/<token>', methods=['GET'])
+@limiter.limit('60 per minute')
+def lshare_public_route(token):
+    sh, p = _lshare_find(token)
+    if not sh:
+        return jsonify({'success': False, 'error': 'This link is not valid or has expired.'}), 404
+    sh.views = (sh.views or 0) + 1
+    sh.last_view_at = datetime.utcnow()
+    db.session.commit()
+    resp = jsonify({'success': True, 'data': _lshare_public_plan(p), 'expires_at': _in_iso(sh.expires_at)})
+    resp.headers['X-Robots-Tag'] = 'noindex, nofollow'
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp, 200
+
+
+@app.route('/api/public/lift/<token>/imagery', methods=['GET'])
+@limiter.limit('30 per minute')
+def lshare_public_imagery_route(token):
+    sh, p = _lshare_find(token)
+    geo = _lsite_geo(p) if p else None
+    if not sh or not geo:
+        return jsonify({'success': False, 'error': 'Not available.'}), 404
+    size = float((_tbt_json(p.data, {}).get('site3d') or {}).get('size_m') or 200)
+    origin = _lsite_origin(p)
+    key = hashlib.sha1(f"{geo['lat']:.6f},{geo['lon']:.6f},{geo['north_deg']:.2f},{origin},{size:.0f}".encode()).hexdigest()[:20]
+    fp, mp = os.path.join(_lift_dir(p), f'site_{key}.jpg'), os.path.join(_lift_dir(p), f'site_{key}.json')
+    if not (os.path.exists(fp) and os.path.exists(mp)):
+        try:
+            jpg, rect, meta = _ls.imagery_png(geo, origin, size, tile_cache=_lsite_tile_cache())
+        except Exception:  # noqa
+            return jsonify({'success': False, 'error': 'Not available.'}), 502
+        os.makedirs(_lift_dir(p), exist_ok=True)
+        with open(fp, 'wb') as fh:
+            fh.write(jpg)
+        with open(mp, 'w') as fh:
+            json.dump({'rect': rect, **meta}, fh)
+    with open(mp) as fh:
+        meta = json.load(fh)
+    resp = send_file(fp, mimetype='image/jpeg', max_age=3600)
+    resp.headers['X-Plan-Rect'] = json.dumps(meta['rect'])
+    resp.headers['X-Attribution'] = meta.get('attribution', '')
+    resp.headers['Access-Control-Expose-Headers'] = 'X-Plan-Rect, X-Attribution'
+    return resp
+
+
+# LIFTING: CRANE MATS LIBRARY (2026-12-25, from the market check)
+# - GET/POST /api/lifting/mats, PUT/DELETE /api/lifting/mats/<id>: the mats (outrigger pads, crane mats) the company owns,
+#   with size, thickness, material and the maker's rated load per mat. Supervisors / managers edit (single users: their
+#   own). A plan picks a mat: its size fills ground.mat_l_m / mat_w_m and ground.mat_rated_t feeds the 'mat' check in
+#   lift_calc (outrigger load above the mat's rating = stop). Delete archives; plans keep their numbers.
+LIFT_MAT_MATERIALS = ('timber', 'hardwood', 'composite', 'steel', 'aluminium', 'other')
+
+
+class LiftMat(db.Model):
+    __tablename__ = 'lift_mats'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), index=True)
+    owner_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'))
+    name = db.Column(db.String(120), nullable=False)
+    material = db.Column(db.String(20), nullable=False, default='timber')
+    length_m = db.Column(db.Float, nullable=False)
+    width_m = db.Column(db.Float, nullable=False)
+    thickness_mm = db.Column(db.Float)
+    rated_load_t = db.Column(db.Float)
+    weight_kg = db.Column(db.Float)
+    quantity = db.Column(db.Integer)
+    notes = db.Column(db.String(300))
+    archived = db.Column(db.Boolean, nullable=False, default=False)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _lmat_scope(user):
+    q = LiftMat.query.filter(LiftMat.archived.is_(False))
+    if getattr(user, 'company_id', None):
+        return q.filter(LiftMat.company_id == user.company_id)
+    return q.filter(LiftMat.company_id.is_(None), LiftMat.owner_id == user.id)
+
+
+def _lmat_dict(m):
+    return {'id': m.id, 'name': m.name, 'material': m.material, 'length_m': m.length_m, 'width_m': m.width_m,
+            'thickness_mm': m.thickness_mm, 'rated_load_t': m.rated_load_t, 'weight_kg': m.weight_kg, 'quantity': m.quantity,
+            'notes': m.notes, 'area_m2': round(m.length_m * m.width_m, 3)}
+
+
+def _lmat_clean(b):
+    def num(k, lo, hi, need=False):
+        v = b.get(k)
+        if v in (None, ''):
+            if need:
+                raise ValueError(f'{k} is needed.')
+            return None
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            raise ValueError(f'{k} must be a number.')
+        if not (v == v) or v < lo or v > hi:
+            raise ValueError(f'{k} must be between {lo:g} and {hi:g}.')
+        return v
+    name = _rc_text(b.get('name'), 120)
+    if not name:
+        raise ValueError('Give the mat a name.')
+    mat = b.get('material') if b.get('material') in LIFT_MAT_MATERIALS else 'other'
+    q = num('quantity', 0, 100000)
+    return {'name': name, 'material': mat, 'length_m': num('length_m', 0.1, 20, True), 'width_m': num('width_m', 0.1, 20, True),
+            'thickness_mm': num('thickness_mm', 1, 2000), 'rated_load_t': num('rated_load_t', 0.01, 5000),
+            'weight_kg': num('weight_kg', 0.1, 100000), 'quantity': int(q) if q is not None else None,
+            'notes': _rc_text(b.get('notes'), 300) or None}
+
+
+@app.route('/api/lifting/mats', methods=['GET', 'POST'])
+@jwt_required
+def lmat_list_route():
+    u = request.user
+    if request.method == 'GET':
+        rows = _lmat_scope(u).order_by(LiftMat.name).all()
+        return jsonify({'success': True, 'data': [_lmat_dict(m) for m in rows], 'can_edit': _lcm_can_edit(u),
+                        'materials': list(LIFT_MAT_MATERIALS)}), 200
+    if not _lcm_can_edit(u):
+        return jsonify({'success': False, 'error': 'Only supervisors and managers can add mats to the library.'}), 403
+    try:
+        c = _lmat_clean(request.get_json(silent=True) or {})
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    if _lmat_scope(u).count() >= 200:
+        return jsonify({'success': False, 'error': 'The mats library is full (200). Remove some first.'}), 400
+    m = LiftMat(company_id=getattr(u, 'company_id', None), owner_id=u.id, created_by=u.id, **c)
+    db.session.add(m)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _lmat_dict(m)}), 201
+
+
+@app.route('/api/lifting/mats/<int:mid>', methods=['PUT', 'DELETE'])
+@jwt_required
+def lmat_route(mid):
+    u = request.user
+    m = _lmat_scope(u).filter(LiftMat.id == mid).first()
+    if not m:
+        return jsonify({'success': False, 'error': 'Mat not found.'}), 404
+    if not _lcm_can_edit(u):
+        return jsonify({'success': False, 'error': 'Only supervisors and managers can change the mats library.'}), 403
+    if request.method == 'DELETE':
+        m.archived = True
+        db.session.commit()
+        return jsonify({'success': True}), 200
+    try:
+        c = _lmat_clean(request.get_json(silent=True) or {})
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    for k, v in c.items():
+        setattr(m, k, v)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _lmat_dict(m)}), 200
+
+
+# LIFTING: RIGGING, PICK SCHEDULE, TAILING (2026-12-25, from the market check; engineering in lift_rigging.py)
+# - POST /api/lifting/rigging/offcentre {points[2-4 {x,y,z}], cog {x,y,z}, load_t, hook_height_m, wll_leg_t?}
+# - POST /api/lifting/rigging/spreader {load_t, beam_m, cog_from_end1_m, kind spreader|lifting, top_angle_deg?, beam_wll_t?, top_wll_t?}
+# - POST /api/lifting/pick-schedule {picks[], hook_block_t, rigging_t, limit_pct?, and either model_id + config_id + boom_m
+#   (company crane library, deflection allowance as the crane finder) or chart [{radius_m, capacity_t}] typed in}
+# - POST /api/lifting/tailing {weight_t, length_m, cog_s_m, main_s_m, tail_s_m, *_r_m, main_cap_t, tail_cap_t, ...}
+import lift_rigging as _lrig
+
+
+def _lrig_body():
+    b = request.get_json(silent=True)
+    return b if isinstance(b, dict) else {}
+
+
+@app.route('/api/lifting/rigging/offcentre', methods=['POST'])
+@jwt_required
+def lrig_offcentre_route():
+    b = _lrig_body()
+    pts = b.get('points') if isinstance(b.get('points'), list) else []
+    pts = [p for p in pts[:4] if isinstance(p, (dict, list))]
+    labels = [(str(p.get('label') or '')[:40] if isinstance(p, dict) else '') or f'Leg {i + 1}' for i, p in enumerate(pts)]
+    out = _lrig.offcentre(pts, b.get('cog') if isinstance(b.get('cog'), dict) else {}, b.get('load_t'), b.get('hook_height_m'),
+                          b.get('wll_leg_t'), labels=labels)
+    return jsonify({'success': True, 'data': out}), 200
+
+
+@app.route('/api/lifting/rigging/spreader', methods=['POST'])
+@jwt_required
+def lrig_spreader_route():
+    b = _lrig_body()
+    kind = 'lifting' if b.get('kind') == 'lifting' else 'spreader'
+    out = _lrig.spreader(b.get('load_t'), b.get('beam_m'), b.get('cog_from_end1_m'), kind, b.get('top_angle_deg'),
+                         b.get('beam_wll_t'), b.get('beam_weight_t'), b.get('top_wll_t'))
+    return jsonify({'success': True, 'data': out}), 200
+
+
+@app.route('/api/lifting/pick-schedule', methods=['POST'])
+@jwt_required
+def lrig_picks_route():
+    u = request.user
+    b = _lrig_body()
+    picks = b.get('picks') if isinstance(b.get('picks'), list) else []
+    if not picks:
+        return jsonify({'success': False, 'error': 'Add at least one pick.'}), 400
+    if len(picks) > 500:
+        return jsonify({'success': False, 'error': 'Up to 500 picks.'}), 400
+    picks = [p for p in picks if isinstance(p, dict)]
+    source = None
+    if b.get('model_id'):
+        m = _lcm_get(u, b.get('model_id'))
+        if not m or m.archived:
+            return jsonify({'success': False, 'error': 'Crane not found in your library.'}), 404
+        cfgs = _tbt_json(m.data, {}).get('configs') or []
+        cfg = next((c for c in cfgs if c.get('id') == b.get('config_id')), cfgs[0] if len(cfgs) == 1 else None)
+        try:
+            boom = float(b.get('boom_m'))
+        except (TypeError, ValueError):
+            boom = None
+        if not cfg or boom is None:
+            return jsonify({'success': False, 'error': 'Choose the configuration and boom length.'}), 400
+        defl = _lch2.DEFLECTION_DEFAULT.get(m.equipment_type, 0.0)
+
+        def cap_at(r):
+            c, zone = _lch2.capacity(cfg, boom, r * (1 + defl / 100))
+            return (c, zone) if c is not None else (None, 'Outside the load chart at this radius.')
+        source = {'crane': _lcm_label(m), 'config': cfg.get('label') or cfg.get('id'), 'boom_m': boom, 'deflection_pct': defl,
+                  'chart_checked': bool(m.verified_at), 'example': bool(m.is_example)}
+    else:
+        rows = []
+        for r in (b.get('chart') or [])[:200]:
+            try:
+                rr, cc = float(r.get('radius_m')), float(r.get('capacity_t'))
+            except (TypeError, ValueError, AttributeError):
+                continue
+            if 0 < rr < 300 and 0 < cc < 5000:
+                rows.append((rr, cc))
+        rows.sort()
+        if not rows:
+            return jsonify({'success': False, 'error': 'Choose a crane from the library or type the chart (radius and capacity).'}), 400
+
+        def cap_at(r):
+            for rr, cc in rows:
+                if r <= rr + 1e-9:
+                    return cc, f'chart at {rr:g} m'
+            return None, f'Beyond the largest radius typed ({rows[-1][0]:g} m).'
+        source = {'crane': 'Chart typed in', 'rows': len(rows)}
+    out = _lrig.pick_schedule(picks, cap_at, b.get('hook_block_t'), b.get('rigging_t'), b.get('limit_pct'))
+    out['source'] = source
+    out['note'] = ('Each pick is read at the larger of its pick and set-down radius, at the next larger chart radius (with the boom deflection '
+                   'allowance for library cranes). Check slew-zone limits (over front / over side) on the maker\'s chart.')
+    return jsonify({'success': True, 'data': out}), 200
+
+
+@app.route('/api/lifting/tailing', methods=['POST'])
+@jwt_required
+def lrig_tailing_route():
+    b = _lrig_body()
+    out = _lrig.tailing(b.get('weight_t'), b.get('length_m'), b.get('cog_s_m'), b.get('main_s_m'), b.get('tail_s_m'),
+                        b.get('cog_r_m'), b.get('main_r_m'), b.get('tail_r_m'), b.get('main_cap_t'), b.get('tail_cap_t'),
+                        b.get('main_rig_t'), b.get('tail_rig_t'), b.get('step_deg') or 5)
+    return jsonify({'success': True, 'data': out}), 200
 
 
 if __name__ == '__main__':

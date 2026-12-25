@@ -92,6 +92,26 @@ def _rect(x, y, w, h):
     return [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
 
 
+def _hull(points):
+    """Convex hull (monotone chain) of plan points."""
+    P = sorted(set((round(float(x), 3), round(float(y), 3)) for x, y in points))
+    if len(P) <= 2:
+        return P
+
+    def cr(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    lo, hi = [], []
+    for q in P:
+        while len(lo) >= 2 and cr(lo[-2], lo[-1], q) <= 0:
+            lo.pop()
+        lo.append(q)
+    for q in reversed(P):
+        while len(hi) >= 2 and cr(hi[-2], hi[-1], q) <= 0:
+            hi.pop()
+        hi.append(q)
+    return lo[:-1] + hi[:-1]
+
+
 def _footprint(x, y, L, W, ang_deg):
     """Load rectangle in plan: length L along bearing ang_deg (drawing y down), width W across."""
     a = math.radians(ang_deg)
@@ -114,8 +134,12 @@ def _pts(s):
     for a in s.get('points') or []:
         if isinstance(a, dict):
             x, y = _f(a.get('x')), _f(a.get('y'))
-            if x is not None and y is not None:
-                out.append((x, y))
+        elif isinstance(a, (list, tuple)) and len(a) >= 2:
+            x, y = _f(a[0]), _f(a[1])
+        else:
+            continue
+        if x is not None and y is not None:
+            out.append((x, y))
     return out
 
 
@@ -156,7 +180,10 @@ def build(data, geo, pick_b, down_b, pick_r, down_r, direction='short', mad_m=No
 
     def d_rect(x, y, b, ob):
         P = foot(x, y, b)
-        return _dist_pt_rect(x, y, ob['x'], ob['y'], ob['w'], ob['h']) - rl if P is None else _poly_poly(P, _rect(ob['x'], ob['y'], ob['w'], ob['h']))
+        Q = ob.get('poly') or _rect(ob['x'], ob['y'], ob['w'], ob['h'])
+        if P is None:
+            return (_poly_pt(Q, (x, y)) if ob.get('poly') else _dist_pt_rect(x, y, ob['x'], ob['y'], ob['w'], ob['h'])) - rl
+        return _poly_poly(P, Q)
 
     def d_seg(x, y, b, a, c):
         P = foot(x, y, b)
@@ -183,9 +210,20 @@ def build(data, geo, pick_b, down_b, pick_r, down_r, direction='short', mad_m=No
     others = [(s.get('label') or f'Crane {i + 2}', _f(s['x']), _f(s['y']), _f(s.get('radius_m'))) for i, s in enumerate(cranes[1:])]
     obstacles = []
     for s in shapes:
-        if s.get('type') == 'obstacle' and None not in (_f(s.get('x')), _f(s.get('y')), _f(s.get('w')), _f(s.get('h'))):
+        if s.get('type') != 'obstacle':
+            continue
+        est = _f(s.get('height_m')) is not None and s.get('height_kind') == 'estimated'
+        pts = _pts(s)
+        if len(pts) >= 3:
+            # outline (map building, CAD, 3D model footprint): checked on its convex hull, the conservative outline
+            hull = _hull(pts)
+            xs, ys = [q[0] for q in pts], [q[1] for q in pts]
+            obstacles.append({'label': (s.get('label') or 'Obstacle')[:60], 'x': min(xs), 'y': min(ys), 'w': max(xs) - min(xs), 'h': max(ys) - min(ys),
+                              'points': [list(q) for q in pts], 'poly': hull, 'height': _f(s.get('height_m')), 'estimated': est,
+                              'source': s.get('source')})
+        elif None not in (_f(s.get('x')), _f(s.get('y')), _f(s.get('w')), _f(s.get('h'))):
             obstacles.append({'label': (s.get('label') or 'Obstacle')[:60], 'x': _f(s['x']), 'y': _f(s['y']), 'w': _f(s['w']), 'h': _f(s['h']),
-                              'height': _f(s.get('height_m')), 'estimated': _f(s.get('height_m')) is not None and s.get('height_kind') == 'estimated'})
+                              'height': _f(s.get('height_m')), 'estimated': est})
     zones = [(_f(s['x']), _f(s['y']), _f(s['w']), _f(s['h'])) for s in shapes if s.get('type') == 'exclusion'
              and None not in (_f(s.get('x')), _f(s.get('y')), _f(s.get('w')), _f(s.get('h')))]
     kv = _f(site.get('voltage_kv'))
@@ -294,7 +332,7 @@ def build(data, geo, pick_b, down_b, pick_r, down_r, direction='short', mad_m=No
                     f"The load passes {clearance:.1f} m from {ob['label']} during the {f['phase']} (keep at least {clear:g} m).")
                 f['clash'] = f['clash'] or 'warn'
             for bx, by, bz in boom_pts(f):
-                if _dist_pt_rect(bx, by, ob['x'], ob['y'], ob['w'], ob['h']) < 0.5 and bz < ob['height'] + 0.5:
+                if (_poly_pt(ob['poly'], (bx, by)) if ob.get('poly') else _dist_pt_rect(bx, by, ob['x'], ob['y'], ob['w'], ob['h'])) < 0.5 and bz < ob['height'] + 0.5:
                     hit(f'bo{k}', 'boom', ob['label'], 'stop', f, bz - ob['height'], 0.5, f"The boom / jib hits {ob['label']} at bearing {f['bearing']:.0f}°.")
                     f['clash'] = 'stop'
                     break
