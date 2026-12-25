@@ -53,6 +53,7 @@ COPY lift_ground.py .
 COPY lift_site.py .
 COPY lift_dxf.py .
 COPY lift_rigging.py .
+COPY enterprise_sso.py .
 COPY weather_safety.py .
 COPY cn_rules.py .
 COPY ipintel.py .

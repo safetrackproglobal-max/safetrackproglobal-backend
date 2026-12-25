@@ -22,6 +22,7 @@
 !lift_site.py
 !lift_dxf.py
 !lift_rigging.py
+!enterprise_sso.py
 !lift_ground.py
 !weather_safety.py
 !cn_rules.py

@@ -180155,7 +180155,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -207058,6 +207058,3011 @@ def lrig_tailing_route():
                         b.get('cog_r_m'), b.get('main_r_m'), b.get('tail_r_m'), b.get('main_cap_t'), b.get('tail_cap_t'),
                         b.get('main_rig_t'), b.get('tail_rig_t'), b.get('step_deg') or 5)
     return jsonify({'success': True, 'data': out}), 200
+
+
+# ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════
+# COMPANY SSO (SAML 2.0 / OpenID Connect) + SCIM 2.0 PROVISIONING (2026-12-26, enterprise readiness)
+# Engine: enterprise_sso.py (signature checks with signxml, OIDC with PyJWT, SSRF guard, SCIM parsing).
+# - Company admins (Enterprise plan) set it up in Settings > Enterprise: GET/PUT /api/enterprise/sso,
+#   domains (/api/enterprise/sso/domains[/<id>/verify]) proved by a DNS TXT record, SCIM tokens (/api/enterprise/scim-tokens).
+# - Sign-in: POST /api/sso/discover {email} -> start URL; GET /api/sso/start?email|test&origin
+#   SAML: redirect AuthnRequest -> POST /api/sso/saml/<cid>/acs ; OIDC: code + PKCE -> GET /api/sso/oidc/<cid>/callback.
+#   The flow is bound to the browser with a SameSite=None cookie (no login CSRF); each request id and assertion is
+#   used once (sso_replay). Success = the same one-time ticket as social sign-in (/login#social=...), so 2FA, consent,
+#   approval and payment gates in _finish_login all apply.
+# - Accounts: only emails on the company's VERIFIED domains; an existing account in another company (or a system
+#   account) is never taken over; new people are created as employees only when "create accounts on first sign-in"
+#   is on; deactivated people cannot sign in.
+# - "SSO required": password and Google/Microsoft/LinkedIn sign-in stop for the company's staff; company admins keep
+#   password + 2FA as the way back in if the IdP breaks.
+# - SCIM 2.0 at /scim/v2 (Users; Groups listed empty): bearer token per company (stored hashed). Deactivate /
+#   delete = account off + every session ended. Company admins are not changed by SCIM.
+# Tables: sql/2026-12-26_enterprise_sso.sql.
+import enterprise_sso as _es
+import hashlib as _es_hl
+import secrets as _es_secrets
+import base64 as _es_b64
+from urllib.parse import urlencode as _es_ue
+from cryptography.fernet import Fernet as _EsFernet, InvalidToken as _EsInvalidToken
+
+ES_BIND_COOKIE = 'sso_bind'
+ES_FLOW_MAX_AGE = 600
+ES_SALT = 'company-sso-flow'
+ES_TEST_SALT = 'company-sso-test'
+
+
+class CompanySSO(db.Model):
+    __tablename__ = 'company_sso'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, unique=True)
+    protocol = db.Column(db.String(10), nullable=False, default='saml')
+    enabled = db.Column(db.Boolean, nullable=False, default=False)
+    enforced = db.Column(db.Boolean, nullable=False, default=False)
+    jit = db.Column(db.Boolean, nullable=False, default=True)
+    allow_idp_initiated = db.Column(db.Boolean, nullable=False, default=False)
+    default_role = db.Column(db.String(80))
+    saml_idp_entity_id = db.Column(db.String(500))
+    saml_sso_url = db.Column(db.String(1000))
+    saml_certs = db.Column(db.Text)
+    oidc_issuer = db.Column(db.String(500))
+    oidc_client_id = db.Column(db.String(255))
+    oidc_client_secret_enc = db.Column(db.Text)
+    oidc_discovery = db.Column(db.Text)
+    last_login_at = db.Column(db.DateTime)
+    last_error = db.Column(db.String(300))
+    updated_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class CompanyDomain(db.Model):
+    __tablename__ = 'company_domains'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    domain = db.Column(db.String(253), nullable=False, unique=True)
+    verified_at = db.Column(db.DateTime)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class SsoReplay(db.Model):
+    __tablename__ = 'sso_replay'
+    __table_args__ = {'extend_existing': True}
+    key = db.Column(db.String(160), primary_key=True)
+    company_id = db.Column(db.Integer)
+    expires_at = db.Column(db.DateTime, nullable=False)
+
+
+class EnterpriseLink(db.Model):
+    __tablename__ = 'enterprise_links'
+    __table_args__ = (db.UniqueConstraint('company_id', 'sso_subject', name='uq_enterprise_links_subject'), {'extend_existing': True})
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False, unique=True)
+    sso_subject = db.Column(db.String(255))
+    scim_external_id = db.Column(db.String(255))
+    scim_user_name = db.Column(db.String(255))
+    source = db.Column(db.String(10), nullable=False, default='sso')
+    last_sso_at = db.Column(db.DateTime)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class ScimToken(db.Model):
+    __tablename__ = 'scim_tokens'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False)
+    token_hash = db.Column(db.String(64), nullable=False, unique=True)
+    label = db.Column(db.String(80))
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    last_used_at = db.Column(db.DateTime)
+    revoked_at = db.Column(db.DateTime)
+
+
+def _es_fernet():
+    key = _es_b64.urlsafe_b64encode(_es_hl.sha256((str(app.config['SECRET_KEY']) + ':company-sso-secret').encode()).digest())
+    return _EsFernet(key)
+
+
+def _es_base():
+    return _sa.public_base().rstrip('/')
+
+
+def _es_sp(cid):
+    b = _es_base()
+    return f'{b}/api/sso/saml/{cid}/metadata', f'{b}/api/sso/saml/{cid}/acs'
+
+
+def _es_oidc_redirect(cid):
+    return f'{_es_base()}/api/sso/oidc/{cid}/callback'
+
+
+def _es_is_company_admin(u):
+    return bool(u and getattr(u, 'company_id', None) and u.user_type == 'admin' and not _sa_is_system(u))
+
+
+def _es_enterprise(u):
+    try:
+        return resolve_effective_plan(u).get('plan') in ('enterprise', 'custom')
+    except Exception:
+        return False
+
+
+def _es_admin_guard():
+    u = request.user
+    if not _es_is_company_admin(u):
+        return None, (jsonify({'success': False, 'error': 'Only the company administrator can change sign-in settings.'}), 403)
+    return u, None
+
+
+def _es_log(u, action):
+    try:
+        if u is not None:
+            log_admin_action(u.id, action, resource_type='enterprise_sso', resource_id=getattr(u, 'company_id', None))
+    except Exception:
+        pass
+    logger.info(f'Enterprise SSO: {action} (company {getattr(u, "company_id", None)})')
+
+
+def _es_cfg(cid, create=False):
+    c = CompanySSO.query.filter_by(company_id=cid).first()
+    if c is None and create:
+        c = CompanySSO(company_id=cid)
+        db.session.add(c)
+    return c
+
+
+def _es_domains(cid, verified_only=False):
+    q = CompanyDomain.query.filter_by(company_id=cid)
+    if verified_only:
+        q = q.filter(CompanyDomain.verified_at.isnot(None))
+    return q.order_by(CompanyDomain.domain).all()
+
+
+def _es_verified_set(cid):
+    return {d.domain for d in _es_domains(cid, True)}
+
+
+def _es_cfg_dict(c, cid):
+    ent, acs = _es_sp(cid)
+    certs = json.loads(c.saml_certs) if c and c.saml_certs else []
+    out = {'protocol': c.protocol if c else 'saml', 'enabled': bool(c and c.enabled), 'enforced': bool(c and c.enforced),
+           'jit': True if c is None else bool(c.jit), 'allow_idp_initiated': bool(c and c.allow_idp_initiated),
+           'default_role': (c.default_role if c else None) or 'Employee',
+           'saml': {'idp_entity_id': c.saml_idp_entity_id if c else None, 'sso_url': c.saml_sso_url if c else None,
+                    'certificates': [_es.cert_info(x) for x in certs]},
+           'oidc': {'issuer': c.oidc_issuer if c else None, 'client_id': c.oidc_client_id if c else None,
+                    'client_secret_set': bool(c and c.oidc_client_secret_enc)},
+           'sp': {'entity_id': ent, 'acs_url': acs, 'metadata_url': ent, 'oidc_redirect_uri': _es_oidc_redirect(cid),
+                  'scim_base_url': f'{_es_base()}/scim/v2'},
+           'last_login_at': c.last_login_at.isoformat() if c and c.last_login_at else None,
+           'last_error': c.last_error if c else None,
+           'domains': [{'id': d.id, 'domain': d.domain, 'verified': bool(d.verified_at), 'verified_at': d.verified_at.isoformat() if d.verified_at else None,
+                        'txt_name': f'_safetrack-verify.{d.domain}', 'txt_value': _es.verify_token_value(cid, app.config['SECRET_KEY'])}
+                       for d in _es_domains(cid)]}
+    out['ready'] = bool(any(d['verified'] for d in out['domains']) and (
+        (out['protocol'] == 'saml' and out['saml']['sso_url'] and certs) or
+        (out['protocol'] == 'oidc' and out['oidc']['issuer'] and out['oidc']['client_id'] and out['oidc']['client_secret_set'])))
+    return out
+
+
+@app.route('/api/enterprise/sso', methods=['GET', 'PUT'])
+@jwt_required
+def es_settings_route():
+    u, err = _es_admin_guard()
+    if err:
+        return err
+    cid = u.company_id
+    if request.method == 'GET':
+        return jsonify({'success': True, 'data': _es_cfg_dict(_es_cfg(cid), cid), 'plan_ok': _es_enterprise(u)}), 200
+    if not _es_enterprise(u):
+        return jsonify({'success': False, 'error': 'Company single sign-on is part of the Enterprise plan.'}), 402
+    b = request.get_json(silent=True) or {}
+    c = _es_cfg(cid, create=True)
+    try:
+        if b.get('protocol') in ('saml', 'oidc'):
+            c.protocol = b['protocol']
+        for k in ('jit', 'allow_idp_initiated'):
+            if k in b:
+                setattr(c, k, bool(b[k]))
+        if 'default_role' in b:
+            c.default_role = _safe_user_role(b.get('default_role'), 'Employee') or 'Employee'
+        if b.get('saml_metadata'):
+            md = _es.parse_idp_metadata(str(b['saml_metadata']))
+            c.saml_idp_entity_id, c.saml_sso_url, c.saml_certs = md['entity_id'], md['sso_url'], json.dumps(md['certs'])
+        else:
+            if 'saml_idp_entity_id' in b:
+                c.saml_idp_entity_id = _rc_text(b.get('saml_idp_entity_id'), 500) or None
+            if 'saml_sso_url' in b:
+                url = str(b.get('saml_sso_url') or '').strip()
+                if url and not url.startswith('https://'):
+                    raise _es.SSOError('bad_url', 'The sign-on address must start with https://')
+                c.saml_sso_url = url or None
+            if b.get('saml_certificate'):
+                c.saml_certs = json.dumps([_es.clean_cert(b['saml_certificate'])])
+        if 'oidc_issuer' in b or 'oidc_client_id' in b or b.get('oidc_client_secret'):
+            iss = str(b.get('oidc_issuer', c.oidc_issuer) or '').strip().rstrip('/')
+            if iss and (iss != (c.oidc_issuer or '') or not c.oidc_discovery):
+                c.oidc_discovery = json.dumps(_es_discover(iss))
+            c.oidc_issuer = iss or None
+            if 'oidc_client_id' in b:
+                c.oidc_client_id = _rc_text(b.get('oidc_client_id'), 255) or None
+            if b.get('oidc_client_secret'):
+                c.oidc_client_secret_enc = _es_fernet().encrypt(str(b['oidc_client_secret'])[:2000].encode()).decode()
+    except _es.SSOError as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': e.detail or e.code, 'code': e.code}), 400
+    want_on = bool(b.get('enabled', c.enabled))
+    want_enf = bool(b.get('enforced', c.enforced)) and want_on
+    c.updated_by, c.updated_at = u.id, datetime.utcnow()
+    db.session.flush()
+    d = _es_cfg_dict(c, cid)
+    if want_on and not d['ready']:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': 'Finish the set-up first: a verified domain and the identity provider details.'}), 400
+    if want_enf and not c.last_login_at:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': 'Run "Test sign-in" successfully before making SSO required.'}), 400
+    c.enabled, c.enforced = want_on, want_enf
+    db.session.commit()
+    _es_log(u, f"Company SSO settings saved ({c.protocol}, on={c.enabled}, required={c.enforced}, auto-create={c.jit})")
+    return jsonify({'success': True, 'data': _es_cfg_dict(c, cid)}), 200
+
+
+def _es_discover(iss):
+    return _es.oidc_discover(iss)
+
+
+def _es_dns_ok(domain, value):
+    return _es.domain_verified(domain, value)
+
+
+@app.route('/api/enterprise/sso/domains', methods=['POST'])
+@jwt_required
+def es_domain_add_route():
+    u, err = _es_admin_guard()
+    if err:
+        return err
+    if not _es_enterprise(u):
+        return jsonify({'success': False, 'error': 'Company single sign-on is part of the Enterprise plan.'}), 402
+    d = _es.normalize_domain((request.get_json(silent=True) or {}).get('domain'))
+    if not d:
+        return jsonify({'success': False, 'error': 'Enter a domain such as yourcompany.com.'}), 400
+    if d in _es.PUBLIC_MAIL:
+        return jsonify({'success': False, 'error': 'Public e-mail domains cannot be used for company sign-in.'}), 400
+    ex = CompanyDomain.query.filter_by(domain=d).first()
+    if ex:
+        return jsonify({'success': False, 'error': 'This domain is already added' + ('.' if ex.company_id == u.company_id else ' by another company.')}), 409
+    if CompanyDomain.query.filter_by(company_id=u.company_id).count() >= 20:
+        return jsonify({'success': False, 'error': 'Up to 20 domains.'}), 400
+    db.session.add(CompanyDomain(company_id=u.company_id, domain=d))
+    db.session.commit()
+    _es_log(u, f'Company SSO domain added: {d}')
+    return jsonify({'success': True, 'data': _es_cfg_dict(_es_cfg(u.company_id), u.company_id)}), 201
+
+
+@app.route('/api/enterprise/sso/domains/<int:did>', methods=['DELETE'])
+@jwt_required
+def es_domain_del_route(did):
+    u, err = _es_admin_guard()
+    if err:
+        return err
+    d = CompanyDomain.query.filter_by(id=did, company_id=u.company_id).first()
+    if not d:
+        return jsonify({'success': False, 'error': 'Domain not found.'}), 404
+    c = _es_cfg(u.company_id)
+    left = [x for x in _es_domains(u.company_id, True) if x.id != d.id]
+    if c and c.enabled and not left:
+        return jsonify({'success': False, 'error': 'Turn off SSO first: it needs at least one verified domain.'}), 400
+    db.session.delete(d)
+    db.session.commit()
+    _es_log(u, f'Company SSO domain removed: {d.domain}')
+    return jsonify({'success': True, 'data': _es_cfg_dict(c, u.company_id)}), 200
+
+
+@app.route('/api/enterprise/sso/domains/<int:did>/verify', methods=['POST'])
+@jwt_required
+@limiter.limit("20 per hour")
+def es_domain_verify_route(did):
+    u, err = _es_admin_guard()
+    if err:
+        return err
+    d = CompanyDomain.query.filter_by(id=did, company_id=u.company_id).first()
+    if not d:
+        return jsonify({'success': False, 'error': 'Domain not found.'}), 404
+    try:
+        ok = _es_dns_ok(d.domain, _es.verify_token_value(u.company_id, app.config['SECRET_KEY']))
+    except _es.SSOError:
+        return jsonify({'success': False, 'error': 'DNS could not be checked right now. Try again in a minute.'}), 503
+    if not ok:
+        return jsonify({'success': False, 'error': f'The TXT record was not found on _safetrack-verify.{d.domain} yet. DNS changes can take up to an hour.'}), 400
+    d.verified_at = datetime.utcnow()
+    db.session.commit()
+    _es_log(u, f'Company SSO domain verified: {d.domain}')
+    return jsonify({'success': True, 'data': _es_cfg_dict(_es_cfg(u.company_id), u.company_id)}), 200
+
+
+# ── sign-in ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+def _es_company_for_email(email):
+    dom = _es.email_domain(email)
+    if not dom:
+        return None, None
+    d = CompanyDomain.query.filter(CompanyDomain.domain == dom, CompanyDomain.verified_at.isnot(None)).first()
+    if not d:
+        return None, None
+    c = _es_cfg(d.company_id)
+    return (c, d.company_id) if c and c.enabled else (None, None)
+
+
+@app.route('/api/sso/discover', methods=['POST'])
+@limiter.limit("30 per minute")
+def es_discover_route():
+    b = request.get_json(silent=True) or {}
+    email = str(b.get('email') or '').strip().lower()
+    c, cid = _es_company_for_email(email)
+    if not c:
+        return jsonify({'success': True, 'sso': False}), 200
+    origin = _sa.safe_origin(b.get('origin'), _sa_is_dev())
+    return jsonify({'success': True, 'sso': True, 'required': bool(c.enforced),
+                    'start_url': f"{_es_base()}/api/sso/start?{_es_ue({'email': email, 'origin': origin})}"}), 200
+
+
+def _es_replay_once(key, cid, ttl_s):
+    now = datetime.utcnow()
+    SsoReplay.query.filter(SsoReplay.expires_at < now).delete(synchronize_session=False)
+    if db.session.get(SsoReplay, key[:160]) is not None:
+        return False
+    db.session.add(SsoReplay(key=key[:160], company_id=cid, expires_at=now + timedelta(seconds=ttl_s)))
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        return False
+    return True
+
+
+def _es_back(origin, **frag):
+    resp = _sa_back_to_app(origin, **frag)
+    resp.delete_cookie(ES_BIND_COOKIE, path='/api/sso')
+    return resp
+
+
+@app.route('/api/sso/start', methods=['GET'])
+@limiter.limit("20 per minute")
+def es_start_route():
+    dev = _sa_is_dev()
+    origin = _sa.safe_origin(request.args.get('origin'), dev)
+    test = request.args.get('test') == '1'
+    email = str(request.args.get('email') or '').strip().lower()
+    if test:
+        # admin "Test sign-in": the admin's own company; no account is touched
+        try:
+            info = _sa.unpack(app.config['SECRET_KEY'], ES_TEST_SALT, str(request.args.get('t') or ''), 300)
+            cid = int(info['c'])
+        except Exception:
+            return _es_back(origin, social_error='sso_test_expired')
+        c = _es_cfg(cid)
+        if not c:
+            return _es_back(origin, social_error='sso_unavailable')
+    else:
+        c, cid = _es_company_for_email(email)
+        if not c:
+            return _es_back(origin, social_error='sso_unavailable')
+    bind = _es_secrets.token_urlsafe(24)
+    flow = {'c': cid, 'o': origin, 'b': _es_hl.sha256(bind.encode()).hexdigest(), 't': test}
+    try:
+        if c.protocol == 'saml':
+            if not (c.saml_sso_url and c.saml_certs):
+                return _es_back(origin, social_error='sso_unavailable')
+            rid = _es.new_request_id()
+            flow['r'] = rid
+            ent, acs = _es_sp(cid)
+            relay = _sa.pack(app.config['SECRET_KEY'], ES_SALT, flow)
+            url = _es.authn_request_url(c.saml_sso_url, ent, acs, rid, relay, login_hint=email or None)
+            ck_flow = None
+        else:
+            disc = json.loads(c.oidc_discovery or '{}')
+            if not (disc and c.oidc_client_id):
+                return _es_back(origin, social_error='sso_unavailable')
+            v, ch = _es.pkce()
+            flow.update(s=_es_secrets.token_urlsafe(24), n=_es_secrets.token_urlsafe(24), v=v)
+            url = _es.oidc_authorize_url(disc, c.oidc_client_id, _es_oidc_redirect(cid),
+                                         _sa.pack(app.config['SECRET_KEY'], ES_SALT, {'c': cid, 's': flow['s']}), flow['n'], ch,
+                                         login_hint=email or None)
+            ck_flow = flow
+    except Exception as e:
+        logger.error(f'SSO start error company {cid}: {e}', exc_info=True)
+        return _es_back(origin, social_error='sso_unavailable')
+    resp = redirect(url)
+    secure = not dev
+    # SameSite=None: the SAML reply is a cross-site POST, and the browser must prove it started this sign-in
+    resp.set_cookie(ES_BIND_COOKIE, _sa.pack(app.config['SECRET_KEY'], ES_SALT + ':bind', {'k': bind, 'f': ck_flow}),
+                    max_age=ES_FLOW_MAX_AGE, httponly=True, secure=secure, samesite='None' if secure else 'Lax', path='/api/sso')
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
+
+
+def _es_cookie():
+    try:
+        return _sa.unpack(app.config['SECRET_KEY'], ES_SALT + ':bind', request.cookies.get(ES_BIND_COOKIE) or '', ES_FLOW_MAX_AGE)
+    except Exception:
+        return None
+
+
+def _es_bind_ok(ck, flow_b):
+    return bool(ck and flow_b and _es_secrets.compare_digest(_es_hl.sha256(str(ck.get('k') or '').encode()).hexdigest(), str(flow_b)))
+
+
+def _es_make_employee(company, claims, cfg):
+    plan = company.plan or 'enterprise'
+    u = User(name=(claims.get('name') or claims['email'].split('@')[0])[:120], email=claims['email'],
+             employee_id=f'EMP-{company.id}-{_es_secrets.token_hex(4).upper()}',
+             password_hash=generate_password_hash(_sa.strong_random_password()),
+             role=_safe_user_role(cfg.default_role if cfg else None, 'Employee') or 'Employee', user_type='employee',
+             department=(claims.get('department') or '')[:100], company_id=company.id, company_name=company.name,
+             subscription_plan=plan, subscription_status=company.subscription_status or 'active',
+             billing_cycle=company.billing_cycle or '1_month', subscription_ends_at=company.subscription_ends_at,
+             is_active=True, verified=True, is_verified=True, approval_status='approved', created_at=datetime.utcnow())
+    db.session.add(u)
+    db.session.flush()
+    return u
+
+
+def _es_user_for(cid, cfg, claims):
+    """The signed-in person -> user (or SSOError). Never takes over an account outside the company."""
+    from sqlalchemy import func as _f
+    email = (claims.get('email') or '').lower()
+    dom = _es.email_domain(email)
+    if not dom or dom not in _es_verified_set(cid):
+        raise _es.SSOError('domain_not_allowed', f'{email} is not on a verified company domain')
+    company = db.session.get(Company, cid)
+    link = EnterpriseLink.query.filter_by(company_id=cid, sso_subject=claims['subject']).first()
+    user = db.session.get(User, link.user_id) if link else None
+    if user is None:
+        user = User.query.filter(_f.lower(User.email) == email).first()
+        if user is not None:
+            if user.company_id != cid or _sa_is_system(user):
+                raise _es.SSOError('account_elsewhere', f'user {user.id} is outside company {cid}')
+        elif cfg.jit:
+            user = _es_make_employee(company, claims, cfg)
+        else:
+            raise _es.SSOError('not_provisioned', email)
+        link = EnterpriseLink.query.filter_by(user_id=user.id).first()
+        if link is None:
+            link = EnterpriseLink(company_id=cid, user_id=user.id, source='sso')
+            db.session.add(link)
+        if link.sso_subject and link.sso_subject != claims['subject']:
+            raise _es.SSOError('subject_changed', f'user {user.id} is linked to another IdP identity')
+        link.sso_subject = claims['subject']
+    if user.company_id != cid or _sa_is_system(user):
+        raise _es.SSOError('account_elsewhere', f'user {user.id}')
+    if not user.is_active:
+        raise _es.SSOError('deactivated', f'user {user.id}')
+    link.last_sso_at = datetime.utcnow()
+    return user
+
+
+def _es_finish(cid, cfg, claims, flow):
+    origin = flow.get('o') or _sa.DEFAULT_ORIGINS[0]
+    if flow.get('t'):
+        cfg.last_login_at = cfg.last_login_at or datetime.utcnow()
+        cfg.last_error = None
+        db.session.commit()
+        shown = {k: claims.get(k) for k in ('subject', 'email', 'name', 'department')}
+        shown['attributes'] = {k: v for k, v in list((claims.get('attributes') or {}).items())[:15]}
+        dom = _es.email_domain(claims.get('email'))
+        shown['domain_ok'] = bool(dom and dom in _es_verified_set(cid))
+        tok = _sa.pack(app.config['SECRET_KEY'], ES_TEST_SALT + ':result', {'c': cid, 'r': shown})
+        resp = redirect(f'{origin}/settings/enterprise#sso_test={tok}')
+        resp.delete_cookie(ES_BIND_COOKIE, path='/api/sso')
+        resp.headers['Cache-Control'] = 'no-store'
+        resp.headers['Referrer-Policy'] = 'no-referrer'
+        return resp
+    user = _es_user_for(cid, cfg, claims)
+    cfg.last_login_at, cfg.last_error = datetime.utcnow(), None
+    db.session.commit()
+    ticket = _sa.issue_ticket({'provider': 'sso', 'subject': f'{cid}:{claims["subject"]}'[:255], 'email': user.email, 'name': user.name}, user_id=user.id)
+    logger.info(f'Company SSO sign-in: user {user.id} company {cid}')
+    return _es_back(origin, social=ticket)
+
+
+def _es_fail(cid, e, origin):
+    db.session.rollback()
+    try:
+        c = _es_cfg(cid)
+        if c:
+            c.last_error = f'{e.code}: {e.detail}'[:300]
+            db.session.commit()
+    except Exception:
+        db.session.rollback()
+    logger.warning(f'Company SSO failed (company {cid}): {e.code} {e.detail}')
+    return _es_back(origin, social_error=f'sso_{e.code}')
+
+
+@app.route('/api/sso/saml/<int:cid>/metadata', methods=['GET'])
+def es_sp_metadata_route(cid):
+    ent, acs = _es_sp(cid)
+    r = app.response_class(_es.sp_metadata(ent, acs), mimetype='application/samlmetadata+xml')
+    r.headers['Content-Disposition'] = f'inline; filename="safetrack-sp-{cid}.xml"'
+    return r
+
+
+@app.route('/api/sso/saml/<int:cid>/acs', methods=['POST'])
+@limiter.limit("30 per minute")
+def es_saml_acs_route(cid):
+    origin = _sa.DEFAULT_ORIGINS[0]
+    c = _es_cfg(cid)
+    try:
+        if not c or not c.saml_certs:
+            raise _es.SSOError('unavailable', 'no SAML settings')
+        relay = request.form.get('RelayState') or ''
+        flow, rid = None, None
+        if relay:
+            try:
+                flow = _sa.unpack(app.config['SECRET_KEY'], ES_SALT, relay, ES_FLOW_MAX_AGE)
+            except Exception:
+                raise _es.SSOError('expired', 'sign-in took too long')
+            if int(flow.get('c') or 0) != cid:
+                raise _es.SSOError('bad_state', 'company mismatch')
+            origin = _sa.safe_origin(flow.get('o'), _sa_is_dev())
+            if not _es_bind_ok(_es_cookie(), flow.get('b')):
+                raise _es.SSOError('bad_state', 'not started in this browser')
+            rid = flow.get('r')
+            if not rid or not _es_replay_once(f'req:{cid}:{rid}', cid, ES_FLOW_MAX_AGE):
+                raise _es.SSOError('replay', 'request already used')
+        elif not c.allow_idp_initiated:
+            raise _es.SSOError('idp_initiated', 'IdP-started sign-in is off')
+        if not c.enabled and not (flow and flow.get('t')):
+            raise _es.SSOError('unavailable', 'SSO is off')
+        ent, acs = _es_sp(cid)
+        claims = _es.verify_saml_response(request.form.get('SAMLResponse'), json.loads(c.saml_certs), ent, acs,
+                                          c.saml_idp_entity_id, expected_request_id=rid,
+                                          allow_idp_initiated=bool(c.allow_idp_initiated) and not relay)
+        if not _es_replay_once(f'asr:{cid}:{claims["assertion_id"]}', cid, 3600):
+            raise _es.SSOError('replay', 'assertion already used')
+        return _es_finish(cid, c, claims, flow or {'o': origin})
+    except _es.SSOError as e:
+        return _es_fail(cid, e, origin)
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'SAML ACS error company {cid}: {e}', exc_info=True)
+        return _es_back(origin, social_error='server_error')
+
+
+def _es_oidc_tokens(disc, c, code, verifier):
+    try:
+        secret = _es_fernet().decrypt(c.oidc_client_secret_enc.encode()).decode()
+    except (_EsInvalidToken, AttributeError):
+        raise _es.SSOError('unavailable', 'client secret unreadable: enter it again')
+    return _es.oidc_exchange(disc, c.oidc_client_id, secret, code, _es_oidc_redirect(c.company_id), verifier)
+
+
+def _es_oidc_claims(tok, disc, c, nonce):
+    return _es.oidc_verify(tok['id_token'], disc, c.oidc_client_id, nonce)
+
+
+@app.route('/api/sso/oidc/<int:cid>/callback', methods=['GET'])
+@limiter.limit("30 per minute")
+def es_oidc_callback_route(cid):
+    origin = _sa.DEFAULT_ORIGINS[0]
+    c = _es_cfg(cid)
+    try:
+        ck = _es_cookie()
+        if not ck or not ck.get('f'):
+            raise _es.SSOError('expired', 'no sign-in in progress in this browser')
+        flow = ck['f']
+        origin = _sa.safe_origin(flow.get('o'), _sa_is_dev())
+        if int(flow.get('c') or 0) != cid or not c or c.protocol != 'oidc':
+            raise _es.SSOError('bad_state', 'company mismatch')
+        if not _es_bind_ok(ck, flow.get('b')):
+            raise _es.SSOError('bad_state', 'bind mismatch')
+        try:
+            st = _sa.unpack(app.config['SECRET_KEY'], ES_SALT, request.args.get('state') or '', ES_FLOW_MAX_AGE)
+        except Exception:
+            raise _es.SSOError('bad_state', 'state')
+        if int(st.get('c') or 0) != cid or not _es_secrets.compare_digest(str(st.get('s') or ''), str(flow.get('s') or '')):
+            raise _es.SSOError('bad_state', 'state mismatch')
+        if request.args.get('error'):
+            raise _es.SSOError('idp_refused', str(request.args.get('error'))[:80])
+        if not _es_replay_once(f'oidc:{cid}:{flow["s"]}', cid, ES_FLOW_MAX_AGE):
+            raise _es.SSOError('replay', 'state already used')
+        if not c.enabled and not flow.get('t'):
+            raise _es.SSOError('unavailable', 'SSO is off')
+        disc = json.loads(c.oidc_discovery or '{}')
+        tok = _es_oidc_tokens(disc, c, request.args.get('code') or '', flow['v'])
+        claims = _es_oidc_claims(tok, disc, c, flow['n'])
+        if not claims.get('email'):
+            raise _es.SSOError('no_email', 'the IdP sent no email')
+        return _es_finish(cid, c, claims, flow)
+    except _es.SSOError as e:
+        return _es_fail(cid, e, origin)
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'OIDC callback error company {cid}: {e}', exc_info=True)
+        return _es_back(origin, social_error='server_error')
+
+
+@app.route('/api/enterprise/sso/test', methods=['POST'])
+@jwt_required
+def es_test_start_route():
+    u, err = _es_admin_guard()
+    if err:
+        return err
+    if not _es_cfg_dict(_es_cfg(u.company_id), u.company_id).get('ready'):
+        return jsonify({'success': False, 'error': 'Finish the set-up first: a verified domain and the identity provider details.'}), 400
+    t = _sa.pack(app.config['SECRET_KEY'], ES_TEST_SALT, {'c': u.company_id})
+    origin = _sa.safe_origin((request.get_json(silent=True) or {}).get('origin'), _sa_is_dev())
+    return jsonify({'success': True, 'start_url': f"{_es_base()}/api/sso/start?{_es_ue({'test': '1', 't': t, 'origin': origin})}"}), 200
+
+
+@app.route('/api/enterprise/sso/test-result', methods=['POST'])
+@jwt_required
+def es_test_result_route():
+    u, err = _es_admin_guard()
+    if err:
+        return err
+    try:
+        r = _sa.unpack(app.config['SECRET_KEY'], ES_TEST_SALT + ':result', str((request.get_json(silent=True) or {}).get('token') or ''), 600)
+    except Exception:
+        return jsonify({'success': False, 'error': 'The test result has expired. Run the test again.'}), 400
+    if int(r.get('c') or 0) != u.company_id:
+        return jsonify({'success': False, 'error': 'Not your company.'}), 403
+    return jsonify({'success': True, 'data': r['r']}), 200
+
+
+# "SSO required": stop password and social sign-in for the company's staff at the entry points
+_es_orig_finish_login = _finish_login
+ES_ENTRY_PATHS = ('/api/auth/login', '/api/login', '/api/auth/oauth/exchange')
+
+
+def _finish_login(user):   # noqa: F811  (wraps the original; callers look it up by name at call time)
+    try:
+        if request.path in ES_ENTRY_PATHS and getattr(user, 'company_id', None) and user.user_type != 'admin' and not request.environ.get('es_via_sso'):
+            c = _es_cfg(user.company_id)
+            if c and c.enabled and c.enforced:
+                return jsonify({'success': False, 'code': 'sso_required',
+                                'error': 'Your company signs in with single sign-on. Use "Sign in with company SSO".',
+                                'sso_start_url': f"{_es_base()}/api/sso/start?{_es_ue({'email': user.email})}"}), 403
+    except Exception as e:
+        logger.error(f'SSO enforcement check failed: {e}', exc_info=True)
+    return _es_orig_finish_login(user)
+
+
+def _es_wrap_exchange():
+    orig = app.view_functions.get('social_exchange')
+    if orig is None:
+        return
+
+    def es_exchange_view(*a, **k):
+        try:
+            tkn = str((request.get_json(silent=True) or {}).get('ticket') or '')
+            if tkn and len(tkn) <= 200:
+                row = _sa.OAuthTicket.query.filter_by(token_hash=_sa._hash(tkn)).first()
+                if row is not None and row.provider == 'sso':
+                    request.environ['es_via_sso'] = True     # per request (g can outlive a request)
+        except Exception:
+            pass
+        return orig(*a, **k)
+    app.view_functions['social_exchange'] = es_exchange_view
+
+
+_es_wrap_exchange()
+
+
+# ── SCIM tokens (admin) ──────────────────────────────────────────────────────────────────────────────────────
+
+@app.route('/api/enterprise/scim-tokens', methods=['GET', 'POST'])
+@jwt_required
+def es_scim_tokens_route():
+    u, err = _es_admin_guard()
+    if err:
+        return err
+    if request.method == 'GET':
+        rows = ScimToken.query.filter_by(company_id=u.company_id).order_by(ScimToken.created_at.desc()).limit(20).all()
+        return jsonify({'success': True, 'base_url': f'{_es_base()}/scim/v2', 'data': [
+            {'id': t.id, 'label': t.label, 'created_at': t.created_at.isoformat(), 'last_used_at': t.last_used_at.isoformat() if t.last_used_at else None,
+             'revoked': bool(t.revoked_at)} for t in rows]}), 200
+    if not _es_enterprise(u):
+        return jsonify({'success': False, 'error': 'Automatic user provisioning (SCIM) is part of the Enterprise plan.'}), 402
+    if not _es_domains(u.company_id, True):
+        return jsonify({'success': False, 'error': 'Verify your company domain first: SCIM creates people only on verified domains.'}), 400
+    if ScimToken.query.filter_by(company_id=u.company_id, revoked_at=None).count() >= 5:
+        return jsonify({'success': False, 'error': 'Up to 5 active SCIM tokens. Revoke an old one first.'}), 400
+    raw = 'scim_' + _es_secrets.token_urlsafe(40)
+    t = ScimToken(company_id=u.company_id, token_hash=_es_hl.sha256(raw.encode()).hexdigest(),
+                  label=_rc_text((request.get_json(silent=True) or {}).get('label'), 80) or 'Identity provider', created_by=u.id)
+    db.session.add(t)
+    db.session.commit()
+    _es_log(u, f'SCIM token created ({t.label})')
+    return jsonify({'success': True, 'token': raw, 'base_url': f'{_es_base()}/scim/v2', 'id': t.id}), 201
+
+
+@app.route('/api/enterprise/scim-tokens/<int:tid>', methods=['DELETE'])
+@jwt_required
+def es_scim_token_del_route(tid):
+    u, err = _es_admin_guard()
+    if err:
+        return err
+    t = ScimToken.query.filter_by(id=tid, company_id=u.company_id).first()
+    if not t:
+        return jsonify({'success': False, 'error': 'Token not found.'}), 404
+    t.revoked_at = t.revoked_at or datetime.utcnow()
+    db.session.commit()
+    _es_log(u, f'SCIM token revoked ({t.label})')
+    return jsonify({'success': True}), 200
+
+
+# ── SCIM 2.0 ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+def _scim_json(body, status=200):
+    r = app.response_class(json.dumps(body), status=status, mimetype='application/scim+json')
+    r.headers['Cache-Control'] = 'no-store'
+    return r
+
+
+def _scim_auth():
+    h = request.headers.get('Authorization') or ''
+    if not h.startswith('Bearer ') or len(h) > 300:
+        return None
+    t = ScimToken.query.filter_by(token_hash=_es_hl.sha256(h[7:].strip().encode()).hexdigest(), revoked_at=None).first()
+    if t is None:
+        return None
+    if not t.last_used_at or (datetime.utcnow() - t.last_used_at).total_seconds() > 60:
+        t.last_used_at = datetime.utcnow()
+        db.session.commit()
+    return t
+
+
+def _scim_user_out(u, link=None):
+    link = link or EnterpriseLink.query.filter_by(user_id=u.id).first()
+    parts = (u.name or '').split(' ', 1)
+    out = {'schemas': [_es.SCIM_USER, _es.SCIM_ENT], 'id': str(u.id), 'userName': (link.scim_user_name if link and link.scim_user_name else u.email),
+           'displayName': u.name, 'name': {'formatted': u.name, 'givenName': parts[0] if parts else '', 'familyName': parts[1] if len(parts) > 1 else ''},
+           'emails': [{'value': u.email, 'type': 'work', 'primary': True}], 'active': bool(u.is_active),
+           'title': u.role, _es.SCIM_ENT: {'department': u.department or '', 'employeeNumber': u.employee_id or ''},
+           'meta': {'resourceType': 'User', 'created': (u.created_at or datetime.utcnow()).isoformat() + 'Z',
+                    'lastModified': datetime.utcnow().isoformat() + 'Z', 'location': f'{_es_base()}/scim/v2/Users/{u.id}'}}
+    if link and link.scim_external_id:
+        out['externalId'] = link.scim_external_id
+    return out
+
+
+def _scim_set_active(u, active):
+    if bool(u.is_active) == bool(active):
+        return
+    u.is_active = bool(active)
+    if not active:
+        u.token_version = (u.token_version or 1) + 1        # every session ends now
+    try:
+        UserCache.clear(u.id)
+    except Exception:
+        pass
+
+
+def _scim_route(fn):
+    from functools import wraps
+
+    @wraps(fn)
+    def inner(*a, **k):
+        t = _scim_auth()
+        if t is None:
+            return _scim_json(_es.scim_error(401, 'Missing or wrong SCIM token.'), 401)
+        try:
+            return fn(t, *a, **k)
+        except _es.SSOError as e:
+            db.session.rollback()
+            st = 409 if e.code == 'uniqueness' else 400
+            return _scim_json(_es.scim_error(st, e.detail or e.code, e.code if e.code in ('invalidFilter', 'invalidSyntax', 'invalidValue', 'uniqueness', 'mutability') else None), st)
+    return inner
+
+
+def _scim_company_user(t, uid):
+    try:
+        uid = int(uid)
+    except (TypeError, ValueError):
+        return None
+    u = db.session.get(User, uid)
+    return u if u is not None and u.company_id == t.company_id and not _sa_is_system(u) else None
+
+
+def _scim_apply(t, u, f):
+    from sqlalchemy import func as _f
+    if f.get('email') and f['email'] != (u.email or '').lower():
+        dom = _es.email_domain(f['email'])
+        if not dom or dom not in _es_verified_set(t.company_id):
+            raise _es.SSOError('invalidValue', 'The email must be on a verified company domain.')
+        other = User.query.filter(_f.lower(User.email) == f['email']).first()
+        if other is not None and other.id != u.id:
+            raise _es.SSOError('uniqueness', 'Another account already uses this email.')
+        u.email = f['email']
+    if f.get('name'):
+        u.name = f['name'][:120]
+    if 'department' in f:
+        u.department = (f.get('department') or '')[:100]
+    if f.get('title'):
+        u.role = _safe_user_role(f['title'], u.role or 'Employee') or u.role
+    if f.get('phone'):
+        u.phone = f['phone'][:20]
+    link = EnterpriseLink.query.filter_by(user_id=u.id).first()
+    if link is None:
+        link = EnterpriseLink(company_id=t.company_id, user_id=u.id, source='scim')
+        db.session.add(link)
+    if 'external_id' in f:
+        link.scim_external_id = f['external_id']
+    if f.get('user_name'):
+        link.scim_user_name = f['user_name'][:255]
+    if 'active' in f:
+        if u.user_type == 'admin' and not f['active']:
+            raise _es.SSOError('mutability', 'Company administrators are managed in SafeTrack, not by SCIM.')
+        _scim_set_active(u, f['active'])
+    return link
+
+
+@app.route('/scim/v2/ServiceProviderConfig', methods=['GET'])
+@_scim_route
+def scim_spc(t):
+    return _scim_json({'schemas': ['urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig'],
+                       'patch': {'supported': True}, 'bulk': {'supported': False, 'maxOperations': 0, 'maxPayloadSize': 0},
+                       'filter': {'supported': True, 'maxResults': 200}, 'changePassword': {'supported': False}, 'sort': {'supported': False},
+                       'etag': {'supported': False},
+                       'authenticationSchemes': [{'type': 'oauthbearertoken', 'name': 'Bearer token', 'description': 'SCIM token from SafeTrack settings'}]})
+
+
+@app.route('/scim/v2/ResourceTypes', methods=['GET'])
+@_scim_route
+def scim_rt(t):
+    return _scim_json({'schemas': [_es.SCIM_LIST], 'totalResults': 1, 'Resources': [
+        {'schemas': ['urn:ietf:params:scim:schemas:core:2.0:ResourceType'], 'id': 'User', 'name': 'User', 'endpoint': '/Users', 'schema': _es.SCIM_USER,
+         'schemaExtensions': [{'schema': _es.SCIM_ENT, 'required': False}]}]})
+
+
+@app.route('/scim/v2/Schemas', methods=['GET'])
+@_scim_route
+def scim_schemas(t):
+    return _scim_json({'schemas': [_es.SCIM_LIST], 'totalResults': 2, 'Resources': [{'id': _es.SCIM_USER, 'name': 'User'}, {'id': _es.SCIM_ENT, 'name': 'EnterpriseUser'}]})
+
+
+@app.route('/scim/v2/Users', methods=['GET', 'POST'])
+@limiter.limit("600 per minute")
+@_scim_route
+def scim_users(t):
+    from sqlalchemy import func as _f
+    if request.method == 'GET':
+        flt = _es.scim_filter(request.args.get('filter'))
+        q = User.query.filter(User.company_id == t.company_id, ~User.email.like('%@api.safetrack.invalid'))   # API service accounts are not people
+        if flt:
+            attr, val = flt
+            if attr in ('userName', 'emails'):
+                lk = EnterpriseLink.query.filter(EnterpriseLink.company_id == t.company_id, _f.lower(EnterpriseLink.scim_user_name) == val.lower()).first()
+                q = q.filter((_f.lower(User.email) == val.lower()) | (User.id == (lk.user_id if lk else -1)))
+            elif attr == 'externalId':
+                lk = EnterpriseLink.query.filter_by(company_id=t.company_id, scim_external_id=val).first()
+                q = q.filter(User.id == (lk.user_id if lk else -1))
+            elif attr == 'id':
+                q = q.filter(User.id == (int(val) if val.isdigit() else -1))
+        total = q.count()
+        try:
+            start = max(1, int(request.args.get('startIndex') or 1))
+            count = max(0, min(200, int(request.args.get('count') or 100)))
+        except ValueError:
+            start, count = 1, 100
+        rows = [u for u in q.order_by(User.id).offset(start - 1).limit(count).all() if not _sa_is_system(u)]
+        return _scim_json({'schemas': [_es.SCIM_LIST], 'totalResults': total, 'startIndex': start, 'itemsPerPage': len(rows),
+                           'Resources': [_scim_user_out(u) for u in rows]})
+    f = _es.scim_user_in(request.get_json(silent=True))
+    dom = _es.email_domain(f['email'])
+    if not dom or dom not in _es_verified_set(t.company_id):
+        return _scim_json(_es.scim_error(400, 'The email must be on a verified company domain.', 'invalidValue'), 400)
+    if User.query.filter(_f.lower(User.email) == f['email']).first() is not None:
+        return _scim_json(_es.scim_error(409, 'A user with this email already exists.', 'uniqueness'), 409)
+    company = db.session.get(Company, t.company_id)
+    u = _es_make_employee(company, {'email': f['email'], 'name': f['name'], 'department': f.get('department')}, _es_cfg(t.company_id))
+    if f.get('employee_number') and not User.query.filter_by(employee_id=f['employee_number']).first():
+        u.employee_id = f['employee_number'][:50]
+    link = _scim_apply(t, u, f)
+    db.session.commit()
+    _es_log(db.session.get(User, t.created_by) if t.created_by else None, f'SCIM created user {u.id} ({u.email})')
+    return _scim_json(_scim_user_out(u, link), 201)
+
+
+@app.route('/scim/v2/Users/<uid>', methods=['GET', 'PUT', 'PATCH', 'DELETE'])
+@limiter.limit("600 per minute")
+@_scim_route
+def scim_user(t, uid):
+    u = _scim_company_user(t, uid)
+    if u is None:
+        return _scim_json(_es.scim_error(404, 'User not found.'), 404)
+    if request.method == 'GET':
+        return _scim_json(_scim_user_out(u))
+    actor = db.session.get(User, t.created_by) if t.created_by else None
+    if request.method == 'DELETE':
+        if u.user_type == 'admin':
+            return _scim_json(_es.scim_error(400, 'Company administrators are managed in SafeTrack, not by SCIM.', 'mutability'), 400)
+        _scim_set_active(u, False)
+        db.session.commit()
+        _es_log(actor, f'SCIM deactivated user {u.id} ({u.email})')
+        return app.response_class(status=204)
+    if request.method == 'PUT':
+        f = _es.scim_user_in(request.get_json(silent=True))
+    else:
+        f = _es.scim_patch((request.get_json(silent=True) or {}).get('Operations'))
+    was = bool(u.is_active)
+    link = _scim_apply(t, u, f)
+    db.session.commit()
+    if was != bool(u.is_active):
+        _es_log(actor, f"SCIM {'re-activated' if u.is_active else 'deactivated'} user {u.id} ({u.email})")
+    return _scim_json(_scim_user_out(u, link))
+
+
+@app.route('/scim/v2/Groups', methods=['GET', 'POST'])
+@_scim_route
+def scim_groups(t):
+    if request.method == 'GET':
+        return _scim_json({'schemas': [_es.SCIM_LIST], 'totalResults': 0, 'startIndex': 1, 'itemsPerPage': 0, 'Resources': []})
+    return _scim_json(_es.scim_error(501, 'Groups are not provisioned yet: assign roles in SafeTrack.'), 501)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════
+# COMPANY AUDIT TRAIL (2026-12-26, enterprise readiness)
+# - Every successful change through the API (POST / PUT / PATCH / DELETE) by a signed-in company user is recorded
+#   automatically, plus data exports (GET .../export, .csv, .xlsx) and refused actions (403). Request bodies are NEVER
+#   stored (no passwords, no personal content): who, when, area, action, item id, outcome, IP, browser.
+# - Explicit events (log_admin_action, SSO, SCIM) carry their own words and replace the generic entry for that request.
+# - Append-only and hash-chained per company (sha256 of the previous hash + the row); the database refuses UPDATE /
+#   DELETE (trigger). Written on its own connection so a view's unfinished session is never committed by accident.
+# - GET /api/enterprise/audit (filters, pages), /api/enterprise/audit/export.csv, /api/enterprise/audit/verify:
+#   company administrators only. Table: sql/2026-12-26_company_audit.sql.
+import hashlib as _au_hl
+import csv as _au_csv
+import io as _au_io
+from sqlalchemy import text as _au_text
+
+AU_SKIP = ('/api/auth/', '/api/sso/', '/scim/', '/api/notifications', '/api/insights/track', '/api/presence', '/api/heartbeat',
+           '/api/telemetry', '/api/lifting/ingest', '/api/environmental/ingest', '/api/track', '/api/visit', '/api/client-errors',
+           '/api/enterprise/sso/test-result', '/api/public/', '/api/help/assistant', '/api/chat')
+AU_READ_POSTS = {'calc', 'quick', 'weight', 'search', 'preview', 'crane-finder', 'pick-schedule', 'offcentre', 'spreader', 'tailing',
+                 'query', 'filter', 'forecast', 'parse', 'from-pdf', 'validate', 'estimate', 'lookup', 'discover'}
+AU_VERB = {'POST': 'Created', 'PUT': 'Updated', 'PATCH': 'Updated', 'DELETE': 'Deleted', 'GET': 'Exported'}
+AU_ACTION_WORDS = {'approve', 'approved', 'reject', 'submit', 'close', 'reopen', 'sign', 'stamp', 'complete', 'cancel', 'start', 'stop',
+                   'stop-now', 'resume', 'verify', 'assign', 'archive', 'restore', 'publish', 'revoke', 'decide', 'run', 'export',
+                   'acknowledge', 'escalate', 'suspend', 'activate', 'deactivate', 'reset', 'upload', 'import', 'share', 'copy', 'test'}
+
+
+class CompanyAuditEvent(db.Model):
+    __tablename__ = 'company_audit_events'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.BigInteger().with_variant(db.Integer, 'sqlite'), primary_key=True)
+    company_id = db.Column(db.Integer, nullable=False, index=True)
+    user_id = db.Column(db.Integer)
+    actor_name = db.Column(db.String(120))
+    actor_email = db.Column(db.String(255))
+    source = db.Column(db.String(12), nullable=False, default='web')
+    area = db.Column(db.String(60))
+    action = db.Column(db.String(300), nullable=False)
+    item = db.Column(db.String(120))
+    method = db.Column(db.String(8))
+    path = db.Column(db.String(300))
+    status = db.Column(db.Integer)
+    ip = db.Column(db.String(64))
+    user_agent = db.Column(db.String(200))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    prev_hash = db.Column(db.String(64))
+    hash = db.Column(db.String(64), nullable=False)
+
+
+def _au_digest(prev, r):
+    s = '|'.join(str(x if x is not None else '') for x in (
+        prev, r['company_id'], r['user_id'], r['source'], r['area'], r['action'], r['item'], r['method'], r['path'], r['status'],
+        r['ip'], r['created_at'].strftime('%Y-%m-%dT%H:%M:%S.%f')))
+    return _au_hl.sha256(s.encode('utf-8')).hexdigest()
+
+
+def _au_write(company_id, user=None, *, action, area=None, item=None, source='web', method=None, path=None, status=None):
+    """Append one event on its own connection (never touches the request's session). -> (id, row) or (None, None)."""
+    if not company_id:
+        return None, None
+    try:
+        ip = _sec_ip() if '_sec_ip' in globals() else request.remote_addr
+    except Exception:
+        ip = None
+    try:
+        ua = (request.headers.get('User-Agent') or '')[:200]
+    except Exception:
+        ua = None
+    r = {'company_id': int(company_id), 'user_id': getattr(user, 'id', None), 'actor_name': (getattr(user, 'name', None) or '')[:120] or None,
+         'actor_email': (getattr(user, 'email', None) or '')[:255] or None, 'source': source[:12], 'area': (area or '')[:60] or None,
+         'action': str(action)[:300], 'item': (str(item) if item is not None else '')[:120] or None, 'method': method, 'path': (path or '')[:300] or None,
+         'status': status, 'ip': (ip or '')[:64] or None, 'user_agent': ua, 'created_at': datetime.utcnow()}
+    try:
+        with db.engine.begin() as conn:
+            if conn.dialect.name == 'postgresql':
+                conn.execute(_au_text('SELECT pg_advisory_xact_lock(:k)'), {'k': 7300000000 + r['company_id']})
+            prev = conn.execute(_au_text('SELECT hash FROM company_audit_events WHERE company_id = :c ORDER BY id DESC LIMIT 1'),
+                                {'c': r['company_id']}).scalar()
+            r['prev_hash'] = prev
+            r['hash'] = _au_digest(prev, r)
+            new_id = conn.execute(CompanyAuditEvent.__table__.insert().values(**r)).inserted_primary_key[0]
+        return new_id, r
+    except Exception as e:
+        logger.error(f'Audit write failed (company {company_id}): {e}')
+    return None, None
+
+
+def _au_describe(method, rule, view_args):
+    """'/api/lifting/<int:pid>/approve' POST -> ('Lifting', 'Lifting: approve', '#12')."""
+    parts = [p for p in (rule or '').split('/') if p and p not in ('api', 'v1', 'v2')]
+    lits = [p for p in parts if not p.startswith('<')]
+    area = (lits[0] if lits else 'app').replace('-', ' ').replace('_', ' ')
+    area = area[:1].upper() + area[1:]
+    last = lits[-1] if lits else ''
+    ids = [str(v) for v in (view_args or {}).values()][:2]
+    item = ('#' + ' #'.join(ids)) if ids else None
+    if method == 'GET':
+        return area, f'{area}: exported {" ".join(w.replace("-", " ") for w in lits[1:]) or "data"}'.strip(), item
+    if len(lits) > 1 and last.lower() in AU_ACTION_WORDS:
+        sub = ' '.join(w.replace('-', ' ').replace('_', ' ') for w in lits[1:-1])
+        return area, f'{area}{": " + sub if sub else ""}: {last.replace("-", " ")}', item
+    what = ' '.join(w.replace('-', ' ').replace('_', ' ') for w in lits[1:]) or area.lower()
+    return area, f'{AU_VERB.get(method, method)} {what}', item
+
+
+@app.after_request
+def _au_after_request(resp):
+    try:
+        if request.environ.get('au_explicit'):
+            return resp
+        m = request.method
+        p = request.path or ''
+        if m == 'OPTIONS' or any(p.startswith(x) for x in AU_SKIP):
+            return resp
+        is_export = m == 'GET' and (('export' in p) or p.endswith(('.csv', '.xlsx')))
+        if m not in ('POST', 'PUT', 'PATCH', 'DELETE') and not is_export:
+            return resp
+        if m == 'POST' and any(x in AU_READ_POSTS for x in p.lower().split('/')[2:]):
+            return resp          # calculators / searches sent as POST change nothing
+        st = resp.status_code
+        if not (200 <= st < 300 or st == 403):
+            return resp
+        u = getattr(request, 'user', None)
+        cid = getattr(u, 'company_id', None) if u is not None else None
+        if not cid or _sa_is_system(u):
+            return resp
+        rule = request.url_rule.rule if request.url_rule is not None else p
+        area, action, item = _au_describe(m, rule, request.view_args)
+        if st == 403:
+            action = f'Refused: {action}'
+        _au_write(cid, u, action=action, area=area, item=item, source='api' if request.environ.get('api_key_id') else 'web', method=m, path=rule, status=st)
+    except Exception as e:
+        logger.error(f'Audit hook error: {e}')
+    return resp
+
+
+# explicit events: log_admin_action keeps writing its admin log and also writes the company trail
+_au_orig_log_admin_action = log_admin_action
+
+
+def log_admin_action(user_id, action, resource_type=None, resource_id=None):   # noqa: F811
+    _au_orig_log_admin_action(user_id, action, resource_type=resource_type, resource_id=resource_id)
+    try:
+        u = db.session.get(User, user_id) if user_id else None
+        cid = getattr(u, 'company_id', None)
+        if cid:
+            src = 'scim' if str(action).startswith('SCIM') else 'admin'
+            _au_write(cid, u, action=action, area={'enterprise_sso': 'Sign-in & SSO', 'employee': 'People'}.get(resource_type) or (resource_type or 'Admin').replace('_', ' ').title()[:60],
+                      item=f'#{resource_id}' if resource_id and resource_type != 'enterprise_sso' else None, source=src,
+                      method=request.method if request else None, path=request.url_rule.rule if request and request.url_rule else None, status=None)
+            request.environ['au_explicit'] = True
+    except Exception as e:
+        logger.error(f'Audit explicit event error: {e}')
+
+
+def _au_guard():
+    u = request.user
+    if not (u and getattr(u, 'company_id', None) and u.user_type == 'admin' and not _sa_is_system(u)):
+        return None, (jsonify({'success': False, 'error': 'Only the company administrator can read the audit trail.'}), 403)
+    return u, None
+
+
+def _au_query(cid):
+    a = request.args
+    q = CompanyAuditEvent.query.filter(CompanyAuditEvent.company_id == cid)
+    if a.get('user_id', '').isdigit():
+        q = q.filter(CompanyAuditEvent.user_id == int(a['user_id']))
+    if a.get('area'):
+        q = q.filter(CompanyAuditEvent.area == a['area'][:60])
+    if a.get('source') in ('web', 'admin', 'scim', 'api', 'system'):
+        q = q.filter(CompanyAuditEvent.source == a['source'])
+    for k, op in (('from', '>='), ('to', '<')):
+        if a.get(k):
+            try:
+                d = datetime.fromisoformat(a[k][:10])
+                if k == 'to':
+                    d += timedelta(days=1)
+                q = q.filter(CompanyAuditEvent.created_at >= d if op == '>=' else CompanyAuditEvent.created_at < d)
+            except ValueError:
+                pass
+    if a.get('q'):
+        like = f"%{a['q'][:80].lower()}%"
+        from sqlalchemy import func as _f, or_ as _or
+        q = q.filter(_or(_f.lower(CompanyAuditEvent.action).like(like), _f.lower(CompanyAuditEvent.actor_email).like(like),
+                         _f.lower(CompanyAuditEvent.actor_name).like(like), _f.lower(CompanyAuditEvent.item).like(like)))
+    if a.get('failed') == '1':
+        q = q.filter(CompanyAuditEvent.status == 403)
+    return q
+
+
+def _au_dict(e):
+    return {'id': e.id, 'at': e.created_at.isoformat() + 'Z', 'user_id': e.user_id, 'actor': e.actor_name, 'email': e.actor_email,
+            'source': e.source, 'area': e.area, 'action': e.action, 'item': e.item, 'method': e.method, 'status': e.status, 'ip': e.ip,
+            'device': e.user_agent}
+
+
+@app.route('/api/enterprise/audit', methods=['GET'])
+@jwt_required
+def au_list_route():
+    u, err = _au_guard()
+    if err:
+        return err
+    q = _au_query(u.company_id)
+    try:
+        page = max(1, int(request.args.get('page') or 1))
+        size = max(10, min(200, int(request.args.get('size') or 50)))
+    except ValueError:
+        page, size = 1, 50
+    total = q.count()
+    rows = q.order_by(CompanyAuditEvent.id.desc()).offset((page - 1) * size).limit(size).all()
+    areas = [r[0] for r in db.session.query(CompanyAuditEvent.area).filter(CompanyAuditEvent.company_id == u.company_id,
+                                                                          CompanyAuditEvent.area.isnot(None)).distinct().limit(100).all()]
+    people = db.session.query(CompanyAuditEvent.user_id, CompanyAuditEvent.actor_name, CompanyAuditEvent.actor_email).filter(
+        CompanyAuditEvent.company_id == u.company_id, CompanyAuditEvent.user_id.isnot(None)).distinct().limit(300).all()
+    return jsonify({'success': True, 'data': [_au_dict(e) for e in rows], 'total': total, 'page': page, 'size': size,
+                    'areas': sorted(areas), 'people': [{'id': p[0], 'name': p[1], 'email': p[2]} for p in people]}), 200
+
+
+@app.route('/api/enterprise/audit/export.csv', methods=['GET'])
+@jwt_required
+def au_export_route():
+    u, err = _au_guard()
+    if err:
+        return err
+    rows = _au_query(u.company_id).order_by(CompanyAuditEvent.id.asc()).limit(100000).all()
+    buf = _au_io.StringIO()
+    w = _au_csv.writer(buf)
+    w.writerow(['id', 'time_utc', 'person', 'email', 'source', 'area', 'action', 'item', 'method', 'route', 'status', 'ip', 'device', 'hash', 'previous_hash'])
+    safe = lambda v: ("'" + v) if isinstance(v, str) and v[:1] in ('=', '+', '-', '@', '\t', '\r') else v   # no spreadsheet formulas
+    for e in rows:
+        w.writerow([e.id, e.created_at.isoformat(), safe(e.actor_name), safe(e.actor_email), e.source, safe(e.area), safe(e.action), safe(e.item),
+                    e.method, e.path, e.status, e.ip, safe(e.user_agent), e.hash, e.prev_hash])
+    resp = app.response_class(buf.getvalue(), mimetype='text/csv')
+    resp.headers['Content-Disposition'] = f'attachment; filename="audit-trail-{datetime.utcnow():%Y%m%d}.csv"'
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
+
+
+@app.route('/api/enterprise/audit/verify', methods=['GET'])
+@jwt_required
+def au_verify_route():
+    u, err = _au_guard()
+    if err:
+        return err
+    prev, n, bad = None, 0, None
+    for e in CompanyAuditEvent.query.filter_by(company_id=u.company_id).order_by(CompanyAuditEvent.id.asc()).yield_per(2000):
+        r = {k: getattr(e, k) for k in ('company_id', 'user_id', 'source', 'area', 'action', 'item', 'method', 'path', 'status', 'ip', 'created_at')}
+        if e.prev_hash != prev or _au_digest(prev, r) != e.hash:
+            bad = e.id
+            break
+        prev, n = e.hash, n + 1
+    return jsonify({'success': True, 'ok': bad is None, 'checked': n, 'first_bad_id': bad,
+                    'message': f'All {n} entries are intact.' if bad is None else f'The chain breaks at entry {bad}: it was changed or removed outside the app.'}), 200
+
+
+# ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════
+# CUSTOM COMPANY ROLES (2026-12-26, enterprise readiness)
+# - A company role = a base access level (worker / supervisor / manager: sets user.role, which the existing staff
+#   checks read) + a level per area (none / view / edit / full). Areas map from API path prefixes (CR_AREAS).
+# - Enforced centrally in before_request on EVERY /api call: the bearer token is decoded exactly like jwt_required
+#   (HS256, JWT_SECRET_KEY); if the user has a company role and the area level is too low, the call stops with 403
+#   before the route runs. GET = view, POST/PUT/PATCH = edit, DELETE and approve/sign/close-type actions = full;
+#   calculators and searches sent as POST count as view. Roles only ever take access away from the base level.
+# - People without a company role, company administrators and the platform team are not affected.
+# - IdP groups: a role can list Entra ID / Okta group names or ids; SSO sign-in assigns the matching role.
+# - Company admin routes: /api/enterprise/roles[/<id>[/members]], /api/enterprise/roles/areas, /api/enterprise/people;
+#   anyone: /api/enterprise/my-permissions (the app hides areas with 'none').
+# Tables: sql/2026-12-26_company_roles.sql.
+import time as _cr_time
+import jwt as _cr_jwt
+
+CR_LEVELS = {'none': 0, 'view': 1, 'edit': 2, 'full': 3}
+CR_AREAS = [
+    ('incidents', 'Incidents, investigations and CAPA', ('incidents', 'injury-cases', 'safety-observations', 'lessons-learned', 'escalation', 'capa', 'sif')),
+    ('risk', 'Risk assessments', ('risk-assessments', 'hse')),
+    ('documents', 'Documents and document control', ('dm-documents', 'documents', 'doc-control', 'submissions', 'signing-assets', 'clients', 'forms')),
+    ('permits', 'Permits and pre-task checks', ('work-permits', 'ready-check')),
+    ('inspections', 'Inspections and equipment', ('inspections', 'equipment')),
+    ('environmental', 'Environmental and ESG', ('environmental', 'env', 'esg', 'satellite', 'flood')),
+    ('lifting', 'Lifting operations', ('lifting',)),
+    ('construction', 'Construction', ('construction', 'cn')),
+    ('oil_gas', 'Oil and gas', ('og',)),
+    ('mining', 'Mining', ('mining',)),
+    ('chemical', 'Chemicals, SDS and laboratory', ('chem', 'chemical', 'sds', 'lab')),
+    ('manufacturing', 'Manufacturing and warehouse', ('mfg', 'wh')),
+    ('maritime', 'Maritime', ('maritime',)),
+    ('people', 'People, training and site access', ('competence', 'training', 'contractors', 'site-signin', 'muster', 'first-aid', 'toolbox-talks')),
+    ('camera', 'Cameras and site check', ('camera', 'safety-vision', 'thermal', 'video')),
+    ('analytics', 'Analytics and reports', ('analytics', 'powerbi', 'performance')),
+    ('ai_tools', 'AI document generator and assistant', ('ai',)),
+]
+CR_PREFIX = {p: k for k, _l, ps in CR_AREAS for p in ps}
+CR_AREA_KEYS = [k for k, _l, _p in CR_AREAS]
+CR_BASE_ROLE = {'worker': 'Employee', 'supervisor': 'Supervisor', 'manager': 'Safety Manager'}
+CR_APPROVE_WORDS = {'approve', 'reject', 'sign', 'stamp', 'close', 'decide', 'verify', 'publish', 'revoke', 'archive', 'cancel', 'stop-now'}
+CR_READ_POSTS = {'calc', 'quick', 'weight', 'search', 'preview', 'crane-finder', 'pick-schedule', 'offcentre', 'spreader', 'tailing',
+                 'query', 'filter', 'forecast', 'parse', 'from-pdf', 'validate', 'estimate', 'lookup'}
+CR_TEMPLATES = {
+    'auditor': {'name': 'Read-only auditor', 'base': 'worker', 'description': 'Sees everything, changes nothing.',
+                'permissions': {k: 'view' for k in CR_AREA_KEYS}},
+    'contractor_supervisor': {'name': 'Contractor supervisor', 'base': 'supervisor', 'description': 'Runs permits and inspections for their crew; no incidents or company documents.',
+                              'permissions': {**{k: 'none' for k in CR_AREA_KEYS}, 'permits': 'edit', 'inspections': 'edit', 'people': 'view', 'lifting': 'view', 'risk': 'view'}},
+    'site_worker': {'name': 'Site worker', 'base': 'worker', 'description': 'Reports incidents, does checks, reads documents.',
+                    'permissions': {**{k: 'none' for k in CR_AREA_KEYS}, 'incidents': 'edit', 'permits': 'view', 'inspections': 'edit', 'documents': 'view', 'people': 'view', 'risk': 'view'}},
+}
+
+
+class CompanyRole(db.Model):
+    __tablename__ = 'company_roles'
+    __table_args__ = (db.UniqueConstraint('company_id', 'name', name='uq_company_roles_name'), {'extend_existing': True})
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    name = db.Column(db.String(80), nullable=False)
+    description = db.Column(db.String(300))
+    base = db.Column(db.String(12), nullable=False, default='worker')
+    permissions = db.Column(db.Text, nullable=False, default='{}')
+    idp_groups = db.Column(db.Text)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class UserCompanyRole(db.Model):
+    __tablename__ = 'user_company_roles'
+    __table_args__ = {'extend_existing': True}
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    role_id = db.Column(db.Integer, db.ForeignKey('company_roles.id', ondelete='CASCADE'), nullable=False, index=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False)
+    source = db.Column(db.String(10), nullable=False, default='manual')
+    assigned_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    assigned_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+_CR_CACHE = {}          # user_id -> (expires, info)
+CR_CACHE_S = 15
+
+
+def _cr_forget(user_ids=None):
+    if user_ids is None:
+        _CR_CACHE.clear()
+    else:
+        for i in user_ids:
+            _CR_CACHE.pop(i, None)
+
+
+def _cr_perms_clean(p):
+    p = p if isinstance(p, dict) else {}
+    return {k: (p.get(k) if p.get(k) in CR_LEVELS else 'edit') for k in CR_AREA_KEYS}
+
+
+def _cr_info(uid):
+    """-> None (no company role / not affected) or {'role': name, 'perms': {...}}; cached a few seconds."""
+    now = _cr_time.time()
+    hit = _CR_CACHE.get(uid)
+    if hit and hit[0] > now:
+        return hit[1]
+    info = None
+    row = db.session.query(UserCompanyRole, CompanyRole, User.user_type, User.company_id).join(
+        CompanyRole, CompanyRole.id == UserCompanyRole.role_id).join(User, User.id == UserCompanyRole.user_id).filter(
+        UserCompanyRole.user_id == uid).first()
+    if row is not None:
+        ucr, role, utype, ucid = row
+        if utype != 'admin' and ucid == role.company_id:
+            info = {'role': role.name, 'role_id': role.id, 'perms': _cr_perms_clean(json.loads(role.permissions or '{}'))}
+    if len(_CR_CACHE) > 20000:
+        _CR_CACHE.clear()
+    _CR_CACHE[uid] = (now + CR_CACHE_S, info)
+    return info
+
+
+def _cr_area_for(path):
+    parts = [p for p in path.split('/') if p]
+    if len(parts) < 2 or parts[0] != 'api':
+        return None, parts
+    return CR_PREFIX.get(parts[1]), parts
+
+
+def _cr_needed(method, parts):
+    last = parts[-1].lower() if parts else ''
+    if method in ('GET', 'HEAD'):
+        return 'view'
+    if method == 'DELETE':
+        return 'full'
+    if last in CR_APPROVE_WORDS or (len(parts) >= 2 and parts[-2].lower() in CR_APPROVE_WORDS):
+        return 'full'
+    if last in CR_READ_POSTS or any(p in CR_READ_POSTS for p in parts[2:]):
+        return 'view'
+    return 'edit'
+
+
+def _cr_uid_from_token():
+    h = request.headers.get('Authorization') or ''
+    if not h.startswith('Bearer '):
+        return None
+    try:
+        d = _cr_jwt.decode(h[7:].strip(), app.config.get('JWT_SECRET_KEY') or app.config.get('SECRET_KEY'), algorithms=['HS256'])
+        return int(d.get('user_id') or d.get('sub'))
+    except Exception:
+        return None          # invalid tokens are refused by the route's own sign-in check
+
+
+@app.before_request
+def _cr_before_request():
+    if request.method == 'OPTIONS':
+        return None
+    area, parts = _cr_area_for(request.path or '')
+    if area is None:
+        return None
+    uid = _cr_uid_from_token()
+    if uid is None:
+        return None
+    try:
+        info = _cr_info(uid)
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'Role check failed: {e}')
+        return None
+    if info is None:
+        return None
+    need = _cr_needed(request.method, parts)
+    have = info['perms'].get(area, 'edit')
+    if CR_LEVELS[have] >= CR_LEVELS[need]:
+        return None
+    label = dict((k, l) for k, l, _p in CR_AREAS)[area]
+    words = {'view': 'see', 'edit': 'add or change', 'full': 'delete or approve'}[need]
+    try:
+        u = db.session.get(User, uid)
+        rule = request.url_rule.rule if request.url_rule is not None else request.path
+        _au_write(u.company_id, u, action=f'Refused by role "{info["role"]}": {request.method} {label}', area=label[:60],
+                  source='web', method=request.method, path=rule, status=403)
+    except Exception:
+        pass
+    return jsonify({'success': False, 'code': 'ROLE_DENIED', 'area': area,
+                    'error': f'Your role ({info["role"]}) does not allow you to {words} {label.lower()}. Ask your administrator.'}), 403
+
+
+def _cr_admin():
+    u = request.user
+    if not (u and getattr(u, 'company_id', None) and u.user_type == 'admin' and not _sa_is_system(u)):
+        return None, (jsonify({'success': False, 'error': 'Only the company administrator can manage roles.'}), 403)
+    return u, None
+
+
+def _cr_dict(r, counts=None):
+    return {'id': r.id, 'name': r.name, 'description': r.description, 'base': r.base, 'permissions': _cr_perms_clean(json.loads(r.permissions or '{}')),
+            'idp_groups': [g for g in (r.idp_groups or '').split('\n') if g], 'members': (counts or {}).get(r.id, 0),
+            'updated_at': r.updated_at.isoformat() if r.updated_at else None}
+
+
+def _cr_clean_body(b):
+    name = _rc_text(b.get('name'), 80)
+    if not name:
+        raise ValueError('Give the role a name.')
+    base = b.get('base') if b.get('base') in CR_BASE_ROLE else 'worker'
+    perms = _cr_perms_clean(b.get('permissions'))
+    groups = [str(g).strip()[:120] for g in (b.get('idp_groups') or []) if str(g).strip()][:20]
+    return {'name': name, 'description': _rc_text(b.get('description'), 300) or None, 'base': base,
+            'permissions': json.dumps(perms), 'idp_groups': '\n'.join(groups) or None}
+
+
+def _cr_set_role(user, role, by=None, source='manual'):
+    cur = db.session.get(UserCompanyRole, user.id)
+    if role is None:
+        if cur is not None:
+            db.session.delete(cur)
+    else:
+        if cur is None:
+            cur = UserCompanyRole(user_id=user.id, role_id=role.id, company_id=role.company_id)
+            db.session.add(cur)
+        cur.role_id, cur.company_id, cur.source, cur.assigned_by, cur.assigned_at = role.id, role.company_id, source, by, datetime.utcnow()
+        if user.user_type != 'admin':
+            user.role = CR_BASE_ROLE.get(role.base, 'Employee')
+    try:
+        UserCache.clear(user.id)
+    except Exception:
+        pass
+    _cr_forget([user.id])
+
+
+@app.route('/api/enterprise/roles/areas', methods=['GET'])
+@jwt_required
+def cr_areas_route():
+    return jsonify({'success': True, 'areas': [{'key': k, 'label': l} for k, l, _p in CR_AREAS], 'levels': list(CR_LEVELS),
+                    'bases': [{'key': k, 'label': {'worker': 'Worker', 'supervisor': 'Supervisor', 'manager': 'Manager'}[k]} for k in CR_BASE_ROLE],
+                    'templates': [{'key': k, **v} for k, v in CR_TEMPLATES.items()]}), 200
+
+
+@app.route('/api/enterprise/roles', methods=['GET', 'POST'])
+@jwt_required
+def cr_roles_route():
+    u, err = _cr_admin()
+    if err:
+        return err
+    if request.method == 'GET':
+        from sqlalchemy import func as _f
+        counts = dict(db.session.query(UserCompanyRole.role_id, _f.count()).filter(UserCompanyRole.company_id == u.company_id).group_by(UserCompanyRole.role_id).all())
+        rows = CompanyRole.query.filter_by(company_id=u.company_id).order_by(CompanyRole.name).all()
+        return jsonify({'success': True, 'data': [_cr_dict(r, counts) for r in rows]}), 200
+    if not _es_enterprise(u):
+        return jsonify({'success': False, 'error': 'Custom roles are part of the Enterprise plan.'}), 402
+    b = request.get_json(silent=True) or {}
+    if b.get('template') in CR_TEMPLATES:
+        b = {**CR_TEMPLATES[b['template']], **{k: v for k, v in b.items() if k != 'template' and v}}
+    try:
+        c = _cr_clean_body(b)
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    if CompanyRole.query.filter_by(company_id=u.company_id, name=c['name']).first():
+        return jsonify({'success': False, 'error': 'A role with this name already exists.'}), 409
+    if CompanyRole.query.filter_by(company_id=u.company_id).count() >= 50:
+        return jsonify({'success': False, 'error': 'Up to 50 roles.'}), 400
+    r = CompanyRole(company_id=u.company_id, created_by=u.id, **c)
+    db.session.add(r)
+    db.session.commit()
+    log_admin_action(u.id, f'Role created: {r.name}', resource_type='role', resource_id=r.id)
+    return jsonify({'success': True, 'data': _cr_dict(r)}), 201
+
+
+@app.route('/api/enterprise/roles/<int:rid>', methods=['PUT', 'DELETE'])
+@jwt_required
+def cr_role_route(rid):
+    u, err = _cr_admin()
+    if err:
+        return err
+    r = CompanyRole.query.filter_by(id=rid, company_id=u.company_id).first()
+    if not r:
+        return jsonify({'success': False, 'error': 'Role not found.'}), 404
+    members = [x.user_id for x in UserCompanyRole.query.filter_by(role_id=r.id).all()]
+    if request.method == 'DELETE':
+        UserCompanyRole.query.filter_by(role_id=r.id).delete(synchronize_session=False)
+        db.session.delete(r)
+        db.session.commit()
+        _cr_forget(members)
+        log_admin_action(u.id, f'Role deleted: {r.name} ({len(members)} people moved back to their base access)', resource_type='role', resource_id=rid)
+        return jsonify({'success': True}), 200
+    try:
+        c = _cr_clean_body({**_cr_dict(r), **(request.get_json(silent=True) or {})})
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    other = CompanyRole.query.filter(CompanyRole.company_id == u.company_id, CompanyRole.name == c['name'], CompanyRole.id != r.id).first()
+    if other:
+        return jsonify({'success': False, 'error': 'A role with this name already exists.'}), 409
+    for k, v in c.items():
+        setattr(r, k, v)
+    r.updated_at = datetime.utcnow()
+    if 'base' in (request.get_json(silent=True) or {}):
+        for mu in User.query.filter(User.id.in_(members)).all() if members else []:
+            if mu.user_type != 'admin':
+                mu.role = CR_BASE_ROLE.get(r.base, 'Employee')
+    db.session.commit()
+    _cr_forget(members)
+    log_admin_action(u.id, f'Role changed: {r.name}', resource_type='role', resource_id=r.id)
+    return jsonify({'success': True, 'data': _cr_dict(r, {r.id: len(members)})}), 200
+
+
+@app.route('/api/enterprise/roles/<int:rid>/members', methods=['GET', 'POST'])
+@jwt_required
+def cr_members_route(rid):
+    u, err = _cr_admin()
+    if err:
+        return err
+    r = CompanyRole.query.filter_by(id=rid, company_id=u.company_id).first()
+    if not r:
+        return jsonify({'success': False, 'error': 'Role not found.'}), 404
+    if request.method == 'POST':
+        b = request.get_json(silent=True) or {}
+        add = [int(x) for x in (b.get('add') or []) if str(x).isdigit()][:500]
+        rem = [int(x) for x in (b.get('remove') or []) if str(x).isdigit()][:500]
+        n = 0
+        for mu in User.query.filter(User.id.in_(add), User.company_id == u.company_id).all() if add else []:
+            if mu.user_type == 'admin' or _sa_is_system(mu):
+                continue
+            _cr_set_role(mu, r, by=u.id)
+            n += 1
+        for mu in User.query.filter(User.id.in_(rem), User.company_id == u.company_id).all() if rem else []:
+            cur = db.session.get(UserCompanyRole, mu.id)
+            if cur is not None and cur.role_id == r.id:
+                _cr_set_role(mu, None)
+                n += 1
+        db.session.commit()
+        log_admin_action(u.id, f'Role "{r.name}": {len(add)} added, {len(rem)} removed', resource_type='role', resource_id=r.id)
+    rows = db.session.query(User.id, User.name, User.email, UserCompanyRole.source).join(UserCompanyRole, UserCompanyRole.user_id == User.id).filter(
+        UserCompanyRole.role_id == r.id).order_by(User.name).limit(2000).all()
+    return jsonify({'success': True, 'data': [{'id': x[0], 'name': x[1], 'email': x[2], 'source': x[3]} for x in rows]}), 200
+
+
+@app.route('/api/enterprise/people', methods=['GET'])
+@jwt_required
+def cr_people_route():
+    u, err = _cr_admin()
+    if err:
+        return err
+    q = request.args.get('q', '').strip().lower()[:80]
+    from sqlalchemy import func as _f, or_ as _or
+    base = db.session.query(User.id, User.name, User.email, User.user_type, User.role, User.is_active, CompanyRole.name).outerjoin(
+        UserCompanyRole, UserCompanyRole.user_id == User.id).outerjoin(CompanyRole, CompanyRole.id == UserCompanyRole.role_id).filter(
+        User.company_id == u.company_id, ~User.email.like('%@api.safetrack.invalid'))
+    if q:
+        base = base.filter(_or(_f.lower(User.name).like(f'%{q}%'), _f.lower(User.email).like(f'%{q}%')))
+    rows = base.order_by(User.name).limit(500).all()
+    return jsonify({'success': True, 'data': [{'id': r[0], 'name': r[1], 'email': r[2], 'admin': r[3] == 'admin', 'base_role': r[4], 'active': bool(r[5]),
+                                               'company_role': r[6]} for r in rows if not _sa_is_system(db.session.get(User, r[0]))]}), 200
+
+
+@app.route('/api/enterprise/my-permissions', methods=['GET'])
+@jwt_required
+def cr_my_perms_route():
+    u = request.user
+    info = _cr_info(u.id) if getattr(u, 'company_id', None) else None
+    return jsonify({'success': True, 'role': info['role'] if info else None,
+                    'permissions': info['perms'] if info else None,
+                    'prefixes': {k: list(ps) for k, _l, ps in CR_AREAS}}), 200
+
+
+# SSO sign-in: map identity-provider groups to a company role
+_cr_orig_es_user_for = _es_user_for
+
+
+def _es_user_for(cid, cfg, claims):   # noqa: F811
+    user = _cr_orig_es_user_for(cid, cfg, claims)
+    try:
+        attrs = claims.get('attributes') or {}
+        groups = set()
+        for k in ('groups', 'http://schemas.microsoft.com/ws/2008/06/identity/claims/groups', 'memberOf', 'Groups', 'roles',
+                  'http://schemas.microsoft.com/ws/2008/06/identity/claims/role'):
+            v = attrs.get(k)
+            if isinstance(v, str):
+                v = [v]
+            for g in v or []:
+                groups.add(str(g).strip().lower())
+        if groups and user.user_type != 'admin':
+            for r in CompanyRole.query.filter(CompanyRole.company_id == cid, CompanyRole.idp_groups.isnot(None)).order_by(CompanyRole.id).all():
+                if {g.strip().lower() for g in r.idp_groups.split('\n') if g.strip()} & groups:
+                    cur = db.session.get(UserCompanyRole, user.id)
+                    if cur is None or cur.role_id != r.id:
+                        _cr_set_role(user, r, source='sso')
+                    break
+    except Exception as e:
+        logger.error(f'SSO group to role mapping failed: {e}')
+    return user
+
+
+# ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════
+# ONE COMPANY STRUCTURE: REGIONS, SITES, AREAS (2026-12-26, enterprise readiness)
+# - org_units: a tree per company (region > site > area, or department) with a code, address, map point and
+#   aliases. Modules keep their own free-text site / location field; records are matched to a unit by its name,
+#   code or an alias (case, spaces and punctuation ignored), so nothing has to be re-entered.
+# - GET /api/enterprise/org-units (any company member: feeds the site pickers), POST/PUT/DELETE (company admin),
+#   /api/enterprise/org-units/suggest (site names already typed in the modules, not matched yet),
+#   /api/enterprise/org-rollup (open incidents, active permits, open inspections, open lift plans per unit, rolled up
+#   to regions), /api/enterprise/org-units/<id>/people (home site of people).
+# Tables: sql/2026-12-26_org_units.sql.
+import re as _ou_re
+from sqlalchemy import text as _ou_text
+
+OU_KINDS = ('region', 'site', 'area', 'department')
+# (key, label, table, text column, SQL condition for "open")
+OU_SOURCES = [
+    ('incidents', 'Open incidents', 'incidents', 'location', "LOWER(COALESCE(status, '')) NOT IN ('closed', 'resolved', 'cancelled')"),
+    ('permits', 'Active permits', 'work_permits', 'location', "LOWER(COALESCE(status, '')) NOT IN ('closed', 'cancelled', 'expired', 'rejected', 'draft')"),
+    ('inspections', 'Open inspections', 'inspections', 'site', "LOWER(COALESCE(status, '')) <> 'completed'"),
+    ('lifts', 'Open lift plans', 'lift_plans', 'site', "LOWER(COALESCE(status, '')) NOT IN ('completed', 'cancelled', 'stopped')"),
+]
+
+
+class OrgUnit(db.Model):
+    __tablename__ = 'org_units'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    parent_id = db.Column(db.Integer, db.ForeignKey('org_units.id', ondelete='RESTRICT'))
+    kind = db.Column(db.String(12), nullable=False, default='site')
+    name = db.Column(db.String(120), nullable=False)
+    code = db.Column(db.String(30))
+    aliases = db.Column(db.Text)
+    address = db.Column(db.String(300))
+    lat = db.Column(db.Float)
+    lon = db.Column(db.Float)
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class UserOrgUnit(db.Model):
+    __tablename__ = 'user_org_units'
+    __table_args__ = {'extend_existing': True}
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    unit_id = db.Column(db.Integer, db.ForeignKey('org_units.id', ondelete='CASCADE'), primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False)
+
+
+def _ou_norm(s):
+    return _ou_re.sub(r'[^a-z0-9]+', ' ', str(s or '').lower()).strip()
+
+
+def _ou_keys(u):
+    keys = {_ou_norm(u.name)}
+    if u.code:
+        keys.add(_ou_norm(u.code))
+    for a in (u.aliases or '').split('\n'):
+        if a.strip():
+            keys.add(_ou_norm(a))
+    keys.discard('')
+    return keys
+
+
+def _ou_dict(u, people=None):
+    return {'id': u.id, 'parent_id': u.parent_id, 'kind': u.kind, 'name': u.name, 'code': u.code,
+            'aliases': [a for a in (u.aliases or '').split('\n') if a.strip()], 'address': u.address, 'lat': u.lat, 'lon': u.lon,
+            'active': bool(u.active), 'people': (people or {}).get(u.id, 0)}
+
+
+def _ou_member():
+    u = request.user
+    if not (u and getattr(u, 'company_id', None)):
+        return None, (jsonify({'success': False, 'error': 'Company accounts only.'}), 403)
+    return u, None
+
+
+def _ou_admin():
+    u = request.user
+    if not (u and getattr(u, 'company_id', None) and u.user_type == 'admin' and not _sa_is_system(u)):
+        return None, (jsonify({'success': False, 'error': 'Only the company administrator can change the company structure.'}), 403)
+    return u, None
+
+
+def _ou_clean(b, cid, unit=None):
+    name = _rc_text(b.get('name'), 120)
+    if not name:
+        raise ValueError('Give it a name.')
+    kind = b.get('kind') if b.get('kind') in OU_KINDS else 'site'
+    parent = b.get('parent_id')
+    pid = None
+    if parent not in (None, '', 0):
+        try:
+            pid = int(parent)
+        except (TypeError, ValueError):
+            raise ValueError('Unknown parent.')
+        p = OrgUnit.query.filter_by(id=pid, company_id=cid).first()
+        if not p:
+            raise ValueError('Unknown parent.')
+        if unit is not None:               # no loops
+            seen, cur = set(), p
+            while cur is not None:
+                if cur.id == unit.id:
+                    raise ValueError('A unit cannot sit under itself.')
+                if cur.id in seen:
+                    break
+                seen.add(cur.id)
+                cur = db.session.get(OrgUnit, cur.parent_id) if cur.parent_id else None
+    def num(k, lo, hi):
+        v = b.get(k)
+        if v in (None, ''):
+            return None
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            raise ValueError(f'{k} must be a number.')
+        if not lo <= v <= hi:
+            raise ValueError(f'{k} out of range.')
+        return v
+    aliases = [str(a).strip()[:120] for a in (b.get('aliases') or []) if str(a).strip()][:30]
+    return {'name': name, 'kind': kind, 'parent_id': pid, 'code': _rc_text(b.get('code'), 30) or None, 'aliases': '\n'.join(aliases) or None,
+            'address': _rc_text(b.get('address'), 300) or None, 'lat': num('lat', -90, 90), 'lon': num('lon', -180, 180),
+            'active': bool(b.get('active', True))}
+
+
+def _ou_clash(cid, data, unit_id=None):
+    """Another unit already answers to one of these names?"""
+    tmp = OrgUnit(name=data['name'], code=data['code'], aliases=data['aliases'])
+    mine = _ou_keys(tmp)
+    for o in OrgUnit.query.filter(OrgUnit.company_id == cid, OrgUnit.id != (unit_id or -1)).all():
+        hit = mine & _ou_keys(o)
+        if hit:
+            return f'"{sorted(hit)[0]}" is already used by {o.name}.'
+    return None
+
+
+@app.route('/api/enterprise/org-units', methods=['GET', 'POST'])
+@jwt_required
+def ou_list_route():
+    if request.method == 'GET':
+        u, err = _ou_member()
+        if err:
+            return err
+        from sqlalchemy import func as _f
+        people = dict(db.session.query(UserOrgUnit.unit_id, _f.count()).filter(UserOrgUnit.company_id == u.company_id).group_by(UserOrgUnit.unit_id).all())
+        rows = OrgUnit.query.filter_by(company_id=u.company_id).order_by(OrgUnit.kind, OrgUnit.name).all()
+        return jsonify({'success': True, 'data': [_ou_dict(x, people) for x in rows], 'kinds': list(OU_KINDS),
+                        'can_edit': u.user_type == 'admin'}), 200
+    u, err = _ou_admin()
+    if err:
+        return err
+    b = request.get_json(silent=True) or {}
+    try:
+        data = _ou_clean(b, u.company_id)
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    clash = _ou_clash(u.company_id, data)
+    if clash:
+        return jsonify({'success': False, 'error': clash}), 409
+    if OrgUnit.query.filter_by(company_id=u.company_id).count() >= 2000:
+        return jsonify({'success': False, 'error': 'Up to 2000 units.'}), 400
+    x = OrgUnit(company_id=u.company_id, **data)
+    db.session.add(x)
+    db.session.commit()
+    log_admin_action(u.id, f'Company structure: added {x.kind} "{x.name}"', resource_type='org_unit', resource_id=x.id)
+    return jsonify({'success': True, 'data': _ou_dict(x)}), 201
+
+
+@app.route('/api/enterprise/org-units/<int:oid>', methods=['PUT', 'DELETE'])
+@jwt_required
+def ou_route(oid):
+    u, err = _ou_admin()
+    if err:
+        return err
+    x = OrgUnit.query.filter_by(id=oid, company_id=u.company_id).first()
+    if not x:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    if request.method == 'DELETE':
+        if OrgUnit.query.filter_by(parent_id=x.id).count():
+            return jsonify({'success': False, 'error': 'Move or delete the units under it first.'}), 400
+        UserOrgUnit.query.filter_by(unit_id=x.id).delete(synchronize_session=False)
+        db.session.delete(x)
+        db.session.commit()
+        log_admin_action(u.id, f'Company structure: removed {x.kind} "{x.name}"', resource_type='org_unit', resource_id=oid)
+        return jsonify({'success': True}), 200
+    try:
+        data = _ou_clean({**_ou_dict(x), **(request.get_json(silent=True) or {})}, u.company_id, unit=x)
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    clash = _ou_clash(u.company_id, data, x.id)
+    if clash:
+        return jsonify({'success': False, 'error': clash}), 409
+    for k, v in data.items():
+        setattr(x, k, v)
+    x.updated_at = datetime.utcnow()
+    db.session.commit()
+    log_admin_action(u.id, f'Company structure: changed {x.kind} "{x.name}"', resource_type='org_unit', resource_id=x.id)
+    return jsonify({'success': True, 'data': _ou_dict(x)}), 200
+
+
+def _ou_counts(cid):
+    """-> {source_key: {normalised name: open count}} straight from the module tables (missing tables are skipped)."""
+    out = {}
+    for key, _label, table, col, cond in OU_SOURCES:
+        try:
+            rows = db.session.execute(_ou_text(
+                f'SELECT {col} AS n, COUNT(*) AS c FROM {table} WHERE company_id = :c AND {col} IS NOT NULL AND {cond} GROUP BY {col}'), {'c': cid}).all()
+        except Exception:
+            db.session.rollback()
+            rows = []
+        agg = {}
+        for n, c in rows:
+            k = _ou_norm(n)
+            if k:
+                agg[k] = agg.get(k, 0) + int(c or 0)
+        out[key] = agg
+    return out
+
+
+@app.route('/api/enterprise/org-units/suggest', methods=['GET'])
+@jwt_required
+def ou_suggest_route():
+    u, err = _ou_admin()
+    if err:
+        return err
+    units = OrgUnit.query.filter_by(company_id=u.company_id).all()
+    known = set().union(*[_ou_keys(x) for x in units]) if units else set()
+    names = {}
+    for key, _label, table, col, _cond in OU_SOURCES:
+        try:
+            rows = db.session.execute(_ou_text(f'SELECT {col}, COUNT(*) FROM {table} WHERE company_id = :c AND {col} IS NOT NULL GROUP BY {col}'), {'c': u.company_id}).all()
+        except Exception:
+            db.session.rollback()
+            rows = []
+        for n, c in rows:
+            k = _ou_norm(n)
+            if k and k not in known:
+                e = names.setdefault(k, {'name': str(n).strip()[:120], 'records': 0, 'in': set()})
+                e['records'] += int(c or 0)
+                e['in'].add(key)
+    out = sorted(({'name': v['name'], 'records': v['records'], 'modules': sorted(v['in'])} for v in names.values()), key=lambda x: -x['records'])
+    return jsonify({'success': True, 'data': out[:200]}), 200
+
+
+@app.route('/api/enterprise/org-rollup', methods=['GET'])
+@jwt_required
+def ou_rollup_route():
+    u, err = _ou_admin()
+    if err:
+        return err
+    units = OrgUnit.query.filter_by(company_id=u.company_id).all()
+    counts = _ou_counts(u.company_id)
+    own = {x.id: {k: sum(c.get(n, 0) for n in _ou_keys(x)) for k, c in counts.items()} for x in units}
+    kids = {}
+    for x in units:
+        kids.setdefault(x.parent_id, []).append(x.id)
+    total = {}
+
+    def roll(i, depth=0):
+        if i in total or depth > 50:
+            return total.get(i, {k: 0 for k in counts})
+        t = dict(own[i])
+        for c in kids.get(i, []):
+            for k, v in roll(c, depth + 1).items():
+                t[k] = t.get(k, 0) + v
+        total[i] = t
+        return t
+    for x in units:
+        roll(x.id)
+    matched = set().union(*[_ou_keys(x) for x in units]) if units else set()
+    unmatched = {k: sum(v for n, v in c.items() if n not in matched) for k, c in counts.items()}
+    return jsonify({'success': True, 'sources': [{'key': k, 'label': l} for k, l, *_r in OU_SOURCES],
+                    'data': [{**_ou_dict(x), 'own': own[x.id], 'total': total[x.id]} for x in units],
+                    'not_matched': unmatched,
+                    'note': 'Counted from each module by the site / location typed on the record, matched to a unit by its name, code or aliases.'}), 200
+
+
+@app.route('/api/enterprise/org-units/<int:oid>/people', methods=['GET', 'POST'])
+@jwt_required
+def ou_people_route(oid):
+    u, err = _ou_admin()
+    if err:
+        return err
+    x = OrgUnit.query.filter_by(id=oid, company_id=u.company_id).first()
+    if not x:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    if request.method == 'POST':
+        b = request.get_json(silent=True) or {}
+        add = [int(i) for i in (b.get('add') or []) if str(i).isdigit()][:500]
+        rem = [int(i) for i in (b.get('remove') or []) if str(i).isdigit()][:500]
+        for p in User.query.filter(User.id.in_(add), User.company_id == u.company_id).all() if add else []:
+            if not db.session.get(UserOrgUnit, (p.id, x.id)):
+                db.session.add(UserOrgUnit(user_id=p.id, unit_id=x.id, company_id=u.company_id))
+        if rem:
+            UserOrgUnit.query.filter(UserOrgUnit.unit_id == x.id, UserOrgUnit.user_id.in_(rem)).delete(synchronize_session=False)
+        db.session.commit()
+        log_admin_action(u.id, f'Company structure: people of "{x.name}" changed ({len(add)} added, {len(rem)} removed)', resource_type='org_unit', resource_id=x.id)
+    rows = db.session.query(User.id, User.name, User.email).join(UserOrgUnit, UserOrgUnit.user_id == User.id).filter(UserOrgUnit.unit_id == x.id).order_by(User.name).all()
+    return jsonify({'success': True, 'data': [{'id': r[0], 'name': r[1], 'email': r[2]} for r in rows]}), 200
+
+
+# ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════
+# BULK IMPORT FOR COMPANY ADMINS (2026-12-26, enterprise readiness)
+# - People, sites (company structure), equipment register and contractor firms from a spreadsheet (CSV or Excel).
+# - POST /api/enterprise/import/<kind>/preview  (file or JSON rows): every row checked, nothing saved.
+#   POST /api/enterprise/import/<kind>/commit   (same input + options): saves the good rows only, says why others
+#   were skipped. GET /api/enterprise/import/<kind>/template.csv. Up to 2000 rows, 5 MB. Company administrators only.
+# - Column names are matched loosely ("E-mail", "Email address", "email" all work). People get a random password
+#   (they use company SSO or "Forgot password"), or a welcome e-mail with a first password when chosen. Existing
+#   e-mails are never changed or moved between companies. Each commit is one audit-trail entry.
+import csv as _im_csv
+import io as _im_io
+
+IM_MAX_ROWS = 2000
+IM_MAX_BYTES = 5 * 1024 * 1024
+IM_KINDS = {
+    'people': {'label': 'People', 'required': ['name', 'email'],
+               'columns': ['name', 'email', 'position', 'department', 'employee_id', 'phone', 'site', 'company_role'],
+               'aliases': {'full name': 'name', 'employee name': 'name', 'e-mail': 'email', 'email address': 'email', 'work email': 'email',
+                           'job title': 'position', 'title': 'position', 'role': 'position', 'dept': 'department', 'staff id': 'employee_id',
+                           'employee number': 'employee_id', 'employee id': 'employee_id', 'mobile': 'phone', 'phone number': 'phone',
+                           'home site': 'site', 'location': 'site', 'access role': 'company_role'}},
+    'sites': {'label': 'Sites and structure', 'required': ['name'],
+              'columns': ['name', 'kind', 'parent', 'code', 'aliases', 'address', 'lat', 'lon'],
+              'aliases': {'site': 'name', 'site name': 'name', 'type': 'kind', 'under': 'parent', 'region': 'parent', 'parent name': 'parent',
+                          'site code': 'code', 'other names': 'aliases', 'latitude': 'lat', 'longitude': 'lon', 'lng': 'lon'}},
+    'equipment': {'label': 'Equipment register', 'required': ['name'],
+                  'columns': ['name', 'category', 'make', 'model', 'serial_no', 'location', 'ownership', 'supplier', 'inspect_every_days', 'cert_name', 'cert_due'],
+                  'aliases': {'equipment': 'name', 'description': 'name', 'type': 'category', 'manufacturer': 'make', 'serial': 'serial_no',
+                              'serial number': 'serial_no', 'site': 'location', 'inspection interval days': 'inspect_every_days',
+                              'certificate': 'cert_name', 'certificate due': 'cert_due', 'cert expiry': 'cert_due'}},
+    'contractors': {'label': 'Contractor firms', 'required': ['name'],
+                    'columns': ['name', 'trade', 'contact_name', 'contact_email', 'contact_phone', 'notes'],
+                    'aliases': {'company': 'name', 'firm': 'name', 'contractor': 'name', 'service': 'trade', 'contact': 'contact_name',
+                                'contact person': 'contact_name', 'email': 'contact_email', 'phone': 'contact_phone'}},
+}
+
+
+def _im_header(h, kind):
+    spec = IM_KINDS[kind]
+    n = _ou_norm(h)                                   # 'E-mail' -> 'e mail', 'Serial_No' -> 'serial no'
+    for c in spec['columns']:
+        if n == _ou_norm(c):
+            return c
+    for a, c in spec['aliases'].items():
+        if n == _ou_norm(a):
+            return c
+    return None
+
+
+def _im_rows():
+    """Rows from an uploaded CSV / XLSX (multipart 'file') or JSON {'rows': [...]} -> list of dicts (raw headers)."""
+    up = request.files.get('file')
+    if up is not None and up.filename:
+        raw = up.read(IM_MAX_BYTES + 1)
+        if len(raw) > IM_MAX_BYTES:
+            raise ValueError('The file is larger than 5 MB.')
+        name = up.filename.lower()
+        if name.endswith(('.xlsx', '.xlsm')) or raw[:4] == b'PK\x03\x04':
+            import openpyxl
+            try:
+                wb = openpyxl.load_workbook(_im_io.BytesIO(raw), read_only=True, data_only=True)
+            except Exception:
+                raise ValueError('The Excel file could not be read.')
+            ws = wb.worksheets[0]
+            it = ws.iter_rows(values_only=True)
+            head = next(it, None) or []
+            out = []
+            for r in it:
+                if r is None or all(v in (None, '') for v in r):
+                    continue
+                out.append({str(head[i] if i < len(head) and head[i] is not None else f'col{i}'): ('' if v is None else (v.isoformat()[:10] if hasattr(v, 'isoformat') else str(v)))
+                            for i, v in enumerate(r)})
+                if len(out) > IM_MAX_ROWS:
+                    break
+            return out
+        text = raw.decode('utf-8-sig', errors='replace')
+        try:
+            dialect = _im_csv.Sniffer().sniff(text[:4000], delimiters=',;\t')
+        except _im_csv.Error:
+            dialect = _im_csv.excel
+        return [r for r in _im_csv.DictReader(_im_io.StringIO(text), dialect=dialect)][:IM_MAX_ROWS + 1]
+    b = request.get_json(silent=True) or {}
+    rows = b.get('rows')
+    if not isinstance(rows, list):
+        raise ValueError('Upload a CSV or Excel file.')
+    return [r for r in rows if isinstance(r, dict)][:IM_MAX_ROWS + 1]
+
+
+def _im_map(rows, kind):
+    if not rows:
+        return [], [], []
+    heads = list(rows[0].keys())
+    mapping = {h: _im_header(h, kind) for h in heads}
+    used = [m for m in mapping.values() if m]
+    missing = [c for c in IM_KINDS[kind]['required'] if c not in used]
+    ignored = [h for h, m in mapping.items() if not m]
+    out = []
+    for r in rows:
+        d = {}
+        for h, v in r.items():
+            m = mapping.get(h)
+            if m and m not in d:
+                d[m] = str(v if v is not None else '').strip()
+        out.append(d)
+    return out, missing, ignored
+
+
+def _im_check(kind, rows, cid, commit=False, user=None, opts=None):
+    """Validate (and on commit, save) -> list of {row, status ok|error|skipped, messages, data}."""
+    from sqlalchemy import func as _f
+    opts = opts or {}
+    res = []
+    seen = set()
+    company = db.session.get(Company, cid)
+    if kind == 'people':
+        roles = {r.name.lower(): r for r in CompanyRole.query.filter_by(company_id=cid).all()}
+        units = OrgUnit.query.filter_by(company_id=cid).all()
+        unit_by = {}
+        for x in units:
+            for k in _ou_keys(x):
+                unit_by[k] = x
+    if kind == 'sites':
+        existing = OrgUnit.query.filter_by(company_id=cid).all()
+        unit_by = {}
+        for x in existing:
+            for k in _ou_keys(x):
+                unit_by[k] = x
+    for i, d in enumerate(rows, start=2):
+        msgs, ok = [], True
+        try:
+            if kind == 'people':
+                email = d.get('email', '').lower()
+                if not _es.EMAIL_RE.match(email):
+                    raise ValueError('Not a valid e-mail address.')
+                if email in seen:
+                    raise ValueError('This e-mail appears twice in the file.')
+                seen.add(email)
+                if not d.get('name'):
+                    raise ValueError('Name is missing.')
+                ex = User.query.filter(_f.lower(User.email) == email).first()
+                if ex is not None:
+                    raise ValueError('Already has an account' + (' in your company.' if ex.company_id == cid else ' (not in your company).'))
+                if d.get('employee_id') and User.query.filter_by(employee_id=d['employee_id'][:50]).first():
+                    raise ValueError(f"Employee ID {d['employee_id']} is already used.")
+                role = roles.get(d.get('company_role', '').lower()) if d.get('company_role') else None
+                if d.get('company_role') and role is None:
+                    msgs.append(f"No role called \"{d['company_role']}\": the person gets normal access.")
+                unit = unit_by.get(_ou_norm(d.get('site'))) if d.get('site') else None
+                if d.get('site') and unit is None:
+                    msgs.append(f"No site called \"{d['site']}\" in your structure: home site left empty.")
+                if commit:
+                    u = _es_make_employee(company, {'email': email, 'name': d['name'][:120], 'department': d.get('department')}, None)
+                    if d.get('position'):
+                        u.role = _safe_user_role(d['position'], 'Employee') or 'Employee'
+                    if d.get('employee_id'):
+                        u.employee_id = d['employee_id'][:50]
+                    if d.get('phone'):
+                        u.phone = d['phone'][:20]
+                    if role is not None:
+                        _cr_set_role(u, role, by=user.id if user else None)
+                        if d.get('position'):
+                            u.role = _safe_user_role(d['position'], u.role) or u.role
+                    if unit is not None:
+                        db.session.add(UserOrgUnit(user_id=u.id, unit_id=unit.id, company_id=cid))
+                    if opts.get('send_welcome'):
+                        pw = _sa.strong_random_password()
+                        u.password_hash = generate_password_hash(pw)
+                        try:
+                            send_employee_welcome_email(email=u.email, name=u.name, employee_id=u.employee_id, password=pw,
+                                                        company_name=company.name, plan=company.plan or 'enterprise')
+                        except Exception:
+                            msgs.append('Account made, but the welcome e-mail could not be sent.')
+            elif kind == 'sites':
+                name = d.get('name', '')
+                key = _ou_norm(name)
+                if not key:
+                    raise ValueError('Name is missing.')
+                if key in unit_by or key in seen:
+                    raise ValueError('A unit with this name (or alias) already exists.')
+                b = {'name': name, 'kind': (d.get('kind') or 'site').lower(), 'code': d.get('code'), 'address': d.get('address'),
+                     'aliases': [a.strip() for a in _ou_re.split(r'[;,|\n]', d.get('aliases') or '') if a.strip()],
+                     'lat': d.get('lat') or None, 'lon': d.get('lon') or None}
+                if b['kind'] not in OU_KINDS:
+                    msgs.append(f"Type \"{d.get('kind')}\" not known: saved as a site.")
+                    b['kind'] = 'site'
+                parent = None
+                if d.get('parent'):
+                    parent = unit_by.get(_ou_norm(d['parent']))
+                    if parent is None:
+                        raise ValueError(f"Parent \"{d['parent']}\" not found (put parents above their sites in the file).")
+                    b['parent_id'] = parent.id if parent.id else None
+                data = _ou_clean(b, cid) if parent is None or parent.id else {**_ou_clean({**b, 'parent_id': None}, cid)}
+                clash = _ou_clash(cid, data)
+                if clash and commit:
+                    raise ValueError(clash)
+                seen.add(key)
+                if commit:
+                    x = OrgUnit(company_id=cid, **data)
+                    db.session.add(x)
+                    db.session.flush()
+                    for k in _ou_keys(x):
+                        unit_by[k] = x
+                else:
+                    stub = OrgUnit(company_id=cid, name=name, code=data['code'], aliases=data['aliases'])
+                    stub.id = 0                                     # lets later rows in the preview point at it
+                    for k in _ou_keys(stub):
+                        unit_by.setdefault(k, stub)
+            elif kind == 'equipment':
+                cat = (d.get('category') or 'other').strip()
+                ckey = cat.lower().replace(' ', '_')
+                if ckey not in EQ_CATEGORIES:
+                    lab = {str((v.get('label') if isinstance(v, dict) else v) or '').lower(): k for k, v in EQ_CATEGORIES.items()}
+                    ckey = lab.get(cat.lower())
+                    if ckey is None:
+                        msgs.append(f'Type "{cat}" not known: saved as "other".')
+                        ckey = 'other'
+                data = {k: v for k, v in d.items() if v not in ('', None)}
+                data['category'] = ckey
+                if 'ownership' in data:
+                    data['ownership'] = data['ownership'].lower()
+                if 'inspect_every_days' in data:
+                    try:
+                        data['inspect_every_days'] = int(float(data['inspect_every_days']))
+                    except ValueError:
+                        raise ValueError('Inspection interval must be a number of days.')
+                e = EquipmentItem(company_id=cid, created_by=user.id if user else None, status='in_service', qr_token=secrets.token_urlsafe(16)[:22])
+                _eq_apply(e, data, user)
+                if commit:
+                    e.tag_no = _eq_next_tag(cid)
+                    db.session.add(e)
+                    db.session.flush()
+                else:
+                    db.session.expunge(e) if e in db.session else None
+            elif kind == 'contractors':
+                name = _rc_text(d.get('name'), 200)
+                if not name:
+                    raise ValueError('Name is missing.')
+                if name.lower() in seen or ContractorFirm.query.filter(ContractorFirm.company_id == cid, _f.lower(ContractorFirm.name) == name.lower()).first():
+                    raise ValueError('A contractor with this name already exists.')
+                seen.add(name.lower())
+                em = (d.get('contact_email') or '').lower()
+                if em and not _es.EMAIL_RE.match(em):
+                    raise ValueError('Contact e-mail is not valid.')
+                if commit:
+                    db.session.add(ContractorFirm(company_id=cid, name=name, trade=_rc_text(d.get('trade'), 120) or None,
+                                                  contact_name=_rc_text(d.get('contact_name'), 120) or None, contact_email=em or None,
+                                                  contact_phone=_rc_text(d.get('contact_phone'), 40) or None, notes=_rc_text(d.get('notes'), 4000) or None,
+                                                  status='pending', created_by=user.id if user else None))
+                    db.session.flush()
+        except ValueError as ex:
+            ok = False
+            msgs = [str(ex)] + msgs
+        res.append({'row': i, 'status': 'ok' if ok else 'error', 'messages': msgs, 'data': {k: d.get(k) for k in IM_KINDS[kind]['columns'] if d.get(k)}})
+    return res
+
+
+def _im_guard(kind):
+    u = request.user
+    if not (u and getattr(u, 'company_id', None) and u.user_type == 'admin' and not _sa_is_system(u)):
+        return None, (jsonify({'success': False, 'error': 'Only the company administrator can import.'}), 403)
+    if kind not in IM_KINDS:
+        return None, (jsonify({'success': False, 'error': 'Unknown import type.'}), 404)
+    return u, None
+
+
+@app.route('/api/enterprise/import/<kind>/template.csv', methods=['GET'])
+@jwt_required
+def im_template_route(kind):
+    u, err = _im_guard(kind)
+    if err:
+        return err
+    ex = {'people': ['Ama Mensah', 'ama@yourcompany.com', 'Rigger', 'Operations', 'EMP-104', '+233200000000', 'Tema Port', 'Site worker'],
+          'sites': ['Tema Port', 'site', 'Ghana', 'TEMA-01', 'Tema harbour; Tema terminal', 'Port Road, Tema', '5.6300', '0.0170'],
+          'equipment': ['Forklift 2.5 t', 'forklift', 'Toyota', '8FD25', 'SN12345', 'Tema Port', 'owned', '', '30', 'Thorough examination', '2027-03-01'],
+          'contractors': ['Akwaaba Scaffolding Ltd', 'Scaffolding', 'Kojo Asante', 'kojo@example.com', '+233240000000', '']}[kind]
+    buf = _im_io.StringIO()
+    w = _im_csv.writer(buf)
+    w.writerow(IM_KINDS[kind]['columns'])
+    w.writerow(ex)
+    r = app.response_class(buf.getvalue(), mimetype='text/csv')
+    r.headers['Content-Disposition'] = f'attachment; filename="safetrack-{kind}-template.csv"'
+    return r
+
+
+def _im_run(kind, commit):
+    u, err = _im_guard(kind)
+    if err:
+        return err
+    try:
+        raw = _im_rows()
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    if len(raw) > IM_MAX_ROWS:
+        return jsonify({'success': False, 'error': f'Up to {IM_MAX_ROWS} rows per import. Split the file.'}), 400
+    rows, missing, ignored = _im_map(raw, kind)
+    if not rows:
+        return jsonify({'success': False, 'error': 'The file has no rows.'}), 400
+    if missing:
+        return jsonify({'success': False, 'error': f"Missing column(s): {', '.join(missing)}. Use the template for the column names.", 'ignored_columns': ignored}), 400
+    opts = {'send_welcome': (request.form.get('send_welcome') or (request.get_json(silent=True) or {}).get('send_welcome')) in (True, 'true', '1', 1)}
+    if not commit:
+        res = _im_check(kind, rows, u.company_id, False, u, opts)
+        db.session.rollback()
+    else:
+        res = []
+        for i in range(0, len(rows), 1):     # one row at a time: a bad row never undoes the good ones
+            try:
+                r = _im_check(kind, [rows[i]], u.company_id, True, u, opts)[0]
+                r['row'] = i + 2
+                if r['status'] == 'ok':
+                    db.session.commit()
+                else:
+                    db.session.rollback()
+            except Exception as e:
+                db.session.rollback()
+                logger.error(f'Import {kind} row {i + 2}: {e}')
+                r = {'row': i + 2, 'status': 'error', 'messages': ['Could not be saved.'], 'data': {}}
+            res.append(r)
+        n = sum(1 for r in res if r['status'] == 'ok')
+        log_admin_action(u.id, f"Import of {IM_KINDS[kind]['label'].lower()}: {n} added, {len(res) - n} skipped", resource_type='import', resource_id=None)
+    ok = sum(1 for r in res if r['status'] == 'ok')
+    return jsonify({'success': True, 'kind': kind, 'saved': commit, 'rows': res, 'ok': ok, 'errors': len(res) - ok,
+                    'warnings': sum(1 for r in res if r['status'] == 'ok' and r['messages']), 'ignored_columns': ignored}), 200
+
+
+@app.route('/api/enterprise/import/<kind>/preview', methods=['POST'])
+@jwt_required
+@limiter.limit("30 per hour")
+def im_preview_route(kind):
+    return _im_run(kind, False)
+
+
+@app.route('/api/enterprise/import/<kind>/commit', methods=['POST'])
+@jwt_required
+@limiter.limit("20 per hour")
+def im_commit_route(kind):
+    return _im_run(kind, True)
+
+
+# ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════
+# PUBLIC API KEYS + WEBHOOKS (2026-12-26, enterprise readiness)
+# API keys: per company, shown once (sha256 stored), scopes per area (none / view / edit / full), optional expiry.
+#   A key acts as its own service account ("API: <name>"), so it can call the same /api routes the app uses:
+#   `Authorization: Bearer stp_...` or `X-API-Key: stp_...`. The hook runs FIRST in before_request: it checks the key,
+#   swaps in a 5-minute token for the service account, and the roles engine then applies the key's scopes (areas not
+#   listed = no access). Admin, sign-in, billing and enterprise-settings routes are closed to keys. Every change made
+#   with a key is in the audit trail as source "api". 600 requests / minute per key.
+# Webhooks: an HTTPS address gets a signed POST for each change in the audit trail that matches its event patterns
+#   ('*', 'incidents.*', 'lifting.approve', ...). Thin events: who, what, area, item id, time; no record contents (fetch
+#   them with the API). Header X-SafeTrack-Signature: v1=hex(HMAC-SHA256(secret, "<timestamp>.<body>")). Retries after
+#   1 min, 5 min, 30 min, 2 h, 6 h; turned off after 20 failures in a row. Public https hosts only (SSRF guard).
+# Routes (company admin): /api/enterprise/api-keys[/<id>], /api/enterprise/webhooks[/<id>[/test|/deliveries]],
+#   /api/enterprise/webhook-deliveries/<id>/retry. Tables: sql/2026-12-26_api_webhooks.sql.
+import hmac as _wh_hmac
+import threading as _wh_threading
+import requests as _wh_requests
+
+AK_PREFIX = 'stp_'
+AK_CLOSED = ('/api/enterprise/', '/api/auth/', '/api/admin/', '/api/payment', '/api/billing', '/api/account', '/api/sso/', '/api/user/change-password',
+             '/api/subscription', '/api/company/billing')
+AK_RATE = 600
+_AK_HITS = {}
+WH_BACKOFF = [60, 300, 1800, 7200, 21600]
+WH_DISABLE_AFTER = 20
+API_SVC_DOMAIN = '@api.safetrack.invalid'
+
+
+class CompanyApiKey(db.Model):
+    __tablename__ = 'company_api_keys'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    name = db.Column(db.String(80), nullable=False)
+    prefix = db.Column(db.String(16), nullable=False)
+    key_hash = db.Column(db.String(64), nullable=False, unique=True)
+    scopes = db.Column(db.Text, nullable=False, default='{}')
+    service_user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    expires_at = db.Column(db.DateTime)
+    revoked_at = db.Column(db.DateTime)
+    last_used_at = db.Column(db.DateTime)
+    last_ip = db.Column(db.String(64))
+    request_count = db.Column(db.Integer, nullable=False, default=0)
+
+
+class CompanyWebhook(db.Model):
+    __tablename__ = 'company_webhooks'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    url = db.Column(db.String(1000), nullable=False)
+    description = db.Column(db.String(200))
+    events = db.Column(db.Text, nullable=False, default='["*"]')
+    secret_enc = db.Column(db.Text, nullable=False)
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    failure_count = db.Column(db.Integer, nullable=False, default=0)
+    disabled_reason = db.Column(db.String(200))
+    last_success_at = db.Column(db.DateTime)
+    last_failure_at = db.Column(db.DateTime)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class CompanyWebhookDelivery(db.Model):
+    __tablename__ = 'company_webhook_deliveries'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.BigInteger().with_variant(db.Integer, 'sqlite'), primary_key=True)
+    webhook_id = db.Column(db.Integer, db.ForeignKey('company_webhooks.id', ondelete='CASCADE'), nullable=False)
+    company_id = db.Column(db.Integer, nullable=False)
+    event_id = db.Column(db.BigInteger)
+    event_type = db.Column(db.String(80), nullable=False)
+    payload = db.Column(db.Text, nullable=False)
+    status = db.Column(db.String(10), nullable=False, default='pending')
+    attempts = db.Column(db.Integer, nullable=False, default=0)
+    next_attempt_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    last_status_code = db.Column(db.Integer)
+    last_error = db.Column(db.String(300))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    sent_at = db.Column(db.DateTime)
+
+
+def _ak_hash(raw):
+    return _es_hl.sha256(raw.encode()).hexdigest()
+
+
+def _ak_scopes(k):
+    p = json.loads(k.scopes or '{}') if isinstance(k.scopes, str) else (k.scopes or {})
+    return {a: (p.get(a) if p.get(a) in CR_LEVELS else 'none') for a in CR_AREA_KEYS}     # least privilege for keys
+
+
+def _ak_raw_from_request():
+    h = request.headers.get('Authorization') or ''
+    if h.startswith('Bearer ' + AK_PREFIX):
+        return h[7:].strip()
+    x = (request.headers.get('X-API-Key') or '').strip()
+    return x if x.startswith(AK_PREFIX) else None
+
+
+def _ak_before_request():
+    raw = _ak_raw_from_request()
+    if raw is None or request.method == 'OPTIONS':
+        return None
+    p = request.path or ''
+    if not p.startswith('/api/') or any(p.startswith(x) for x in AK_CLOSED):
+        return jsonify({'success': False, 'code': 'API_KEY_NOT_ALLOWED', 'error': 'This part of SafeTrack is not available with an API key.'}), 403
+    if _cr_area_for(p)[0] is None:
+        return jsonify({'success': False, 'code': 'API_KEY_NOT_ALLOWED', 'error': 'API keys reach only the areas in their scopes (incidents, documents, permits, lifting...).'}), 403
+    if len(raw) > 120:
+        return jsonify({'success': False, 'code': 'API_KEY_INVALID', 'error': 'Invalid API key.'}), 401
+    k = CompanyApiKey.query.filter_by(key_hash=_ak_hash(raw)).first()
+    now = datetime.utcnow()
+    if k is None or k.revoked_at is not None or (k.expires_at and k.expires_at < now):
+        return jsonify({'success': False, 'code': 'API_KEY_INVALID', 'error': 'Invalid, expired or revoked API key.'}), 401
+    u = db.session.get(User, k.service_user_id) if k.service_user_id else None
+    if u is None or not u.is_active or u.company_id != k.company_id:
+        return jsonify({'success': False, 'code': 'API_KEY_INVALID', 'error': 'This API key is switched off.'}), 401
+    minute = int(_cr_time.time() // 60)
+    hit = _AK_HITS.get(k.id)
+    if not hit or hit[0] != minute:
+        hit = [minute, 0]
+    hit[1] += 1
+    _AK_HITS[k.id] = hit
+    if hit[1] > AK_RATE:
+        return jsonify({'success': False, 'code': 'RATE_LIMITED', 'error': f'More than {AK_RATE} requests a minute with this key.'}), 429
+    tok = _cr_jwt.encode({'sub': str(u.id), 'user_id': u.id, 'email': u.email, 'user_type': u.user_type, 'token_version': u.token_version or 1,
+                          'iat': int(_cr_time.time()), 'exp': int(_cr_time.time()) + 300, 'api_key_id': k.id},
+                         app.config.get('JWT_SECRET_KEY') or app.config.get('SECRET_KEY'), algorithm='HS256')
+    request.environ['HTTP_AUTHORIZATION'] = f'Bearer {tok}'
+    request.environ['api_key_id'] = k.id
+    k.request_count = (k.request_count or 0) + 1
+    if not k.last_used_at or (now - k.last_used_at).total_seconds() > 60:
+        k.last_used_at = now
+        try:
+            k.last_ip = (_sec_ip() if '_sec_ip' in globals() else request.remote_addr or '')[:64]
+        except Exception:
+            pass
+    db.session.commit()
+    return None
+
+
+app.before_request_funcs.setdefault(None, []).insert(0, _ak_before_request)     # must run before the roles check
+
+
+_ak_orig_cr_info = _cr_info
+
+
+def _cr_info(uid):   # noqa: F811  (API service accounts get the key's scopes)
+    k = CompanyApiKey.query.filter_by(service_user_id=uid).first()
+    if k is not None:
+        return {'role': f'API key "{k.name}"', 'role_id': None, 'perms': _ak_scopes(k)}
+    return _ak_orig_cr_info(uid)
+
+
+def _ak_admin():
+    u = request.user
+    if request.environ.get('api_key_id') or not (u and getattr(u, 'company_id', None) and u.user_type == 'admin' and not _sa_is_system(u)):
+        return None, (jsonify({'success': False, 'error': 'Only the company administrator can manage API keys and webhooks.'}), 403)
+    return u, None
+
+
+def _ak_dict(k):
+    return {'id': k.id, 'name': k.name, 'prefix': k.prefix, 'scopes': _ak_scopes(k), 'created_at': k.created_at.isoformat(),
+            'expires_at': k.expires_at.isoformat() if k.expires_at else None, 'revoked': bool(k.revoked_at),
+            'last_used_at': k.last_used_at.isoformat() if k.last_used_at else None, 'last_ip': k.last_ip, 'requests': k.request_count or 0}
+
+
+@app.route('/api/enterprise/api-keys', methods=['GET', 'POST'])
+@jwt_required
+def ak_list_route():
+    u, err = _ak_admin()
+    if err:
+        return err
+    if request.method == 'GET':
+        rows = CompanyApiKey.query.filter_by(company_id=u.company_id).order_by(CompanyApiKey.created_at.desc()).all()
+        return jsonify({'success': True, 'data': [_ak_dict(k) for k in rows], 'areas': [{'key': a, 'label': l} for a, l, _p in CR_AREAS],
+                        'base_url': f'{_es_base()}/api'}), 200
+    if not _es_enterprise(u):
+        return jsonify({'success': False, 'error': 'API access is part of the Enterprise plan.'}), 402
+    b = request.get_json(silent=True) or {}
+    name = _rc_text(b.get('name'), 80)
+    if not name:
+        return jsonify({'success': False, 'error': 'Give the key a name, e.g. "Power BI" or "SAP sync".'}), 400
+    scopes = {a: (v if v in CR_LEVELS else 'none') for a, v in (b.get('scopes') or {}).items() if a in CR_AREA_KEYS}
+    if not any(v != 'none' for v in scopes.values()):
+        return jsonify({'success': False, 'error': 'Give the key access to at least one area.'}), 400
+    exp = None
+    if b.get('expires_days'):
+        try:
+            exp = datetime.utcnow() + timedelta(days=max(1, min(730, int(b['expires_days']))))
+        except (TypeError, ValueError):
+            return jsonify({'success': False, 'error': 'Expiry must be a number of days.'}), 400
+    if CompanyApiKey.query.filter_by(company_id=u.company_id, revoked_at=None).count() >= 25:
+        return jsonify({'success': False, 'error': 'Up to 25 active keys. Revoke an old one first.'}), 400
+    company = db.session.get(Company, u.company_id)
+    raw = AK_PREFIX + 'live_' + _es_secrets.token_urlsafe(32)
+    svc = _es_make_employee(company, {'email': f'api-{_es_secrets.token_hex(6)}-{company.id}{API_SVC_DOMAIN}', 'name': f'API: {name}'}, None)
+    # base level = the most the key could ever do (like a role's base); its scopes then restrict every request
+    svc.role = 'Safety Manager' if any(v in ('edit', 'full') for v in scopes.values()) else 'Employee'
+    k = CompanyApiKey(company_id=u.company_id, name=name, prefix=raw[:12], key_hash=_ak_hash(raw), scopes=json.dumps(scopes),
+               service_user_id=svc.id, created_by=u.id, expires_at=exp)
+    db.session.add(k)
+    db.session.commit()
+    log_admin_action(u.id, f'API key created: {name} ({", ".join(f"{a}={v}" for a, v in scopes.items() if v != "none")})', resource_type='api_key', resource_id=k.id)
+    return jsonify({'success': True, 'key': raw, 'data': _ak_dict(k)}), 201
+
+
+@app.route('/api/enterprise/api-keys/<int:kid>', methods=['DELETE'])
+@jwt_required
+def ak_del_route(kid):
+    u, err = _ak_admin()
+    if err:
+        return err
+    k = CompanyApiKey.query.filter_by(id=kid, company_id=u.company_id).first()
+    if not k:
+        return jsonify({'success': False, 'error': 'Key not found.'}), 404
+    k.revoked_at = k.revoked_at or datetime.utcnow()
+    svc = db.session.get(User, k.service_user_id) if k.service_user_id else None
+    if svc is not None:
+        _scim_set_active(svc, False)
+    db.session.commit()
+    _cr_forget([k.service_user_id])
+    log_admin_action(u.id, f'API key revoked: {k.name}', resource_type='api_key', resource_id=k.id)
+    return jsonify({'success': True}), 200
+
+
+# ── webhooks ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+def _wh_type(area, action, source):
+    a = _ou_norm(area or 'app').replace(' ', '_')[:40] or 'app'
+    act = str(action or '')
+    if source in ('admin', 'scim'):
+        return f'{source}.event'
+    for w, t in (('Created', 'created'), ('Updated', 'updated'), ('Deleted', 'deleted')):
+        if act.startswith(w):
+            return f'{a}.{t}'
+    if act.startswith(('Refused', 'Exported')) or ': exported' in act:
+        return None
+    tail = act.rsplit(': ', 1)[-1].strip().lower().replace(' ', '_')
+    return f'{a}.{tail[:30] or "changed"}'
+
+
+def _wh_match(patterns, t):
+    for p in patterns or []:
+        p = str(p).strip().lower()
+        if p == '*' or p == t or (p.endswith('.*') and t.startswith(p[:-1])):
+            return True
+    return False
+
+
+def _wh_enqueue(event_id, r):
+    t = _wh_type(r.get('area'), r.get('action'), r.get('source'))
+    if not t:
+        return
+    hooks = [h for h in CompanyWebhook.query.filter_by(company_id=r['company_id'], active=True).all() if _wh_match(json.loads(h.events or '[]'), t)]
+    if not hooks:
+        return
+    body = json.dumps({'id': f'evt_{event_id}', 'type': t, 'occurred_at': r['created_at'].isoformat() + 'Z',
+                       'data': {'area': r.get('area'), 'action': r.get('action'), 'item': r.get('item'), 'method': r.get('method'),
+                                'route': r.get('path'), 'status': r.get('status'), 'source': r.get('source'),
+                                'actor': {'id': r.get('user_id'), 'name': r.get('actor_name'), 'email': r.get('actor_email')}}}, separators=(',', ':'))
+    with db.engine.begin() as conn:
+        for h in hooks:
+            conn.execute(CompanyWebhookDelivery.__table__.insert().values(webhook_id=h.id, company_id=h.company_id, event_id=event_id, event_type=t,
+                                                                   payload=body, status='pending', attempts=0, next_attempt_at=datetime.utcnow(),
+                                                                   created_at=datetime.utcnow()))
+    _wh_kick()
+
+
+_wh_orig_au_write = _au_write
+
+
+def _au_write(company_id, user=None, **kw):   # noqa: F811  (every audit event can feed the webhooks)
+    eid, r = _wh_orig_au_write(company_id, user, **kw)
+    if eid is not None:
+        try:
+            _wh_enqueue(eid, r)
+        except Exception as e:
+            logger.error(f'CompanyWebhook enqueue failed: {e}')
+    return eid, r
+
+
+def _wh_sign(secret, ts, body):
+    return 'v1=' + _wh_hmac.new(secret.encode(), f'{ts}.{body}'.encode(), _es_hl.sha256).hexdigest()
+
+
+def _wh_post(url, body, headers):
+    _es.public_https_url(url)                     # checked again at send time
+    return _wh_requests.post(url, data=body.encode(), headers=headers, timeout=10, allow_redirects=False)
+
+
+def _wh_deliver(d):
+    """One attempt for one delivery row (already claimed). Commits the outcome."""
+    h = db.session.get(CompanyWebhook, d.webhook_id)
+    now = datetime.utcnow()
+    if h is None or not h.active:
+        d.status, d.last_error = 'failed', 'webhook off'
+        db.session.commit()
+        return
+    try:
+        secret = _es_fernet().decrypt(h.secret_enc.encode()).decode()
+        ts = str(int(_cr_time.time()))
+        r = _wh_post(h.url, d.payload, {'Content-Type': 'application/json', 'User-Agent': 'SafeTrack-Webhooks/1.0',
+                                        'X-SafeTrack-Event': d.event_type, 'X-SafeTrack-Delivery': str(d.id), 'X-SafeTrack-Timestamp': ts,
+                                        'X-SafeTrack-Signature': _wh_sign(secret, ts, d.payload)})
+        code, err = r.status_code, (None if 200 <= r.status_code < 300 else f'HTTP {r.status_code}')
+    except _es.SSOError as e:
+        code, err = None, e.detail or 'address not allowed'
+    except Exception as e:
+        code, err = None, str(e)[:200]
+    d.attempts += 1
+    d.last_status_code = code
+    if err is None:
+        d.status, d.sent_at, d.last_error = 'sent', now, None
+        h.failure_count, h.last_success_at = 0, now
+    else:
+        d.last_error = err[:300]
+        h.failure_count, h.last_failure_at = (h.failure_count or 0) + 1, now
+        if d.attempts > len(WH_BACKOFF):
+            d.status = 'failed'
+        else:
+            d.status, d.next_attempt_at = 'pending', now + timedelta(seconds=WH_BACKOFF[d.attempts - 1])
+        if h.failure_count >= WH_DISABLE_AFTER:
+            h.active, h.disabled_reason = False, f'Turned off after {WH_DISABLE_AFTER} failed deliveries in a row ({err[:80]}).'
+    db.session.commit()
+
+
+def wh_process_due(limit=50):
+    """Send what is due. Claimed row by row (safe with several workers)."""
+    now = datetime.utcnow()
+    ids = [x[0] for x in db.session.query(CompanyWebhookDelivery.id).filter(CompanyWebhookDelivery.status == 'pending', CompanyWebhookDelivery.next_attempt_at <= now)
+           .order_by(CompanyWebhookDelivery.id).limit(limit).all()]
+    n = 0
+    for i in ids:
+        got = CompanyWebhookDelivery.query.filter(CompanyWebhookDelivery.id == i, CompanyWebhookDelivery.status == 'pending').update({'status': 'sending'}, synchronize_session=False)
+        db.session.commit()
+        if got != 1:
+            continue
+        d = db.session.get(CompanyWebhookDelivery, i)
+        _wh_deliver(d)
+        n += 1
+    stale = now - timedelta(minutes=10)
+    CompanyWebhookDelivery.query.filter(CompanyWebhookDelivery.status == 'sending', CompanyWebhookDelivery.next_attempt_at < stale).update({'status': 'pending'}, synchronize_session=False)
+    db.session.commit()
+    return n
+
+
+_WH_EVENT = _wh_threading.Event()
+_WH_STARTED = [False]
+
+
+def _wh_kick():
+    _WH_EVENT.set()
+    if not _WH_STARTED[0] and os.getenv('WEBHOOK_WORKER', '1') != '0':
+        _WH_STARTED[0] = True
+        _wh_threading.Thread(target=_wh_loop, name='webhook-worker', daemon=True).start()
+
+
+def _wh_loop():
+    while True:
+        _WH_EVENT.wait(15)
+        _WH_EVENT.clear()
+        try:
+            with app.app_context():
+                wh_process_due()
+        except Exception as e:
+            logger.error(f'CompanyWebhook worker: {e}')
+
+
+def _wh_dict(h):
+    return {'id': h.id, 'url': h.url, 'description': h.description, 'events': json.loads(h.events or '[]'), 'active': bool(h.active),
+            'failure_count': h.failure_count or 0, 'disabled_reason': h.disabled_reason,
+            'last_success_at': h.last_success_at.isoformat() if h.last_success_at else None,
+            'last_failure_at': h.last_failure_at.isoformat() if h.last_failure_at else None}
+
+
+def _wh_clean(b):
+    url = str(b.get('url') or '').strip()
+    _es.public_https_url(url)
+    ev = b.get('events') or ['*']
+    ev = [str(e).strip().lower()[:60] for e in (ev if isinstance(ev, list) else [ev]) if str(e).strip()][:30] or ['*']
+    for e in ev:
+        if not re.fullmatch(r'\*|[a-z0-9_]+\.(\*|[a-z0-9_]+)', e):
+            raise _es.SSOError('bad_events', f'"{e}" is not an event pattern (use *, area.* or area.action).')
+    return url[:1000], ev
+
+
+@app.route('/api/enterprise/webhooks', methods=['GET', 'POST'])
+@jwt_required
+def wh_list_route():
+    u, err = _ak_admin()
+    if err:
+        return err
+    if request.method == 'GET':
+        return jsonify({'success': True, 'data': [_wh_dict(h) for h in CompanyWebhook.query.filter_by(company_id=u.company_id).order_by(CompanyWebhook.id).all()],
+                        'examples': ['*', 'incidents.*', 'incidents.created', 'lifting.approve', 'work_permits.*', 'admin.event', 'scim.event']}), 200
+    if not _es_enterprise(u):
+        return jsonify({'success': False, 'error': 'Webhooks are part of the Enterprise plan.'}), 402
+    b = request.get_json(silent=True) or {}
+    try:
+        url, ev = _wh_clean(b)
+    except _es.SSOError as e:
+        return jsonify({'success': False, 'error': e.detail}), 400
+    if CompanyWebhook.query.filter_by(company_id=u.company_id).count() >= 20:
+        return jsonify({'success': False, 'error': 'Up to 20 webhooks.'}), 400
+    secret = 'whsec_' + _es_secrets.token_urlsafe(32)
+    h = CompanyWebhook(company_id=u.company_id, url=url, events=json.dumps(ev), description=_rc_text(b.get('description'), 200) or None,
+                secret_enc=_es_fernet().encrypt(secret.encode()).decode(), created_by=u.id)
+    db.session.add(h)
+    db.session.commit()
+    log_admin_action(u.id, f'CompanyWebhook added: {url} ({", ".join(ev)})', resource_type='webhook', resource_id=h.id)
+    return jsonify({'success': True, 'secret': secret, 'data': _wh_dict(h)}), 201
+
+
+@app.route('/api/enterprise/webhooks/<int:hid>', methods=['PUT', 'DELETE'])
+@jwt_required
+def wh_route(hid):
+    u, err = _ak_admin()
+    if err:
+        return err
+    h = CompanyWebhook.query.filter_by(id=hid, company_id=u.company_id).first()
+    if not h:
+        return jsonify({'success': False, 'error': 'CompanyWebhook not found.'}), 404
+    if request.method == 'DELETE':
+        db.session.delete(h)
+        db.session.commit()
+        log_admin_action(u.id, f'CompanyWebhook removed: {h.url}', resource_type='webhook', resource_id=hid)
+        return jsonify({'success': True}), 200
+    b = request.get_json(silent=True) or {}
+    try:
+        url, ev = _wh_clean({'url': b.get('url', h.url), 'events': b.get('events', json.loads(h.events or '[]'))})
+    except _es.SSOError as e:
+        return jsonify({'success': False, 'error': e.detail}), 400
+    h.url, h.events = url, json.dumps(ev)
+    if 'description' in b:
+        h.description = _rc_text(b.get('description'), 200) or None
+    if 'active' in b:
+        h.active = bool(b['active'])
+        if h.active:
+            h.failure_count, h.disabled_reason = 0, None
+    db.session.commit()
+    log_admin_action(u.id, f'CompanyWebhook changed: {h.url}', resource_type='webhook', resource_id=h.id)
+    return jsonify({'success': True, 'data': _wh_dict(h)}), 200
+
+
+@app.route('/api/enterprise/webhooks/<int:hid>/test', methods=['POST'])
+@jwt_required
+@limiter.limit("20 per hour")
+def wh_test_route(hid):
+    u, err = _ak_admin()
+    if err:
+        return err
+    h = CompanyWebhook.query.filter_by(id=hid, company_id=u.company_id).first()
+    if not h:
+        return jsonify({'success': False, 'error': 'CompanyWebhook not found.'}), 404
+    body = json.dumps({'id': f'evt_test_{_es_secrets.token_hex(6)}', 'type': 'ping', 'occurred_at': datetime.utcnow().isoformat() + 'Z',
+                       'data': {'message': 'Test from SafeTrack'}}, separators=(',', ':'))
+    d = CompanyWebhookDelivery(webhook_id=h.id, company_id=h.company_id, event_type='ping', payload=body, status='sending')
+    was_active = h.active
+    h.active = True
+    db.session.add(d)
+    db.session.commit()
+    _wh_deliver(d)
+    h.active = was_active if d.status != 'sent' else (was_active or h.active)
+    db.session.commit()
+    return jsonify({'success': True, 'delivered': d.status == 'sent', 'status_code': d.last_status_code, 'error': d.last_error}), 200
+
+
+@app.route('/api/enterprise/webhooks/<int:hid>/deliveries', methods=['GET'])
+@jwt_required
+def wh_deliveries_route(hid):
+    u, err = _ak_admin()
+    if err:
+        return err
+    if not CompanyWebhook.query.filter_by(id=hid, company_id=u.company_id).first():
+        return jsonify({'success': False, 'error': 'CompanyWebhook not found.'}), 404
+    rows = CompanyWebhookDelivery.query.filter_by(webhook_id=hid).order_by(CompanyWebhookDelivery.id.desc()).limit(100).all()
+    return jsonify({'success': True, 'data': [{'id': d.id, 'type': d.event_type, 'status': d.status, 'attempts': d.attempts, 'code': d.last_status_code,
+                                               'error': d.last_error, 'created_at': d.created_at.isoformat(), 'sent_at': d.sent_at.isoformat() if d.sent_at else None,
+                                               'next_attempt_at': d.next_attempt_at.isoformat() if d.status == 'pending' else None} for d in rows]}), 200
+
+
+@app.route('/api/enterprise/webhook-deliveries/<int:did>/retry', methods=['POST'])
+@jwt_required
+def wh_retry_route(did):
+    u, err = _ak_admin()
+    if err:
+        return err
+    d = CompanyWebhookDelivery.query.filter_by(id=did, company_id=u.company_id).first()
+    if not d:
+        return jsonify({'success': False, 'error': 'Delivery not found.'}), 404
+    d.status, d.next_attempt_at = 'pending', datetime.utcnow()
+    db.session.commit()
+    _wh_kick()
+    return jsonify({'success': True}), 200
+
+
+# ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════
+# STATUS PAGE + COMPANY IP ALLOWLIST (2026-12-26, enterprise readiness)
+# Status: the service records one heartbeat a minute (database round trip, webhook queue). GET /api/public/status
+#   gives the current state of each part and 90 days of daily uptime = minutes with a good heartbeat / minutes in
+#   the day. Measured from inside the service: a gap means it was down or restarting. A heartbeat is recorded on
+#   the first request of each minute and by a background thread (STATUS_BEATS=0 turns the thread off).
+#   GET /api/platform/health-details: platform team only.
+# IP allowlist: a company admin lists office / VPN addresses (IPv4/IPv6, CIDR). When on, the company's staff and its
+#   API keys work only from those addresses: checked at sign-in and on every API call. Saving a list that does not
+#   include the admin's own current address is refused (no lock-out). SCIM is not limited (identity providers use
+#   many addresses). Routes: GET/PUT /api/enterprise/ip-allowlist.
+import ipaddress as _ip_mod
+
+ST_COMPONENTS = [('api', 'App and API'), ('database', 'Database'), ('jobs', 'Background jobs (webhooks, alerts)')]
+
+
+class StatusBeat(db.Model):
+    __tablename__ = 'status_beats'
+    __table_args__ = {'extend_existing': True}
+    minute = db.Column(db.DateTime, primary_key=True)
+    db_ms = db.Column(db.Integer)
+    queue_pending = db.Column(db.Integer)
+    ok = db.Column(db.Boolean, nullable=False, default=True)
+
+
+class CompanyIpRules(db.Model):
+    __tablename__ = 'company_ip_rules'
+    __table_args__ = {'extend_existing': True}
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), primary_key=True)
+    enabled = db.Column(db.Boolean, nullable=False, default=False)
+    ranges = db.Column(db.Text, nullable=False, default='')
+    updated_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+_ST_LAST = [None]
+
+
+def _st_probe():
+    t0 = _cr_time.time()
+    with db.engine.connect() as conn:
+        conn.execute(_au_text('SELECT 1'))
+        try:
+            q = conn.execute(_au_text("SELECT COUNT(*) FROM company_webhook_deliveries WHERE status = 'pending' AND next_attempt_at < :t"),
+                             {'t': datetime.utcnow() - timedelta(minutes=15)}).scalar()
+        except Exception:
+            q = None
+    return int((_cr_time.time() - t0) * 1000), q
+
+
+def st_beat():
+    """Record this minute's heartbeat once (safe with several workers)."""
+    m = datetime.utcnow().replace(second=0, microsecond=0)
+    if _ST_LAST[0] == m:
+        return False
+    _ST_LAST[0] = m
+    try:
+        ms, q = _st_probe()
+        with db.engine.begin() as conn:
+            if conn.dialect.name == 'postgresql':
+                conn.execute(_au_text('INSERT INTO status_beats (minute, db_ms, queue_pending, ok) VALUES (:m, :d, :q, :ok) ON CONFLICT (minute) DO NOTHING'),
+                             {'m': m, 'd': ms, 'q': q, 'ok': ms < 5000})
+            else:
+                conn.execute(_au_text('INSERT OR IGNORE INTO status_beats (minute, db_ms, queue_pending, ok) VALUES (:m, :d, :q, :ok)'),
+                             {'m': m, 'd': ms, 'q': q, 'ok': ms < 5000})
+            if m.minute == 0 and m.hour == 3:
+                conn.execute(_au_text('DELETE FROM status_beats WHERE minute < :c'), {'c': m - timedelta(days=120)})
+        return True
+    except Exception as e:
+        logger.error(f'Status heartbeat failed: {e}')
+        return False
+
+
+@app.before_request
+def _st_before_request():
+    if _ST_LAST[0] != datetime.utcnow().replace(second=0, microsecond=0):
+        st_beat()
+    return None
+
+
+def _st_loop():
+    while True:
+        _cr_time.sleep(60)
+        try:
+            with app.app_context():
+                st_beat()
+        except Exception as e:
+            logger.error(f'Status thread: {e}')
+
+
+if os.getenv('STATUS_BEATS', '1') != '0':
+    _wh_threading.Thread(target=_st_loop, name='status-beats', daemon=True).start()
+
+
+def st_summary(days=90, now=None):
+    now = now or datetime.utcnow()
+    start = (now - timedelta(days=days - 1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    rows = db.session.query(StatusBeat.minute, StatusBeat.ok, StatusBeat.db_ms, StatusBeat.queue_pending).filter(StatusBeat.minute >= start).all()
+    first = min((r[0] for r in rows), default=None)
+    per = {}
+    for m, ok, _d, _q in rows:
+        k = m.date()
+        g, b = per.get(k, (0, 0))
+        per[k] = (g + (1 if ok else 0), b + (0 if ok else 1))
+    out = []
+    d = start.date()
+    while d <= now.date():
+        if first is None or d < first.date():
+            out.append({'day': d.isoformat(), 'uptime_pct': None})
+        else:
+            day_start = datetime.combine(d, datetime.min.time())
+            begin = max(day_start, first.replace(second=0, microsecond=0)) if d == first.date() else day_start
+            end = min(day_start + timedelta(days=1), now.replace(second=0, microsecond=0) + timedelta(minutes=1))
+            mins = max(1, int((end - begin).total_seconds() // 60))
+            good = per.get(d, (0, 0))[0]
+            out.append({'day': d.isoformat(), 'uptime_pct': round(min(100.0, 100.0 * good / mins), 2)})
+        d += timedelta(days=1)
+    last = max(rows, key=lambda r: r[0]) if rows else None
+    fresh = bool(last and (now - last[0]).total_seconds() < 180)
+    db_state = 'operational' if fresh and last[1] else ('degraded' if fresh else 'unknown')
+    jobs_state = 'unknown' if not fresh else ('degraded' if (last[3] or 0) > 0 else 'operational')
+    known = [x['uptime_pct'] for x in out if x['uptime_pct'] is not None]
+    return {'components': [{'key': 'api', 'label': ST_COMPONENTS[0][1], 'state': 'operational'},
+                           {'key': 'database', 'label': ST_COMPONENTS[1][1], 'state': db_state, 'latency_ms': last[2] if last else None},
+                           {'key': 'jobs', 'label': ST_COMPONENTS[2][1], 'state': jobs_state}],
+            'days': out, 'uptime_pct': round(sum(known) / len(known), 3) if known else None,
+            'measured_since': first.isoformat() + 'Z' if first else None, 'checked_at': now.isoformat() + 'Z',
+            'method': 'Measured by the service itself once a minute; a missing minute counts as down. Not an outside monitor.'}
+
+
+@app.route('/api/public/status', methods=['GET'])
+@limiter.limit("120 per minute")
+def st_public_route():
+    st_beat()
+    resp = jsonify({'success': True, **st_summary()})
+    resp.headers['Cache-Control'] = 'public, max-age=30'
+    return resp
+
+
+@app.route('/api/platform/health-details', methods=['GET'])
+@jwt_required
+def st_details_route():
+    if not getattr(request, 'is_system_team', False):
+        return jsonify({'success': False, 'error': 'Platform team only.'}), 403
+    ms, q = _st_probe()
+    pend = db.session.query(CompanyWebhookDelivery).filter(CompanyWebhookDelivery.status == 'pending').count()
+    return jsonify({'success': True, 'db_ms': ms, 'webhooks_pending': pend, 'webhooks_overdue_15min': q,
+                    'webhook_worker_started': bool(_WH_STARTED[0]), 'workers_note': 'Gunicorn runs 1 gevent worker (see Dockerfile).',
+                    **st_summary(7)}), 200
+
+
+# ── IP allowlist ──────────────────────────────────────────────────────────────────────────────────────────
+
+def _ip_parse(text):
+    nets, bad = [], []
+    for part in _ou_re.split(r'[\s,;]+', str(text or '')):
+        if not part:
+            continue
+        try:
+            nets.append(_ip_mod.ip_network(part, strict=False))
+        except ValueError:
+            bad.append(part)
+    return nets, bad
+
+
+def _ip_now():
+    try:
+        return _sec_ip() if '_sec_ip' in globals() else request.remote_addr
+    except Exception:
+        return request.remote_addr
+
+
+def _ip_allowed(company_id, ip):
+    r = db.session.get(CompanyIpRules, company_id) if company_id else None
+    if r is None or not r.enabled:
+        return True
+    nets, _bad = _ip_parse(r.ranges)
+    try:
+        a = _ip_mod.ip_address(str(ip or '').strip())
+    except ValueError:
+        return False
+    return any(a in n for n in nets if n.version == a.version)
+
+
+_IP_CACHE = {}
+
+
+def _ip_check_company(cid):
+    now = _cr_time.time()
+    ip = _ip_now()
+    key = (cid, ip)
+    hit = _IP_CACHE.get(key)
+    if hit and hit[0] > now:
+        return hit[1]
+    ok = _ip_allowed(cid, ip)
+    if len(_IP_CACHE) > 20000:
+        _IP_CACHE.clear()
+    _IP_CACHE[key] = (now + 15, ok)
+    return ok
+
+
+IP_DENY = {'success': False, 'code': 'IP_NOT_ALLOWED',
+           'error': "Your company only allows SafeTrack from its own network (office or VPN). Connect to it and try again, or ask your administrator."}
+
+
+def _ip_before_request():
+    p = request.path or ''
+    if request.method == 'OPTIONS' or not p.startswith('/api/') or p.startswith(('/api/public/', '/api/auth/', '/api/sso/')) or p.startswith('/scim/'):
+        return None
+    uid = _cr_uid_from_token()
+    if uid is None:
+        return None
+    try:
+        row = db.session.query(User.company_id, User.user_type).filter(User.id == uid).first()
+        if not row or not row[0] or row[1] in ('super_admin', 'platform_owner'):
+            return None
+        if not _ip_check_company(row[0]):
+            return jsonify(IP_DENY), 403
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'IP allowlist check failed: {e}')
+    return None
+
+
+# after the API-key hook (which swaps in the service account's token), before the roles check
+_bfr = app.before_request_funcs.setdefault(None, [])
+_bfr.insert(_bfr.index(_ak_before_request) + 1 if _ak_before_request in _bfr else 0, _ip_before_request)
+
+_ip_orig_finish_login = _finish_login
+
+
+def _finish_login(user):   # noqa: F811  (sign-in from outside the company network is refused)
+    try:
+        if getattr(user, 'company_id', None) and not _sa_is_system(user) and not _ip_allowed(user.company_id, _ip_now()):
+            return jsonify(IP_DENY), 403
+    except Exception as e:
+        logger.error(f'IP allowlist sign-in check failed: {e}')
+    return _ip_orig_finish_login(user)
+
+
+@app.route('/api/enterprise/ip-allowlist', methods=['GET', 'PUT'])
+@jwt_required
+def ip_rules_route():
+    u = request.user
+    if not (u and getattr(u, 'company_id', None) and u.user_type == 'admin' and not _sa_is_system(u)) or request.environ.get('api_key_id'):
+        return jsonify({'success': False, 'error': 'Only the company administrator can change the network rules.'}), 403
+    r = db.session.get(CompanyIpRules, u.company_id)
+    me = _ip_now()
+    if request.method == 'GET':
+        return jsonify({'success': True, 'enabled': bool(r and r.enabled), 'ranges': (r.ranges if r else '').split('\n') if r and r.ranges else [],
+                        'your_ip': me}), 200
+    if not _es_enterprise(u):
+        return jsonify({'success': False, 'error': 'Network rules are part of the Enterprise plan.'}), 402
+    b = request.get_json(silent=True) or {}
+    text = '\n'.join(b.get('ranges') or []) if isinstance(b.get('ranges'), list) else str(b.get('ranges') or '')
+    nets, bad = _ip_parse(text)
+    if bad:
+        return jsonify({'success': False, 'error': f"Not an address or range: {', '.join(bad[:5])}"}), 400
+    if len(nets) > 100:
+        return jsonify({'success': False, 'error': 'Up to 100 addresses or ranges.'}), 400
+    on = bool(b.get('enabled'))
+    if on:
+        if not nets:
+            return jsonify({'success': False, 'error': 'Add at least one address or range before turning this on.'}), 400
+        try:
+            a = _ip_mod.ip_address(str(me or ''))
+            mine = any(a in n for n in nets if n.version == a.version)
+        except ValueError:
+            mine = False
+        if not mine:
+            return jsonify({'success': False, 'error': f'Your own address ({me}) is not in the list, so you would lock yourself out. Add it first.'}), 400
+    if r is None:
+        r = CompanyIpRules(company_id=u.company_id)
+        db.session.add(r)
+    r.enabled, r.ranges, r.updated_by, r.updated_at = on, '\n'.join(str(n) for n in nets), u.id, datetime.utcnow()
+    db.session.commit()
+    _IP_CACHE.clear()
+    log_admin_action(u.id, f"Network rules {'on' if on else 'off'} ({len(nets)} range(s))", resource_type='ip_rules', resource_id=None)
+    return jsonify({'success': True, 'enabled': r.enabled, 'ranges': [str(n) for n in nets], 'your_ip': me}), 200
 
 
 if __name__ == '__main__':
