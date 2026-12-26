@@ -217256,6 +217256,261 @@ def hx_med_classes(hospital_id):
 _hx_register('med_admin')
 
 
+# ============================================================================
+# HOSPITAL STAGE 6: ANALYSIS (2026-12-27)
+# ============================================================================
+# One analysis view across the modules for the quality team, management and pharmacy: trends (incidents, NEWS2 5 or more,
+# medication timeliness, maintenance, stock use, speak-up counts), breakdowns by department and findings worked out by
+# fixed, explained rules from the hospital's own records (no invented figures, no model guesses). Each finding names the
+# rule that produced it and links to the records.
+
+ANALYSIS_R = GOV | {'pharmacist', 'infection_control'}
+
+
+def _an_months(n, today):
+    out, y, m = [], today.year, today.month
+    for _ in range(n):
+        out.append(f'{y:04d}-{m:02d}')
+        y, m = (y - 1, 12) if m == 1 else (y, m - 1)
+    return list(reversed(out))
+
+
+def _an_weeks(n, today):
+    start = today - timedelta(days=today.weekday())                 # Monday of this week
+    return [(start - timedelta(weeks=i)) for i in range(n - 1, -1, -1)]
+
+
+@app.route('/api/hospital/<int:hospital_id>/analysis', methods=['GET'])
+@jwt_required
+def hx_analysis(hospital_id):
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    if role not in ANALYSIS_R:
+        return _hx_denied('see the analysis')
+    try:
+        days = max(30, min(int(request.args.get('days', 90)), 365))
+    except (TypeError, ValueError):
+        days = 90
+    dep_f = _rc_text(request.args.get('department'), 120) or None
+    now_utc = datetime.utcnow()
+    now = _mar_now(request.args.get('tz'))
+    today = now.date()
+    since, prev_since = now_utc - timedelta(days=days), now_utc - timedelta(days=2 * days)
+    months = _an_months(12, today)
+    findings = []
+
+    def find(level, area, text, rule, link=None):
+        findings.append({'level': level, 'area': area, 'text': text, 'rule': rule, 'link': link})
+
+    # ---------------- incidents
+    incs = [_hx_dict(r) for r in _hx_live(hospital_id, 'incident').filter(HxRecord.created_at >= min(prev_since, now_utc - timedelta(days=366))).limit(20000).all()]
+    if dep_f:
+        incs = [i for i in incs if (i.get('department') or '') == dep_f]
+    when = lambda i: (i.get('occurred_at') or i['created_at'])     # noqa: E731
+    cur = [i for i in incs if when(i) >= since.isoformat()]
+    prev = [i for i in incs if prev_since.isoformat() <= when(i) < since.isoformat()]
+    inc_month = {m: {'month': m, 'incidents': 0, 'near_misses': 0, 'harm': 0} for m in months}
+    for i in incs:
+        m = when(i)[:7]
+        if m in inc_month:
+            inc_month[m]['near_misses' if i.get('incident_type') == 'Near miss' else 'incidents'] += 1
+            if (i.get('harm_confirmed') or i.get('harm')) not in (None, 'No harm'):
+                inc_month[m]['harm'] += 1
+    cat_cur, cat_prev, dep_cnt = {}, {}, {}
+    for i in cur:
+        cat_cur[i.get('category')] = cat_cur.get(i.get('category'), 0) + 1
+        d = i.get('department') or 'Not given'
+        dep_cnt[d] = dep_cnt.get(d, 0) + 1
+    for i in prev:
+        cat_prev[i.get('category')] = cat_prev.get(i.get('category'), 0) + 1
+    cat_rows = [{'name': c, 'current': n, 'previous': cat_prev.get(c, 0),
+                 'change_pct': round(100.0 * (n - cat_prev[c]) / cat_prev[c]) if cat_prev.get(c) else None} for c, n in cat_cur.items()]
+    cat_rows.sort(key=lambda x: -x['current'])
+    for c in cat_rows:
+        if c['current'] >= 3 and (c['previous'] == 0 or c['current'] >= 1.5 * c['previous']):
+            find('warning', 'Incidents', f"{c['name']} incidents rose to {c['current']} in the last {days} days (from {c['previous']} the {days} days before).",
+                 'A category with 3 or more incidents and at least 50% more than the period before.', f"/app/incidents?category={c['name']}")
+    for d, n in dep_cnt.items():
+        if len(cur) >= 5 and n / len(cur) >= 0.4 and d != 'Not given' and not dep_f:
+            find('info', 'Incidents', f'{d} reported {n} of {len(cur)} incidents ({round(100 * n / len(cur))}%).', 'One department with 40% or more of 5 or more incidents.', '/app/incidents')
+    nm = sum(1 for i in cur if i.get('incident_type') == 'Near miss')
+    if len(cur) >= 5 and nm / len(cur) < 0.2:
+        find('info', 'Safety culture', f'Near misses are {round(100 * nm / len(cur))}% of reports. A low share can mean near misses go unreported; encourage staff to report them.',
+             'Near misses below 20% of 5 or more reports.', '/app/incidents')
+    harm_rows = [{'name': h, 'count': sum(1 for i in cur if (i.get('harm_confirmed') or i.get('harm')) == h)} for h in INC_HARM]
+    serious = [i for i in cur if (i.get('harm_confirmed') or i.get('harm')) in ('Severe harm', 'Death')]
+    if serious:
+        find('critical', 'Incidents', f'{len(serious)} incident(s) with severe harm or death in the period.', 'Any severe harm or death.', '/app/incidents')
+    tri = sum(1 for i in incs if i.get('triage_overdue'))
+    if tri:
+        find('warning', 'Incidents', f'{tri} incident(s) waiting more than {INC_TRIAGE_DAYS} days for triage.', f'Reported and not triaged within {INC_TRIAGE_DAYS} days.', '/app/incidents?status=Reported')
+    cand = sum(1 for i in incs if i.get('candour_pending'))
+    if cand:
+        find('critical', 'Incidents', f'{cand} incident(s) with moderate harm or worse to a patient where telling the patient or family is not yet recorded.',
+             'Duty of candour required and not recorded.', '/app/incidents')
+    closed = [i for i in cur if i.get('status') == 'Closed' and i.get('days_open') is not None]
+    factors = {}
+    for i in cur:
+        for f in i.get('contributing_factors') or []:
+            factors[f] = factors.get(f, 0) + 1
+
+    # ---------------- NEWS2 5 or more by week
+    weeks = _an_weeks(12, today)
+    wk = {w.isoformat(): {'week': w.isoformat(), 'sets': 0, 'news2_5_plus': 0, 'patients': set()} for w in weeks}
+    pats = {p.id: p for p in Patient.query.filter(Patient.hospital_id == hospital_id).all()}
+    for r in _hx_live(hospital_id, 'vital').filter(HxRecord.created_at >= now_utc - timedelta(weeks=13)).limit(50000).all():
+        if dep_f and (getattr(pats.get(r.patient_id), 'department', None) or '') != dep_f:
+            continue
+        d = r.created_at.date()
+        key = (d - timedelta(days=d.weekday())).isoformat()
+        if key in wk:
+            wk[key]['sets'] += 1
+            n = hx_news2(_hx_data(r))
+            if n and n['score'] >= 5:
+                wk[key]['news2_5_plus'] += 1
+                wk[key]['patients'].add(r.patient_id)
+    news_rows = [dict(v, patients=len(v['patients'])) for v in wk.values()]
+    last4 = sum(x['news2_5_plus'] for x in news_rows[-4:])
+    prev4 = sum(x['news2_5_plus'] for x in news_rows[-8:-4])
+    if last4 >= 3 and last4 >= 1.5 * max(prev4, 1):
+        find('warning', 'Deterioration', f'NEWS2 scores of 5 or more: {last4} in the last 4 weeks against {prev4} in the 4 weeks before.',
+             'At least 3 and 50% more than the 4 weeks before.', '/app')
+
+    # ---------------- medication timeliness by week (last 8 weeks)
+    rx_all = _hx_live(hospital_id, 'prescription').all()
+    ad_all = _hx_live(hospital_id, 'med_admin').all()
+    med_weeks = _an_weeks(8, today)
+    mw = {w.isoformat(): {'week': w.isoformat(), 'due': 0, 'on_time': 0, 'late_or_missed': 0} for w in med_weeks}
+    dep_med = {}
+    pids = [p for p in pats if not dep_f or (getattr(pats[p], 'department', None) or '') == dep_f]
+    rx_by = {}
+    for r in rx_all:
+        rx_by.setdefault(r.patient_id, []).append(r)
+    ad_by = {}
+    for a in ad_all:
+        ad_by.setdefault(a.patient_id, []).append(a)
+    for d_ in range((today - med_weeks[0]).days + 1):
+        day = med_weeks[0] + timedelta(days=d_)
+        key = (day - timedelta(days=day.weekday())).isoformat()
+        for pid in pids:
+            if pid not in rx_by:
+                continue
+            for row in _mar_day(hospital_id, pid, day, now, rx_by[pid], ad_by.get(pid, [])):
+                for sl in row['slots']:
+                    if sl['state'] in ('Upcoming', 'Due', 'Not due'):
+                        continue
+                    b = mw[key]
+                    b['due'] += 1
+                    dep = getattr(pats[pid], 'department', None) or 'Not set'
+                    dm = dep_med.setdefault(dep, {'name': dep, 'due': 0, 'late_or_missed': 0})
+                    dm['due'] += 1
+                    rec = sl['record']
+                    ok = False
+                    if rec and sl['state'] == 'Given':
+                        g = _hx_dt(rec.get('given_at'))
+                        ok = bool(g and g <= datetime.fromisoformat(sl['scheduled_for']) + timedelta(minutes=MAR_LATE_MIN))
+                    if ok:
+                        b['on_time'] += 1
+                    elif sl['state'] in ('Late', 'Missed', 'Not available') or (rec and sl['state'] == 'Given'):
+                        b['late_or_missed'] += 1
+                        dm['late_or_missed'] += 1
+    med_rows = [dict(v, on_time_pct=round(100.0 * v['on_time'] / v['due'], 1) if v['due'] else None) for v in mw.values()]
+    due4 = sum(x['due'] for x in med_rows[-4:])
+    ot4 = sum(x['on_time'] for x in med_rows[-4:])
+    if due4 >= 20 and ot4 / due4 < 0.9:
+        worst = max(dep_med.values(), key=lambda x: x['late_or_missed'] / x['due'] if x['due'] else 0) if dep_med else None
+        find('warning', 'Medicines', f'{round(100 * ot4 / due4)}% of doses were given on time in the last 4 weeks'
+             + (f'; {worst["name"]} had the most late or missed doses ({worst["late_or_missed"]} of {worst["due"]}).' if worst else '.'),
+             'On-time rate below 90% with 20 or more doses due.', '/app/medication-safety')
+    overrides = [x for x in (_hx_data(r) for r in rx_all) if (x.get('allergy_check') or {}).get('status') == 'override' and (x['allergy_check'].get('at') or '') >= since.isoformat()]
+    if len(overrides) >= 3:
+        find('warning', 'Medicines', f'{len(overrides)} allergy overrides in the last {days} days. Review them with pharmacy.', '3 or more allergy overrides in the period.', '/app/medication-safety')
+    unver = sum(1 for r in rx_all if (r.status or 'Active') == 'Active' and not _hx_data(r).get('verified_at') and r.created_at < now_utc - timedelta(hours=24))
+    if unver:
+        find('info', 'Medicines', f'{unver} active prescription(s) older than a day are not yet verified by a pharmacist.', 'Active, over 24 hours old, not verified.', '/app/medication-safety')
+
+    # ---------------- maintenance
+    wos = [_hx_dict(w) for w in _hx_live(hospital_id, 'work_order').filter(HxRecord.created_at >= now_utc - timedelta(days=366)).limit(20000).all()]
+    wo_month = {m: {'month': m, 'opened': 0, 'completed': 0, 'downtime_hours': 0.0} for m in months}
+    rep_by_eq = {}
+    for w in wos:
+        m = (w.get('opened_at') or w['created_at'])[:7]
+        if m in wo_month:
+            wo_month[m]['opened'] += 1
+        if w.get('status') == 'Completed' and (w.get('completed_at') or '')[:7] in wo_month:
+            wo_month[w['completed_at'][:7]]['completed'] += 1
+            wo_month[w['completed_at'][:7]]['downtime_hours'] = round(wo_month[w['completed_at'][:7]]['downtime_hours'] + (w.get('downtime_hours') or 0), 1)
+        if w.get('type') == 'Repair' and w.get('equipment_id'):
+            rep_by_eq.setdefault(w['equipment_id'], {'name': w.get('equipment_name'), 'count': 0})['count'] += 1
+    for eid, x in rep_by_eq.items():
+        if x['count'] >= 3:
+            find('warning', 'Equipment', f"{x['name']} needed {x['count']} repairs in 12 months. Consider replacement or a service review.", '3 or more repairs on one device in 12 months.',
+                 f'/app/equipment/{eid}')
+    plans = [_hx_dict(p_) for p_ in _hx_live(hospital_id, 'pm_plan').all()]
+    pm_pct = round(100.0 * sum(1 for p_ in plans if not p_.get('overdue')) / len(plans), 1) if plans else None
+    if pm_pct is not None and pm_pct < 90:
+        find('warning', 'Equipment', f'Planned maintenance on time is {pm_pct}% ({sum(1 for p_ in plans if p_.get("overdue"))} plan(s) overdue).', 'Below 90% of plans on time.', '/app/maintenance')
+    oos = [e for e in (_hx_dict(r) for r in _hx_live(hospital_id, 'medical_equipment').all()) if e.get('status') == 'Out of service']
+    if oos:
+        find('info', 'Equipment', f'{len(oos)} device(s) out of service now: {", ".join(e.get("name") or "?" for e in oos[:4])}.', 'Equipment marked out of service.', '/app/maintenance')
+
+    # ---------------- stock use by month
+    moves = [_hx_dict(m_) for m_ in _hx_live(hospital_id, 'stock_move').filter(HxRecord.created_at >= now_utc - timedelta(days=366)).limit(50000).all()]
+    st_month = {m: {'month': m, 'issued_value': 0.0, 'disposed_value': 0.0} for m in months}
+    top_items = {}
+    for m_ in moves:
+        k = m_['created_at'][:7]
+        if k not in st_month:
+            continue
+        if m_.get('type') == 'Issue' and (not dep_f or (m_.get('department') or '') == dep_f):
+            st_month[k]['issued_value'] = round(st_month[k]['issued_value'] + (m_.get('value') or 0), 2)
+            if m_['created_at'] >= since.isoformat():
+                top_items[m_.get('item_name') or '?'] = round(top_items.get(m_.get('item_name') or '?', 0) + (m_.get('value') or 0), 2)
+        elif m_.get('type') == 'Dispose':
+            st_month[k]['disposed_value'] = round(st_month[k]['disposed_value'] + (m_.get('value') or 0), 2)
+    disposed = sum(v['disposed_value'] for k, v in st_month.items() if k >= since.strftime('%Y-%m'))
+    if disposed > 0:
+        find('info', 'Stock', f'Stock worth {disposed:.2f} was thrown away in the period (expired or damaged).', 'Any dispose moves in the period.', '/app/inventory')
+    items = [_hx_dict(r) for r in _hx_live(hospital_id, 'stock_item').all()]
+    low = [i for i in items if i.get('low_stock')]
+    if low:
+        find('info', 'Stock', f'{len(low)} item(s) at or below the reorder level: {", ".join(i["name"] for i in low[:4])}.', 'Quantity at or below the reorder level.', '/app/inventory')
+
+    # ---------------- speak up (counts only) and quality indicators
+    voice = HospVoiceCase.query.filter(HospVoiceCase.hospital_id == hospital_id, HospVoiceCase.created_at >= now_utc - timedelta(days=366)).all()
+    vo_month = {m: {'month': m, 'concerns': 0} for m in months}
+    for c in voice:
+        k = c.created_at.strftime('%Y-%m')
+        if k in vo_month:
+            vo_month[k]['concerns'] += 1
+    ack_late = sum(1 for c in voice if c.status == 'New' and now_utc - c.created_at > timedelta(days=VOICE_ACK_DAYS))
+    if ack_late:
+        find('warning', 'Speak up', f'{ack_late} speak-up concern(s) not acknowledged within {VOICE_ACK_DAYS} days.', f'New concerns older than {VOICE_ACK_DAYS} days.', '/app/speak-up')
+    qis = [{'name': q.name, 'current': q.current_value, 'target': q.target, 'unit': q.unit, 'trend': q.trend}
+           for q in QualityIndicator.query.filter(QualityIndicator.hospital_id == hospital_id).all()]
+    order = {'critical': 0, 'warning': 1, 'info': 2}
+    findings.sort(key=lambda f: order[f['level']])
+    deps = sorted({d.name for d in Department.query.filter(Department.hospital_id == hospital_id).all() if d.name})
+    return jsonify({'success': True, 'data': {
+        'days': days, 'department': dep_f, 'departments': deps, 'generated_at': now_utc.replace(microsecond=0).isoformat(), 'findings': findings,
+        'incidents': {'current': len(cur), 'previous': len(prev), 'change_pct': round(100.0 * (len(cur) - len(prev)) / len(prev)) if prev else None,
+                      'near_miss_pct': round(100.0 * nm / len(cur), 1) if cur else None, 'by_month': [inc_month[m] for m in months],
+                      'by_category': cat_rows[:12], 'by_harm': harm_rows,
+                      'by_department': [{'name': k, 'count': v} for k, v in sorted(dep_cnt.items(), key=lambda kv: -kv[1])],
+                      'median_days_to_close': sorted(i['days_open'] for i in closed)[len(closed) // 2] if closed else None,
+                      'closed_within_30d_pct': round(100.0 * sum(1 for i in closed if i['days_open'] <= 30) / len(closed), 1) if closed else None,
+                      'top_factors': [{'name': k, 'count': v} for k, v in sorted(factors.items(), key=lambda kv: -kv[1])[:8]]},
+        'news2': {'by_week': news_rows, 'last_4_weeks': last4, 'previous_4_weeks': prev4},
+        'medicines': {'by_week': med_rows, 'by_department': sorted(dep_med.values(), key=lambda x: -x['late_or_missed']), 'overrides': len(overrides), 'unverified_over_24h': unver},
+        'maintenance': {'by_month': [wo_month[m] for m in months], 'pm_compliance_pct': pm_pct, 'out_of_service': len(oos),
+                        'repeat_repairs': sorted([dict(v, id=k) for k, v in rep_by_eq.items() if v['count'] >= 2], key=lambda x: -x['count'])},
+        'stock': {'by_month': [st_month[m] for m in months], 'top_items': [{'name': k, 'value': v} for k, v in sorted(top_items.items(), key=lambda kv: -kv[1])[:8]],
+                  'low_stock': len(low)},
+        'speak_up': {'by_month': [vo_month[m] for m in months], 'not_acknowledged': ack_late},
+        'quality_indicators': qis}}), 200
+
+
 if __name__ == '__main__':
     print("\n" + "="*60)
     print("🚀 Starting SafeTrack Pro Application")
