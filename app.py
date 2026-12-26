@@ -180203,7 +180203,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -214561,7 +214561,7 @@ def _hx_create(hid, kind, body=None):
             d, status = hook['create'](hid, u, role, d, b, status)
         except ValueError as ex:
             db.session.rollback()
-            return jsonify({'success': False, 'error': str(ex)}), 400
+            return jsonify({'success': False, 'error': str(ex), **(getattr(ex, 'payload', None) or {})}), 400
     r = HxRecord(hospital_id=hid, kind=kind, patient_id=pid, status=status, data_enc=hosp_encrypt(json.dumps(d)), created_by=u.id, updated_by=u.id)
     db.session.add(r)
     db.session.commit()
@@ -214622,7 +214622,7 @@ def _hx_update(hid, kind, rid):
             cur = hook['update'](hid, u, role, r, cur, d)
         except ValueError as ex:
             db.session.rollback()
-            return jsonify({'success': False, 'error': str(ex)}), 400
+            return jsonify({'success': False, 'error': str(ex), **(getattr(ex, 'payload', None) or {})}), 400
     r.data_enc, r.version, r.updated_by, r.updated_at = hosp_encrypt(json.dumps(cur)), r.version + 1, u.id, datetime.utcnow()
     db.session.commit()
     if hook.get('after_update'):
@@ -214864,9 +214864,12 @@ def hx_system_health(hospital_id):
                                       HospSession.last_seen >= datetime.utcnow() - timedelta(minutes=HOSP_IDLE_MIN)).count()
     pending = HxRecord.query.filter(HxRecord.hospital_id == hospital_id, HxRecord.deleted_at.is_(None),
                                     HxRecord.status.in_(['Pending', 'In Progress', 'Scheduled', 'Reported', 'Investigating', 'New'])).count()
-    uptime = None
+    uptime, up_since, up_method = None, None, None
     try:
-        uptime = st_summary(30).get('uptime_pct')
+        _st = st_summary(30)
+        up_since, up_method = _st.get('measured_since'), _st.get('method')
+        first = datetime.fromisoformat(up_since.rstrip('Z')) if up_since else None
+        uptime = _st.get('uptime_pct') if first and datetime.utcnow() - first >= timedelta(hours=24) else None   # not enough data yet
     except Exception:
         uptime = None
     staff = User.query.filter(User.hospital_id == hospital_id, User.realm == 'hospital', User.is_active.is_(True)).all()
@@ -214878,7 +214881,8 @@ def hx_system_health(hospital_id):
         {'name': 'Two-factor sign-in', 'status': 'operational', 'detail': f'{mfa_on} of {len(staff)} active staff have set it up (required at sign-in)'},
         {'name': 'Audit log', 'status': 'operational', 'detail': f'{(db.session.get(HospAuditHead, hospital_id).count if db.session.get(HospAuditHead, hospital_id) else 0)} entries in the hash chain'},
     ]
-    return jsonify({'success': True, 'data': {'uptime': f'{uptime}%' if uptime is not None else None, 'uptime_window_days': 30, 'responseTime': f'{ms}ms',
+    return jsonify({'success': True, 'data': {'uptime': f'{uptime}%' if uptime is not None else None, 'uptime_window_days': 30, 'uptime_measured_since': up_since,
+                                              'uptime_method': up_method, 'responseTime': f'{ms}ms',
                                               'activeUsers': active, 'pendingJobs': pending, 'services': services, 'integrations': []}}), 200
 
 
@@ -215481,13 +215485,20 @@ def hx_alert(hid, title, message, priority='normal', roles=None, user_ids=None, 
     try:
         base = {'title': str(title)[:160], 'message': str(message)[:2000], 'priority': priority if priority in ('low', 'normal', 'high', 'urgent') else 'normal',
                 'url': (url or '')[:200] or None}
-        recs = [dict(base, target_role=r) for r in sorted(set(roles or [])) if r in HOSP_ROLES]
+        if exclude and roles:                                    # role alerts that must skip the person who caused them: one per person
+            user_ids = list(user_ids or []) + [x.id for x in _hx_users(hid, roles=roles)]
+            in_app_roles = []
+        else:
+            in_app_roles = roles or []
+        recs = [dict(base, target_role=r) for r in sorted(set(in_app_roles)) if r in HOSP_ROLES]
         recs += [dict(base, target_user_id=int(i)) for i in sorted(set(user_ids or [])) if i and i != exclude]
         for d in recs:
             db.session.add(HxRecord(hospital_id=hid, kind='notification', data_enc=hosp_encrypt(json.dumps(d))))
         db.session.commit()
         if email:
-            people = (_hx_users(hid, roles=roles) if roles else []) + (_hx_users(hid, ids=user_ids) if user_ids else [])
+            people = _hx_users(hid, ids=user_ids) if user_ids else []
+            if roles and not (exclude and roles):
+                people += _hx_users(hid, roles=roles)
             seen = set()
             for p in people:
                 if p.id == exclude or p.id in seen or not p.email:
@@ -216621,6 +216632,628 @@ def hv_case_to_incident(hospital_id, cid):
 
 for _k in ('incident', 'asset', 'stock_item', 'stock_move', 'pm_plan', 'work_order'):
     _hx_register(_k)
+
+
+# ============================================================================
+# HOSPITAL STAGE 5: MEDICATION SAFETY (2026-12-27)
+# ============================================================================
+#  - Allergy check on every new or changed prescription against the patient's allergies (admission list + active allergy
+#    records): the same medicine or the same drug class is refused unless the prescriber records an override reason
+#    (pharmacists are told); a related class (e.g. cephalosporin with a penicillin allergy) or a second active medicine of
+#    the same class must be acknowledged. Built-in reviewed class table (generic names only), decision support only.
+#  - Pharmacist verification of prescriptions (cleared when the medicine, dose, route or schedule changes).
+#  - Medication administration record: scheduled times per prescription, each dose Given / Refused / Missed / Held /
+#    Not available with a reason; high-alert doses need an independent second check by another clinician in their own
+#    session; PRN maximum per 24 hours; one record per scheduled dose.
+#  - Ward round (due, late, awaiting second check) with a one-time alert to nurses for each dose over an hour late, and a
+#    medication safety report (on-time rate, missed and refused doses, overrides, medication incidents).
+# Times are the ward's wall-clock times: the browser sends its UTC offset (tz, minutes as in JS getTimezoneOffset).
+# DB: hx_records (kind med_admin); hosp_mar_alerts -> sql/2026-12-27_hospital_meds.sql
+
+MED_CLASSES = {
+    'penicillins': {'name': 'Penicillins', 'words': ['penicillin', 'penicillins', 'beta lactam', 'betalactam'],
+                    'drugs': ['penicillin', 'benzylpenicillin', 'phenoxymethylpenicillin', 'benzathine penicillin', 'procaine penicillin', 'amoxicillin',
+                              'amoxycillin', 'ampicillin', 'co amoxiclav', 'amoxicillin clavulanate', 'flucloxacillin', 'cloxacillin', 'dicloxacillin',
+                              'piperacillin', 'piperacillin tazobactam', 'temocillin', 'ticarcillin', 'pivmecillinam', 'mecillinam', 'nafcillin', 'oxacillin'],
+                    'related': {'cephalosporins': 'Cephalosporins: low cross-reactivity with penicillin allergy (about 1 to 2 percent); avoid after a severe or immediate reaction.',
+                                'carbapenems': 'Carbapenems: cross-reactivity with penicillin allergy is below 1 percent; use with care after a severe reaction.'}},
+    'cephalosporins': {'name': 'Cephalosporins', 'words': ['cephalosporin', 'cephalosporins'],
+                       'drugs': ['cefalexin', 'cephalexin', 'cefadroxil', 'cefazolin', 'cefradine', 'cefuroxime', 'cefaclor', 'cefoxitin', 'cefprozil',
+                                 'ceftriaxone', 'cefotaxime', 'ceftazidime', 'cefixime', 'cefpodoxime', 'cefdinir', 'cefepime', 'ceftaroline', 'ceftolozane',
+                                 'cefiderocol', 'ceftobiprole'],
+                       'related': {'penicillins': 'Penicillins: low cross-reactivity with cephalosporin allergy; check the reaction history.',
+                                   'carbapenems': 'Carbapenems: low cross-reactivity with cephalosporin allergy; use with care after a severe reaction.'}},
+    'carbapenems': {'name': 'Carbapenems', 'words': ['carbapenem', 'carbapenems'], 'drugs': ['meropenem', 'imipenem', 'ertapenem', 'doripenem'],
+                    'related': {'penicillins': 'Penicillins: low cross-reactivity with carbapenem allergy.', 'cephalosporins': 'Cephalosporins: low cross-reactivity with carbapenem allergy.'}},
+    'sulfonamide_antibiotics': {'name': 'Sulfonamide antibiotics', 'words': ['sulfa', 'sulpha', 'sulfonamide', 'sulphonamide', 'sulfonamides', 'sulphonamides'],
+                                'drugs': ['sulfamethoxazole', 'sulphamethoxazole', 'co trimoxazole', 'cotrimoxazole', 'trimethoprim sulfamethoxazole',
+                                          'sulfadiazine', 'sulphadiazine', 'silver sulfadiazine', 'sulfasalazine', 'sulphasalazine', 'sulfadoxine'], 'related': {}},
+    'nsaids': {'name': 'NSAIDs (including aspirin)', 'words': ['nsaid', 'nsaids', 'anti inflammatory', 'antiinflammatory'],
+               'drugs': ['ibuprofen', 'naproxen', 'diclofenac', 'aspirin', 'acetylsalicylic acid', 'ketorolac', 'indometacin', 'indomethacin', 'piroxicam',
+                         'meloxicam', 'mefenamic acid', 'ketoprofen', 'dexketoprofen', 'flurbiprofen', 'etodolac', 'nabumetone', 'aceclofenac'],
+               'related': {'cox2': 'COX-2 inhibitors: usually tolerated after NSAID intolerance, but not after a severe reaction; check first.'}},
+    'cox2': {'name': 'COX-2 inhibitors', 'words': ['cox 2 inhibitor', 'coxib'], 'drugs': ['celecoxib', 'etoricoxib', 'parecoxib'],
+             'related': {'nsaids': 'NSAIDs: check the reaction history before giving an NSAID after a COX-2 inhibitor reaction.'}},
+    'opioids': {'name': 'Opioids', 'words': ['opioid', 'opioids', 'opiate', 'opiates'],
+                'drugs': ['morphine', 'codeine', 'dihydrocodeine', 'diamorphine', 'heroin', 'oxycodone', 'hydromorphone', 'hydrocodone', 'fentanyl', 'alfentanil',
+                          'remifentanil', 'tramadol', 'tapentadol', 'pethidine', 'meperidine', 'methadone', 'buprenorphine', 'pentazocine'], 'related': {}},
+    'macrolides': {'name': 'Macrolides', 'words': ['macrolide', 'macrolides'], 'drugs': ['erythromycin', 'clarithromycin', 'azithromycin', 'roxithromycin'], 'related': {}},
+    'fluoroquinolones': {'name': 'Fluoroquinolones', 'words': ['quinolone', 'quinolones', 'fluoroquinolone', 'fluoroquinolones'],
+                         'drugs': ['ciprofloxacin', 'levofloxacin', 'moxifloxacin', 'ofloxacin', 'norfloxacin', 'delafloxacin'], 'related': {}},
+    'tetracyclines': {'name': 'Tetracyclines', 'words': ['tetracyclines'], 'drugs': ['tetracycline', 'doxycycline', 'minocycline', 'oxytetracycline', 'lymecycline', 'tigecycline'], 'related': {}},
+    'aminoglycosides': {'name': 'Aminoglycosides', 'words': ['aminoglycoside', 'aminoglycosides'], 'drugs': ['gentamicin', 'amikacin', 'tobramycin', 'streptomycin', 'neomycin'], 'related': {}},
+    'glycopeptides': {'name': 'Glycopeptides', 'words': ['glycopeptide', 'glycopeptides'], 'drugs': ['vancomycin', 'teicoplanin'], 'related': {}},
+    'aromatic_anticonvulsants': {'name': 'Aromatic anticonvulsants', 'words': ['anticonvulsant', 'anticonvulsants', 'antiepileptic'],
+                                 'drugs': ['carbamazepine', 'oxcarbazepine', 'phenytoin', 'fosphenytoin', 'phenobarbital', 'phenobarbitone', 'lamotrigine', 'primidone'],
+                                 'related': {}},
+    'ace_inhibitors': {'name': 'ACE inhibitors', 'words': ['ace inhibitor', 'ace inhibitors'],
+                       'drugs': ['ramipril', 'lisinopril', 'enalapril', 'perindopril', 'captopril', 'quinapril', 'trandolapril', 'fosinopril'], 'related': {}},
+    'heparins': {'name': 'Heparins', 'words': ['heparins'], 'drugs': ['heparin', 'enoxaparin', 'dalteparin', 'tinzaparin', 'nadroparin'], 'related': {}},
+    'iodinated_contrast': {'name': 'Iodinated contrast', 'words': ['contrast', 'iodine contrast', 'iodinated contrast'], 'drugs': ['iohexol', 'iopamidol', 'iodixanol', 'iopromide'], 'related': {}},
+}
+MED_NO_ALLERGY = {'none', 'nil', 'nkda', 'nka', 'no known allergies', 'no known drug allergies', 'no allergies', 'unknown', '-', 'n a', 'na'}
+MED_FREQ_TIMES = [  # (pattern, times) checked in order against the free-text frequency
+    (r'\b(once daily|once a day|daily|od|every 24 hours|q24h)\b', ['08:00']), (r'\b(at night|nocte|bedtime|on)\b', ['22:00']),
+    (r'\b(twice daily|twice a day|bd|bid|every 12 hours|q12h)\b', ['08:00', '20:00']),
+    (r'\b(three times daily|three times a day|tds|tid)\b', ['08:00', '14:00', '20:00']), (r'\b(every 8 hours|q8h)\b', ['06:00', '14:00', '22:00']),
+    (r'\b(four times daily|four times a day|qds|qid)\b', ['08:00', '12:00', '16:00', '20:00']), (r'\b(every 6 hours|q6h)\b', ['00:00', '06:00', '12:00', '18:00']),
+    (r'\b(every 4 hours|q4h)\b', ['02:00', '06:00', '10:00', '14:00', '18:00', '22:00']), (r'\b(before meals|with meals|ac)\b', ['07:30', '12:30', '17:30']),
+]
+MAR_W = {'nurse', 'doctor', 'medical_director'}
+MAR_CHECKERS = {'nurse', 'doctor', 'medical_director', 'pharmacist'}
+MED_REPORT_R = GOV | {'pharmacist'}
+MAR_LATE_MIN = 60
+
+
+class HospMarAlert(db.Model):
+    __tablename__ = 'hosp_mar_alerts'
+    __table_args__ = (db.UniqueConstraint('prescription_id', 'slot', name='uq_hosp_mar_alert'), {'extend_existing': True})
+    id = db.Column(db.Integer, primary_key=True)
+    hospital_id = db.Column(db.Integer, nullable=False, index=True)
+    prescription_id = db.Column(db.Integer, nullable=False)
+    slot = db.Column(db.String(25), nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class HxConflict(ValueError):
+    """A ValueError the records engine turns into a 400 with extra fields (code, matches, needs)."""
+    def __init__(self, msg, **payload):
+        super().__init__(msg)
+        self.payload = payload
+
+
+def _med_norm(s):
+    return ' ' + re.sub(r'\s+', ' ', re.sub(r'[^a-z0-9]+', ' ', str(s or '').lower())).strip() + ' '
+
+
+def med_classes_of_drug(name):
+    n = _med_norm(name)
+    return sorted(k for k, c in MED_CLASSES.items() if any(f' {d} ' in n for d in c['drugs']))
+
+
+def med_classes_of_allergen(text):
+    n = _med_norm(text)
+    return sorted(k for k, c in MED_CLASSES.items() if any(f' {w} ' in n for w in c['words'] + c['drugs']))
+
+
+def med_allergy_check(medication, allergens):
+    """[{level: allergy|caution, allergen, class, note}] for one medicine against the patient's allergy list."""
+    out, seen = [], set()
+    mn = _med_norm(medication)
+    mcls = set(med_classes_of_drug(medication))
+    for al in allergens:
+        head = _med_norm(re.split(r'[:(–—;]|\s-\s', str(al))[0]).strip()
+        acls = set(med_classes_of_allergen(al))
+        hit = None
+        if head and len(head) >= 4 and f' {head} ' in mn:
+            hit = ('allergy', None, f'The patient is allergic to {head}.')
+        elif mcls & acls:
+            c = sorted(mcls & acls)[0]
+            hit = ('allergy', c, f'{MED_CLASSES[c]["name"]}: same class as a recorded allergy.')
+        else:
+            for a in sorted(acls):
+                for m in sorted(mcls):
+                    if m in MED_CLASSES[a]['related']:
+                        hit = ('caution', m, MED_CLASSES[a]['related'][m])
+                        break
+                if hit:
+                    break
+        if hit and (hit[0], al) not in seen:
+            seen.add((hit[0], al))
+            out.append({'level': hit[0], 'allergen': str(al)[:200], 'class': MED_CLASSES[hit[1]]['name'] if hit[1] else None, 'note': hit[2]})
+    return out
+
+
+def _med_patient_allergies(hid, pid):
+    p = db.session.get(Patient, pid)
+    out = []
+    a = getattr(p, 'allergies', None) if p else None
+    if isinstance(a, list):
+        out += [x if isinstance(x, str) else str((x or {}).get('name') or (x or {}).get('substance') or (x or {}).get('allergen') or '') for x in a]
+    elif isinstance(a, dict):
+        out += [str(v) for v in a.values()]
+    elif a:
+        out += re.split(r'[,;\n]', str(a))
+    for r in _hx_live(hid, 'medical_record').filter(HxRecord.patient_id == pid).all():
+        d = _hx_data(r)
+        if d.get('record_type') == 'allergy' and (r.status or 'active') == 'active' and d.get('title'):
+            out.append(d['title'])
+    res = []
+    for x in out:
+        x = str(x).strip()
+        if x and _med_norm(x).strip() not in MED_NO_ALLERGY and x not in res:
+            res.append(x[:200])
+    return res
+
+
+def med_default_times(frequency):
+    f = _med_norm(frequency)
+    for pat, times in MED_FREQ_TIMES:
+        if re.search(pat, f):
+            return list(times)
+    return []
+
+
+def _med_times_ok(times):
+    out = []
+    for t in times or []:
+        t = str(t).strip()
+        if t == '24:00':
+            t = '00:00'
+        if not re.fullmatch(r'([01]\d|2[0-3]):[0-5]\d', t):
+            raise ValueError('Dose times look like 08:00.')
+        if t not in out:
+            out.append(t)
+    return sorted(out)
+
+
+HX_KINDS['prescription']['fields'].update({
+    'schedule_times': ('list', 12, False), 'prn': ('bool', None, False), 'max_doses_24h': ('int', (1, 24), False), 'indication': ('str', 200, False),
+    'allergy_override_reason': ('text', 1000, False), 'caution_acknowledged': ('bool', None, False), 'caution_note': ('text', 500, False)})
+
+
+def _rx_check(hid, u, pid, d, rid=None):
+    """Run the allergy + duplicate check; raise HxConflict unless overridden / acknowledged. Returns the check record."""
+    reason = (d.pop('allergy_override_reason', None) or '').strip()
+    ack = bool(d.pop('caution_acknowledged', False))
+    note = (d.pop('caution_note', None) or '').strip()
+    allergens = _med_patient_allergies(hid, pid)
+    matches = med_allergy_check(d.get('medication'), allergens)
+    mcls = set(med_classes_of_drug(d.get('medication')))
+    if mcls:
+        for r in _hx_live(hid, 'prescription').filter(HxRecord.patient_id == pid).all():
+            if r.id == rid or (r.status or 'Active') != 'Active':
+                continue
+            other = _hx_data(r).get('medication')
+            same = mcls & set(med_classes_of_drug(other))
+            if same:
+                matches.append({'level': 'caution', 'allergen': None, 'class': MED_CLASSES[sorted(same)[0]]['name'],
+                                'note': f'Duplicate therapy: {other} is already active ({MED_CLASSES[sorted(same)[0]]["name"]}).'})
+    allergy = [m for m in matches if m['level'] == 'allergy']
+    caution = [m for m in matches if m['level'] == 'caution']
+    now = datetime.utcnow().replace(microsecond=0).isoformat()
+    if allergy and len(reason) < 10:
+        raise HxConflict(f'Allergy conflict: {allergy[0]["note"]} Record why it must still be given (at least 10 characters), or choose another medicine.',
+                         code='ALLERGY_CONFLICT', needs='reason', matches=matches)
+    if caution and not ack and not allergy:
+        raise HxConflict(f'Check before prescribing: {caution[0]["note"]}', code='ALLERGY_CAUTION', needs='ack', matches=matches)
+    status = 'override' if allergy else 'acknowledged' if caution else 'clear'
+    return {'status': status, 'matches': matches, 'allergies_checked': allergens, 'by': u.name, 'at': now,
+            'reason': reason or (note if caution else '') or None, 'checked': '; '.join(m['note'] for m in caution) if status == 'acknowledged' else None}
+
+
+def _rx_create(hid, u, role, d, b, status):
+    if d.get('schedule_times') is not None:
+        d['schedule_times'] = _med_times_ok(d['schedule_times'])
+    pid = _hx_patient_ok(hid, b.get('patient_id'))
+    d['allergy_check'] = _rx_check(hid, u, pid, d)
+    d['prescribed_by'] = d.get('prescribed_by') or u.name
+    return d, status or 'Active'
+
+
+def _rx_update(hid, u, role, r, cur, changes):
+    if cur.get('schedule_times') is not None:
+        cur['schedule_times'] = _med_times_ok(cur['schedule_times'])
+    clinical = {'medication', 'dosage', 'route', 'frequency', 'schedule_times', 'prn', 'max_doses_24h'}
+    if clinical & set(changes) or changes.get('allergy_override_reason') or changes.get('caution_acknowledged'):
+        cur.pop('pharmacist_notified_at', None)
+        if 'medication' in changes or changes.get('allergy_override_reason') or changes.get('caution_acknowledged'):
+            cur['allergy_check'] = _rx_check(hid, u, r.patient_id, cur, rid=r.id)
+        cur.pop('verified_by', None)
+        cur.pop('verified_at', None)
+    cur.pop('allergy_override_reason', None)
+    cur.pop('caution_acknowledged', None)
+    cur.pop('caution_note', None)
+    return cur
+
+
+def _rx_notify_pharmacist(hid, u, r, d, why):
+    hx_alert(hid, f'{why}: {d.get("medication")} for patient #{r.patient_id}', f'{u.name} asks for pharmacist review.'
+             + (f' Reason given: {(d.get("allergy_check") or {}).get("reason")}' if (d.get('allergy_check') or {}).get('reason') else ''),
+             'high', roles={'pharmacist'}, url=f'/app/patients/{r.patient_id}', exclude=u.id)
+    return _hx_patch(r, {'pharmacist_notified_at': datetime.utcnow().replace(microsecond=0).isoformat(), 'pharmacist_notified_by': u.name}, u.id)
+
+
+def _rx_after_create(hid, u, r, d):
+    ck = d.get('allergy_check') or {}
+    if ck.get('status') == 'override':
+        _rx_notify_pharmacist(hid, u, r, d, 'Allergy override')
+        db.session.commit()
+
+
+def _rx_extras(d, today):
+    ck = d.get('allergy_check') or {}
+    times = d.get('schedule_times') or ([] if d.get('prn') else med_default_times(d.get('frequency')))
+    return {'allergy_status': ck.get('status'), 'verified': bool(d.get('verified_at')), 'dose_times': times,
+            'awaiting_pharmacist': bool(d.get('pharmacist_notified_at') and not d.get('verified_at'))}
+
+
+HX_HOOKS['prescription'] = {'create': _rx_create, 'update': _rx_update, 'after_create': _rx_after_create}
+HX_EXTRA_FNS['prescription'] = _rx_extras
+
+HX_KINDS['med_admin'] = {
+    'path': 'med-admin', 'patient': True, 'read': CL, 'write': MAR_W, 'title': 'medication',
+    'fields': {'prescription_id': ('int', (1, 2 ** 31), True), 'scheduled_for': ('datetime', None, False),
+               'outcome': ('enum', ['Given', 'Refused', 'Missed', 'Held', 'Not available'], True), 'given_at': ('datetime', None, False),
+               'dose_given': ('str', 64, False), 'reason': ('str', 300, False), 'notes': ('text', 2000, False)}}
+CLINICAL_KINDS.add('med_admin')
+
+
+def _ma_create(hid, u, role, d, b, status):
+    rx = _hx_one(hid, 'prescription', d['prescription_id'])
+    pid = _hx_patient_ok(hid, b.get('patient_id'))
+    if not rx or rx.patient_id != pid:
+        raise ValueError('Choose a prescription of this patient.')
+    if (rx.status or 'Active') != 'Active':
+        raise ValueError(f'This prescription is {(rx.status or "").lower()}: doses are recorded only for active prescriptions.')
+    x = _hx_data(rx)
+    if d['outcome'] != 'Given' and len((d.get('reason') or '').strip()) < 3:
+        raise ValueError(f'Give the reason the dose was {d["outcome"].lower()}.')
+    if not x.get('prn') and not d.get('scheduled_for'):
+        raise ValueError('Choose which scheduled dose this is.')
+    d['given_at'] = d.get('given_at') or datetime.utcnow().replace(microsecond=0).isoformat()
+    mine = [(_hx_data(m), m.status) for m in _hx_live(hid, 'med_admin').filter(HxRecord.patient_id == pid).all()]
+    mine = [(m, st) for m, st in mine if m.get('prescription_id') == rx.id]
+    if d.get('scheduled_for') and any(m.get('scheduled_for') == d['scheduled_for'] for m, st in mine):
+        raise ValueError('This dose is already recorded. Mark the old entry as entered in error to correct it.')
+    if x.get('prn') and d['outcome'] == 'Given' and x.get('max_doses_24h'):
+        t = _hx_dt(d['given_at'])
+        given = [m for m, st in mine if st in ('Given', 'Awaiting check') and _hx_dt(m.get('given_at') or m.get('prepared_at')) and t
+                 and abs((t - _hx_dt(m.get('given_at') or m.get('prepared_at'))).total_seconds()) < 86400]
+        if len(given) >= x['max_doses_24h']:
+            raise ValueError(f'The maximum of {x["max_doses_24h"]} doses in 24 hours has been given. Ask the prescriber before giving more.')
+    d.update({'medication': x.get('medication'), 'dosage': x.get('dosage'), 'route': x.get('route'), 'is_high_alert': bool(x.get('is_high_alert')),
+              'recorded_by': u.name, 'recorded_by_id': u.id})
+    if d['outcome'] == 'Given' and x.get('is_high_alert'):
+        d['prepared_at'] = d.pop('given_at')                     # prepared and first-checked; given only after the second check
+        return d, 'Awaiting check'
+    return d, d['outcome']
+
+
+def _ma_update(hid, u, role, r, cur, changes):
+    raise ValueError('Dose records are not edited. Mark the wrong entry as entered in error and record it again.')
+
+
+def _ma_after_create(hid, u, r, d):
+    if r.status == 'Awaiting check':
+        hx_alert(hid, f'Second check needed: {d.get("medication")}', f'High-alert dose for patient #{r.patient_id} prepared by {u.name}. Another nurse, doctor or pharmacist must check it before it is given.',
+                 'high', roles={'nurse'}, url=f'/app/patients/{r.patient_id}', exclude=u.id)
+
+
+HX_HOOKS['med_admin'] = {'create': _ma_create, 'update': _ma_update, 'after_create': _ma_after_create}
+
+
+@app.route('/api/hospital/<int:hospital_id>/med-admin/<int:rid>/confirm', methods=['POST'])
+@jwt_required
+def hx_med_confirm(hospital_id, rid):
+    """Independent second check of a high-alert dose, by another clinician in their own session."""
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    if role not in MAR_CHECKERS:
+        return _hx_denied('second-check doses')
+    r = _hx_one(hospital_id, 'med_admin', rid, lock=True)
+    if not r:
+        return jsonify({'success': False, 'error': 'Dose record not found.'}), 404
+    if r.status != 'Awaiting check':
+        return jsonify({'success': False, 'error': 'This dose is not waiting for a second check.'}), 400
+    if r.created_by == u.id:
+        return jsonify({'success': False, 'error': 'The second check must be done by a different person.'}), 400
+    b = request.get_json(silent=True) or {}
+    try:
+        given_at = _hx_parse_dt(b['given_at'], True) if b.get('given_at') else None
+    except ValueError:
+        return jsonify({'success': False, 'error': 'Time looks like 2026-12-31T08:00.'}), 400
+    x = _hx_data(r)
+    _hx_patch(r, {'status': 'Given', 'given_at': given_at or x.get('prepared_at'), 'second_checked_by': u.name, 'second_checked_by_id': u.id,
+                  'second_checked_role': HOSP_ROLES.get(role, role), 'second_checked_at': datetime.utcnow().replace(microsecond=0).isoformat()}, u.id)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _hx_dict(r)}), 200
+
+
+@app.route('/api/hospital/<int:hospital_id>/prescriptions/<int:rid>/verify', methods=['POST'])
+@jwt_required
+def hx_rx_verify(hospital_id, rid):
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    if role != 'pharmacist':
+        return _hx_denied('verify prescriptions (pharmacists only)')
+    r = _hx_one(hospital_id, 'prescription', rid, lock=True)
+    if not r:
+        return jsonify({'success': False, 'error': 'Prescription not found.'}), 404
+    note = _rc_text((request.get_json(silent=True) or {}).get('note'), 300) or None
+    _hx_patch(r, {'verified_by': u.name, 'verified_at': datetime.utcnow().replace(microsecond=0).isoformat(), 'verify_note': note}, u.id)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _hx_dict(r)}), 200
+
+
+@app.route('/api/hospital/<int:hospital_id>/prescriptions/<int:rid>/notify-pharmacist', methods=['POST'])
+@jwt_required
+def hx_rx_notify(hospital_id, rid):
+    """Ask the pharmacists to review a prescription now; the time is recorded until they verify it."""
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    if role not in {'doctor', 'medical_director', 'nurse'} | GOV:
+        return _hx_denied('ask for pharmacist review')
+    r = _hx_one(hospital_id, 'prescription', rid, lock=True)
+    if not r:
+        return jsonify({'success': False, 'error': 'Prescription not found.'}), 404
+    d = _hx_data(r)
+    if d.get('verified_at'):
+        return jsonify({'success': False, 'error': 'A pharmacist has already verified this prescription.'}), 400
+    _rx_notify_pharmacist(hospital_id, u, r, d, 'Pharmacist review requested')
+    db.session.commit()
+    return jsonify({'success': True, 'data': _hx_dict(r)}), 200
+
+
+@app.route('/api/hospital/<int:hospital_id>/prescriptions/check', methods=['POST'])
+@jwt_required
+def hx_rx_precheck(hospital_id):
+    """Check a medicine against a patient's allergies before saving (the save checks again)."""
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    if role not in CL:
+        return _hx_denied('check prescriptions')
+    b = request.get_json(silent=True) or {}
+    pid = _hx_patient_ok(hospital_id, b.get('patient_id'))
+    if not pid:
+        return jsonify({'success': False, 'error': 'Patient not found.'}), 404
+    allergens = _med_patient_allergies(hospital_id, pid)
+    return jsonify({'success': True, 'data': {'allergies': allergens, 'matches': med_allergy_check(b.get('medication'), allergens),
+                                              'classes': [MED_CLASSES[c]['name'] for c in med_classes_of_drug(b.get('medication'))],
+                                              'default_times': med_default_times(b.get('frequency'))}}), 200
+
+
+def _mar_now(tz):
+    try:
+        off = max(-840, min(840, int(tz)))
+    except (TypeError, ValueError):
+        off = 0
+    return datetime.utcnow() - timedelta(minutes=off)
+
+
+def _mar_day(hid, pid, day, now, rxs=None, admins=None):
+    """Slots of one patient for one day: [{prescription, slots[], prn_doses[]}]."""
+    rxs = rxs if rxs is not None else [r for r in _hx_live(hid, 'prescription').filter(HxRecord.patient_id == pid).all()]
+    admins = admins if admins is not None else [r for r in _hx_live(hid, 'med_admin').filter(HxRecord.patient_id == pid).all()]
+    by_rx = {}
+    for a in admins:
+        x = _hx_data(a)
+        by_rx.setdefault(x.get('prescription_id'), []).append(dict(x, id=a.id, status=a.status, created_at=a.created_at.isoformat()))
+    out = []
+    ds = day.isoformat()
+    shift = datetime.utcnow() - now                              # UTC minus the ward's wall clock
+    for r in rxs:
+        x = _hx_data(r)
+        st = r.status or 'Active'
+        start_dt = _hx_dt(x.get('start_date')) or (r.created_at - shift)       # no doses before the prescription existed
+        end_dt = _hx_dt(x.get('end_date'))
+        start, end = start_dt.date().isoformat(), end_dt.date().isoformat() if end_dt else '9999-12-31'
+        recs = by_rx.get(r.id, [])
+        if st != 'Active' and not any((a.get('scheduled_for') or a.get('given_at') or '')[:10] == ds for a in recs):
+            continue
+        if not start <= ds <= end and not recs:
+            continue
+        times = [] if x.get('prn') else (x.get('schedule_times') or med_default_times(x.get('frequency')))
+        slots = []
+        for t in times:
+            sf = f'{ds}T{t}:00'
+            if not start <= ds <= end:
+                break
+            rec = next((a for a in recs if a.get('scheduled_for') == sf), None)
+            sdt = datetime.fromisoformat(sf)
+            if not rec and (sdt < start_dt - timedelta(minutes=MAR_LATE_MIN) or (end_dt and sdt > end_dt)):
+                continue
+            if rec:
+                state = rec['status']
+            elif st != 'Active':
+                state = 'Not due'
+            elif now > sdt + timedelta(minutes=MAR_LATE_MIN):
+                state = 'Late'
+            elif now >= sdt - timedelta(minutes=MAR_LATE_MIN):
+                state = 'Due'
+            else:
+                state = 'Upcoming'
+            slots.append({'time': t, 'scheduled_for': sf, 'state': state, 'record': rec})
+        prn = [a for a in recs if not a.get('scheduled_for') and (a.get('given_at') or a.get('prepared_at') or '')[:10] == ds]
+        row = {'prescription': dict(x, id=r.id, status=st, patient_id=r.patient_id), 'slots': slots, 'prn_doses': prn}
+        if x.get('prn'):
+            last24 = [a for a in recs if a.get('status') in ('Given', 'Awaiting check') and _hx_dt(a.get('given_at') or a.get('prepared_at'))
+                      and timedelta(0) <= now - _hx_dt(a.get('given_at') or a.get('prepared_at')) < timedelta(hours=24)]
+            row['prn_given_24h'] = len(last24)
+            row['prn_max_reached'] = bool(x.get('max_doses_24h') and len(last24) >= x['max_doses_24h'])
+        out.append(row)
+    return out
+
+
+@app.route('/api/hospital/<int:hospital_id>/patients/<int:patient_id>/mar', methods=['GET'])
+@jwt_required
+def hx_patient_mar(hospital_id, patient_id):
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    if role not in CL:
+        return _hx_denied('see the medication record')
+    pid = _hx_patient_ok(hospital_id, patient_id)
+    if not pid:
+        return jsonify({'success': False, 'error': 'Patient not found.'}), 404
+    now = _mar_now(request.args.get('tz'))
+    try:
+        day = datetime.strptime(request.args.get('date') or now.date().isoformat(), '%Y-%m-%d').date()
+    except ValueError:
+        return jsonify({'success': False, 'error': 'Date looks like 2026-12-31.'}), 400
+    return jsonify({'success': True, 'data': {'date': day.isoformat(), 'now': now.replace(microsecond=0).isoformat(), 'rows': _mar_day(hospital_id, pid, day, now),
+                                              'allergies': _med_patient_allergies(hospital_id, pid), 'can_record': role in MAR_W,
+                                              'can_check': role in MAR_CHECKERS, 'me': u.id}}), 200
+
+
+@app.route('/api/hospital/<int:hospital_id>/medications/round', methods=['GET'])
+@jwt_required
+def hx_med_round(hospital_id):
+    """Ward round: every dose due now, late today or waiting for a second check, across admitted patients."""
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    if role not in CL:
+        return _hx_denied('see the medication round')
+    now = _mar_now(request.args.get('tz'))
+    pats = {p.id: p for p in Patient.query.filter(Patient.hospital_id == hospital_id).all() if str(getattr(p, 'status', '') or 'Admitted').lower() not in ('discharged', 'deceased', 'transferred')}
+    rx_all = _hx_live(hospital_id, 'prescription').filter(HxRecord.patient_id.in_(list(pats) or [-1])).all()
+    ad_all = _hx_live(hospital_id, 'med_admin').filter(HxRecord.patient_id.in_(list(pats) or [-1])).all()
+    items, new_late = [], []
+    for pid, p in pats.items():
+        rows = _mar_day(hospital_id, pid, now.date(), now, [r for r in rx_all if r.patient_id == pid], [a for a in ad_all if a.patient_id == pid])
+        for row in rows:
+            for sl in row['slots']:
+                if sl['state'] in ('Due', 'Late', 'Awaiting check'):
+                    items.append({'patient_id': pid, 'patient': f'{p.first_name or ""} {p.last_name or ""}'.strip(), 'mrn': p.mrn, 'bed': getattr(p, 'bed_number', None),
+                                  'department': getattr(p, 'department', None), 'prescription_id': row['prescription']['id'], 'medication': row['prescription'].get('medication'),
+                                  'dosage': row['prescription'].get('dosage'), 'route': row['prescription'].get('route'), 'is_high_alert': bool(row['prescription'].get('is_high_alert')),
+                                  'scheduled_for': sl['scheduled_for'], 'state': sl['state'], 'record': sl['record']})
+                    if sl['state'] == 'Late':
+                        new_late.append((row['prescription']['id'], sl['scheduled_for'], pid, row['prescription'].get('medication'), getattr(p, 'bed_number', None)))
+    for rxid, slot, pid, med, bed in new_late:                    # one alert per late dose, ever
+        if HospMarAlert.query.filter_by(prescription_id=rxid, slot=slot).first():
+            continue
+        try:
+            db.session.add(HospMarAlert(hospital_id=hospital_id, prescription_id=rxid, slot=slot))
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+            continue
+        hx_alert(hospital_id, f'Dose over an hour late: {med}', f'Patient #{pid}{f", bed {bed}" if bed else ""}: due {slot[11:16]}.', 'high', roles={'nurse'},
+                 url=f'/app/patients/{pid}')
+    order = {'Late': 0, 'Awaiting check': 1, 'Due': 2}
+    items.sort(key=lambda i: (order[i['state']], i['scheduled_for'], str(i['bed'] or '')))
+    return jsonify({'success': True, 'data': {'now': now.replace(microsecond=0).isoformat(), 'items': items,
+                                              'counts': {k: sum(1 for i in items if i['state'] == k) for k in order}, 'me': u.id,
+                                              'can_record': role in MAR_W, 'can_check': role in MAR_CHECKERS}}), 200
+
+
+@app.route('/api/hospital/<int:hospital_id>/medications/report', methods=['GET'])
+@jwt_required
+def hx_med_report(hospital_id):
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    if role not in MED_REPORT_R:
+        return _hx_denied('see the medication safety report')
+    now = _mar_now(request.args.get('tz'))
+    try:
+        days = max(1, min(int(request.args.get('days', 30)), 90))
+    except (TypeError, ValueError):
+        days = 30
+    pats = {p.id: p for p in Patient.query.filter(Patient.hospital_id == hospital_id).all()}
+    rx_all = _hx_live(hospital_id, 'prescription').all()
+    ad_all = _hx_live(hospital_id, 'med_admin').all()
+    tot = {'scheduled': 0, 'given_on_time': 0, 'given_late': 0, 'refused': 0, 'missed': 0, 'held': 0, 'not_available': 0, 'not_recorded': 0, 'awaiting_check': 0}
+    by_dep = {}
+    for d_ in range(days):
+        day = now.date() - timedelta(days=d_)
+        for pid in pats:
+            rows = _mar_day(hospital_id, pid, day, now, [r for r in rx_all if r.patient_id == pid], [a for a in ad_all if a.patient_id == pid])
+            dep = getattr(pats[pid], 'department', None) or 'Not set'
+            for row in rows:
+                for sl in row['slots']:
+                    if sl['state'] in ('Upcoming', 'Due', 'Not due'):
+                        continue
+                    tot['scheduled'] += 1
+                    b = by_dep.setdefault(dep, {'name': dep, 'scheduled': 0, 'missed_or_late': 0})
+                    b['scheduled'] += 1
+                    rec, st = sl['record'], sl['state']
+                    if st == 'Late':
+                        tot['not_recorded'] += 1; b['missed_or_late'] += 1
+                    elif st in ('Given', 'Awaiting check'):
+                        g = _hx_dt(rec.get('given_at')) or _hx_dt(rec.get('created_at'))
+                        late = g and g > datetime.fromisoformat(sl['scheduled_for']) + timedelta(minutes=MAR_LATE_MIN)
+                        tot['given_late' if late else 'given_on_time'] += 1
+                        b['missed_or_late'] += 1 if late else 0
+                        tot['awaiting_check'] += 1 if st == 'Awaiting check' else 0
+                    else:
+                        k = {'Refused': 'refused', 'Missed': 'missed', 'Held': 'held', 'Not available': 'not_available'}.get(st)
+                        if k:
+                            tot[k] += 1
+                            b['missed_or_late'] += 1 if k in ('missed', 'not_available') else 0
+    since = (datetime.utcnow() - timedelta(days=days)).isoformat()
+    overrides = []
+    for r in rx_all:
+        x = _hx_data(r)
+        ck = x.get('allergy_check') or {}
+        if ck.get('status') in ('override', 'acknowledged') and (ck.get('at') or '') >= since:
+            overrides.append({'id': r.id, 'patient_id': r.patient_id, 'medication': x.get('medication'), 'status': ck['status'], 'by': ck.get('by'), 'at': ck.get('at'),
+                              'reason': ck.get('reason'), 'checked': ck.get('checked'), 'matches': ck.get('matches'), 'verified': bool(x.get('verified_at')),
+                              'verified_at': x.get('verified_at'), 'verified_by': x.get('verified_by'), 'pharmacist_notified_at': x.get('pharmacist_notified_at')})
+    unverified = sum(1 for r in rx_all if (r.status or 'Active') == 'Active' and not _hx_data(r).get('verified_at'))
+    high_checked = sum(1 for a in ad_all if a.status == 'Given' and _hx_data(a).get('second_checked_by') and a.created_at.isoformat() >= since)
+    med_inc = sum(1 for r in _hx_live(hospital_id, 'incident').filter(HxRecord.created_at >= datetime.utcnow() - timedelta(days=days)).all()
+                  if _hx_data(r).get('category') == 'Medication')
+    # (the screen links this figure to Incident reporting filtered on Medication)
+    done = tot['given_on_time'] + tot['given_late']
+    return jsonify({'success': True, 'data': {'days': days, **tot, 'on_time_pct': round(100.0 * tot['given_on_time'] / tot['scheduled'], 1) if tot['scheduled'] else None,
+                                              'given_pct': round(100.0 * done / tot['scheduled'], 1) if tot['scheduled'] else None,
+                                              'by_department': sorted(by_dep.values(), key=lambda b: -b['missed_or_late']), 'overrides': overrides[:200],
+                                              'unverified_active_prescriptions': unverified, 'high_alert_second_checked': high_checked, 'medication_incidents': med_inc}}), 200
+
+
+@app.route('/api/hospital/<int:hospital_id>/news2/current', methods=['GET'])
+@jwt_required
+def hx_news2_current(hospital_id):
+    """Admitted patients whose latest full set of observations scores NEWS2 5 or more."""
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    if role not in CL:
+        return _hx_denied('see NEWS2 scores')
+    pats = {p.id: p for p in Patient.query.filter(Patient.hospital_id == hospital_id).all()
+            if str(getattr(p, 'status', '') or 'Admitted').lower() not in ('discharged', 'deceased', 'transferred')}
+    latest = {}
+    for r in _hx_live(hospital_id, 'vital').filter(HxRecord.patient_id.in_(list(pats) or [-1])).order_by(HxRecord.created_at).all():
+        latest[r.patient_id] = r
+    out = []
+    for pid, r in latest.items():
+        n = hx_news2(_hx_data(r))
+        if n and n['score'] >= 5:
+            p = pats[pid]
+            out.append({'patient_id': pid, 'patient': f'{p.first_name or ""} {p.last_name or ""}'.strip(), 'mrn': p.mrn, 'bed': getattr(p, 'bed_number', None),
+                        'department': getattr(p, 'department', None), 'score': n['score'], 'risk': n['risk'], 'response': n['response'],
+                        'recorded_at': r.created_at.isoformat(), 'hours_ago': round((datetime.utcnow() - r.created_at).total_seconds() / 3600, 1)})
+    out.sort(key=lambda x: -x['score'])
+    return jsonify({'success': True, 'data': {'patients': out, 'count': len(out)}}), 200
+
+
+@app.route('/api/hospital/<int:hospital_id>/medications/classes', methods=['GET'])
+@jwt_required
+def hx_med_classes(hospital_id):
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    return jsonify({'success': True, 'data': [{'key': k, 'name': c['name'], 'drugs': c['drugs'], 'related': list(c['related'])} for k, c in MED_CLASSES.items()]}), 200
+
+
+_hx_register('med_admin')
 
 
 if __name__ == '__main__':
