@@ -212550,7 +212550,7 @@ def mf_noise_calc(segments, peak=None, nrr=None):
     lex = round(lex, 1)
     twa_al = round(twa_al, 1) if twa_al is not None else None
     twa_pel = round(twa_pel, 1) if twa_pel is not None else None
-    eu = 'limit' if lex > 87 else 'upper' if lex >= 85 else 'lower' if lex >= 80 else 'below'
+    eu = 'upper' if lex >= 85 else 'lower' if lex >= 80 else 'below'
     peak_band = None
     if peak is not None:
         peak_band = 'limit' if peak > 140 else 'upper' if peak >= 137 else 'lower' if peak >= 135 else 'below'
@@ -212559,6 +212559,10 @@ def mf_noise_calc(segments, peak=None, nrr=None):
     protected = None
     if nrr is not None and nrr > 7:
         protected = worst - (nrr - 7) * 0.5
+    # EU 2003/10/EC: the exposure limit (87 dB(A)) is judged at the ear, taking the hearing protector into account
+    lex_at_ear = (lex - (nrr - 7) * 0.5) if (nrr is not None and nrr > 7) else lex
+    if lex_at_ear > 87:
+        eu = 'limit'
     actions = []
     if eu in ('lower', 'upper', 'limit') or osha != 'below':
         actions.append('Make hearing protection available and train the people exposed.')
@@ -212578,6 +212582,7 @@ def mf_noise_calc(segments, peak=None, nrr=None):
     r1 = lambda x: round(x, 1) if x is not None else None   # noqa: E731
     return {'hours': r1(total_h), 'lex_8h': r1(lex), 'eu_band': eu, 'peak_band': peak_band, 'osha_dose_action': r1(d_al), 'osha_twa_action': r1(twa_al),
             'osha_dose_pel': r1(d_pel), 'osha_twa_pel': r1(twa_pel), 'osha_band': osha, 'protected_dba': r1(protected),
+            'eu_limit_checked_at_ear': nrr is not None and nrr > 7,
             'protector_ok': None if protected is None else (70 <= protected <= 85), 'hearing_programme': hcp, 'actions': actions}
 
 
