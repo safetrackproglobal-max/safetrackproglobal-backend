@@ -12,7 +12,7 @@ BEGIN
              WHERE tc.constraint_type = 'FOREIGN KEY' AND kcu.column_name = 'department_id' AND ccu.table_name = 'hospital_departments'
                AND tc.table_name IN ('infection_control_protocols', 'emergencies', 'emergency_preparedness')
     LOOP
-        EXECUTE format('ALTER TABLE %I DROP CONSTRAINT %I', r.table_name, r.constraint_name);
+        EXECUTE 'ALTER TABLE ' || quote_ident(r.table_name) || ' DROP CONSTRAINT ' || quote_ident(r.constraint_name);
     END LOOP;
 END $$;
 DO $$

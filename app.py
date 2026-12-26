@@ -213405,11 +213405,55 @@ def _hosp_me(user, s=None):
             'session': {'expires_at': s.expires_at.isoformat(), 'idle_minutes': HOSP_IDLE_MIN} if s else None}
 
 
+# Hospital e-mails have their own help address (not the SafeTrack Pro Global one) and, when HOSPITAL_MAIL_USERNAME and
+# HOSPITAL_MAIL_PASSWORD are set (for example a Gmail account with an app password), their own sending account.
+# Without them the main mail account sends, still as "SafeTrack Hospital" with Reply-To the hospital address.
+HOSP_SUPPORT_EMAIL = (os.environ.get('HOSPITAL_SUPPORT_EMAIL') or 'info@hospital.safetrackproglobal.com').strip()
+
+
+def _hosp_mail_html(text):
+    import html as _html
+    body = _html.escape(text, quote=False).replace('\n', '<br>')
+    body = re.sub(r'(https://[^\s<]+)', r'<a href="\1" style="color:#0b5cab">\1</a>', body)
+    return (f'<div style="font-family:Segoe UI,Arial,sans-serif;font-size:15px;line-height:1.6;color:#1f2933;max-width:560px">'
+            f'<div style="font-weight:700;color:#0b2545;font-size:17px;margin-bottom:12px">SafeTrack Hospital</div>{body}'
+            f'<hr style="border:0;border-top:1px solid #e5eaf0;margin:20px 0 10px">'
+            f'<div style="font-size:12px;color:#616e7c">Help: <a href="mailto:{HOSP_SUPPORT_EMAIL}" style="color:#0b5cab">{HOSP_SUPPORT_EMAIL}</a>. '
+            f'Never send patient details by e-mail.</div></div>')
+
+
 def _hosp_send(to, subject, text):
+    plain = f'{text}\n\n--\nSafeTrack Hospital - {_hosp_frontend()}\nHelp: {HOSP_SUPPORT_EMAIL}\nNever send patient details by e-mail.'
+    html_body = _hosp_mail_html(text)
+    user, pw = os.environ.get('HOSPITAL_MAIL_USERNAME'), os.environ.get('HOSPITAL_MAIL_PASSWORD')
     try:
-        send_email(to=to, subject=subject, body=text)
+        if user and pw:
+            import smtplib
+            from email.message import EmailMessage
+            from email.utils import formataddr, make_msgid
+            m = EmailMessage()
+            m['Subject'] = subject
+            m['From'] = os.environ.get('HOSPITAL_MAIL_SENDER') or formataddr(('SafeTrack Hospital', user))
+            m['To'] = to
+            m['Reply-To'] = HOSP_SUPPORT_EMAIL
+            m['Message-ID'] = make_msgid(domain=(user.split('@')[-1] or 'localhost'))
+            m.set_content(plain)
+            m.add_alternative(html_body, subtype='html')
+            with smtplib.SMTP(os.environ.get('HOSPITAL_MAIL_SERVER', 'smtp.gmail.com'), int(os.environ.get('HOSPITAL_MAIL_PORT', '587')), timeout=20) as s:
+                s.starttls()
+                s.login(user, pw)
+                s.send_message(m)
+            logger.info(f'hospital e-mail sent ({subject[:60]})')
+            return True
+        if 'mail' in globals() and app.config.get('MAIL_USERNAME') and send_email.__module__ == __name__:
+            from email.utils import parseaddr
+            addr = parseaddr(app.config.get('MAIL_DEFAULT_SENDER') or '')[1] or app.config.get('MAIL_USERNAME')
+            mail.send(Message(subject=subject, recipients=[to], body=plain, html=html_body, sender=('SafeTrack Hospital', addr), reply_to=HOSP_SUPPORT_EMAIL))
+            return True
+        return send_email(to=to, subject=subject, body=html_body)       # tests replace send_email; also the no-mail-config path
     except Exception as e:
         logger.error(f'hospital e-mail failed: {e}')
+        return False
 
 
 def _hosp_issue_token(user, kind, hours):
