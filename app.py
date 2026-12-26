@@ -180203,7 +180203,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -214276,10 +214276,13 @@ HX_KINDS = {
                                 'manifest_no': ('str', 80, False), 'notes': ('text', 2000, False)}},
     'notification': {'path': 'notifications', 'patient': False, 'read': ALLR, 'write': GOV | {'infection_control', 'doctor', 'nurse'}, 'title': 'title',
                      'fields': {'title': ('str', 160, True), 'message': ('text', 2000, True), 'priority': ('enum', ['low', 'normal', 'high', 'urgent'], False),
-                                'target_role': ('enum', list(HOSP_ROLES), False), 'target_user_id': ('int', (1, 2 ** 31), False)}},
+                                'target_role': ('enum', list(HOSP_ROLES), False), 'target_user_id': ('int', (1, 2 ** 31), False),
+                                'url': ('str', 200, False)}},
     'report': {'path': 'reports', 'patient': False, 'read': GOV, 'write': GOV, 'title': 'title', 'fields': {}},
 }
 HX_BY_PATH = {v['path']: k for k, v in HX_KINDS.items()}
+HX_HOOKS = {}      # kind -> {'create': f(hid, u, role, d, body, status) -> (d, status), 'update': f(hid, u, role, r, cur, changes) -> cur,
+                   #          'after_create': f(hid, u, r, d), 'after_update': f(hid, u, r, cur)}; ValueError -> 400
 HX_HAZARDOUS_STREAMS = {'Infectious', 'Sharps', 'Pathological', 'Pharmaceutical', 'Chemical', 'Radioactive'}
 
 
@@ -214459,6 +214462,9 @@ def _hx_extras(kind, d):
                              'unreasonable delay and within 60 days of discovery. GDPR: tell the supervisory authority within 72 hours where required.')
     elif kind == 'waste_report':
         x['hazardous'] = d.get('waste_stream') in HX_HAZARDOUS_STREAMS
+    fn = globals().get('HX_EXTRA_FNS', {}).get(kind)
+    if fn:
+        x.update(fn(d, today))
     return x
 
 
@@ -214470,7 +214476,7 @@ def _hx_dict(r, names=None, kind_for=None):
            'created_by': names.get(r.created_by), 'entered_in_error': bool(r.deleted_at)}
     if r.deleted_at:
         out['delete_reason'] = r.delete_reason
-    out.update(_hx_extras(r.kind, d))
+    out.update(_hx_extras(r.kind, {**d, '_status': out['status'], '_created_at': out['created_at']}))
     return out
 
 
@@ -214493,9 +214499,14 @@ def _hx_list(hid, kind, patient_id=None):
     if err:
         return err
     k = HX_KINDS[kind]
+    own_only = False
     if role not in k['read'] and kind != 'notification':
-        return _hx_denied('read these records')
+        if not k.get('read_own'):
+            return _hx_denied('read these records')
+        own_only = True                                         # e.g. incidents: staff see the ones they reported
     q = HxRecord.query.filter(HxRecord.hospital_id == hid, HxRecord.kind == kind)
+    if own_only:
+        q = q.filter(HxRecord.created_by == u.id)
     if patient_id is not None:
         pid = _hx_patient_ok(hid, patient_id)
         if not pid:
@@ -214515,7 +214526,8 @@ def _hx_list(hid, kind, patient_id=None):
         reads = {x.record_id for x in HxRead.query.filter(HxRead.user_id == u.id, HxRead.record_id.in_([r.id for r in rows])).all()} if rows else set()
         data = [dict(x, read=x['id'] in reads) for x in data
                 if (not x.get('target_user_id') or x.get('target_user_id') == u.id) and (not x.get('target_role') or x.get('target_role') == role)]
-    return jsonify({'success': True, 'data': data, 'count': len(data), 'can_write': role in k['write']}), 200
+    return jsonify({'success': True, 'data': data, 'count': len(data), 'can_write': role in k['write'],
+                    'can_create': role in k.get('create', k['write']) and not k.get('no_generic_create'), 'own_only': own_only}), 200
 
 
 def _hx_create(hid, kind, body=None):
@@ -214523,7 +214535,7 @@ def _hx_create(hid, kind, body=None):
     if err:
         return err
     k = HX_KINDS[kind]
-    if role not in k['write']:
+    if role not in k.get('create', k['write']) or (k.get('no_generic_create') and body is None):
         return _hx_denied('add these records')
     b = body if body is not None else (request.get_json(silent=True) or {})
     try:
@@ -214543,18 +214555,31 @@ def _hx_create(hid, kind, body=None):
     if HxRecord.query.filter(HxRecord.hospital_id == hid, HxRecord.kind == kind).count() >= 200000:
         return jsonify({'success': False, 'error': 'Record limit reached for this list.'}), 400
     status = d.pop('status', None) if 'status' in d else None
+    hook = HX_HOOKS.get(kind, {})
+    if hook.get('create'):
+        try:
+            d, status = hook['create'](hid, u, role, d, b, status)
+        except ValueError as ex:
+            db.session.rollback()
+            return jsonify({'success': False, 'error': str(ex)}), 400
     r = HxRecord(hospital_id=hid, kind=kind, patient_id=pid, status=status, data_enc=hosp_encrypt(json.dumps(d)), created_by=u.id, updated_by=u.id)
     db.session.add(r)
     db.session.commit()
     if kind == 'security_incident' and d.get('patient_data_involved'):
-        admins = User.query.filter(User.hospital_id == hid, User.realm == 'hospital', User.hosp_role.in_(list(GOV)), User.is_active.is_(True)).all()
-        _in_notify([(a.id, a.email) for a in admins if a.id != u.id], 'Security incident: patient data may be involved',
-                   'A security incident involving patient data was reported. Check it now: breach notification deadlines may apply.', '/security', 'high', email=True)
+        hx_alert(hid, 'Security incident: patient data may be involved',
+                 'A security incident involving patient data was reported. Check it now: breach notification deadlines may apply.',
+                 'urgent', roles=GOV, url='/app/r/security-incidents', email=True, exclude=u.id)
     if kind == 'vital':
         n = hx_news2(d)
         if n and n['score'] >= 5:
-            team = User.query.filter(User.hospital_id == hid, User.realm == 'hospital', User.hosp_role.in_(['doctor', 'medical_director']), User.is_active.is_(True)).all()
-            _in_notify([(a.id, None) for a in team], f'NEWS2 {n["score"]} ({n["risk"]}) for patient #{pid}', n['response'], f'/patients/{pid}', 'critical' if n['score'] >= 7 else 'high')
+            hx_alert(hid, f'NEWS2 {n["score"]} ({n["risk"]}) for patient #{pid}', n['response'], 'urgent' if n['score'] >= 7 else 'high',
+                     roles={'doctor', 'medical_director'}, url=f'/app/patients/{pid}')
+    if hook.get('after_create'):
+        try:
+            hook['after_create'](hid, u, r, d)
+        except Exception as ex:                                   # follow-up work must not lose the saved record
+            db.session.rollback()
+            logger.error(f'hospital {kind} follow-up failed: {ex}')
     return jsonify({'success': True, 'data': _hx_dict(r, _in_names([u.id]))}), 201
 
 
@@ -214567,6 +214592,8 @@ def _hx_update(hid, kind, rid):
     if err:
         return err
     k = HX_KINDS[kind]
+    if k.get('immutable'):
+        return jsonify({'success': False, 'error': 'These records cannot be changed. Record a correcting entry instead.'}), 405
     if role not in k['write']:
         return _hx_denied('change these records')
     r = _hx_record(hid, kind, rid)
@@ -214589,8 +214616,21 @@ def _hx_update(hid, kind, rid):
             if req and name != 'status' and cur.get(name) in (None, ''):
                 db.session.rollback()
                 return jsonify({'success': False, 'error': f'{name.replace("_", " ").capitalize()} is required.'}), 400
+    hook = HX_HOOKS.get(kind, {})
+    if hook.get('update'):
+        try:
+            cur = hook['update'](hid, u, role, r, cur, d)
+        except ValueError as ex:
+            db.session.rollback()
+            return jsonify({'success': False, 'error': str(ex)}), 400
     r.data_enc, r.version, r.updated_by, r.updated_at = hosp_encrypt(json.dumps(cur)), r.version + 1, u.id, datetime.utcnow()
     db.session.commit()
+    if hook.get('after_update'):
+        try:
+            hook['after_update'](hid, u, r, cur)
+        except Exception as ex:
+            db.session.rollback()
+            logger.error(f'hospital {kind} follow-up failed: {ex}')
     return jsonify({'success': True, 'data': _hx_dict(r, _in_names([r.created_by]))}), 200
 
 
@@ -214599,6 +214639,8 @@ def _hx_delete(hid, kind, rid):
     if err:
         return err
     k = HX_KINDS[kind]
+    if k.get('immutable'):
+        return jsonify({'success': False, 'error': 'These records cannot be removed. Record a correcting entry instead.'}), 405
     r = _hx_record(hid, kind, rid)
     if not r or r.deleted_at:
         return jsonify({'success': False, 'error': 'Record not found.'}), 404
@@ -214622,9 +214664,9 @@ def _hx_history(hid, kind, rid):
     u, role, err = _hx_ctx(hid)
     if err:
         return err
-    if role not in HX_KINDS[kind]['read']:
-        return _hx_denied('read these records')
     r = _hx_record(hid, kind, rid)
+    if role not in HX_KINDS[kind]['read'] and not (HX_KINDS[kind].get('read_own') and r and r.created_by == u.id):
+        return _hx_denied('read these records')
     if not r:
         return jsonify({'success': False, 'error': 'Record not found.'}), 404
     vs = HxRecordVersion.query.filter_by(record_id=r.id).order_by(HxRecordVersion.version).all()
@@ -215399,6 +215441,1186 @@ def _hosp_utype(u):
     except Exception:
         pass
     return getattr(u, 'user_type', None)
+
+
+# ============================================================================
+# HOSPITAL STAGE 4: INCIDENT REPORTING, ASSETS + INVENTORY, EQUIPMENT MAINTENANCE, SPEAK UP (2026-12-27)
+# ============================================================================
+#  - hx_alert: hospital alerts go to the hospital site's own notification list (they went to the HSE site's list before,
+#    which hospital staff never see), with an optional e-mail that carries no record content.
+#  - Incidents (healthcare incident reporting): anyone reports, staff see their own, quality roles triage and investigate.
+#    Closing needs the investigation level, a root cause, every action done and, for moderate harm or worse to a patient,
+#    the record that the patient or family was told (duty of candour). Encrypted like all hospital records.
+#  - Assets (non-clinical register with book value and warranty), stock items with batches and expiry, stock moves
+#    (receive / issue / count / dispose / return) that cannot be changed afterwards. Issues take the earliest expiry first
+#    and never expired stock. Medicines are moved only by pharmacists and hospital management.
+#  - Medical equipment maintenance: plans (preventive, calibration, electrical safety), work orders. Anyone reports a fault;
+#    equipment taken out of service goes back into service only after a passed safety check; completing a job issues its
+#    parts from stock and moves the plan's next due date.
+#  - Speak up: a public page per hospital (QR poster) for staff to raise a concern with or without their name. The reporter
+#    gets a case number and a secret key for two-way follow-up. Only the named guardians read concerns. The reporter's IP
+#    address is not stored (rate limits use a keyed hash).
+# DB: hx_records for records; hosp_voice, hosp_voice_cases, hosp_voice_msgs -> sql/2026-12-27_hospital_ops.sql
+
+import secrets as _hv_secrets   # noqa: E402
+
+HX_EXTRA_FNS = {}
+
+
+def _hx_users(hid, roles=None, ids=None):
+    q = User.query.filter(User.hospital_id == hid, User.realm == 'hospital', User.is_active.is_(True))
+    if roles is not None:
+        q = q.filter(User.hosp_role.in_(list(roles) or ['-']))
+    if ids is not None:
+        q = q.filter(User.id.in_(list(ids) or [-1]))
+    return q.all()
+
+
+def hx_alert(hid, title, message, priority='normal', roles=None, user_ids=None, url=None, email=False, exclude=None):
+    """In-app alert on the hospital site (one record per role / person) and, if asked, an e-mail without record details."""
+    try:
+        base = {'title': str(title)[:160], 'message': str(message)[:2000], 'priority': priority if priority in ('low', 'normal', 'high', 'urgent') else 'normal',
+                'url': (url or '')[:200] or None}
+        recs = [dict(base, target_role=r) for r in sorted(set(roles or [])) if r in HOSP_ROLES]
+        recs += [dict(base, target_user_id=int(i)) for i in sorted(set(user_ids or [])) if i and i != exclude]
+        for d in recs:
+            db.session.add(HxRecord(hospital_id=hid, kind='notification', data_enc=hosp_encrypt(json.dumps(d))))
+        db.session.commit()
+        if email:
+            people = (_hx_users(hid, roles=roles) if roles else []) + (_hx_users(hid, ids=user_ids) if user_ids else [])
+            seen = set()
+            for p in people:
+                if p.id == exclude or p.id in seen or not p.email:
+                    continue
+                seen.add(p.id)
+                _hosp_send(p.email, base['title'], f"{base['message']}\n\nOpen SafeTrack Hospital to see it:\n{_hosp_frontend()}{url or '/app/notifications'}")
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'hospital alert failed: {e}')
+
+
+def _hx_data(r):
+    return json.loads(hosp_decrypt(r.data_enc) or '{}')
+
+
+def _hx_patch(r, changes, uid):
+    """Change another record from inside a workflow: keeps the version history."""
+    cur = _hx_data(r)
+    _hx_save_version(r, uid)
+    if 'status' in changes:
+        r.status = changes.pop('status')
+    cur.update(changes)
+    r.data_enc, r.version, r.updated_by, r.updated_at = hosp_encrypt(json.dumps(cur)), r.version + 1, uid, datetime.utcnow()
+    return cur
+
+
+def _hx_live(hid, kind):
+    return HxRecord.query.filter(HxRecord.hospital_id == hid, HxRecord.kind == kind, HxRecord.deleted_at.is_(None))
+
+
+def _hx_next_ref(hid, kind, prefix):
+    n = HxRecord.query.filter(HxRecord.hospital_id == hid, HxRecord.kind == kind).count() + 1
+    return f'{prefix}-{n:04d}'
+
+
+def _hx_one(hid, kind, rid, lock=False):
+    try:
+        rid = int(rid)
+    except (TypeError, ValueError):
+        return None
+    q = HxRecord.query.filter_by(id=rid, hospital_id=hid, kind=kind).filter(HxRecord.deleted_at.is_(None))
+    return (q.with_for_update() if lock else q).first()
+
+
+def _hx_date(v):
+    try:
+        return datetime.strptime(str(v)[:10], '%Y-%m-%d').date() if v else None
+    except ValueError:
+        return None
+
+
+def _hx_dt(v):
+    try:
+        return datetime.fromisoformat(str(v)[:19]) if v else None
+    except ValueError:
+        return None
+
+
+# ============================================================ 1. incidents
+INC_CATEGORIES = ['Patient fall', 'Medication', 'Pressure ulcer', 'Infection', 'Diagnosis or treatment', 'Surgery or procedure',
+                  'Equipment or device', 'Patient identification', 'Blood or transfusion', 'Maternity or neonatal', 'Self-harm',
+                  'Violence or aggression', 'Staff injury', 'Needlestick or sharps', 'Visitor', 'Security or property',
+                  'Fire or environment', 'Information governance', 'Other']
+INC_HARM = ['No harm', 'Low harm', 'Moderate harm', 'Severe harm', 'Death']
+INC_STATUS = ['Reported', 'Under review', 'Investigating', 'Awaiting actions', 'Closed']
+INC_FACTORS = ['Patient factors', 'Task and technology', 'Individual (staff)', 'Team and communication', 'Work environment',
+               'Equipment and devices', 'Organisation and management', 'Education and training', 'Policies and procedures', 'Staffing levels']
+INC_CANDOUR_HARM = {'Moderate harm', 'Severe harm', 'Death'}
+INC_TRIAGE_DAYS = 2
+
+HX_KINDS['incident'] = {
+    'path': 'incidents', 'patient': 'optional', 'read': GOV, 'read_own': True, 'create': ALLR, 'write': GOV, 'title': 'title',
+    'fields': {'title': ('str', 200, True), 'incident_type': ('enum', ['Incident', 'Near miss'], True), 'category': ('enum', INC_CATEGORIES, True),
+               'affected': ('enum', ['Patient', 'Staff', 'Visitor', 'Contractor', 'Organisation'], True), 'harm': ('enum', INC_HARM, True),
+               'occurred_at': ('datetime', None, True), 'department': ('str', 120, False), 'location': ('str', 160, False),
+               'description': ('text', 8000, True), 'immediate_actions': ('text', 4000, False), 'witnesses': ('str', 300, False),
+               'status': ('enum', INC_STATUS, False), 'harm_confirmed': ('enum', INC_HARM, False), 'triage_notes': ('text', 4000, False),
+               'investigation_level': ('enum', ['Not required', 'Local review', 'Full investigation'], False), 'investigator': ('str', 128, False),
+               'contributing_factors': ('list', 12, False), 'five_whys': ('list', 5, False), 'root_cause': ('text', 4000, False),
+               'lessons': ('text', 4000, False), 'actions': ('list', 30, False),
+               'candour_informed_at': ('datetime', None, False), 'candour_by': ('str', 128, False), 'candour_apology': ('bool', None, False),
+               'candour_letter_sent': ('date', None, False), 'candour_notes': ('text', 2000, False)}}
+
+
+def _inc_lists(d):
+    if d.get('contributing_factors') is not None:
+        bad = [f for f in d['contributing_factors'] if f not in INC_FACTORS]
+        if bad:
+            raise ValueError(f'Unknown contributing factor: {str(bad[0])[:60]}.')
+    if d.get('five_whys') is not None:
+        d['five_whys'] = [_rc_text(w, 300) for w in d['five_whys'] if _rc_text(w, 300)]
+    if d.get('actions') is not None:
+        out = []
+        for a in d['actions']:
+            if not isinstance(a, dict) or not _rc_text(a.get('text'), 300):
+                raise ValueError('Each action needs a description.')
+            due = a.get('due')
+            if due and not _hx_date(due):
+                raise ValueError('Action due dates look like 2026-12-31.')
+            out.append({'text': _rc_text(a.get('text'), 300), 'owner': _rc_text(a.get('owner'), 128) or None, 'due': str(due)[:10] if due else None,
+                        'done': bool(a.get('done')), 'done_at': a.get('done_at') if a.get('done') else None})
+        d['actions'] = out
+    return d
+
+
+def _inc_candour(d):
+    return d.get('affected') == 'Patient' and (d.get('harm_confirmed') or d.get('harm')) in INC_CANDOUR_HARM
+
+
+def _inc_create(hid, u, role, d, b, status):
+    _inc_lists(d)
+    if _hx_dt(d['occurred_at']) and _hx_dt(d['occurred_at']) > datetime.utcnow() + timedelta(hours=14):
+        raise ValueError('The incident date is in the future.')
+    if d['incident_type'] == 'Near miss':
+        d['harm'] = 'No harm'
+    now = datetime.utcnow().replace(microsecond=0).isoformat()
+    d.update({'reference': _hx_next_ref(hid, 'incident', 'INC'), 'reported_by': u.name, 'reporter_role': HOSP_ROLES.get(u.hosp_role or '', 'Staff'),
+              'timeline': [{'at': now, 'by': u.name, 'event': 'Reported'}], 'status_seen': 'Reported'})
+    for k in ('harm_confirmed', 'triage_notes', 'investigation_level', 'investigator', 'contributing_factors', 'five_whys', 'root_cause',
+              'lessons', 'actions', 'candour_informed_at', 'candour_by', 'candour_apology', 'candour_letter_sent', 'candour_notes'):
+        d.pop(k, None)                                          # the reporter reports; review fields are for the quality team
+    return d, 'Reported'
+
+
+def _inc_after_create(hid, u, r, d):
+    harm = d.get('harm')
+    pr = 'urgent' if harm in ('Severe harm', 'Death') else 'high' if harm == 'Moderate harm' else 'normal'
+    roles = set(GOV) | ({'infection_control'} if d.get('category') in ('Infection', 'Needlestick or sharps') else set())
+    what = f"{d.get('incident_type', 'Incident').lower()} ({d.get('category')}, {harm.lower()})"
+    hx_alert(hid, f"{d['reference']}: new {what}", f"Reported by {u.name}. Triage it within {INC_TRIAGE_DAYS} days.", pr, roles=roles,
+             url='/app/incidents', email=pr == 'urgent', exclude=u.id)
+
+
+def _inc_update(hid, u, role, r, cur, changes):
+    _inc_lists(cur)
+    now = datetime.utcnow().replace(microsecond=0).isoformat()
+    for a in cur.get('actions') or []:
+        if a['done'] and not a.get('done_at'):
+            a['done_at'] = now
+    new = r.status or 'Reported'
+    if new == 'Closed' and cur.get('status_seen') != 'Closed':
+        lvl = cur.get('investigation_level')
+        if not lvl:
+            raise ValueError('Choose the investigation level before closing.')
+        if lvl != 'Not required' and len(cur.get('root_cause') or '') < 10:
+            raise ValueError('Write the root cause before closing.')
+        if lvl == 'Full investigation' and not cur.get('actions'):
+            raise ValueError('A full investigation needs at least one action before closing.')
+        open_acts = [a for a in cur.get('actions') or [] if not a['done']]
+        if open_acts:
+            raise ValueError(f'{len(open_acts)} action(s) are not done yet.')
+        if _inc_candour(cur) and not cur.get('candour_informed_at'):
+            raise ValueError('Moderate harm or worse to a patient: record when the patient or family was told (duty of candour) before closing.')
+        cur['closed_at'], cur['closed_by'] = now, u.name
+    elif new != 'Closed' and cur.get('status_seen') == 'Closed':
+        cur['closed_at'] = cur['closed_by'] = None
+    if new != cur.get('status_seen'):
+        cur['timeline'] = (cur.get('timeline') or [])[-60:] + [{'at': now, 'by': u.name, 'event': new}]
+        cur['status_seen'] = new
+    return cur
+
+
+def _inc_extras(d, today):
+    created = _hx_dt(d.get('_created_at'))
+    st = d.get('_status') or 'Reported'
+    acts = d.get('actions') or []
+    x = {'candour_required': _inc_candour(d),
+         'actions_open': sum(1 for a in acts if not a.get('done')),
+         'actions_overdue': sum(1 for a in acts if not a.get('done') and a.get('due') and a['due'] < today),
+         'triage_overdue': bool(st == 'Reported' and created and datetime.utcnow() - created > timedelta(days=INC_TRIAGE_DAYS))}
+    x['candour_pending'] = bool(x['candour_required'] and not d.get('candour_informed_at'))
+    end = _hx_dt(d.get('closed_at')) or datetime.utcnow()
+    x['days_open'] = (end - created).days if created else None
+    return x
+
+
+HX_HOOKS['incident'] = {'create': _inc_create, 'after_create': _inc_after_create, 'update': _inc_update}
+HX_EXTRA_FNS['incident'] = _inc_extras
+
+
+@app.route('/api/hospital/<int:hospital_id>/incidents/options', methods=['GET'])
+@jwt_required
+def hx_incident_options(hospital_id):
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    return jsonify({'success': True, 'data': {'categories': INC_CATEGORIES, 'harm': INC_HARM, 'statuses': INC_STATUS, 'factors': INC_FACTORS,
+                                              'triage_days': INC_TRIAGE_DAYS, 'can_review': role in GOV}}), 200
+
+
+@app.route('/api/hospital/<int:hospital_id>/incidents/summary', methods=['GET'])
+@jwt_required
+def hx_incident_summary(hospital_id):
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    if role not in GOV:
+        return _hx_denied('see incident figures')
+    rows = _hx_live(hospital_id, 'incident').order_by(HxRecord.created_at.desc()).limit(5000).all()
+    today = datetime.utcnow().date()
+    months, y, mo = [], today.year, today.month
+    for _ in range(12):
+        months.append(f'{y:04d}-{mo:02d}')
+        y, mo = (y - 1, 12) if mo == 1 else (y, mo - 1)
+    months.reverse()
+    by_m = {m: {'month': m, 'incidents': 0, 'near_misses': 0, 'harm': 0} for m in months}
+    cat, harm, status, affected, locs, factors = {}, {}, {}, {}, {}, {}
+    close_days, open_n, overdue_triage, candour_pending, actions_overdue = [], 0, 0, 0, 0
+    for r in rows:
+        d = _hx_dict(r)
+        m = (d.get('occurred_at') or d['created_at'])[:7]
+        if m in by_m:
+            by_m[m]['near_misses' if d.get('incident_type') == 'Near miss' else 'incidents'] += 1
+            if (d.get('harm_confirmed') or d.get('harm')) not in (None, 'No harm'):
+                by_m[m]['harm'] += 1
+        for bucket, key in ((cat, d.get('category')), (harm, d.get('harm_confirmed') or d.get('harm')), (status, d.get('status')),
+                            (affected, d.get('affected')), (locs, d.get('location') or d.get('department'))):
+            if key:
+                bucket[key] = bucket.get(key, 0) + 1
+        for f in d.get('contributing_factors') or []:
+            factors[f] = factors.get(f, 0) + 1
+        if d.get('status') == 'Closed':
+            if d.get('days_open') is not None:
+                close_days.append(d['days_open'])
+        else:
+            open_n += 1
+        overdue_triage += 1 if d.get('triage_overdue') else 0
+        candour_pending += 1 if d.get('candour_pending') else 0
+        actions_overdue += d.get('actions_overdue') or 0
+    top = lambda b, n=6: [{'name': k, 'count': v} for k, v in sorted(b.items(), key=lambda kv: -kv[1])[:n]]   # noqa: E731
+    total = len(rows)
+    nm = sum(1 for r in rows if (_hx_data(r).get('incident_type') == 'Near miss'))
+    return jsonify({'success': True, 'data': {
+        'total': total, 'open': open_n, 'near_miss_share_pct': round(100.0 * nm / total, 1) if total else None,
+        'median_days_to_close': sorted(close_days)[len(close_days) // 2] if close_days else None,
+        'triage_overdue': overdue_triage, 'candour_pending': candour_pending, 'actions_overdue': actions_overdue,
+        'by_month': [by_m[m] for m in months], 'by_category': top(cat, 10), 'by_harm': [{'name': h, 'count': harm.get(h, 0)} for h in INC_HARM],
+        'by_status': [{'name': s_, 'count': status.get(s_, 0)} for s_ in INC_STATUS], 'by_affected': top(affected),
+        'top_locations': top(locs), 'top_factors': top(factors)}}), 200
+
+
+# ============================================================ 2. assets + inventory
+ASSET_CATEGORIES = ['IT equipment', 'Furniture', 'Vehicle', 'Building plant', 'Kitchen', 'Laundry', 'Security', 'Office', 'Other']
+HX_KINDS['asset'] = {
+    'path': 'assets', 'patient': False, 'read': ALLR, 'write': GOV, 'title': 'name',
+    'fields': {'name': ('str', 200, True), 'category': ('enum', ASSET_CATEGORIES, True), 'asset_tag': ('str', 60, False),
+               'location': ('str', 160, False), 'department': ('str', 120, False), 'custodian': ('str', 128, False),
+               'manufacturer': ('str', 120, False), 'model': ('str', 120, False), 'serial_number': ('str', 120, False),
+               'supplier': ('str', 160, False), 'purchase_date': ('date', None, False), 'purchase_cost': ('float', (0.0, 1e10), False),
+               'expected_life_years': ('int', (1, 100), False), 'warranty_until': ('date', None, False),
+               'status': ('enum', ['In use', 'In store', 'Under repair', 'Disposed', 'Lost'], False), 'disposal_date': ('date', None, False),
+               'notes': ('text', 4000, False)}}
+HX_KINDS['medical_equipment']['fields'].update({
+    'asset_tag': ('str', 60, False), 'risk_class': ('enum', ['High', 'Medium', 'Low'], False), 'supplier': ('str', 160, False),
+    'purchase_date': ('date', None, False), 'purchase_cost': ('float', (0.0, 1e10), False), 'expected_life_years': ('int', (1, 100), False),
+    'warranty_until': ('date', None, False), 'service_provider': ('str', 160, False), 'service_contract_until': ('date', None, False)})
+
+
+def _asset_tag_hook(prefix, kind):
+    def create(hid, u, role, d, b, status):
+        tag = d.get('asset_tag')
+        if tag:
+            for r in _hx_live(hid, kind).all():
+                if (_hx_data(r).get('asset_tag') or '').lower() == tag.lower():
+                    raise ValueError(f'Asset tag {tag} is already used.')
+        else:
+            d['asset_tag'] = _hx_next_ref(hid, kind, prefix)
+        return d, status
+    return create
+
+
+def _value_extras(d, today):
+    x = {}
+    pd_, cost, life = _hx_date(d.get('purchase_date')), d.get('purchase_cost'), d.get('expected_life_years')
+    if pd_:
+        x['age_years'] = round((datetime.utcnow().date() - pd_).days / 365.25, 1)
+        if cost is not None and life:
+            x['book_value'] = round(max(0.0, cost * (1 - x['age_years'] / life)), 2)
+    w = d.get('warranty_until')
+    if w:
+        x['warranty_expired'] = w < today
+        x['warranty_expiring'] = today <= w <= (datetime.utcnow().date() + timedelta(days=60)).isoformat()
+    return x
+
+
+HX_HOOKS['asset'] = {'create': _asset_tag_hook('AST', 'asset')}
+HX_HOOKS['medical_equipment'] = {'create': _asset_tag_hook('MED', 'medical_equipment')}
+HX_EXTRA_FNS['asset'] = _value_extras
+HX_EXTRA_FNS['medical_equipment'] = _value_extras
+
+STOCK_CATEGORIES = ['Consumables', 'PPE', 'Medicines', 'Surgical', 'Laboratory', 'Cleaning', 'Linen', 'Food', 'Office', 'Other']
+STOCK_W = GOV | {'nurse', 'pharmacist', 'lab_scientist', 'other_staff'}
+STOCK_MED_W = {'hospital_admin', 'medical_director', 'pharmacist'}
+STOCK_MOVES = ['Receive', 'Issue', 'Count', 'Dispose', 'Return']
+HX_KINDS['stock_item'] = {
+    'path': 'stock-items', 'patient': False, 'read': ALLR, 'write': STOCK_W, 'title': 'name',
+    'fields': {'name': ('str', 200, True), 'code': ('str', 60, False), 'category': ('enum', STOCK_CATEGORIES, True), 'unit': ('str', 30, True),
+               'store': ('str', 120, False), 'reorder_level': ('float', (0.0, 1e9), False), 'reorder_quantity': ('float', (0.0, 1e9), False),
+               'unit_cost': ('float', (0.0, 1e9), False), 'supplier': ('str', 160, False), 'tracks_expiry': ('bool', None, False),
+               'notes': ('text', 2000, False)}}
+HX_KINDS['stock_move'] = {
+    'path': 'stock-moves', 'patient': False, 'read': ALLR, 'write': set(), 'create': STOCK_W, 'immutable': True, 'no_generic_create': True,
+    'title': 'item_name', 'fields': {}}
+
+
+def _stock_role_ok(role, category):
+    return role in (STOCK_MED_W if category == 'Medicines' else STOCK_W)
+
+
+def _stock_create(hid, u, role, d, b, status):
+    if not _stock_role_ok(role, d.get('category')):
+        raise ValueError('Medicines are added by pharmacists and hospital management.')
+    if d.get('code'):
+        for r in _hx_live(hid, 'stock_item').all():
+            if (_hx_data(r).get('code') or '').lower() == d['code'].lower():
+                raise ValueError(f'Item code {d["code"]} is already used.')
+    d.update({'quantity': 0.0, 'batches': []})
+    return d, status
+
+
+def _stock_update(hid, u, role, r, cur, changes):
+    if not _stock_role_ok(role, cur.get('category')):
+        raise ValueError('Medicines are changed by pharmacists and hospital management.')
+    return cur
+
+
+def _stock_extras(d, today):
+    q, lvl = float(d.get('quantity') or 0), d.get('reorder_level')
+    soon = (datetime.utcnow().date() + timedelta(days=60)).isoformat()
+    live = [b for b in d.get('batches') or [] if b.get('qty', 0) > 0]
+    return {'low_stock': bool(lvl is not None and q <= lvl), 'out_of_stock': q <= 0,
+            'expired_qty': round(sum(b['qty'] for b in live if b.get('expiry') and b['expiry'] < today), 3),
+            'expiring_soon': any(b.get('expiry') and today <= b['expiry'] <= soon for b in live),
+            'next_expiry': min([b['expiry'] for b in live if b.get('expiry')] or [None]) if any(b.get('expiry') for b in live) else None,
+            'stock_value': round(q * float(d.get('unit_cost') or 0), 2)}
+
+
+HX_HOOKS['stock_item'] = {'create': _stock_create, 'update': _stock_update}
+HX_EXTRA_FNS['stock_item'] = _stock_extras
+
+
+def _stock_apply(hid, u, role, item_id, mtype, qty, batch=None, expiry=None, department=None, reason=None, reference=None):
+    """Apply one stock move under a row lock. Returns (item record, move record). Raises ValueError. Does not commit."""
+    item = _hx_one(hid, 'stock_item', item_id, lock=True)
+    if not item:
+        raise ValueError('Stock item not found.')
+    d = _hx_data(item)
+    if not _stock_role_ok(role, d.get('category')):
+        raise ValueError('Medicines are moved by pharmacists and hospital management.')
+    if mtype not in STOCK_MOVES:
+        raise ValueError(f'Type must be one of: {", ".join(STOCK_MOVES)}.')
+    try:
+        qty = float(qty)
+    except (TypeError, ValueError):
+        raise ValueError('Quantity must be a number.')
+    if qty != qty or qty < 0 or qty > 1e9 or (qty == 0 and mtype != 'Count'):
+        raise ValueError('Quantity must be more than 0.')
+    batch = _rc_text(batch, 60) or None
+    if expiry and not _hx_date(expiry):
+        raise ValueError('Expiry looks like 2026-12-31.')
+    expiry = str(expiry)[:10] if expiry else None
+    today = datetime.utcnow().date().isoformat()
+    batches = [dict(b_) for b_ in d.get('batches') or [] if b_.get('qty', 0) > 0]
+    on_hand = round(sum(b_['qty'] for b_ in batches), 6)
+    before = on_hand
+    taken = []
+
+    def add(n):
+        if d.get('tracks_expiry') and not expiry:
+            raise ValueError('This item tracks expiry: give the expiry date.')
+        key = (batch or 'NO-BATCH', expiry)
+        for b_ in batches:
+            if (b_.get('batch'), b_.get('expiry')) == key:
+                b_['qty'] = round(b_['qty'] + n, 6)
+                break
+        else:
+            batches.append({'batch': key[0], 'expiry': key[1], 'qty': round(n, 6)})
+
+    def take(n, allow_expired, expired_first=False):
+        pool = [b_ for b_ in batches if not batch or b_.get('batch') == batch]
+        if not allow_expired:
+            pool = [b_ for b_ in pool if not (b_.get('expiry') and b_['expiry'] < today)]
+        pool.sort(key=lambda b_: ((0 if (b_.get('expiry') and b_['expiry'] < today) else 1) if expired_first else 0, b_.get('expiry') or '9999-12-31'))
+        avail = round(sum(b_['qty'] for b_ in pool), 6)
+        if n > avail + 1e-9:
+            extra = ' in date (dispose of expired stock first)' if not allow_expired and avail < on_hand else ''
+            raise ValueError(f'Only {avail:g} {d.get("unit") or ""} available{extra}{" in batch " + batch if batch else ""}.'.replace('  ', ' '))
+        left = n
+        for b_ in pool:
+            if left <= 1e-9:
+                break
+            k = min(b_['qty'], left)
+            b_['qty'] = round(b_['qty'] - k, 6)
+            left = round(left - k, 6)
+            taken.append({'batch': b_.get('batch'), 'expiry': b_.get('expiry'), 'qty': round(k, 6)})
+
+    diff = None
+    if mtype in ('Receive', 'Return'):
+        add(qty)
+    elif mtype == 'Issue':
+        take(qty, allow_expired=False)
+    elif mtype == 'Dispose':
+        take(qty, allow_expired=True, expired_first=True)
+    elif mtype == 'Count':
+        diff = round(qty - on_hand, 6)
+        if diff > 0:
+            add(diff)                                           # needs batch + expiry when the item tracks expiry
+        elif diff < 0:
+            take(-diff, allow_expired=True, expired_first=True)
+    batches = [b_ for b_ in batches if b_['qty'] > 1e-9]
+    after = round(sum(b_['qty'] for b_ in batches), 6)
+    _hx_patch(item, {'batches': batches, 'quantity': after}, u.id)
+    mv = {'item_id': item.id, 'item_name': d.get('name'), 'unit': d.get('unit'), 'category': d.get('category'), 'type': mtype, 'quantity': qty,
+          'batch': batch, 'expiry': expiry, 'taken': taken or None, 'difference': diff, 'department': _rc_text(department, 120) or None,
+          'reason': _rc_text(reason, 300) or None, 'reference': _rc_text(reference, 80) or None, 'balance_before': before, 'balance_after': after,
+          'unit_cost': d.get('unit_cost'), 'value': round(abs(diff if diff is not None else qty) * float(d.get('unit_cost') or 0), 2), 'by': u.name}
+    move = HxRecord(hospital_id=hid, kind='stock_move', status=mtype, data_enc=hosp_encrypt(json.dumps(mv)), created_by=u.id, updated_by=u.id)
+    db.session.add(move)
+    lvl = d.get('reorder_level')
+    return item, move, (lvl is not None and before > lvl >= after), d
+
+
+@app.route('/api/hospital/<int:hospital_id>/stock-items/<int:rid>/move', methods=['POST'])
+@jwt_required
+def hx_stock_move(hospital_id, rid):
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    if role not in STOCK_W:
+        return _hx_denied('move stock')
+    b = request.get_json(silent=True) or {}
+    try:
+        item, move, crossed, d = _stock_apply(hospital_id, u, role, rid, b.get('type'), b.get('quantity'), b.get('batch'), b.get('expiry'),
+                                              b.get('department'), b.get('reason'), b.get('reference'))
+        db.session.commit()
+    except ValueError as ex:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    if crossed:
+        hx_alert(hospital_id, f'Low stock: {d.get("name")}', f'{_hx_data(item).get("quantity"):g} {d.get("unit") or ""} left (reorder level {d.get("reorder_level"):g}).',
+                 'high', roles={'pharmacist'} if d.get('category') == 'Medicines' else {'hospital_admin'}, url='/app/inventory')
+    return jsonify({'success': True, 'data': {'item': _hx_dict(item), 'move': _hx_dict(move)}}), 201
+
+
+@app.route('/api/hospital/<int:hospital_id>/inventory/summary', methods=['GET'])
+@jwt_required
+def hx_inventory_summary(hospital_id):
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    items = [_hx_dict(r) for r in _hx_live(hospital_id, 'stock_item').limit(5000).all()]
+    since = datetime.utcnow() - timedelta(days=30)
+    moves = [_hx_dict(r) for r in _hx_live(hospital_id, 'stock_move').filter(HxRecord.created_at >= since).limit(20000).all()]
+    today = datetime.utcnow().date().isoformat()
+    soon = (datetime.utcnow().date() + timedelta(days=60)).isoformat()
+    low = [{'id': i['id'], 'name': i['name'], 'unit': i.get('unit'), 'quantity': i.get('quantity'), 'reorder_level': i.get('reorder_level'),
+            'suggested_order': round(i.get('reorder_quantity') or max((i.get('reorder_level') or 0) * 2 - (i.get('quantity') or 0), 0), 3),
+            'supplier': i.get('supplier'), 'category': i.get('category')} for i in items if i.get('low_stock')]
+    expiring = []
+    for i in items:
+        for b_ in i.get('batches') or []:
+            if b_.get('expiry') and b_['expiry'] <= soon and b_.get('qty', 0) > 0:
+                expiring.append({'id': i['id'], 'name': i['name'], 'batch': b_.get('batch'), 'expiry': b_['expiry'], 'qty': b_['qty'],
+                                 'unit': i.get('unit'), 'expired': b_['expiry'] < today})
+    by_type, issued, by_dept = {}, {}, {}
+    for m in moves:
+        by_type[m['type']] = by_type.get(m['type'], 0) + 1
+        if m['type'] == 'Issue':
+            k = m.get('item_name') or '?'
+            issued[k] = round(issued.get(k, 0) + m['quantity'], 3)
+            dep = m.get('department') or 'Not given'
+            by_dept[dep] = round(by_dept.get(dep, 0) + (m.get('value') or 0), 2)
+    return jsonify({'success': True, 'data': {
+        'items': len(items), 'value': round(sum(i.get('stock_value') or 0 for i in items), 2), 'low_stock': sorted(low, key=lambda x: x['name']),
+        'out_of_stock': sum(1 for i in items if i.get('out_of_stock')), 'expiring': sorted(expiring, key=lambda x: x['expiry'])[:200],
+        'moves_30d': by_type, 'top_issued_30d': [{'name': k, 'quantity': v} for k, v in sorted(issued.items(), key=lambda kv: -kv[1])[:8]],
+        'issue_value_by_department_30d': [{'name': k, 'value': v} for k, v in sorted(by_dept.items(), key=lambda kv: -kv[1])[:8]],
+        'can_move': role in STOCK_W}}), 200
+
+
+@app.route('/api/hospital/<int:hospital_id>/assets/summary', methods=['GET'])
+@jwt_required
+def hx_assets_summary(hospital_id):
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    out = {}
+    for kind, label in (('asset', 'assets'), ('medical_equipment', 'medical_equipment')):
+        rows = [_hx_dict(r) for r in _hx_live(hospital_id, kind).limit(10000).all()]
+        cats = {}
+        for x in rows:
+            cats[x.get('category') or 'Other'] = cats.get(x.get('category') or 'Other', 0) + 1
+        out[label] = {'count': len(rows), 'purchase_value': round(sum(x.get('purchase_cost') or 0 for x in rows), 2),
+                      'book_value': round(sum(x.get('book_value') or 0 for x in rows), 2),
+                      'warranty_expiring': sum(1 for x in rows if x.get('warranty_expiring')),
+                      'by_status': {s_: sum(1 for x in rows if x.get('status') == s_) for s_ in sorted({x.get('status') or 'Not set' for x in rows})},
+                      'by_category': [{'name': k, 'count': v} for k, v in sorted(cats.items(), key=lambda kv: -kv[1])]}
+    return jsonify({'success': True, 'data': out}), 200
+
+
+# ============================================================ 3. equipment maintenance
+MAINT_W = GOV | {'other_staff', 'radiographer', 'lab_scientist'}
+PM_TYPES = ['Preventive maintenance', 'Calibration', 'Electrical safety test', 'Inspection', 'Software update']
+WO_STATUS = ['Open', 'Assigned', 'In progress', 'Waiting for parts', 'Completed', 'Cancelled']
+HX_KINDS['pm_plan'] = {
+    'path': 'maintenance-plans', 'patient': False, 'read': ALLR, 'write': MAINT_W, 'title': 'task',
+    'fields': {'equipment_id': ('int', (1, 2 ** 31), True), 'task': ('str', 200, True), 'type': ('enum', PM_TYPES, True),
+               'interval_days': ('int', (1, 3650), True), 'last_done': ('date', None, False), 'next_due': ('date', None, False),
+               'assigned_to': ('str', 160, False), 'checklist': ('list', 30, False), 'notes': ('text', 2000, False)}}
+HX_KINDS['work_order'] = {
+    'path': 'work-orders', 'patient': False, 'read': ALLR, 'create': ALLR, 'write': MAINT_W, 'title': 'problem',
+    'fields': {'equipment_id': ('int', (1, 2 ** 31), False), 'asset_id': ('int', (1, 2 ** 31), False),
+               'type': ('enum', ['Repair', 'Preventive', 'Calibration', 'Safety test', 'Inspection', 'Installation', 'Other'], False),
+               'priority': ('enum', ['Low', 'Medium', 'High', 'Urgent'], False), 'problem': ('text', 4000, True),
+               'out_of_service': ('bool', None, False), 'assigned_to': ('str', 160, False), 'status': ('enum', WO_STATUS, False),
+               'started_at': ('datetime', None, False), 'completed_at': ('datetime', None, False), 'work_done': ('text', 4000, False),
+               'safety_check_passed': ('bool', None, False), 'labour_hours': ('float', (0.0, 10000.0), False),
+               'labour_cost': ('float', (0.0, 1e9), False), 'parts': ('list', 20, False), 'pm_plan_id': ('int', (1, 2 ** 31), False)}}
+
+
+def _pm_check(hid, d):
+    eq = _hx_one(hid, 'medical_equipment', d.get('equipment_id'))
+    if not eq:
+        raise ValueError('Choose equipment of this hospital.')
+    d['equipment_name'] = _hx_data(eq).get('name')
+    if not d.get('next_due'):
+        base = _hx_date(d.get('last_done')) or datetime.utcnow().date()
+        d['next_due'] = (base + timedelta(days=int(d['interval_days']))).isoformat() if d.get('last_done') else base.isoformat()
+    return d
+
+
+def _pm_create(hid, u, role, d, b, status):
+    return _pm_check(hid, d), status
+
+
+def _pm_update(hid, u, role, r, cur, changes):
+    if 'last_done' in changes and 'next_due' not in changes and cur.get('last_done'):
+        cur['next_due'] = None
+    return _pm_check(hid, cur)
+
+
+def _pm_extras(d, today):
+    nd = d.get('next_due')
+    return {'overdue': bool(nd and nd < today), 'due_soon': bool(nd and today <= nd <= (datetime.utcnow().date() + timedelta(days=14)).isoformat())}
+
+
+def _eq_sync(hid, eq_id, uid):
+    """Equipment next maintenance / calibration due follow its plans (earliest next due of each kind)."""
+    eq = _hx_one(hid, 'medical_equipment', eq_id)
+    if not eq:
+        return
+    mine = [d for d in (_hx_data(p_) for p_ in _hx_live(hid, 'pm_plan').all()) if d.get('equipment_id') == eq_id and d.get('next_due')]
+    ch = {}
+    pm = sorted(d['next_due'] for d in mine if d.get('type') != 'Calibration')
+    cal = sorted(d['next_due'] for d in mine if d.get('type') == 'Calibration')
+    if pm:
+        ch['next_maintenance'] = pm[0]
+    if cal:
+        ch['calibration_due'] = cal[0]
+    cur = _hx_data(eq)
+    if ch and any(cur.get(k) != v for k, v in ch.items()):
+        _hx_patch(eq, ch, uid)
+
+
+def _pm_after(hid, u, r, d):
+    _eq_sync(hid, d.get('equipment_id'), u.id)
+    db.session.commit()
+
+
+HX_HOOKS['pm_plan'] = {'create': _pm_create, 'update': _pm_update, 'after_create': _pm_after, 'after_update': _pm_after}
+HX_EXTRA_FNS['pm_plan'] = _pm_extras
+
+
+def _wo_parts(hid, parts):
+    out = []
+    for p_ in parts or []:
+        if not isinstance(p_, dict):
+            raise ValueError('Parts must list a stock item and a quantity.')
+        it = _hx_one(hid, 'stock_item', p_.get('item_id'))
+        try:
+            q = float(p_.get('quantity'))
+        except (TypeError, ValueError):
+            q = 0
+        if not it or not 0 < q <= 1e6:
+            raise ValueError('Each part needs a stock item of this hospital and a quantity.')
+        dd = _hx_data(it)
+        out.append({'item_id': it.id, 'name': dd.get('name'), 'unit': dd.get('unit'), 'quantity': q, 'unit_cost': dd.get('unit_cost')})
+    return out
+
+
+def _wo_create(hid, u, role, d, b, status):
+    if not d.get('equipment_id') and not d.get('asset_id'):
+        raise ValueError('Choose the equipment or asset with the problem.')
+    if d.get('equipment_id'):
+        eq = _hx_one(hid, 'medical_equipment', d['equipment_id'])
+        if not eq:
+            raise ValueError('Choose equipment of this hospital.')
+        e = _hx_data(eq)
+        d['equipment_name'], d['location'] = e.get('name'), e.get('location')
+    if d.get('asset_id'):
+        a = _hx_one(hid, 'asset', d['asset_id'])
+        if not a:
+            raise ValueError('Choose an asset of this hospital.')
+        d['asset_name'] = _hx_data(a).get('name')
+    if d.get('pm_plan_id') and not _hx_one(hid, 'pm_plan', d['pm_plan_id']):
+        raise ValueError('Maintenance plan not found.')
+    if role not in MAINT_W:                                     # a fault report: the engineering team fills in the rest
+        for k in ('assigned_to', 'started_at', 'completed_at', 'work_done', 'safety_check_passed', 'labour_hours', 'labour_cost', 'parts', 'pm_plan_id'):
+            d.pop(k, None)
+        status = 'Open'
+    d['parts'] = _wo_parts(hid, d.get('parts'))
+    d.update({'reference': _hx_next_ref(hid, 'work_order', 'WO'), 'reported_by': u.name, 'opened_at': datetime.utcnow().replace(microsecond=0).isoformat(),
+              'type': d.get('type') or 'Repair', 'priority': d.get('priority') or ('High' if d.get('out_of_service') else 'Medium'),
+              'status_seen': status or 'Open'})
+    if (status or 'Open') == 'Completed':
+        raise ValueError('Open the work order first, then complete it.')
+    return d, status or 'Open'
+
+
+def _wo_after_create(hid, u, r, d):
+    if d.get('out_of_service') and d.get('equipment_id'):
+        eq = _hx_one(hid, 'medical_equipment', d['equipment_id'])
+        if eq:
+            _hx_patch(eq, {'status': 'Out of service'}, u.id)
+            db.session.commit()
+    if d.get('priority') in ('High', 'Urgent') or d.get('out_of_service'):
+        hx_alert(hid, f"{d['reference']}: {d.get('equipment_name') or d.get('asset_name')} {'out of service' if d.get('out_of_service') else 'fault'}",
+                 f"{d.get('priority')} priority, reported by {u.name}.", 'urgent' if d.get('priority') == 'Urgent' else 'high',
+                 roles={'hospital_admin'}, url='/app/maintenance', exclude=u.id)
+
+
+def _wo_update(hid, u, role, r, cur, changes):
+    new = r.status or 'Open'
+    cur['parts'] = _wo_parts(hid, cur.get('parts')) if not cur.get('parts_issued') else cur.get('parts')
+    if cur.get('parts_issued') and 'parts' in changes:
+        raise ValueError('Parts were already issued from stock for this work order.')
+    if new == 'Completed' and cur.get('status_seen') != 'Completed':
+        if len(cur.get('work_done') or '') < 5:
+            raise ValueError('Describe the work done before completing.')
+        if cur.get('out_of_service') and cur.get('equipment_id') and not cur.get('safety_check_passed'):
+            raise ValueError('This equipment was taken out of service: record a passed safety check before it goes back into use.')
+        cur['completed_at'] = cur.get('completed_at') or datetime.utcnow().replace(microsecond=0).isoformat()
+        opened, done = _hx_dt(cur.get('opened_at')), _hx_dt(cur['completed_at'])
+        if opened and done:
+            if done < opened:
+                raise ValueError('Completed time is before the work order was opened.')
+            cur['downtime_hours'] = round((done - opened).total_seconds() / 3600, 1) if cur.get('out_of_service') else 0
+        if cur.get('parts') and not cur.get('parts_issued'):
+            for p_ in cur['parts']:
+                _stock_apply(hid, u, 'hospital_admin', p_['item_id'], 'Issue', p_['quantity'],    # maintenance staff may use any part
+                             department=cur.get('equipment_name') or cur.get('asset_name'), reason='Used in a work order', reference=cur.get('reference'))
+            cur['parts_issued'] = True
+        cur['parts_cost'] = round(sum(p_['quantity'] * float(p_.get('unit_cost') or 0) for p_ in cur.get('parts') or []), 2)
+        cur['completed_by'] = u.name
+    cur['status_seen'] = new
+    return cur
+
+
+def _wo_after_update(hid, u, r, cur):
+    if r.status != 'Completed' or cur.get('followed_up'):
+        return
+    if cur.get('equipment_id'):
+        eq = _hx_one(hid, 'medical_equipment', cur['equipment_id'])
+        if eq:
+            ch = {'last_maintenance': cur['completed_at'][:10]}
+            if cur.get('out_of_service') and cur.get('safety_check_passed'):
+                ch['status'] = 'In service'
+            plan = _hx_one(hid, 'pm_plan', cur.get('pm_plan_id')) if cur.get('pm_plan_id') else None
+            if plan:
+                pd_ = _hx_data(plan)
+                nxt = (_hx_date(cur['completed_at']) + timedelta(days=int(pd_.get('interval_days') or 365))).isoformat()
+                _hx_patch(plan, {'last_done': cur['completed_at'][:10], 'next_due': nxt}, u.id)
+            _hx_patch(eq, ch, u.id)
+            _eq_sync(hid, cur['equipment_id'], u.id)
+    _hx_patch(r, {'followed_up': True}, u.id)
+    db.session.commit()
+
+
+def _wo_extras(d, today):
+    opened = _hx_dt(d.get('opened_at'))
+    open_ = d.get('_status') not in ('Completed', 'Cancelled')
+    return {'age_days': (datetime.utcnow() - opened).days if opened and open_ else None,
+            'total_cost': round(float(d.get('labour_cost') or 0) + float(d.get('parts_cost') or 0), 2) if not open_ else None}
+
+
+HX_HOOKS['work_order'] = {'create': _wo_create, 'after_create': _wo_after_create, 'update': _wo_update, 'after_update': _wo_after_update}
+HX_EXTRA_FNS['work_order'] = _wo_extras
+
+
+@app.route('/api/hospital/<int:hospital_id>/maintenance-plans/generate', methods=['POST'])
+@jwt_required
+def hx_pm_generate(hospital_id):
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    if role not in MAINT_W:
+        return _hx_denied('plan maintenance')
+    try:
+        days = max(0, min(int((request.get_json(silent=True) or {}).get('days', 14)), 90))
+    except (TypeError, ValueError):
+        days = 14
+    limit = (datetime.utcnow().date() + timedelta(days=days)).isoformat()
+    today = datetime.utcnow().date().isoformat()
+    open_for = {_hx_data(w).get('pm_plan_id') for w in _hx_live(hospital_id, 'work_order').filter(HxRecord.status.notin_(['Completed', 'Cancelled'])).all()}
+    tmap = {'Calibration': 'Calibration', 'Electrical safety test': 'Safety test', 'Inspection': 'Inspection'}
+    made = []
+    for p_ in _hx_live(hospital_id, 'pm_plan').all():
+        d = _hx_data(p_)
+        if not d.get('next_due') or d['next_due'] > limit or p_.id in open_for or not _hx_one(hospital_id, 'medical_equipment', d.get('equipment_id')):
+            continue
+        res = _hx_create(hospital_id, 'work_order', {'equipment_id': d['equipment_id'], 'pm_plan_id': p_.id, 'type': tmap.get(d.get('type'), 'Preventive'),
+                                                    'priority': 'High' if d['next_due'] < today else 'Medium', 'assigned_to': d.get('assigned_to'),
+                                                    'problem': f"{d.get('task')} ({d.get('type')}) due {d['next_due']}"})
+        if res[1] == 201:
+            made.append(res[0].get_json()['data']['reference'])
+    return jsonify({'success': True, 'created': len(made), 'references': made}), 200
+
+
+def _eq_kpis(rows_wo, since_days=365):
+    since = datetime.utcnow() - timedelta(days=since_days)
+    done = [w for w in rows_wo if w.get('status') == 'Completed' and _hx_dt(w.get('completed_at')) and _hx_dt(w['completed_at']) >= since]
+    repairs = [w for w in done if w.get('type') == 'Repair']
+    down = sum(w.get('downtime_hours') or 0 for w in done)
+    return {'failures_12m': len(repairs), 'downtime_hours_12m': round(down, 1), 'availability_pct': round(100 * (1 - down / (since_days * 24)), 2),
+            'mean_hours_to_repair': round(sum(w.get('downtime_hours') or 0 for w in repairs) / len(repairs), 1) if repairs else None,
+            'maintenance_cost_12m': round(sum((w.get('total_cost') or 0) for w in done), 2), 'jobs_done_12m': len(done)}
+
+
+@app.route('/api/hospital/<int:hospital_id>/equipment/<int:rid>/overview', methods=['GET'])
+@jwt_required
+def hx_equipment_overview(hospital_id, rid):
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    eq = _hx_one(hospital_id, 'medical_equipment', rid)
+    if not eq:
+        return jsonify({'success': False, 'error': 'Equipment not found.'}), 404
+    plans = [x for x in (_hx_dict(p_) for p_ in _hx_live(hospital_id, 'pm_plan').all()) if x.get('equipment_id') == rid]
+    wos = [x for x in (_hx_dict(w) for w in _hx_live(hospital_id, 'work_order').order_by(HxRecord.created_at.desc()).limit(5000).all()) if x.get('equipment_id') == rid]
+    return jsonify({'success': True, 'data': {'equipment': _hx_dict(eq, _in_names([eq.created_by])), 'plans': plans, 'work_orders': wos, 'kpis': _eq_kpis(wos),
+                                              'pm_compliance_pct': round(100.0 * sum(1 for p_ in plans if not p_.get('overdue')) / len(plans), 1) if plans else None,
+                                              'can_maintain': role in MAINT_W}}), 200
+
+
+@app.route('/api/hospital/<int:hospital_id>/maintenance/summary', methods=['GET'])
+@jwt_required
+def hx_maintenance_summary(hospital_id):
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    eqs = [_hx_dict(e) for e in _hx_live(hospital_id, 'medical_equipment').all()]
+    plans = [_hx_dict(p_) for p_ in _hx_live(hospital_id, 'pm_plan').all()]
+    wos = [_hx_dict(w) for w in _hx_live(hospital_id, 'work_order').order_by(HxRecord.created_at.desc()).limit(10000).all()]
+    open_wo = [w for w in wos if w.get('status') not in ('Completed', 'Cancelled')]
+    year = datetime.utcnow().strftime('%Y')
+    return jsonify({'success': True, 'data': {
+        'equipment': len(eqs), 'out_of_service': [{'id': e['id'], 'name': e.get('name'), 'location': e.get('location')} for e in eqs if e.get('status') == 'Out of service'],
+        'open_work_orders': len(open_wo), 'open_by_priority': {p_: sum(1 for w in open_wo if w.get('priority') == p_) for p_ in ('Urgent', 'High', 'Medium', 'Low')},
+        'plans': len(plans), 'plans_overdue': [{'id': p_['id'], 'task': p_.get('task'), 'equipment': p_.get('equipment_name'), 'next_due': p_.get('next_due')} for p_ in plans if p_.get('overdue')],
+        'plans_due_14d': sum(1 for p_ in plans if p_.get('due_soon')),
+        'pm_compliance_pct': round(100.0 * sum(1 for p_ in plans if not p_.get('overdue')) / len(plans), 1) if plans else None,
+        'calibration_overdue': sum(1 for e in eqs if e.get('calibration_overdue')),
+        'cost_this_year': round(sum(w.get('total_cost') or 0 for w in wos if (w.get('completed_at') or '')[:4] == year), 2),
+        **_eq_kpis(wos), 'can_maintain': role in MAINT_W}}), 200
+
+
+# ============================================================ 4. speak up (staff voice)
+VOICE_CATEGORIES = ['Patient safety concern', 'Unsafe staffing', 'Bullying or harassment', 'Discrimination', 'Violence or threats',
+                    'Fraud or misconduct', 'Infection control', 'Equipment or environment', 'Data protection', 'Other']
+VOICE_STATUS = ['New', 'Acknowledged', 'Investigating', 'Resolved', 'Closed']
+VOICE_ACK_DAYS = 2
+
+
+class HospVoice(db.Model):
+    __tablename__ = 'hosp_voice'
+    __table_args__ = {'extend_existing': True}
+    hospital_id = db.Column(db.Integer, primary_key=True)
+    enabled = db.Column(db.Boolean, nullable=False, default=False)
+    token = db.Column(db.String(40), unique=True, index=True)
+    guardian_ids = db.Column(db.Text, nullable=False, default='[]')
+    intro = db.Column(db.Text)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_by = db.Column(db.Integer)
+
+
+class HospVoiceCase(db.Model):
+    __tablename__ = 'hosp_voice_cases'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    hospital_id = db.Column(db.Integer, nullable=False, index=True)
+    code = db.Column(db.String(16), nullable=False, unique=True, index=True)
+    key_hash = db.Column(db.String(64), nullable=False)
+    category = db.Column(db.String(60))
+    status = db.Column(db.String(20), nullable=False, default='New')
+    data_enc = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    guardian_unread = db.Column(db.Boolean, nullable=False, default=True)
+    reporter_unread = db.Column(db.Boolean, nullable=False, default=False)
+    first_reply_at = db.Column(db.DateTime)
+    incident_id = db.Column(db.Integer)
+
+
+class HospVoiceMsg(db.Model):
+    __tablename__ = 'hosp_voice_msgs'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    case_id = db.Column(db.Integer, db.ForeignKey('hosp_voice_cases.id', ondelete='CASCADE'), nullable=False, index=True)
+    sender = db.Column(db.String(10), nullable=False)          # reporter | guardian | note
+    author_id = db.Column(db.Integer)
+    body_enc = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _hv_text(v, lo, hi, label):
+    t = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]', '', str(v or '')).strip()
+    t = re.sub(r'\n{4,}', '\n\n\n', t)
+    if len(t) < lo:
+        raise ValueError(f'{label}: write at least {lo} characters.' if lo > 1 else f'{label} is required.')
+    if len(t) > hi:
+        raise ValueError(f'{label}: {hi} characters at most.')
+    return t
+
+
+def _hv_settings(hid, create=False):
+    s = db.session.get(HospVoice, hid)
+    if s is None and create:
+        s = HospVoice(hospital_id=hid, enabled=False, token=_hv_secrets.token_urlsafe(18), guardian_ids='[]')
+        db.session.add(s)
+        db.session.flush()
+    return s
+
+
+def _hv_guardians(hid):
+    s = _hv_settings(hid)
+    ids = json.loads(s.guardian_ids or '[]') if s else []
+    live = [x.id for x in _hx_users(hid, ids=ids)] if ids else []
+    return live or [x.id for x in _hx_users(hid, roles=ADM)], bool(live)
+
+
+def _hv_ip_key(prefix):
+    return f'{prefix}:{_hosp_digest("voice-ip:" + str(_hosp_ip()))[:40]}'      # keyed hash: the address itself is not kept
+
+
+def _hv_public(token):
+    s = HospVoice.query.filter_by(token=str(token)[:40]).first() if token else None
+    if not s or not s.enabled:
+        return None, None
+    h = db.session.get(Hospital, s.hospital_id)
+    org = _hosp_org_for(s.hospital_id)
+    if not h or (org and org.status != 'active'):
+        return None, None
+    return s, h
+
+
+def _hv_msgs(case, include_notes):
+    q = HospVoiceMsg.query.filter_by(case_id=case.id)
+    if not include_notes:
+        q = q.filter(HospVoiceMsg.sender != 'note')
+    rows = q.order_by(HospVoiceMsg.created_at, HospVoiceMsg.id).all()
+    names = _in_names([m.author_id for m in rows if m.author_id]) if include_notes else {}
+    return [{'id': m.id, 'from': m.sender, 'text': hosp_decrypt(m.body_enc), 'at': m.created_at.isoformat(),
+             **({'by': names.get(m.author_id)} if include_notes and m.author_id else {})} for m in rows]
+
+
+@app.route('/api/hosp/public/speak-up/<token>', methods=['GET', 'POST'])
+def hv_public_page(token):
+    s, h = _hv_public(token)
+    if not s:
+        return jsonify({'success': False, 'error': 'This page is not available.'}), 404
+    if request.method == 'GET':
+        return jsonify({'success': True, 'data': {'hospital': h.name, 'intro': s.intro, 'categories': VOICE_CATEGORIES}}), 200
+    key = _hv_ip_key('v')
+    if _hosp_guard_locked(key):
+        return jsonify({'success': False, 'error': 'Too many concerns from this network in a short time. Try again in 15 minutes.'}), 429
+    b = request.get_json(silent=True) or {}
+    try:
+        cat = b.get('category') if b.get('category') in VOICE_CATEGORIES else None
+        if not cat:
+            raise ValueError('Choose what the concern is about.')
+        desc = _hv_text(b.get('description'), 20, 8000, 'Your concern')
+        anonymous = b.get('anonymous') is not False
+        data = {'category': cat, 'description': desc, 'location': _rc_text(b.get('location'), 160) or None, 'when': _rc_text(b.get('when'), 80) or None,
+                'patient_safety': bool(b.get('patient_safety')) or cat == 'Patient safety concern', 'raised_before': _rc_text(b.get('raised_before'), 300) or None,
+                'anonymous': anonymous}
+        if not anonymous:
+            data['name'] = _hv_text(b.get('name'), 2, 128, 'Your name')
+            data['contact'] = _rc_text(b.get('contact'), 160) or None
+            data['role'] = _rc_text(b.get('role'), 120) or None
+    except ValueError as ex:
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    _hosp_guard_fail(key, 5)                                   # 5 concerns per 15 minutes per network
+    alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+    for _ in range(10):
+        code = 'SU-' + ''.join(_hv_secrets.choice(alphabet) for _ in range(8))
+        if not HospVoiceCase.query.filter_by(code=code).first():
+            break
+    secret = _hv_secrets.token_urlsafe(12)
+    c = HospVoiceCase(hospital_id=s.hospital_id, code=code, key_hash=_hosp_digest('voice:' + secret), category=cat, status='New',
+                      data_enc=hosp_encrypt(json.dumps(data)))
+    db.session.add(c)
+    db.session.commit()
+    gids, _named = _hv_guardians(s.hospital_id)
+    hx_alert(s.hospital_id, f'New speak-up concern {code}', f'{cat}. Acknowledge it within {VOICE_ACK_DAYS} days.', 'high', user_ids=gids,
+             url='/app/speak-up', email=True)
+    return jsonify({'success': True, 'data': {'code': code, 'key': secret}}), 201
+
+
+def _hv_case_for(token):
+    s, h = _hv_public(token)
+    if not s:
+        return None, (jsonify({'success': False, 'error': 'This page is not available.'}), 404)
+    key = _hv_ip_key('vk')
+    if _hosp_guard_locked(key):
+        return None, (jsonify({'success': False, 'error': 'Too many tries. Try again in 15 minutes.'}), 429)
+    b = request.get_json(silent=True) or {}
+    code = str(b.get('code') or '').strip().upper()[:16]
+    c = HospVoiceCase.query.filter_by(code=code, hospital_id=s.hospital_id).first() if code else None
+    if not c or not _hs_hmac.compare_digest(c.key_hash, _hosp_digest('voice:' + str(b.get('key') or '').strip())):
+        _hosp_guard_fail(key, 8)
+        db.session.commit()
+        return None, (jsonify({'success': False, 'error': 'The case number or secret key is not right.'}), 404)
+    return c, None
+
+
+@app.route('/api/hosp/public/speak-up/<token>/case', methods=['POST'])
+def hv_public_case(token):
+    c, err = _hv_case_for(token)
+    if err:
+        return err
+    c.reporter_unread = False
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'code': c.code, 'category': c.category, 'status': c.status, 'created_at': c.created_at.isoformat(),
+                                              'messages': _hv_msgs(c, False)}}), 200
+
+
+@app.route('/api/hosp/public/speak-up/<token>/reply', methods=['POST'])
+def hv_public_reply(token):
+    c, err = _hv_case_for(token)
+    if err:
+        return err
+    if c.status == 'Closed':
+        return jsonify({'success': False, 'error': 'This case is closed. Raise a new concern if you need to.'}), 400
+    try:
+        text = _hv_text((request.get_json(silent=True) or {}).get('text'), 1, 4000, 'Your message')
+    except ValueError as ex:
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    db.session.add(HospVoiceMsg(case_id=c.id, sender='reporter', body_enc=hosp_encrypt(text)))
+    c.guardian_unread, c.updated_at = True, datetime.utcnow()
+    db.session.commit()
+    gids, _named = _hv_guardians(c.hospital_id)
+    hx_alert(c.hospital_id, f'New message on {c.code}', 'The person who raised this concern wrote again.', 'normal', user_ids=gids, url='/app/speak-up')
+    return jsonify({'success': True, 'data': {'messages': _hv_msgs(c, False)}}), 201
+
+
+def _hv_guard_ctx(hid):
+    u, role, err = _hx_ctx(hid)
+    if err:
+        return None, None, err
+    gids, _named = _hv_guardians(hid)
+    if u.id not in gids:
+        return None, None, (jsonify({'success': False, 'code': 'NOT_GUARDIAN', 'error': 'Only the speak-up guardians can read concerns.'}), 403)
+    return u, role, None
+
+
+@app.route('/api/hospital/<int:hospital_id>/speak-up/settings', methods=['GET', 'PUT'])
+@jwt_required
+def hv_settings(hospital_id):
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    gids, named = _hv_guardians(hospital_id)
+    if role not in ADM and u.id not in gids:
+        return _hx_denied('see speak-up settings')
+    if request.method == 'PUT':
+        if role not in ADM:
+            return _hx_denied('change speak-up settings')
+        b = request.get_json(silent=True) or {}
+        s = _hv_settings(hospital_id, create=True)
+        if 'guardian_ids' in b:
+            try:
+                want = sorted({int(x) for x in (b.get('guardian_ids') or [])})
+            except (TypeError, ValueError):
+                return jsonify({'success': False, 'error': 'Guardians must be staff of this hospital.'}), 400
+            ok_ids = [x.id for x in _hx_users(hospital_id, ids=want)]
+            if len(ok_ids) != len(want) or len(want) > 10:
+                return jsonify({'success': False, 'error': 'Choose up to 10 active staff of this hospital as guardians.'}), 400
+            s.guardian_ids = json.dumps(ok_ids)
+        if 'enabled' in b:
+            s.enabled = bool(b.get('enabled'))
+        if 'intro' in b:
+            try:
+                s.intro = _hv_text(b.get('intro'), 0, 1500, 'Introduction') or None
+            except ValueError as ex:
+                return jsonify({'success': False, 'error': str(ex)}), 400
+        if b.get('new_link'):
+            s.token = _hv_secrets.token_urlsafe(18)
+        s.updated_at, s.updated_by = datetime.utcnow(), u.id
+        db.session.commit()
+        gids, named = _hv_guardians(hospital_id)
+    s = _hv_settings(hospital_id, create=True)
+    db.session.commit()
+    staff = _hx_users(hospital_id)
+    names = {x.id: x for x in staff}
+    return jsonify({'success': True, 'data': {
+        'enabled': s.enabled, 'intro': s.intro, 'link': f'{_hosp_frontend()}/speak-up/{s.token}', 'guardians_named': named,
+        'guardians': [{'id': i, 'name': names[i].name, 'role': HOSP_ROLES.get(names[i].hosp_role or '', 'Staff')} for i in gids if i in names],
+        'staff': [{'id': x.id, 'name': x.name, 'role': HOSP_ROLES.get(x.hosp_role or '', 'Staff')} for x in staff] if role in ADM else None,
+        'is_admin': role in ADM, 'is_guardian': u.id in gids, 'categories': VOICE_CATEGORIES}}), 200
+
+
+@app.route('/api/hospital/<int:hospital_id>/speak-up/link', methods=['GET'])
+@jwt_required
+def hv_link(hospital_id):
+    """Any member of staff: where to raise a concern (the public page does not use the sign-in, so it stays anonymous)."""
+    u, role, err = _hx_ctx(hospital_id)
+    if err:
+        return err
+    s = _hv_settings(hospital_id)
+    gids, _named = _hv_guardians(hospital_id)
+    return jsonify({'success': True, 'data': {'enabled': bool(s and s.enabled), 'link': f'{_hosp_frontend()}/speak-up/{s.token}' if s and s.enabled else None,
+                                              'is_guardian': u.id in gids, 'is_admin': role in ADM}}), 200
+
+
+def _hv_case_row(c, full=False):
+    d = json.loads(hosp_decrypt(c.data_enc) or '{}')
+    out = {'id': c.id, 'code': c.code, 'category': c.category, 'status': c.status, 'created_at': c.created_at.isoformat(), 'updated_at': c.updated_at.isoformat(),
+           'unread': c.guardian_unread, 'patient_safety': d.get('patient_safety'), 'anonymous': d.get('anonymous'), 'incident_id': c.incident_id,
+           'ack_overdue': bool(c.status == 'New' and datetime.utcnow() - c.created_at > timedelta(days=VOICE_ACK_DAYS)),
+           'days_open': (datetime.utcnow() - c.created_at).days}
+    if full:
+        out.update(d)
+    return out
+
+
+@app.route('/api/hospital/<int:hospital_id>/speak-up/cases', methods=['GET'])
+@jwt_required
+def hv_cases(hospital_id):
+    u, role, err = _hv_guard_ctx(hospital_id)
+    if err:
+        return err
+    rows = HospVoiceCase.query.filter_by(hospital_id=hospital_id).order_by(HospVoiceCase.updated_at.desc()).limit(2000).all()
+    data = [_hv_case_row(c) for c in rows]
+    return jsonify({'success': True, 'data': data, 'summary': {
+        'open': sum(1 for x in data if x['status'] not in ('Resolved', 'Closed')), 'unread': sum(1 for x in data if x['unread']),
+        'ack_overdue': sum(1 for x in data if x['ack_overdue']),
+        'by_category': [{'name': k, 'count': sum(1 for x in data if x['category'] == k)} for k in VOICE_CATEGORIES if any(x['category'] == k for x in data)]}}), 200
+
+
+def _hv_case(hid, cid):
+    return HospVoiceCase.query.filter_by(id=cid, hospital_id=hid).first()
+
+
+@app.route('/api/hospital/<int:hospital_id>/speak-up/cases/<int:cid>', methods=['GET', 'PUT'])
+@jwt_required
+def hv_case(hospital_id, cid):
+    u, role, err = _hv_guard_ctx(hospital_id)
+    if err:
+        return err
+    c = _hv_case(hospital_id, cid)
+    if not c:
+        return jsonify({'success': False, 'error': 'Case not found.'}), 404
+    if request.method == 'PUT':
+        st = (request.get_json(silent=True) or {}).get('status')
+        if st not in VOICE_STATUS:
+            return jsonify({'success': False, 'error': f'Status must be one of: {", ".join(VOICE_STATUS)}.'}), 400
+        if st != c.status:
+            db.session.add(HospVoiceMsg(case_id=c.id, sender='note', author_id=u.id, body_enc=hosp_encrypt(f'Status changed from {c.status} to {st}.')))
+            c.status, c.updated_at = st, datetime.utcnow()
+    else:
+        c.guardian_unread = False
+    db.session.commit()
+    return jsonify({'success': True, 'data': dict(_hv_case_row(c, True), messages=_hv_msgs(c, True))}), 200
+
+
+@app.route('/api/hospital/<int:hospital_id>/speak-up/cases/<int:cid>/reply', methods=['POST'])
+@jwt_required
+def hv_case_reply(hospital_id, cid):
+    u, role, err = _hv_guard_ctx(hospital_id)
+    if err:
+        return err
+    c = _hv_case(hospital_id, cid)
+    if not c:
+        return jsonify({'success': False, 'error': 'Case not found.'}), 404
+    b = request.get_json(silent=True) or {}
+    try:
+        text = _hv_text(b.get('text'), 1, 4000, 'Message')
+    except ValueError as ex:
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    note = bool(b.get('internal'))
+    db.session.add(HospVoiceMsg(case_id=c.id, sender='note' if note else 'guardian', author_id=u.id, body_enc=hosp_encrypt(text)))
+    if not note:
+        c.reporter_unread = True
+        c.first_reply_at = c.first_reply_at or datetime.utcnow()
+        if c.status == 'New':
+            c.status = 'Acknowledged'
+    c.updated_at = datetime.utcnow()
+    db.session.commit()
+    return jsonify({'success': True, 'data': dict(_hv_case_row(c, True), messages=_hv_msgs(c, True))}), 201
+
+
+@app.route('/api/hospital/<int:hospital_id>/speak-up/cases/<int:cid>/incident', methods=['POST'])
+@jwt_required
+def hv_case_to_incident(hospital_id, cid):
+    """A guardian records the concern as an incident (the reporter's identity is not copied)."""
+    u, role, err = _hv_guard_ctx(hospital_id)
+    if err:
+        return err
+    c = _hv_case(hospital_id, cid)
+    if not c:
+        return jsonify({'success': False, 'error': 'Case not found.'}), 404
+    if c.incident_id:
+        return jsonify({'success': False, 'error': 'This concern is already recorded as an incident.'}), 400
+    d = json.loads(hosp_decrypt(c.data_enc) or '{}')
+    b = request.get_json(silent=True) or {}
+    body = {'title': _rc_text(b.get('title') or f'Speak-up concern {c.code}: {c.category}', 200), 'incident_type': b.get('incident_type') or 'Incident',
+            'category': b.get('category') or 'Other', 'affected': b.get('affected') or 'Organisation', 'harm': b.get('harm') or 'No harm',
+            'occurred_at': b.get('occurred_at') or c.created_at.replace(microsecond=0).isoformat(), 'location': d.get('location'),
+            'description': f"Raised through speak up ({c.code}).\n\n{d.get('description', '')}"[:8000]}
+    if role not in HX_KINDS['incident']['create']:
+        return _hx_denied('record incidents')
+    res = _hx_create(hospital_id, 'incident', body)
+    if res[1] != 201:
+        return res
+    inc = res[0].get_json()['data']
+    c.incident_id = inc['id']
+    db.session.add(HospVoiceMsg(case_id=c.id, sender='note', author_id=u.id, body_enc=hosp_encrypt(f"Recorded as incident {inc['reference']}.")))
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'incident': inc}}), 201
+
+
+for _k in ('incident', 'asset', 'stock_item', 'stock_move', 'pm_plan', 'work_order'):
+    _hx_register(_k)
 
 
 if __name__ == '__main__':
