@@ -113936,13 +113936,24 @@ def hospital_infection_control_reports(hospital_id):
                 'code': 'ACCESS_DENIED'
             }), 403
         
-        data = request.get_json()
-        
+        data = request.get_json(silent=True) or {}
         from models import InfectionControlProtocol
-        
+        _dep = Department.query.get(int(data.get('department_id'))) if str(data.get('department_id') or '').isdigit() else None
+        if not _dep or _dep.hospital_id != hospital_id:                     # was: any department id, or the hospital id
+            return jsonify({'success': False, 'error': 'Choose a department of this hospital.', 'code': 'VALIDATION_ERROR'}), 400
+        if len(str(data.get('name') or '').strip()) < 2:
+            return jsonify({'success': False, 'error': 'Name the protocol.', 'code': 'VALIDATION_ERROR'}), 400
+        try:
+            _rate = float(data['compliance_rate']) if data.get('compliance_rate') not in (None, '') else None
+            _audit = datetime.strptime(str(data['last_audit_date'])[:10], '%Y-%m-%d') if data.get('last_audit_date') else None
+        except (TypeError, ValueError):
+            return jsonify({'success': False, 'error': 'Compliance must be a number and the audit date like 2026-12-31.', 'code': 'VALIDATION_ERROR'}), 400
+        if _rate is not None and not 0 <= _rate <= 100:
+            return jsonify({'success': False, 'error': 'Compliance must be 0 to 100.', 'code': 'VALIDATION_ERROR'}), 400
+        data['compliance_rate'], data['last_audit_date'] = _rate, _audit
         protocol = InfectionControlProtocol(
-            name=data.get('name', ''),
-            department_id=data.get('department_id', hospital_id),
+            name=str(data.get('name', '')).strip()[:255],
+            department_id=_dep.id,
             standard_precautions=data.get('standard_precautions', ''),
             transmission_precautions=data.get('transmission_precautions', ''),
             ppe_requirements=data.get('ppe_requirements', ''),
@@ -121136,9 +121147,18 @@ def has_hospital_access(user, hospital_id):
     """Check if user has access to hospital"""
     if not user:
         return False
-    
-    # ✅ Check if user has proper plan for hospital access
-    effective_plan = user.get_effective_plan() if hasattr(user, 'get_effective_plan') else getattr(user, 'subscription_plan', 'free')
+    # hospital-realm session: the gate already checked realm, session and hospital; only the hospital must match
+    _hctx = getattr(g, 'hosp', None)
+    if _hctx and getattr(user, 'id', None) == _hctx.get('uid'):
+        try:
+            return int(hospital_id) == int(_hctx.get('hid'))
+        except (TypeError, ValueError):
+            return False
+    # ✅ Check if user has proper plan for hospital access (resolve_effective_plan: trial, subscription, company)
+    try:
+        effective_plan = resolve_effective_plan(user.id).get('plan') or 'free'
+    except Exception:
+        effective_plan = user.get_effective_plan() if hasattr(user, 'get_effective_plan') else getattr(user, 'subscription_plan', 'free')
     
     # ✅ Enterprise and business plans have hospital access
     if effective_plan in ['enterprise', 'business', 'custom']:
