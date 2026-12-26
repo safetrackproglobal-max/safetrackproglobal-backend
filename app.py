@@ -99943,7 +99943,7 @@ def get_patients(hospital_id):
             has_access = True
         else:
             # Check if user's hospital_id matches
-            if user.hospital_id == hospital_id:
+            if _hosp_hid(user) == hospital_id:
                 has_access = True
             else:
                 # Check if user's company owns this hospital
@@ -100160,7 +100160,7 @@ def get_hospital_medical_staff(hospital_id):
         has_access = (
             is_super_admin or 
             request.is_system_team or 
-            user.hospital_id == hospital_id or
+            _hosp_hid(user) == hospital_id or
             (user.company_id and hospital.company_id == user.company_id)
         )
         
@@ -100276,7 +100276,7 @@ def get_doctor(doctor_id):
             }), 404
         
         # Check access
-        if not (is_super_admin or request.is_system_team or user.hospital_id == doctor.hospital_id):
+        if not (is_super_admin or request.is_system_team or _hosp_hid(user) == doctor.hospital_id):
             return jsonify({
                 'success': False,
                 'error': 'Access denied',
@@ -100326,7 +100326,7 @@ def get_all_doctors():
         if hospital_id:
             query = query.filter_by(hospital_id=hospital_id)
         elif not is_super_admin and user.hospital_id:
-            query = query.filter_by(hospital_id=user.hospital_id)
+            query = query.filter_by(hospital_id=_hosp_hid(user))
         
         # Filter by company
         company_id = request.args.get('company_id')
@@ -100359,7 +100359,7 @@ def get_all_doctors():
         if hospital_id:
             doctor_records = doctor_records.filter_by(hospital_id=hospital_id)
         elif not is_super_admin and user.hospital_id:
-            doctor_records = doctor_records.filter_by(hospital_id=user.hospital_id)
+            doctor_records = doctor_records.filter_by(hospital_id=_hosp_hid(user))
         
         doctor_records = doctor_records.all()
         
@@ -100441,7 +100441,7 @@ def get_all_nurses():
         if hospital_id:
             query = query.filter_by(hospital_id=hospital_id)
         elif not is_super_admin and user.hospital_id:
-            query = query.filter_by(hospital_id=user.hospital_id)
+            query = query.filter_by(hospital_id=_hosp_hid(user))
         
         # Filter by company
         company_id = request.args.get('company_id')
@@ -100522,7 +100522,7 @@ def assign_doctor_to_patient(patient_id):
             }), 404
         
         # Check access
-        if not (is_super_admin or request.is_system_team or user.hospital_id == patient.hospital_id):
+        if not (is_super_admin or request.is_system_team or _hosp_hid(user) == patient.hospital_id):
             return jsonify({
                 'success': False,
                 'error': 'Access denied',
@@ -100621,7 +100621,7 @@ def assign_nurse_to_patient(patient_id):
             }), 404
         
         # Check access
-        if not (is_super_admin or request.is_system_team or user.hospital_id == patient.hospital_id):
+        if not (is_super_admin or request.is_system_team or _hosp_hid(user) == patient.hospital_id):
             return jsonify({
                 'success': False,
                 'error': 'Access denied',
@@ -100736,7 +100736,7 @@ def create_patient(hospital_id):
         
         # ✅ Check if user has access to this hospital
         if not (is_super_admin or request.is_system_team):
-            if user.hospital_id != hospital_id:
+            if _hosp_hid(user) != hospital_id:
                 return jsonify({
                     'success': False,
                     'error': 'Access denied to this hospital',
@@ -100865,7 +100865,7 @@ def get_patient_timeline(hospital_id, patient_id):
         user = request.user
         
         # ✅ Check if user has access to this hospital
-        if not (is_super_admin or request.is_system_team or user.hospital_id == hospital_id):
+        if not (is_super_admin or request.is_system_team or _hosp_hid(user) == hospital_id):
             return jsonify({
                 'success': False,
                 'error': 'Access denied to this hospital',
@@ -101013,7 +101013,7 @@ def patient_detail(hospital_id, patient_id):
                 }), 403
             
             # Check permissions
-            if not (is_super_admin or request.is_system_team or user.hospital_id == patient.hospital_id):
+            if not (is_super_admin or request.is_system_team or _hosp_hid(user) == patient.hospital_id):
                 return jsonify({
                     'success': False,
                     'error': 'Access denied',
@@ -101039,7 +101039,7 @@ def patient_detail(hospital_id, patient_id):
             
             # Check hospital access
             if not (is_super_admin or request.is_system_team):
-                if user.hospital_id != patient.hospital_id:
+                if _hosp_hid(user) != patient.hospital_id:
                     return jsonify({
                         'success': False,
                         'error': 'Access denied to this patient',
@@ -101171,7 +101171,7 @@ def discharge_patient(hospital_id, patient_id):
         
         # Check hospital access
         if not (is_super_admin or request.is_system_team):
-            if user.hospital_id != patient.hospital_id:
+            if _hosp_hid(user) != patient.hospital_id:
                 return jsonify({
                     'success': False,
                     'error': 'Access denied to this patient',
@@ -101278,7 +101278,7 @@ def transfer_patient(hospital_id, patient_id):
         
         # Check hospital access
         if not (is_super_admin or request.is_system_team):
-            if user.hospital_id != patient.hospital_id:
+            if _hosp_hid(user) != patient.hospital_id:
                 return jsonify({
                     'success': False,
                     'error': 'Access denied to this patient',
@@ -101584,7 +101584,7 @@ def create_hospital():
         current_app.logger.info(f"Hospital created: {hospital.name} (ID: {hospital.id}) by {request.user.email}")
         
         # ✅ Auto-assign this hospital to the user if they don't have one
-        if request.user.hospital_id is None:
+        if _hosp_hid(request.user) is None:
             request.user.hospital_id = hospital.id
             db.session.commit()
             current_app.logger.info(f"Auto-assigned user {request.user.email} to hospital {hospital.name} (ID: {hospital.id})")
@@ -101609,7 +101609,7 @@ def create_hospital():
                 'created_at': hospital.created_at.isoformat() if hospital.created_at else None,
                 'updated_at': hospital.updated_at.isoformat() if hospital.updated_at else None
             },
-            'user_assigned': request.user.hospital_id == hospital.id,
+            'user_assigned': _hosp_hid(request.user) == hospital.id,
             'healthcare_context': healthcare_context,
             'planInfo': {
                 'currentPlan': request.effective_plan,
@@ -101662,7 +101662,7 @@ def hospital_staff_detail(staff_id):
                 is_super_admin or 
                 request.is_system_team or 
                 user.id == staff_id or 
-                user.hospital_id == staff.hospital_id
+                _hosp_hid(user) == staff.hospital_id
             )
             
             if not has_view_access:
@@ -101697,7 +101697,7 @@ def hospital_staff_detail(staff_id):
             
             # ✅ Check hospital access - Can only edit staff in same hospital (both must HAVE one)
             if not (is_super_admin or request.is_system_team):
-                if not user.hospital_id or user.hospital_id != staff.hospital_id or staff.is_super_admin or staff.is_system_team:
+                if not user.hospital_id or _hosp_hid(user) != staff.hospital_id or staff.is_super_admin or staff.is_system_team:
                     return jsonify({
                         'success': False,
                         'error': 'Access denied to this staff member',
@@ -101850,7 +101850,7 @@ def get_beds(hospital_id):
             has_access = True
         else:
             # Check if user's hospital_id matches
-            if user.hospital_id == hospital_id:
+            if _hosp_hid(user) == hospital_id:
                 has_access = True
             else:
                 # Check if user's company owns this hospital
@@ -101958,7 +101958,7 @@ def create_bed():
         
         # Check if user has access to this hospital
         if not (is_super_admin or request.is_system_team):
-            if request.user.hospital_id != data['hospital_id']:
+            if _hosp_hid(request.user) != data['hospital_id']:
                 return jsonify({
                     'success': False,
                     'error': 'Access denied to this hospital',
@@ -102038,7 +102038,7 @@ def bed_detail(bed_id):
                     'healthcare_context': healthcare_context
                 }), 403
             
-            if not (is_super_admin or request.is_system_team or request.user.hospital_id == bed.hospital_id):
+            if not (is_super_admin or request.is_system_team or _hosp_hid(request.user) == bed.hospital_id):
                 return jsonify({
                     'success': False,
                     'error': 'Access denied',
@@ -102063,7 +102063,7 @@ def bed_detail(bed_id):
             
             # Check if user has access to this bed's hospital
             if not (is_super_admin or request.is_system_team):
-                if request.user.hospital_id != bed.hospital_id:
+                if _hosp_hid(request.user) != bed.hospital_id:
                     return jsonify({
                         'success': False,
                         'error': 'Access denied to this hospital',
@@ -102563,7 +102563,7 @@ def hospital_detail(hospital_id):
             }), 403
         
         # ✅ Check permissions - handle users without hospital_id
-        if user.hospital_id is None:
+        if _hosp_hid(user) is None:
             if not (is_super_admin or request.is_system_team or _hosp_utype(user) in ['admin', 'employee', 'safety_manager']):
                 return jsonify({
                     'success': False,
@@ -102572,7 +102572,7 @@ def hospital_detail(hospital_id):
                     'suggestion': 'Contact your administrator to be assigned to a hospital',
                     'healthcare_context': healthcare_context
                 }), 403
-        elif user.hospital_id != hospital_id and not (is_super_admin or request.is_system_team):
+        elif _hosp_hid(user) != hospital_id and not (is_super_admin or request.is_system_team):
             return jsonify({
                 'success': False,
                 'error': f'Access denied to hospital {hospital_id}. You are assigned to hospital {user.hospital_id}',
@@ -102679,7 +102679,7 @@ def hospital_detail(hospital_id):
                     'canAccessAllData': is_super_admin,
                     'is_super_admin': is_super_admin,
                     'user_role': user.user_type,
-                    'is_assigned': user.hospital_id == hospital.id if user.hospital_id else False
+                    'is_assigned': _hosp_hid(user) == hospital.id if user.hospital_id else False
                 }
             }
             
@@ -102701,7 +102701,7 @@ def hospital_detail(hospital_id):
                     'aiServicesAvailable': len(ai_services),
                     'user_hospital_id': user.hospital_id,
                     'requested_hospital_id': hospital_id,
-                    'hasHospitalAssignment': user.hospital_id is not None
+                    'hasHospitalAssignment': _hosp_hid(user) is not None
                 },
                 'healthcare_context': healthcare_context
             }), 200
@@ -102878,7 +102878,7 @@ def get_hospital_departments():
             departments = Department.query.all()
         elif _hosp_utype(request.user) in ['admin', 'employee', 'safety_manager']:
             # Admin, employee, and safety manager can see their hospital's departments
-            departments = Department.query.filter_by(hospital_id=request.user.hospital_id).all()
+            departments = Department.query.filter_by(hospital_id=_hosp_hid(request.user)).all()
         else:
             # Regular users can only see their assigned department
             departments = Department.query.filter_by(id=request.user.department_id).all() if request.user.department_id else []
@@ -103859,7 +103859,7 @@ def create_hospital_department():
         # Check if user has access to this hospital (unless super admin)
         if not is_super_admin and not request.is_system_team:
             hospital = Hospital.query.get(hospital_id)
-            if not hospital or (request.user.hospital_id != hospital_id):
+            if not hospital or (_hosp_hid(request.user) != hospital_id):
                 return jsonify({
                     'success': False,
                     'error': 'Access denied to this hospital',
@@ -103937,7 +103937,7 @@ def hospital_department_detail(department_id):
         # Check permissions
         if not (is_super_admin or request.is_system_team or 
                 _hosp_utype(request.user) in ['admin', 'safety_manager'] or
-                request.user.hospital_id == department.hospital_id):
+                _hosp_hid(request.user) == department.hospital_id):
             return jsonify({
                 'success': False,
                 'error': 'Access denied to this department',
@@ -104129,7 +104129,7 @@ def department_stats(department_id):
         
         if not (is_super_admin or request.is_system_team or 
                 _hosp_utype(request.user) in ['admin', 'safety_manager'] or
-                request.user.hospital_id == department.hospital_id):
+                _hosp_hid(request.user) == department.hospital_id):
             return jsonify({
                 'success': False,
                 'error': 'Access denied to this department',
@@ -104371,7 +104371,7 @@ def enable_hospital_ai_service(hospital_id):
         # Check if user can manage hospital AI services
         if not (is_super_admin or request.is_system_team or 
                 _hosp_utype(request.user) in ['admin', 'safety_manager'] or
-                (request.user.hospital_id == hospital_id and request.user.user_type == 'doctor')):
+                (_hosp_hid(request.user) == hospital_id and request.user.user_type == 'doctor')):
             return jsonify({
                 'success': False,
                 'error': 'Insufficient permissions to enable AI services',
@@ -104477,7 +104477,7 @@ def create_financial_record(hospital_id):
         if not hospital:
             return jsonify({'success': False, 'error': 'Hospital not found'}), 404
         
-        if not is_super_admin and str(request.user.hospital_id) != str(hospital_id):
+        if not is_super_admin and str(_hosp_hid(request.user)) != str(hospital_id):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
         
         data = request.get_json()
@@ -104569,7 +104569,7 @@ def list_financial_records(hospital_id):
             return jsonify({'success': False, 'error': 'Hospital not found'}), 404
         
         is_super_admin = check_super_admin()
-        if not is_super_admin and str(request.user.hospital_id) != str(hospital_id):
+        if not is_super_admin and str(_hosp_hid(request.user)) != str(hospital_id):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
         
         # ✅ Pagination
@@ -104718,7 +104718,7 @@ def get_hospital_financial(hospital_id):
         
         # ✅ Permission check
         is_super_admin = check_super_admin()
-        if not is_super_admin and str(request.user.hospital_id) != str(hospital_id):
+        if not is_super_admin and str(_hosp_hid(request.user)) != str(hospital_id):
             return jsonify({
                 'success': False,
                 'error': 'Access denied to this hospital',
@@ -104882,7 +104882,7 @@ def get_hospital_ai_services(hospital_id):
         user = request.user
         
         # ✅ If user has no hospital_id, they might be a global admin or need assignment
-        if user.hospital_id is None:
+        if _hosp_hid(user) is None:
             if is_super_admin or request.is_system_team or _hosp_utype(user) in ['admin', 'employee', 'doctor', 'nurse' 'safety_manager']:
                 # Allow access for admins/super admins even without hospital_id
                 current_app.logger.info(f"Admin user {user.email} with no hospital_id accessing AI services for hospital {hospital_id}")
@@ -104903,7 +104903,7 @@ def get_hospital_ai_services(hospital_id):
                     'suggestion': 'Contact your administrator to be assigned to a hospital',
                     'healthcare_context': healthcare_context
                 }), 403
-        elif user.hospital_id != hospital_id and not (is_super_admin or request.is_system_team):
+        elif _hosp_hid(user) != hospital_id and not (is_super_admin or request.is_system_team):
             return jsonify({
                 'success': False,
                 'error': f'Access denied to hospital {hospital_id}. You are assigned to hospital {user.hospital_id}',
@@ -104947,7 +104947,7 @@ def get_hospital_ai_services(hospital_id):
                 'is_super_admin': is_super_admin,
                 'user_hospital_id': user.hospital_id,
                 'requested_hospital_id': hospital_id,
-                'hasHospitalAssignment': user.hospital_id is not None,
+                'hasHospitalAssignment': _hosp_hid(user) is not None,
                 'allServicesAvailable': len(all_ai_services),
                 'servicesProvided': len(ai_services)
             }
@@ -104975,7 +104975,7 @@ def get_safety_incidents(hospital_id):
         is_super_admin = check_super_admin()
         user = request.user
         
-        if not (is_super_admin or request.is_system_team or user.hospital_id == hospital_id):
+        if not (is_super_admin or request.is_system_team or _hosp_hid(user) == hospital_id):
             return jsonify({
                 'success': False,
                 'error': 'Access denied',
@@ -105027,7 +105027,7 @@ def create_safety_incident(hospital_id):
         is_super_admin = check_super_admin()
         user = request.user
         
-        if not (is_super_admin or request.is_system_team or user.hospital_id == hospital_id):
+        if not (is_super_admin or request.is_system_team or _hosp_hid(user) == hospital_id):
             return jsonify({
                 'success': False,
                 'error': 'Access denied',
@@ -105120,7 +105120,7 @@ def update_safety_incident(hospital_id, incident_id):
                 'healthcare_context': healthcare_context
             }), 404
         
-        if not (is_super_admin or request.is_system_team or user.hospital_id == hospital_id):
+        if not (is_super_admin or request.is_system_team or _hosp_hid(user) == hospital_id):
             return jsonify({
                 'success': False,
                 'error': 'Access denied',
@@ -105227,7 +105227,7 @@ def get_safety_inspections(hospital_id):
         is_super_admin = check_super_admin()
         user = request.user
         
-        if not (is_super_admin or request.is_system_team or user.hospital_id == hospital_id):
+        if not (is_super_admin or request.is_system_team or _hosp_hid(user) == hospital_id):
             return jsonify({
                 'success': False,
                 'error': 'Access denied',
@@ -105274,7 +105274,7 @@ def create_safety_inspection(hospital_id):
         is_super_admin = check_super_admin()
         user = request.user
         
-        if not (is_super_admin or request.is_system_team or user.hospital_id == hospital_id):
+        if not (is_super_admin or request.is_system_team or _hosp_hid(user) == hospital_id):
             return jsonify({
                 'success': False,
                 'error': 'Access denied',
@@ -105364,7 +105364,7 @@ def update_safety_inspection(hospital_id, inspection_id):
                 'healthcare_context': healthcare_context
             }), 404
         
-        if not (is_super_admin or request.is_system_team or user.hospital_id == hospital_id):
+        if not (is_super_admin or request.is_system_team or _hosp_hid(user) == hospital_id):
             return jsonify({
                 'success': False,
                 'error': 'Access denied',
@@ -105462,7 +105462,7 @@ def get_safety_equipment(hospital_id):
         is_super_admin = check_super_admin()
         user = request.user
         
-        if not (is_super_admin or request.is_system_team or user.hospital_id == hospital_id):
+        if not (is_super_admin or request.is_system_team or _hosp_hid(user) == hospital_id):
             return jsonify({
                 'success': False,
                 'error': 'Access denied',
@@ -105586,7 +105586,7 @@ def create_safety_training(hospital_id):
         is_super_admin = check_super_admin()
         user = request.user
         
-        if not (is_super_admin or request.is_system_team or user.hospital_id == hospital_id):
+        if not (is_super_admin or request.is_system_team or _hosp_hid(user) == hospital_id):
             return jsonify({
                 'success': False,
                 'error': 'Access denied',
@@ -105686,7 +105686,7 @@ def safety_training_detail(hospital_id, training_id):
                 'healthcare_context': healthcare_context
             }), 404
         
-        if not (is_super_admin or request.is_system_team or user.hospital_id == hospital_id):
+        if not (is_super_admin or request.is_system_team or _hosp_hid(user) == hospital_id):
             return jsonify({
                 'success': False,
                 'error': 'Access denied',
@@ -105757,7 +105757,7 @@ def get_lab_safety(hospital_id):
         is_super_admin = check_super_admin()
         user = request.user
         
-        if not (is_super_admin or request.is_system_team or user.hospital_id == hospital_id):
+        if not (is_super_admin or request.is_system_team or _hosp_hid(user) == hospital_id):
             return jsonify({
                 'success': False,
                 'error': 'Access denied',
@@ -105804,7 +105804,7 @@ def create_lab_safety(hospital_id):
         is_super_admin = check_super_admin()
         user = request.user
         
-        if not (is_super_admin or request.is_system_team or user.hospital_id == hospital_id):
+        if not (is_super_admin or request.is_system_team or _hosp_hid(user) == hospital_id):
             return jsonify({
                 'success': False,
                 'error': 'Access denied',
@@ -105900,7 +105900,7 @@ def lab_safety_detail(hospital_id, lab_id):
                 'healthcare_context': healthcare_context
             }), 404
         
-        if not (is_super_admin or request.is_system_team or user.hospital_id == hospital_id):
+        if not (is_super_admin or request.is_system_team or _hosp_hid(user) == hospital_id):
             return jsonify({
                 'success': False,
                 'error': 'Access denied',
@@ -105988,7 +105988,7 @@ def hospital_ai_analytics(hospital_id):
         current_app.logger.info(f"AI analytics request for hospital {hospital.name} - Facility: {healthcare_context['facility']}")
         
         # ✅ Check permissions - handle users without hospital_id
-        if user.hospital_id is None:
+        if _hosp_hid(user) is None:
             if is_super_admin or request.is_system_team or _hosp_utype(user) in ['admin', 'employee', 'doctor', 'nurse', 'safety_manager']:
                 current_app.logger.info(f"Admin user {user.email} with no hospital_id accessing analytics for hospital {hospital_id}")
             else:
@@ -105999,7 +105999,7 @@ def hospital_ai_analytics(hospital_id):
                     'suggestion': 'Contact your administrator to be assigned to a hospital',
                     'healthcare_context': healthcare_context
                 }), 403
-        elif user.hospital_id != hospital_id and not (is_super_admin or request.is_system_team):
+        elif _hosp_hid(user) != hospital_id and not (is_super_admin or request.is_system_team):
             return jsonify({
                 'success': False,
                 'error': f'Access denied to hospital {hospital_id}. You are assigned to hospital {user.hospital_id}',
@@ -106141,7 +106141,7 @@ def hospital_ai_analytics(hospital_id):
                 'analyticsLevel': analytics_depth,
                 'user_hospital_id': user.hospital_id,
                 'requested_hospital_id': hospital_id,
-                'hasHospitalAssignment': user.hospital_id is not None
+                'hasHospitalAssignment': _hosp_hid(user) is not None
             },
             'healthcare_context': healthcare_context
         }), 200
@@ -109171,7 +109171,7 @@ def get_hospital_quality_indicators(hospital_id):
         is_super_admin = check_super_admin()
         user = request.user
         
-        if not (is_super_admin or request.is_system_team or user.hospital_id == hospital_id):
+        if not (is_super_admin or request.is_system_team or _hosp_hid(user) == hospital_id):
             return jsonify({
                 'success': False,
                 'error': 'Access denied',
@@ -112012,7 +112012,7 @@ def get_patient_status_history(hospital_id, patient_id):
         has_access = (
             is_super_admin or 
             request.is_system_team or 
-            user.hospital_id == hospital_id
+            _hosp_hid(user) == hospital_id
         )
         
         if not has_access:
@@ -112378,7 +112378,7 @@ def get_hospital_analytics():
                     'healthcare_context': healthcare_context
                 }), 403
             
-            hospitals = [Hospital.query.get(request.user.hospital_id)] if request.user.hospital_id else []
+            hospitals = [Hospital.query.get(_hosp_hid(request.user))] if request.user.hospital_id else []
         
         if not hospitals:
             return jsonify({
@@ -180203,7 +180203,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -215332,6 +215332,18 @@ except Exception as _hbf_err:
 # Hospital accounts carry a clinical role instead; inside patient-data routes the role is translated for those checks.
 _HOSP_LEGACY_TYPE = {'hospital_admin': 'admin', 'medical_director': 'doctor', 'doctor': 'doctor', 'nurse': 'nurse',
                      'quality_officer': 'safety_manager', 'infection_control': 'safety_manager'}
+
+
+def _hosp_hid(u):
+    """The hospital of the signed-in person. For a hospital session it comes from the verified session (the cached user
+    object used by old routes may not carry hospital_id)."""
+    try:
+        ctx = getattr(g, 'hosp', None)
+        if ctx and getattr(u, 'id', None) == ctx.get('uid'):
+            return ctx.get('hid')
+    except Exception:
+        pass
+    return getattr(u, 'hospital_id', None)
 
 
 def _hosp_utype(u):
