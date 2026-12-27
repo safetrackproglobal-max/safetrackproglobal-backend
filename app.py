@@ -219051,6 +219051,292 @@ def helpfb_admin_route():
                     'comments': [{'article': r.article, 'helpful': r.helpful, 'comment': r.comment, 'page': r.page, 'at': _in_iso(r.created_at)} for r in recent]}), 200
 
 
+
+# =====================================================================================================
+# PERMIT CONTEXT (2026-12-27): linked hazards and records on a permit, pulled into the start-of-work gate.
+# - permit.data['links'] = {hazards: [...], risk_assessment_ids, sds_ids, lift_plan_ids, excavation_ids, equipment_ids}
+# - GET /api/work-permits/<id>/context   linked records with their live state + suggestions from the company's
+#        registers (same place / words in the permit) + the rain / flood level for the permit's place and dates.
+# - PUT /api/work-permits/<id>/links      save hazards and links (permit creator or supervisors; not when closed).
+# - Gate: linked equipment not in a safe state, an excavation that is not safe to enter or a lift plan that is not
+#        approved BLOCK the start; a chosen hazard with no supporting record, an SDS that is not current or past its
+#        review date and a draft risk assessment are warnings.
+# - When the gate refuses a start, the reasons are kept on the permit (data.last_block) for "View reason", and a
+#        CAPA can be raised from it (CAPA source "permit").
+PT_HAZARDS = {
+    'excavation': ('Excavation / ground disturbance', 'excavation_ids', 'an excavation record (Construction > Excavations)'),
+    'lifting': ('Lifting operation', 'lift_plan_ids', 'a lift plan (Lifting operations)'),
+    'chemical_transfer': ('Chemical transfer / handling', 'sds_ids', 'the safety data sheet(s) (SDS register)'),
+    'work_at_height': ('Work at height', 'risk_assessment_ids', 'a risk assessment'),
+    'hot_work': ('Hot work', 'risk_assessment_ids', 'a risk assessment'),
+    'confined_space': ('Confined space entry', 'risk_assessment_ids', 'a risk assessment'),
+    'electrical': ('Electrical work', 'equipment_ids', 'the equipment or isolation point (equipment register)'),
+}
+PT_LINK_KEYS = ('risk_assessment_ids', 'sds_ids', 'lift_plan_ids', 'excavation_ids', 'equipment_ids')
+PT_LINK_MAX = 20
+
+
+def _ptc_links(p):
+    d = _pt_data(p)
+    L = d.get('links') if isinstance(d.get('links'), dict) else {}
+    out = {'hazards': [h for h in (L.get('hazards') or []) if h in PT_HAZARDS]}
+    for k in PT_LINK_KEYS:
+        out[k] = [int(x) for x in (L.get(k) or []) if str(x).isdigit()][:PT_LINK_MAX]
+    return out
+
+
+def _ptc_ra_q(cid):
+    return RiskAssessment.query.filter(RiskAssessment.hospital_id.is_(None), RiskAssessment.assessed_by.in_(
+        db.session.query(User.id).filter(User.company_id == cid)))
+
+
+def _ptc_words(*texts):
+    stop = {'the', 'and', 'for', 'with', 'from', 'work', 'permit', 'area', 'site', 'job', 'task', 'new', 'old'}
+    w = set()
+    for t in texts:
+        for x in re.findall(r'[a-z0-9]{4,}', str(t or '').lower()):
+            if x not in stop:
+                w.add(x)
+    return w
+
+
+def _ptc_resolve(p, L):
+    """Linked records with their state; problems split into blockers and warnings."""
+    cid, now = p.company_id, datetime.utcnow()
+    items, blockers, warnings = {k: [] for k in PT_LINK_KEYS}, [], []
+    if L['risk_assessment_ids']:
+        for r in _ptc_ra_q(cid).filter(RiskAssessment.id.in_(L['risk_assessment_ids'])).all():
+            st = (r.status or 'draft').lower()
+            items['risk_assessment_ids'].append({'id': r.id, 'label': f'{r.assessment_number}: {r.title}', 'state': st, 'risk': r.overall_risk_level,
+                                                 'ok': st not in ('draft', 'rejected')})
+            if st in ('draft', 'rejected'):
+                warnings.append(f'Risk assessment {r.assessment_number} is {st}: have it reviewed before work starts.')
+    if L['sds_ids']:
+        for s in SdsSheet.query.filter(SdsSheet.company_id == cid, SdsSheet.id.in_(L['sds_ids'])).all():
+            due = s.review_due and s.review_due < now.date()
+            ok = s.status == 'current' and not due
+            items['sds_ids'].append({'id': s.id, 'label': s.product_name, 'state': s.status, 'signal_word': s.signal_word,
+                                     'review_due': s.review_due.isoformat() if s.review_due else None, 'ok': ok})
+            if s.status != 'current':
+                warnings.append(f'The SDS for {s.product_name} is "{s.status}", not current: check it is the right sheet.')
+            elif due:
+                warnings.append(f'The SDS for {s.product_name} is past its review date ({s.review_due:%d %b %Y}).')
+    if L['lift_plan_ids']:
+        for lp in LiftPlan.query.filter(LiftPlan.company_id == cid, LiftPlan.id.in_(L['lift_plan_ids'])).all():
+            ok = lp.status in ('approved', 'in_progress')
+            items['lift_plan_ids'].append({'id': lp.id, 'label': f'{lp.ref}: {lp.title}', 'state': lp.status, 'ok': ok})
+            if not ok:
+                blockers.append(f'Lift plan {lp.ref} is {lp.status.replace("_", " ")}: it must be approved before the lift starts.')
+    if L['excavation_ids']:
+        xs = CnExcavation.query.filter(CnExcavation.company_id == cid, CnExcavation.id.in_(L['excavation_ids'])).all()
+        last = _cn_exc_last_checks([x.id for x in xs])
+        for x in xs:
+            st, why, _issues = _cn_state(x, last.get(x.id), now)
+            items['excavation_ids'].append({'id': x.id, 'label': f'{x.ref}: {x.location}', 'state': st, 'reasons': why, 'ok': st == 'entry_ok'})
+            if st == 'no_entry':
+                blockers.append(f'Excavation {x.ref} is not safe to enter: ' + ' '.join(why))
+            elif st == 'closed':
+                warnings.append(f'Excavation {x.ref} is closed / backfilled: check this is the right record.')
+    if L['equipment_ids']:
+        for e in EquipmentItem.query.filter(EquipmentItem.company_id == cid, EquipmentItem.id.in_(L['equipment_ids'])).all():
+            st, txt = _eq_state(e)[:2]
+            items['equipment_ids'].append({'id': e.id, 'label': f'{e.tag_no}: {e.name}', 'state': st, 'state_text': txt, 'ok': st == 'ok'})
+            if st != 'ok':
+                blockers.append(f'Equipment {e.tag_no} ({e.name}) is not safe to use: {txt}.')
+    for h in L['hazards']:
+        label, key, need = PT_HAZARDS[h]
+        if not items[key]:
+            warnings.append(f'{label} is marked on this permit but no {need.split(" (")[0]} is linked. Link {need}.')
+    return items, blockers, warnings
+
+
+def _ptc_suggest(p, L):
+    cid = p.company_id
+    words = _ptc_words(p.location, p.title, p.work_description)
+    loc = _og_norm_loc(p.location) if '_og_norm_loc' in globals() else (p.location or '').strip().lower()
+    hit = lambda *t: bool(words & _ptc_words(*t))
+    out = {k: [] for k in PT_LINK_KEYS}
+    for r in _ptc_ra_q(cid).order_by(RiskAssessment.assessment_date.desc()).limit(200).all():
+        if r.id not in L['risk_assessment_ids'] and hit(r.title, r.description):
+            out['risk_assessment_ids'].append({'id': r.id, 'label': f'{r.assessment_number}: {r.title}', 'state': r.status})
+    for s in SdsSheet.query.filter(SdsSheet.company_id == cid, SdsSheet.status.in_(('current', 'review'))).limit(500).all():
+        if s.id not in L['sds_ids'] and s.product_name and (s.product_name.lower() in f'{p.title} {p.work_description or ""}'.lower() or hit(s.product_name)):
+            out['sds_ids'].append({'id': s.id, 'label': s.product_name, 'state': s.status})
+    for lp in LiftPlan.query.filter(LiftPlan.company_id == cid, LiftPlan.status.notin_(('completed', 'cancelled'))).order_by(LiftPlan.id.desc()).limit(200).all():
+        if lp.id not in L['lift_plan_ids'] and (hit(lp.site, lp.title) or (loc and lp.site and loc in lp.site.lower())):
+            out['lift_plan_ids'].append({'id': lp.id, 'label': f'{lp.ref}: {lp.title}', 'state': lp.status})
+    for x in CnExcavation.query.filter(CnExcavation.company_id == cid, CnExcavation.status == 'open').limit(200).all():
+        if x.id not in L['excavation_ids'] and hit(x.location, x.purpose):
+            out['excavation_ids'].append({'id': x.id, 'label': f'{x.ref}: {x.location}', 'state': 'open'})
+    for e in EquipmentItem.query.filter(EquipmentItem.company_id == cid).limit(1000).all():
+        if e.id not in L['equipment_ids'] and (e.tag_no and e.tag_no.lower() in f'{p.title} {p.work_description or ""}'.lower()):
+            out['equipment_ids'].append({'id': e.id, 'label': f'{e.tag_no}: {e.name}', 'state': _eq_state(e)[0]})
+    return {k: v[:8] for k, v in out.items()}
+
+
+def _ptc_can_edit(user, p):
+    return p.status not in ('closed', 'cancelled') and (p.created_by == user.id or _rc_staff(user))
+
+
+@app.route('/api/work-permits/<int:permit_id>/context', methods=['GET'])
+@jwt_required
+def ptc_context_route(permit_id):
+    user = request.user
+    p = _pt_get(user, permit_id)
+    if not p or not p.company_id:
+        return jsonify({'success': False, 'error': 'Permit not found'}), 404
+    L = _ptc_links(p)
+    items, blockers, warnings = _ptc_resolve(p, L)
+    try:
+        fl = _fl_permit_info(p)
+    except Exception:
+        db.session.rollback()
+        fl = None
+    d = _pt_data(p)
+    return jsonify({'success': True, 'data': {
+        'links': L, 'items': items, 'blockers': blockers, 'warnings': warnings, 'suggestions': _ptc_suggest(p, L),
+        'flood': ({k: fl[k] for k in ('level', 'place', 'how', 'mode', 'beyond_forecast', 'controls')} if fl else None),
+        'hazards': [{'key': k, 'label': v[0], 'needs': v[2]} for k, v in PT_HAZARDS.items()],
+        'can_edit': _ptc_can_edit(user, p), 'last_block': d.get('last_block'),
+        'overrides': d.get('activation_overrides') or []}}), 200
+
+
+@app.route('/api/work-permits/<int:permit_id>/links', methods=['PUT'])
+@jwt_required
+def ptc_links_route(permit_id):
+    user = request.user
+    p = _pt_get(user, permit_id)
+    if not p or not p.company_id:
+        return jsonify({'success': False, 'error': 'Permit not found'}), 404
+    if not _ptc_can_edit(user, p):
+        return jsonify({'success': False, 'error': 'Only the person who made the permit or a supervisor can change its links, and not after it is closed.'}), 403
+    b = request.get_json(silent=True) or {}
+    new = {'hazards': [h for h in (b.get('hazards') or []) if h in PT_HAZARDS][:len(PT_HAZARDS)]}
+    cid = p.company_id
+    owned = {
+        'risk_assessment_ids': lambda ids: {r.id for r in _ptc_ra_q(cid).filter(RiskAssessment.id.in_(ids)).all()},
+        'sds_ids': lambda ids: {r.id for r in SdsSheet.query.filter(SdsSheet.company_id == cid, SdsSheet.id.in_(ids)).all()},
+        'lift_plan_ids': lambda ids: {r.id for r in LiftPlan.query.filter(LiftPlan.company_id == cid, LiftPlan.id.in_(ids)).all()},
+        'excavation_ids': lambda ids: {r.id for r in CnExcavation.query.filter(CnExcavation.company_id == cid, CnExcavation.id.in_(ids)).all()},
+        'equipment_ids': lambda ids: {r.id for r in EquipmentItem.query.filter(EquipmentItem.company_id == cid, EquipmentItem.id.in_(ids)).all()},
+    }
+    for k in PT_LINK_KEYS:
+        ids = list(dict.fromkeys(int(x) for x in (b.get(k) or []) if str(x).isdigit()))[:PT_LINK_MAX]
+        ok = owned[k](ids) if ids else set()
+        if len(ok) != len(ids):
+            return jsonify({'success': False, 'error': 'One of the linked records was not found in your company.'}), 400
+        new[k] = ids
+    d = _pt_data(p)
+    d['links'] = new
+    p.data = json.dumps(d)
+    db.session.commit()
+    items, blockers, warnings = _ptc_resolve(p, new)
+    return jsonify({'success': True, 'data': {'links': new, 'items': items, 'blockers': blockers, 'warnings': warnings}}), 200
+
+
+_og_gate_before_ptc = _og_gate
+
+
+def _og_gate(p, user):   # noqa: F811  (linked records join the start-of-work gate)
+    g = _og_gate_before_ptc(p, user)
+    try:
+        if p.company_id:
+            _items, bl, wa = _ptc_resolve(p, _ptc_links(p))
+            g['blockers'].extend(bl)
+            g['warnings'].extend(wa)
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f'permit links gate {p.id}: {e}')
+    g['ready'] = not g['blockers']
+    return g
+
+
+_og_activate_check_before_ptc = _og_activate_check
+
+
+def _og_activate_check(p, body, user):   # noqa: F811  (keep why a start was refused, for "View reason" and CAPA)
+    err = _og_activate_check_before_ptc(p, body, user)
+    try:
+        d = _pt_data(p)
+        if err and isinstance(err.get('gate'), dict) and err['gate'].get('blockers'):
+            d['last_block'] = {'at': datetime.utcnow().isoformat() + 'Z', 'by': user.id, 'by_name': getattr(user, 'name', None),
+                               'blockers': err['gate']['blockers'][:20], 'warnings': (err['gate'].get('warnings') or [])[:20]}
+            p.data = json.dumps(d)
+            db.session.commit()
+        elif not err and d.get('last_block'):
+            d['last_block']['cleared_at'] = datetime.utcnow().isoformat() + 'Z'
+            p.data = json.dumps(d)
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f'permit last_block {p.id}: {e}')
+    return err
+
+
+_pt_dict_before_ptc = _pt_dict
+
+
+def _pt_dict(p, full=True):   # noqa: F811
+    out = _pt_dict_before_ptc(p, full)
+    try:
+        d = _pt_data(p)
+        lb = d.get('last_block')
+        out['last_block'] = lb if lb and not lb.get('cleared_at') and p.status in ('approved', 'suspended') else None
+        ov = d.get('activation_overrides') or []
+        out['overrides'] = [{'at': o.get('at'), 'reason': o.get('reason'), 'blockers': o.get('blockers') or []} for o in ov][-5:]
+        out['hazards'] = _ptc_links(p)['hazards']
+    except Exception:
+        out['last_block'], out['overrides'], out['hazards'] = None, [], []
+    return out
+
+
+CAPA_RAISE_SOURCES = CAPA_RAISE_SOURCES + ('permit',)
+CAPA_SOURCE_NAMES.update({'permit': 'Permit to work'})
+_capa_source_text_before_ptc = _capa_source_text
+
+
+def _capa_source_text(user, kind, sid, key):   # noqa: F811
+    if kind == 'permit':
+        p = WorkPermit.query.filter_by(id=sid, company_id=user.company_id).first() if sid else None
+        if not p:
+            return None
+        d = _pt_data(p)
+        lb = d.get('last_block') or {}
+        why = ' '.join(lb.get('blockers') or []) or 'Conditions for safe work were not met.'
+        return (f'Permit {p.permit_number} ({p.title}{", " + p.location if p.location else ""}) could not start: {why}')[:4000], p.id
+    return _capa_source_text_before_ptc(user, kind, sid, key)
+
+
+@app.route('/api/work-permits/<int:permit_id>/context/search', methods=['GET'])
+@jwt_required
+@limiter.limit('60 per minute')
+def ptc_search_route(permit_id):
+    user = request.user
+    p = _pt_get(user, permit_id)
+    if not p or not p.company_id:
+        return jsonify({'success': False, 'error': 'Permit not found'}), 404
+    kind, q = request.args.get('kind'), (request.args.get('q') or '').strip()[:60]
+    if kind not in PT_LINK_KEYS:
+        return jsonify({'success': False, 'error': 'Unknown kind'}), 400
+    cid, like = p.company_id, f'%{q.lower()}%'
+    lw = db.func.lower
+    if kind == 'risk_assessment_ids':
+        rows = [{'id': r.id, 'label': f'{r.assessment_number}: {r.title}', 'state': r.status} for r in
+                _ptc_ra_q(cid).filter(or_(lw(RiskAssessment.title).like(like), lw(RiskAssessment.assessment_number).like(like))).order_by(RiskAssessment.assessment_date.desc()).limit(10)]
+    elif kind == 'sds_ids':
+        rows = [{'id': s.id, 'label': s.product_name, 'state': s.status} for s in
+                SdsSheet.query.filter(SdsSheet.company_id == cid, lw(SdsSheet.product_name).like(like)).order_by(SdsSheet.product_name).limit(10)]
+    elif kind == 'lift_plan_ids':
+        rows = [{'id': x.id, 'label': f'{x.ref}: {x.title}', 'state': x.status} for x in
+                LiftPlan.query.filter(LiftPlan.company_id == cid, or_(lw(LiftPlan.title).like(like), lw(LiftPlan.ref).like(like), lw(LiftPlan.site).like(like))).order_by(LiftPlan.id.desc()).limit(10)]
+    elif kind == 'excavation_ids':
+        rows = [{'id': x.id, 'label': f'{x.ref}: {x.location}', 'state': x.status} for x in
+                CnExcavation.query.filter(CnExcavation.company_id == cid, or_(lw(CnExcavation.location).like(like), lw(CnExcavation.ref).like(like))).order_by(CnExcavation.id.desc()).limit(10)]
+    else:
+        rows = [{'id': e.id, 'label': f'{e.tag_no}: {e.name}', 'state': _eq_state(e)[0]} for e in
+                EquipmentItem.query.filter(EquipmentItem.company_id == cid, or_(lw(EquipmentItem.name).like(like), lw(EquipmentItem.tag_no).like(like))).order_by(EquipmentItem.tag_no).limit(10)]
+    return jsonify({'success': True, 'data': rows}), 200
+
+
 if __name__ == '__main__':
     print("\n" + "="*60)
     print("🚀 Starting SafeTrack Pro Application")
