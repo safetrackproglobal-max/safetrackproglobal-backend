@@ -48183,6 +48183,16 @@ def update_air_quality_sensor(sensor_id):
         
         if 'location' in data:
             sensor.location = data['location'].strip()
+
+        for _k, _lo, _hi in (('latitude', -90, 90), ('longitude', -180, 180)):
+            if _k in data:
+                try:
+                    _v = None if data[_k] in (None, '') else float(data[_k])
+                except (TypeError, ValueError):
+                    return jsonify({'success': False, 'error': f'{_k} must be a number'}), 400
+                if _v is not None and not (_lo <= _v <= _hi):
+                    return jsonify({'success': False, 'error': f'{_k} is out of range'}), 400
+                setattr(sensor, _k, _v)
         
         if 'status' in data:
             sensor.status = data['status']
@@ -206075,7 +206085,8 @@ def envl_live_route():
         dk = EnvDeviceKey.query.filter_by(sensor_id=s.id, active=True).first()
         out.append({'id': s.id, 'name': s.name or s.device_id, 'location': s.location, 'connected': bool(dk),
                     'device_last_seen': _in_iso(dk.last_seen_at) if dk else None, 'last_reading_at': _in_iso(r.timestamp) if r else None,
-                    'age_seconds': age, 'state': 'no_data' if age is None else 'live' if age <= ENVL_LIVE_SECONDS else 'stale',
+                    'age_seconds': age, 'source': _enva_source(r) if r else None,
+                    'state': 'no_data' if age is None else 'manual' if _enva_source(r) == 'manual' else 'live' if age <= ENVL_LIVE_SECONDS else 'stale',
                     'aqi': r.aqi if r else None, 'aqi_category': r.aqi_category if r else None, 'values': values,
                     'exceedances_24h': [{'pollutant': x.pollutant, 'value': x.value, 'limit': x.limit_value, 'source': x.limit_source, 'at': _in_iso(x.at)} for x in ex]})
     return jsonify({'success': True, 'data': {'sensors': out, 'live_seconds': ENVL_LIVE_SECONDS, 'checked_at': _in_iso(now),
@@ -218561,6 +218572,140 @@ def cn_dc_summary_route():
         'rfis_answered_not_closed': sum(1 for r in rfis if r.status == 'answered'), 'rfis_needing_revision': sum(1 for r in rfis if r.needs_revision and r.status in ('answered', 'closed')),
         'rfi_median_days': round(resp_days[len(resp_days) // 2], 1) if resp_days else None,
         'rfis_cost_impact': sum(1 for r in rfis if r.cost_impact == 'yes'), 'rfis_time_impact': sum(1 for r in rfis if r.time_impact == 'yes')}}), 200
+
+
+
+# =====================================================================================================
+# LIVE SENSORS: AREA NOW + MANUAL READINGS (2026-12-27)
+# - GET  /api/environmental/area-now[?lat=&lon=]  air at each company place (environmental sites, satellite sites,
+#        sensors with coordinates) from the CAMS model through Open-Meteo: the value now and the mean of the last
+#        24 hours (8 hours for ozone) against the WHO 2021 guideline. An area estimate, never the company's own
+#        measurement, and never written to readings or exceedances. Cached 30 minutes per ~1 km point.
+# - POST /api/environmental/sensors/<id>/manual-reading  a reading taken with the company's own meter or a lab
+#        result; stored as a reading with source 'manual' and checked against the limits like a device reading.
+ENVA_CACHE = {}
+ENVA_TTL = timedelta(minutes=30)
+ENVA_MAX_PLACES = 20
+ENVA_KEYS = {'pm2_5': 'pm2_5', 'pm10': 'pm10', 'nitrogen_dioxide': 'no2', 'sulphur_dioxide': 'so2', 'ozone': 'o3', 'carbon_monoxide': 'co'}
+
+
+def _enva_point(lat, lon):
+    """Now + last 24 h (ozone: highest 8 h mean) at one point. Raises _sat.SatError."""
+    k = (round(lat, 2), round(lon, 2))
+    hit = ENVA_CACHE.get(k)
+    if hit and datetime.utcnow() - hit[0] < ENVA_TTL:
+        return hit[1]
+    j = _sat._om('air-quality-api.open-meteo.com', '/v1/air-quality',
+                 {'latitude': k[0], 'longitude': k[1], 'past_days': 1, 'forecast_days': 1, 'timezone': 'GMT',
+                  'hourly': ','.join(list(ENVA_KEYS) + ['dust', 'us_aqi']),
+                  'current': ','.join(list(ENVA_KEYS) + ['dust', 'us_aqi'])})
+    hh, cur = j.get('hourly') or {}, j.get('current') or {}
+    now_s = (cur.get('time') or datetime.utcnow().strftime('%Y-%m-%dT%H:00'))[:13]
+    idx = [i for i, t in enumerate(hh.get('time') or []) if t[:13] <= now_s][-24:]
+    vals = {}
+    for om_k, k2 in ENVA_KEYS.items():
+        label, unit, who, period = ENVL_POLLUTANTS[k2]
+        f = 0.001 if k2 == 'co' else 1.0          # Open-Meteo gives CO in ug/m3; the WHO value is in mg/m3
+        series = [(hh.get(om_k) or [None] * (i + 1))[i] for i in idx]
+        series = [v * f for v in series if isinstance(v, (int, float))]
+        now_v = cur.get(om_k)
+        now_v = round(now_v * f, 3 if k2 == 'co' else 1) if isinstance(now_v, (int, float)) else None
+        if k2 == 'o3':
+            win = [sum(series[i:i + 8]) / 8 for i in range(0, max(0, len(series) - 7))]
+            avg = round(max(win), 1) if win else None
+        else:
+            avg = round(sum(series) / len(series), 3 if k2 == 'co' else 1) if len(series) >= 18 else None
+        vals[k2] = {'label': label, 'unit': unit, 'now': now_v, 'avg': avg, 'avg_period': '8-hour (highest in 24 h)' if k2 == 'o3' else '24-hour',
+                    'who': who, 'over': avg is not None and avg > who}
+    aqi = cur.get('us_aqi') if isinstance(cur.get('us_aqi'), (int, float)) else None
+    out = {'at': (cur.get('time') or '') + 'Z' if cur.get('time') else None, 'values': vals,
+           'dust_now': cur.get('dust') if isinstance(cur.get('dust'), (int, float)) else None,
+           'us_aqi': aqi, 'band': _sat.aqi_band(aqi)}
+    ENVA_CACHE[k] = (datetime.utcnow(), out)
+    if len(ENVA_CACHE) > 2000:
+        for kk in sorted(ENVA_CACHE, key=lambda x: ENVA_CACHE[x][0])[:500]:
+            ENVA_CACHE.pop(kk, None)
+    return out
+
+
+def _enva_places(cid):
+    seen, out = set(), []
+    def add(kind, pid, name, lat, lon):
+        if lat is None or lon is None or not (-90 < lat < 90 and -180 <= lon <= 180):
+            return
+        k = (round(lat, 2), round(lon, 2))
+        for p in out:
+            if p['_k'] == k:
+                p['also'].append(name)
+                return
+        if len(out) < ENVA_MAX_PLACES:
+            out.append({'_k': k, 'kind': kind, 'id': pid, 'name': name, 'lat': round(lat, 5), 'lon': round(lon, 5), 'also': []})
+    for s in EnvironmentalSite.query.filter_by(company_id=cid, is_active=True).order_by(EnvironmentalSite.name).limit(50).all():
+        add('site', s.id, s.name, s.latitude, s.longitude)
+    for s in SatSite.query.filter_by(company_id=cid).order_by(SatSite.name).limit(50).all():
+        add('satellite_site', s.id, s.name, s.centroid_lat, s.centroid_lon)
+    for s in AirQualitySensor.query.filter_by(company_id=cid).order_by(AirQualitySensor.name).limit(100).all():
+        add('sensor', s.id, s.name or s.device_id, s.latitude, s.longitude)
+    return out
+
+
+@app.route('/api/environmental/area-now', methods=['GET'])
+@jwt_required
+@limiter.limit('30 per minute')
+def enva_area_now_route():
+    u = request.user
+    if not getattr(u, 'company_id', None):
+        return jsonify({'success': False, 'error': COMPANY_REQUIRED_TEXT, 'code': 'COMPANY_REQUIRED'}), 403
+    note = ('Area estimate from the CAMS air quality model (Copernicus, through Open-Meteo), about 10 km resolution, updated hourly. '
+            'It shows the air around the place, not your own measurement: it is not evidence for your permit and does not create exceedances.')
+    if os.environ.get('ENVQ_OPEN_METEO', '1') != '1':
+        return jsonify({'success': True, 'data': {'enabled': False, 'places': [], 'note': 'Area air data is switched off on this server.'}}), 200
+    places = _enva_places(u.company_id)
+    if request.args.get('lat') not in (None, '') and request.args.get('lon') not in (None, ''):
+        try:
+            la, lo = float(request.args['lat']), float(request.args['lon'])
+        except ValueError:
+            return jsonify({'success': False, 'error': 'That location is not valid.'}), 400
+        if not (-90 < la < 90 and -180 <= lo <= 180):
+            return jsonify({'success': False, 'error': 'That location is not valid.'}), 400
+        places = [{'_k': None, 'kind': 'here', 'id': None, 'name': 'Your location', 'lat': round(la, 4), 'lon': round(lo, 4), 'also': []}] + places[:ENVA_MAX_PLACES - 1]
+    for p in places:
+        p.pop('_k', None)
+        try:
+            p.update(_enva_point(p['lat'], p['lon']))
+        except _sat.SatError as e:
+            p['error'] = str(e)[:200]
+    return jsonify({'success': True, 'data': {'enabled': True, 'places': places, 'note': note,
+                                              'who_note': 'Compared with the WHO 2021 guideline for the averaging period shown. Your permit limits apply to your own readings.'}}), 200
+
+
+@app.route('/api/environmental/sensors/<int:sid>/manual-reading', methods=['POST'])
+@jwt_required
+@limiter.limit('30 per minute')
+def enva_manual_reading_route(sid):
+    u = request.user
+    s = AirQualitySensor.query.filter_by(id=sid, company_id=getattr(u, 'company_id', None) or -1).first()
+    if not s:
+        return jsonify({'success': False, 'error': 'Monitoring point not found.'}), 404
+    d = _in_body()
+    it = {k: d.get(k) for k in ('pm2_5', 'pm10', 'no2', 'so2', 'o3', 'co', 'temperature', 'humidity', 'pressure', 'at')}
+    try:
+        r = _envl_store(s, it)
+    except (TypeError, ValueError) as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': 'Check the values: ' + str(e)[:120]}), 400
+    r.raw_data = json.dumps({'source': 'manual', 'by': u.id, 'instrument': _rc_text(d.get('instrument'), 120) or None,
+                             'note': _rc_text(d.get('note'), 300) or None})
+    db.session.commit()
+    found = _envl_check(s, r)
+    return jsonify({'success': True, 'data': {'id': r.id, 'exceedances': found}}), 201
+
+
+def _enva_source(r):
+    try:
+        return (json.loads(r.raw_data or '{}') or {}).get('source') or 'device'
+    except (ValueError, TypeError):
+        return 'device'
 
 
 if __name__ == '__main__':
