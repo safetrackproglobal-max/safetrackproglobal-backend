@@ -218495,7 +218495,7 @@ def cn_public_rfi_route(token):
         db.session.commit()
         try:
             _in_notify([(u.id, u.email) for u in _rc_staff_users(r.company_id)[:20]], f'RFI {r.number} answered', f'{who} answered "{r.subject}".',
-                       '/hse/construction/dcrfi')
+                       '/hse-management/industry/construction?tab=dcrfi')
         except Exception as e:  # noqa
             logger.info(f'cn dc rfi notify: {e}')
     co = db.session.get(Company, r.company_id)
