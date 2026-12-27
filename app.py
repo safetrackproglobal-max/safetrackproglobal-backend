@@ -175244,6 +175244,9 @@ class GhgEntry(db.Model):
     factor_source = db.Column(db.String(200), nullable=False)
     co2e_kg = db.Column(db.Float, nullable=False)
     notes = db.Column(db.String(500))
+    s3_category = db.Column(db.Integer)                                   # GHG Protocol Scope 3 category 1-15 (2026-12-27)
+    s3_method = db.Column(db.String(20))                                  # supplier_specific | hybrid | average_data | spend_based
+    data_quality = db.Column(db.Integer)                                  # 1 very good .. 5 very poor
     created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
 
@@ -180210,7 +180213,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql', '2026-12-27_construction_doc_control.sql', '2026-12-27_enterprise_polish.sql', '2026-12-27_help_feedback.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql', '2026-12-27_construction_doc_control.sql', '2026-12-27_enterprise_polish.sql', '2026-12-27_help_feedback.sql', '2026-12-27_esg_value_chain.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -219335,6 +219338,503 @@ def ptc_search_route(permit_id):
         rows = [{'id': e.id, 'label': f'{e.tag_no}: {e.name}', 'state': _eq_state(e)[0]} for e in
                 EquipmentItem.query.filter(EquipmentItem.company_id == cid, or_(lw(EquipmentItem.name).like(like), lw(EquipmentItem.tag_no).like(like))).order_by(EquipmentItem.tag_no).limit(10)]
     return jsonify({'success': True, 'data': rows}), 200
+
+
+
+
+# =====================================================================================================
+# ESG VALUE CHAIN (2026-12-27): Scope 3 by the 15 GHG Protocol categories, supplier data requests, target tracking.
+# - ghg_entries gets s3_category (1-15), s3_method and data_quality (1 best .. 5 worst).
+# - GET  /api/esg/scope3?year=          screening of the 15 categories, emissions per category, entries without a
+#        category, supplier-specific share, what is missing.
+# - PUT  /api/esg/scope3/screen          {year, category, relevant yes|no|unknown, reason, method, data_quality}
+# - PUT  /api/esg/scope3/entries/<eid>   {s3_category, s3_method, data_quality} (year lock respected)
+# - Supplier requests: POST/GET /api/esg/suppliers, POST /api/esg/suppliers/<id>/<accept|reject|void|resend>;
+#        public GET/POST /api/public/esg-supplier/<token> (one answer, 60 days, no login, noindex page).
+#        "Accept" adds a Scope 3 category 1 line from the supplier's reported, allocated tCO2e (supplier-specific,
+#        self-reported unless they say it was verified). Nothing is added without a manager accepting it.
+# - /api/esg/plan target gains actual emissions per year and whether the latest full year is on the target line.
+# DB: sql/2026-12-27_esg_value_chain.sql
+ESG4_S3_CATS = {
+    1: ('Purchased goods and services', 'Materials, parts, services and consumables you buy.'),
+    2: ('Capital goods', 'Machines, vehicles, buildings and other assets you buy.'),
+    3: ('Fuel- and energy-related activities', 'Extraction, refining and transport of the fuel and power you use, and grid losses (not in Scope 1 or 2).'),
+    4: ('Upstream transportation and distribution', 'Transport and storage of what you buy, paid by you, by third parties.'),
+    5: ('Waste generated in operations', 'Treatment and disposal of your waste by third parties.'),
+    6: ('Business travel', 'Flights, hotels, rail and hire cars for work.'),
+    7: ('Employee commuting', 'Staff travel between home and work.'),
+    8: ('Upstream leased assets', 'Assets you lease that are not in your Scope 1 and 2.'),
+    9: ('Downstream transportation and distribution', 'Transport and storage of what you sell, not paid by you.'),
+    10: ('Processing of sold products', 'Processing of your intermediate products by others.'),
+    11: ('Use of sold products', 'Energy used or gases released when your products are used.'),
+    12: ('End-of-life treatment of sold products', 'Disposal and recycling of your products at end of life.'),
+    13: ('Downstream leased assets', 'Assets you own and lease to others.'),
+    14: ('Franchises', 'Emissions of franchisees.'),
+    15: ('Investments', 'Emissions of investments and financed projects.'),
+}
+ESG4_METHODS = {'supplier_specific': 'Supplier-specific', 'hybrid': 'Hybrid (supplier data + averages)',
+                'average_data': 'Average-data (quantities x factors)', 'spend_based': 'Spend-based (money x factors)'}
+ESG4_DQ = {1: 'Very good: measured or verified, specific', 2: 'Good: specific, self-reported', 3: 'Fair: activity data with average factors',
+           4: 'Poor: spend-based or estimated', 5: 'Very poor: rough estimate'}
+ESG4_LINK_DAYS = 60
+
+
+class EsgS3Screen(db.Model):
+    __tablename__ = 'esg_s3_screen'
+    __table_args__ = (db.UniqueConstraint('company_id', 'year', 'category', name='uq_esg_s3_screen'), {'extend_existing': True})
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    year = db.Column(db.Integer, nullable=False)
+    category = db.Column(db.Integer, nullable=False)
+    relevant = db.Column(db.String(8), nullable=False, default='unknown')
+    reason = db.Column(db.String(1000))
+    method = db.Column(db.String(20))
+    data_quality = db.Column(db.Integer)
+    updated_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class EsgSupplierRequest(db.Model):
+    __tablename__ = 'esg_supplier_requests'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    supplier_name = db.Column(db.String(200), nullable=False)
+    contact_email = db.Column(db.String(200), nullable=False)
+    year = db.Column(db.Integer, nullable=False)
+    message = db.Column(db.String(1000))
+    token = db.Column(db.String(64), nullable=False, unique=True, index=True)
+    status = db.Column(db.String(10), nullable=False, default='sent')        # sent | answered | accepted | rejected | void
+    sent_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    opened_at = db.Column(db.DateTime)
+    answered_at = db.Column(db.DateTime)
+    answer = db.Column(db.Text)
+    decided_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    decided_at = db.Column(db.DateTime)
+    decision_note = db.Column(db.String(500))
+    ghg_entry_id = db.Column(db.Integer)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _esg4_year(v):
+    try:
+        y = int(v)
+    except (TypeError, ValueError):
+        y = datetime.utcnow().year - 1
+    return max(2000, min(datetime.utcnow().year + 1, y))
+
+
+@app.route('/api/esg/scope3', methods=['GET'])
+@jwt_required
+@limiter.limit('60 per minute')
+def esg4_scope3_route():
+    user, err = _esgx_user()
+    if err:
+        return err
+    cid, year = user.company_id, _esg4_year(request.args.get('year'))
+    rows = GhgEntry.query.filter(GhgEntry.company_id == cid, GhgEntry.scope == 3,
+                                 GhgEntry.period >= date(year, 1, 1), GhgEntry.period <= date(year, 12, 31)).all()
+    scr = {s.category: s for s in EsgS3Screen.query.filter_by(company_id=cid, year=year).all()}
+    per = {c: {'t': 0.0, 'n': 0, 'supplier_t': 0.0, 'dq_w': 0.0} for c in ESG4_S3_CATS}
+    loose, total = [], 0.0
+    for e in rows:
+        t = (e.co2e_kg or 0) / 1000
+        total += t
+        if e.s3_category in per:
+            x = per[e.s3_category]
+            x['t'] += t
+            x['n'] += 1
+            if e.s3_method == 'supplier_specific':
+                x['supplier_t'] += t
+            x['dq_w'] += t * (e.data_quality or 4)
+        else:
+            loose.append({'id': e.id, 'description': e.description, 'site': e.site, 'month': e.period.isoformat()[:7], 't': round(t, 3)})
+    cats, missing = [], []
+    for c, (name, help_) in ESG4_S3_CATS.items():
+        s, x = scr.get(c), per[c]
+        rel = s.relevant if s else 'unknown'
+        row = {'category': c, 'name': name, 'help': help_, 'relevant': rel, 'reason': s.reason if s else None,
+               'method': s.method if s else None, 'data_quality': s.data_quality if s else None,
+               't': round(x['t'], 3), 'entries': x['n'], 'supplier_share_pct': round(100 * x['supplier_t'] / x['t'], 1) if x['t'] else None,
+               'weighted_quality': round(x['dq_w'] / x['t'], 1) if x['t'] else None}
+        cats.append(row)
+        if rel == 'unknown':
+            missing.append(f'Category {c} ({name}) is not screened yet.')
+        elif rel == 'yes' and not x['n']:
+            missing.append(f'Category {c} ({name}) is relevant but has no emissions entered for {year}.')
+        elif rel == 'no' and not (s.reason or '').strip():
+            missing.append(f'Category {c} ({name}) is excluded without a reason.')
+    sup_t = sum(x['supplier_t'] for x in per.values())
+    cat_t = sum(x['t'] for x in per.values())
+    if loose:
+        missing.append(f'{len(loose)} Scope 3 line(s) have no category yet.')
+    return jsonify({'success': True, 'data': {
+        'year': year, 'categories': cats, 'uncategorised': loose[:200], 'total_t': round(total, 3), 'categorised_t': round(cat_t, 3),
+        'supplier_specific_pct': round(100 * sup_t / total, 1) if total else None,
+        'screened': sum(1 for c in cats if c['relevant'] != 'unknown'), 'missing': missing, 'locked': _esgx_year_locked(cid, year),
+        'methods': ESG4_METHODS, 'quality': ESG4_DQ,
+        'note': 'Categories, methods and data quality follow the GHG Protocol Corporate Value Chain (Scope 3) Standard. '
+                'Figures are the Scope 3 lines in your GHG inventory; factors are the ones you entered.'}}), 200
+
+
+@app.route('/api/esg/scope3/screen', methods=['PUT'])
+@jwt_required
+def esg4_screen_route():
+    user, err = _esgx_user()
+    if err:
+        return err
+    b = request.get_json(silent=True) or {}
+    year = _esg4_year(b.get('year'))
+    try:
+        c = int(b.get('category'))
+    except (TypeError, ValueError):
+        c = 0
+    if c not in ESG4_S3_CATS:
+        return jsonify({'success': False, 'error': 'Choose a category from 1 to 15.'}), 400
+    if _esgx_year_locked(user.company_id, year):
+        return jsonify({'success': False, 'error': _esgx_lock_msg(year)}), 409
+    rel = b.get('relevant') if b.get('relevant') in ('yes', 'no', 'unknown') else 'unknown'
+    reason = _rc_text(b.get('reason'), 1000) or None
+    if rel == 'no' and not reason:
+        return jsonify({'success': False, 'error': 'Say why this category is not relevant (for example: we do not lease assets).'}), 400
+    s = EsgS3Screen.query.filter_by(company_id=user.company_id, year=year, category=c).first()
+    if s is None:
+        s = EsgS3Screen(company_id=user.company_id, year=year, category=c)
+        db.session.add(s)
+    s.relevant, s.reason = rel, reason
+    s.method = b.get('method') if b.get('method') in ESG4_METHODS else None
+    try:
+        dq = int(b.get('data_quality')) if b.get('data_quality') not in (None, '') else None
+    except (TypeError, ValueError):
+        dq = None
+    s.data_quality = dq if dq in ESG4_DQ else None
+    s.updated_by, s.updated_at = user.id, datetime.utcnow()
+    db.session.commit()
+    return jsonify({'success': True}), 200
+
+
+@app.route('/api/esg/scope3/entries/<int:eid>', methods=['PUT'])
+@jwt_required
+def esg4_entry_route(eid):
+    user, err = _esgx_user()
+    if err:
+        return err
+    e = GhgEntry.query.filter_by(id=eid, company_id=user.company_id, scope=3).first()
+    if not e:
+        return jsonify({'success': False, 'error': 'Scope 3 line not found.'}), 404
+    if _esgx_year_locked(user.company_id, e.period.year):
+        return jsonify({'success': False, 'error': _esgx_lock_msg(e.period.year)}), 409
+    b = request.get_json(silent=True) or {}
+    try:
+        c = int(b.get('s3_category')) if b.get('s3_category') not in (None, '') else None
+    except (TypeError, ValueError):
+        c = -1
+    if c is not None and c not in ESG4_S3_CATS:
+        return jsonify({'success': False, 'error': 'Choose a category from 1 to 15.'}), 400
+    e.s3_category = c
+    if 's3_method' in b:
+        e.s3_method = b.get('s3_method') if b.get('s3_method') in ESG4_METHODS else None
+    if 'data_quality' in b:
+        try:
+            dq = int(b.get('data_quality'))
+        except (TypeError, ValueError):
+            dq = None
+        e.data_quality = dq if dq in ESG4_DQ else None
+    db.session.commit()
+    return jsonify({'success': True}), 200
+
+
+def _esg4_req_dict(r, full=False):
+    a = _tbt_json(r.answer, {}) if r.answer else None
+    out = {'id': r.id, 'supplier_name': r.supplier_name, 'contact_email': r.contact_email, 'year': r.year, 'status': r.status,
+           'sent_at': _in_iso(r.sent_at), 'expires_at': _in_iso(r.expires_at), 'opened_at': _in_iso(r.opened_at),
+           'answered_at': _in_iso(r.answered_at), 'decided_at': _in_iso(r.decided_at), 'decision_note': r.decision_note,
+           'ghg_entry_id': r.ghg_entry_id, 'expired': r.status == 'sent' and r.expires_at < datetime.utcnow(), 'answer': a}
+    return out
+
+
+def _esg4_mail(r, co):
+    link = f'https://www.safetrackproglobal.com/esg-supplier/{r.token}'
+    body = (f'{co.name if co else "Your customer"} asks for your greenhouse gas and safety figures for {r.year}, for their value-chain (Scope 3) report.\n\n'
+            f'{(r.message + chr(10) + chr(10)) if r.message else ""}Answer here (about 5 minutes, no account needed): {link}\n'
+            f'The link works until {r.expires_at:%d %b %Y}. Your answer goes only to {co.name if co else "your customer"}.')
+    try:
+        send_email(to=r.contact_email, subject=f'{co.name if co else "A customer"}: emissions data request for {r.year}', body=body)
+        return True
+    except Exception as ex:
+        logger.warning(f'ESG supplier mail {r.id}: {ex}')
+        return False
+
+
+@app.route('/api/esg/suppliers', methods=['GET', 'POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def esg4_suppliers_route():
+    user, err = _esgx_user()
+    if err:
+        return err
+    if request.method == 'GET':
+        q = EsgSupplierRequest.query.filter_by(company_id=user.company_id)
+        if request.args.get('year'):
+            q = q.filter(EsgSupplierRequest.year == _esg4_year(request.args.get('year')))
+        rows = q.order_by(EsgSupplierRequest.id.desc()).limit(500).all()
+        return jsonify({'success': True, 'data': [_esg4_req_dict(r) for r in rows]}), 200
+    b = request.get_json(silent=True) or {}
+    name = _rc_text(b.get('supplier_name'), 200)
+    email = str(b.get('contact_email') or '').strip().lower()[:200]
+    if len(name) < 2:
+        return jsonify({'success': False, 'error': 'Give the supplier name.'}), 400
+    if not re.fullmatch(r'[^@\s]+@[^@\s]+\.[a-z]{2,}', email):
+        return jsonify({'success': False, 'error': 'Give a valid e-mail address for the supplier contact.'}), 400
+    if EsgSupplierRequest.query.filter(EsgSupplierRequest.company_id == user.company_id,
+                                       EsgSupplierRequest.created_at >= datetime.utcnow() - timedelta(days=1)).count() >= 100:
+        return jsonify({'success': False, 'error': 'Up to 100 supplier requests a day.'}), 429
+    r = EsgSupplierRequest(company_id=user.company_id, supplier_name=name, contact_email=email, year=_esg4_year(b.get('year')),
+                           message=_rc_text(b.get('message'), 1000) or None, token=secrets.token_urlsafe(32),
+                           expires_at=datetime.utcnow() + timedelta(days=ESG4_LINK_DAYS), created_by=user.id)
+    db.session.add(r)
+    db.session.commit()
+    sent = _esg4_mail(r, db.session.get(Company, user.company_id))
+    return jsonify({'success': True, 'data': _esg4_req_dict(r), 'emailed': sent,
+                    'link': f'https://www.safetrackproglobal.com/esg-supplier/{r.token}'}), 201
+
+
+@app.route('/api/esg/suppliers/<int:rid>/<action>', methods=['POST'])
+@jwt_required
+def esg4_supplier_action_route(rid, action):
+    user, err = _esgx_user()
+    if err:
+        return err
+    r = EsgSupplierRequest.query.filter_by(id=rid, company_id=user.company_id).first()
+    if not r:
+        return jsonify({'success': False, 'error': 'Request not found.'}), 404
+    b = request.get_json(silent=True) or {}
+    if action == 'resend':
+        if r.status != 'sent':
+            return jsonify({'success': False, 'error': 'Only unanswered requests can be sent again.'}), 409
+        r.expires_at = datetime.utcnow() + timedelta(days=ESG4_LINK_DAYS)
+        db.session.commit()
+        return jsonify({'success': True, 'emailed': _esg4_mail(r, db.session.get(Company, user.company_id)), 'data': _esg4_req_dict(r)}), 200
+    if action == 'void':
+        if r.status in ('accepted',):
+            return jsonify({'success': False, 'error': 'An accepted answer is part of the inventory; delete that Scope 3 line instead.'}), 409
+        r.status, r.decided_by, r.decided_at = 'void', user.id, datetime.utcnow()
+        db.session.commit()
+        return jsonify({'success': True, 'data': _esg4_req_dict(r)}), 200
+    if action not in ('accept', 'reject'):
+        return jsonify({'success': False, 'error': 'Unknown action.'}), 400
+    if r.status != 'answered':
+        return jsonify({'success': False, 'error': 'Only answered requests can be accepted or rejected.'}), 409
+    note = _rc_text(b.get('note'), 500) or None
+    if action == 'reject':
+        if not note:
+            return jsonify({'success': False, 'error': 'Say why the answer is rejected (the supplier is not told automatically).'}), 400
+        r.status, r.decided_by, r.decided_at, r.decision_note = 'rejected', user.id, datetime.utcnow(), note
+        db.session.commit()
+        return jsonify({'success': True, 'data': _esg4_req_dict(r)}), 200
+    a = _tbt_json(r.answer, {})
+    t = a.get('allocated_t')
+    if not isinstance(t, (int, float)) or t <= 0:
+        return jsonify({'success': False, 'error': 'The supplier gave no emissions allocated to you, so nothing can be added. Reject it or ask again.'}), 400
+    if _esgx_year_locked(user.company_id, r.year):
+        return jsonify({'success': False, 'error': _esgx_lock_msg(r.year)}), 409
+    verified = bool(a.get('verified'))
+    src = f'Supplier reported: {r.supplier_name}, {r.year}' + (' (third-party verified, per supplier)' if verified else ' (self-reported)')
+    e = GhgEntry(company_id=user.company_id, site=None, period=date(r.year, 1, 1), scope=3, source_key='custom',
+                 description=f'Purchased goods and services: {r.supplier_name}'[:200], quantity=float(t), unit='t CO2e', factor=1000.0,
+                 factor_source=src[:200], co2e_kg=float(t) * 1000, notes=(note or a.get('method') or '')[:500] or None, created_by=user.id)
+    e.s3_category, e.s3_method, e.data_quality = 1, 'supplier_specific', 1 if verified else 2
+    db.session.add(e)
+    db.session.flush()
+    r.status, r.decided_by, r.decided_at, r.decision_note, r.ghg_entry_id = 'accepted', user.id, datetime.utcnow(), note, e.id
+    db.session.commit()
+    return jsonify({'success': True, 'data': _esg4_req_dict(r), 'ghg_entry_id': e.id}), 200
+
+
+def _esg4_public(token):
+    if not token or len(token) > 64:
+        return None
+    return EsgSupplierRequest.query.filter_by(token=token).first()
+
+
+@app.route('/api/public/esg-supplier/<token>', methods=['GET', 'POST'])
+@limiter.limit('30 per minute')
+def esg4_public_route(token):
+    r = _esg4_public(token)
+    if r is None or r.status == 'void':
+        return jsonify({'success': False, 'error': 'This link is not valid.'}), 404
+    co = db.session.get(Company, r.company_id)
+    if request.method == 'GET':
+        if not r.opened_at:
+            r.opened_at = datetime.utcnow()
+            db.session.commit()
+        out = {'customer': co.name if co else 'Your customer', 'supplier_name': r.supplier_name, 'year': r.year, 'message': r.message,
+               'status': 'answered' if r.status in ('answered', 'accepted', 'rejected') else ('expired' if r.expires_at < datetime.utcnow() else 'open'),
+               'expires_at': _in_iso(r.expires_at)}
+        resp = jsonify({'success': True, 'data': out})
+        resp.headers['Cache-Control'] = 'no-store'
+        resp.headers['X-Robots-Tag'] = 'noindex'
+        return resp, 200
+    if r.status != 'sent':
+        return jsonify({'success': False, 'error': 'This request is already answered.'}), 409
+    if r.expires_at < datetime.utcnow():
+        return jsonify({'success': False, 'error': 'This link has expired. Ask your customer to send it again.'}), 410
+    b = request.get_json(silent=True) or {}
+
+    def num(k, lo, hi):
+        v = b.get(k)
+        if v in (None, ''):
+            return None
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            raise ValueError(k)
+        if not (lo <= v <= hi):
+            raise ValueError(k)
+        return v
+    try:
+        ans = {'scope1_t': num('scope1_t', 0, 1e9), 'scope2_t': num('scope2_t', 0, 1e9), 'allocated_t': num('allocated_t', 0, 1e9),
+               'renewable_pct': num('renewable_pct', 0, 100), 'ltifr': num('ltifr', 0, 1000)}
+    except ValueError as ex:
+        return jsonify({'success': False, 'error': f'Check the number for {str(ex).replace("_", " ")}.'}), 400
+    name = _rc_text(b.get('respondent_name'), 120)
+    if len(name) < 2:
+        return jsonify({'success': False, 'error': 'Give your name.'}), 400
+    if ans['allocated_t'] is None and ans['scope1_t'] is None and ans['scope2_t'] is None:
+        return jsonify({'success': False, 'error': 'Give at least your Scope 1 and 2 emissions or the share allocated to your customer.'}), 400
+    ans.update({'method': _rc_text(b.get('method'), 500) or None, 'verified': b.get('verified') is True,
+                'has_target': b.get('has_target') if b.get('has_target') in ('none', 'set', 'validated') else None,
+                'target_text': _rc_text(b.get('target_text'), 300) or None,
+                'human_rights_policy': b.get('human_rights_policy') is True, 'notes': _rc_text(b.get('notes'), 1000) or None,
+                'respondent_name': name, 'respondent_role': _rc_text(b.get('respondent_role'), 120) or None})
+    r.answer, r.status, r.answered_at = json.dumps(ans), 'answered', datetime.utcnow()
+    db.session.commit()
+    try:
+        _in_notify([(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(r.company_id)], f'Supplier answered: {r.supplier_name}'[:200],
+                   f'{r.supplier_name} answered the {r.year} emissions request. Review and accept it on the ESG page.', '/esg?tab=scope3')
+    except Exception as ex:
+        logger.warning(f'ESG supplier notify {r.id}: {ex}')
+    return jsonify({'success': True}), 201
+
+
+_esgx_plan_before_esg4 = _esgx_plan
+
+
+def _esgx_plan(cid, include_ideas=False):   # noqa: F811  (actual emissions against the target line)
+    data = _esgx_plan_before_esg4(cid, include_ideas)
+    t = data.get('target')
+    try:
+        tg = GhgTarget.query.filter_by(company_id=cid).first() if 'GhgTarget' in globals() else None
+        if t and tg and t.get('base_t'):
+            scopes = [int(x) for x in str(tg.scopes or '12') if x.isdigit()]
+            hist = {}
+            for e in GhgEntry.query.filter(GhgEntry.company_id == cid, GhgEntry.scope.in_(scopes)).all():
+                hist[e.period.year] = hist.get(e.period.year, 0) + e.co2e_kg / 1000
+            now_y = datetime.utcnow().year
+            acts = []
+            for y in sorted(hist):
+                if y < tg.base_year or y > tg.target_year:
+                    continue
+                frac = min(1, max(0, (y - tg.base_year) / max(1, tg.target_year - tg.base_year)))
+                line = t['base_t'] * (1 - tg.target_pct / 100 * frac)
+                acts.append({'year': y, 'actual_t': round(hist[y], 2), 'target_line_t': round(line, 2), 'complete': y < now_y,
+                             'on_track': hist[y] <= line})
+            done = [a for a in acts if a['complete'] and a['year'] > tg.base_year]
+            t['actuals'] = acts
+            if done:
+                last = done[-1]
+                yrs_left = max(1, tg.target_year - last['year'])
+                need = (1 - (t['target_t'] / last['actual_t']) ** (1 / yrs_left)) * 100 if last['actual_t'] > 0 and t['target_t'] > 0 else None
+                t['latest'] = {'year': last['year'], 'on_track': last['on_track'], 'gap_t': round(last['actual_t'] - last['target_line_t'], 2),
+                               'required_annual_cut_pct': round(need, 1) if need is not None else None,
+                               'achieved_pct': round(100 * (1 - last['actual_t'] / t['base_t']), 1)}
+            for row in data.get('path') or []:
+                a = next((x for x in acts if x['year'] == row['year']), None)
+                if a:
+                    row['actual_t'] = a['actual_t']
+    except Exception as ex:
+        db.session.rollback()
+        logger.warning(f'ESG target actuals {cid}: {ex}')
+    return data
+
+
+
+# ---- report: double materiality heatmap + Scope 3 categories (frozen with each version from now on)
+_esg_build_before_esg4 = _esg_build
+
+
+def _esg_build(cid, year):   # noqa: F811
+    d = _esg_build_before_esg4(cid, year)
+    try:
+        thr = (_esgx_settings(cid) or EsgSetting()).materiality_threshold or 3.0
+        rows = {m.topic: m for m in EsgMaterialTopic.query.filter(EsgMaterialTopic.company_id == cid, EsgMaterialTopic.year == year).all()}
+        mat = []
+        for k, name in ESGX_TOPICS:
+            if k in rows:
+                sc = _esgx_scores(rows[k], thr)
+                if sc['impact_score'] is not None or sc['financial_score'] is not None:
+                    mat.append({'topic': k, 'name': name, 'impact': sc['impact_score'], 'financial': sc['financial_score'],
+                                'material': bool(sc['impact_material'] or sc['financial_material'])})
+        d['materiality_matrix'] = {'threshold': thr, 'topics': mat}
+        s3 = {}
+        for e in GhgEntry.query.filter(GhgEntry.company_id == cid, GhgEntry.scope == 3, GhgEntry.period >= date(year, 1, 1), GhgEntry.period <= date(year, 12, 31)).all():
+            s3[e.s3_category or 0] = s3.get(e.s3_category or 0, 0) + (e.co2e_kg or 0) / 1000
+        scr = {s.category: s for s in EsgS3Screen.query.filter_by(company_id=cid, year=year).all()}
+        d['scope3_categories'] = [{'category': c, 'name': ESG4_S3_CATS[c][0], 't': round(s3.get(c, 0), 2),
+                                   'relevant': scr[c].relevant if c in scr else 'unknown', 'reason': scr[c].reason if c in scr else None}
+                                  for c in ESG4_S3_CATS] + ([{'category': 0, 'name': 'Not assigned to a category', 't': round(s3[0], 2), 'relevant': None, 'reason': None}] if s3.get(0) else [])
+    except Exception as ex:
+        db.session.rollback()
+        logger.warning(f'ESG build extras {cid} {year}: {ex}')
+    return d
+
+
+_esg_html_before_esg4 = _esg_html
+
+
+def _esg_html(d, company):   # noqa: F811
+    from html import escape as esc
+    html = _esg_html_before_esg4(d, company)
+    extra = []
+    mm = d.get('materiality_matrix') or {}
+    if mm.get('topics'):
+        thr = mm.get('threshold') or 3
+        cells = {}
+        for t in mm['topics']:
+            i = min(5, max(1, int(round(t['impact'] or 0)) or 1))
+            f = min(5, max(1, int(round(t['financial'] or 0)) or 1))
+            cells.setdefault((i, f), []).append(t)
+        ramp = ['#eef4fb', '#d6e6f7', '#b5d1f0', '#8fb8e8', '#6a9fdc']
+        trs = []
+        for i in range(5, 0, -1):
+            tds = [f"<td style='font-size:10px;color:#55697f;padding:4px 6px;text-align:right'>{i}</td>"]
+            for f in range(1, 6):
+                lvl = max(i, f)
+                edge = '#c2410c' if (i >= thr or f >= thr) else '#ffffff'
+                txt = ' '.join(esc(t['topic']) for t in cells.get((i, f), [])) or '&nbsp;'
+                tds.append(f"<td style='background-color:{ramp[lvl - 1]};border:2px solid {edge};padding:9px 4px;width:58px;text-align:center;"
+                           f"font-size:10px;font-weight:700;color:#0b1f33'>{txt}</td>")
+            trs.append('<tr>' + ''.join(tds) + '</tr>')
+        pad = '&nbsp;' * 9
+        trs.append("<tr><td></td>" + ''.join(f"<td style='font-size:10px;color:#55697f;text-align:center'>{pad}{f}{pad}</td>" for f in range(1, 6)) + "</tr>")
+        legend = ''.join(f"<div style='font-size:10px'><b>{esc(t['topic'])}</b> {esc(t['name'])}: impact {t['impact'] if t['impact'] is not None else '-'}, financial {t['financial'] if t['financial'] is not None else '-'}{' (material)' if t['material'] else ''}</div>" for t in mm['topics'])
+        extra.append(f"""<div style="font-family:Segoe UI,Arial,sans-serif;color:#17324d;margin-top:18px;page-break-inside:avoid">
+          <h3 style="margin:0 0 4px">Double materiality heatmap</h3>
+          <div style="font-size:11px;color:#55697f;margin-bottom:6px">Rows: impact score (1-5). Columns: financial score (1-5). Cells with an orange border are at or above the materiality threshold ({thr:g}). Darker = higher score. Scores come from your own assessment on the ESG page.</div>
+          <table cellspacing="2" style="border-collapse:separate;width:380px;table-layout:fixed">{''.join(trs)}</table>
+          <div style="font-size:10px;color:#55697f;margin:2px 0 6px">Impact score (up) / financial score (across)</div>{legend}</div>""")
+    s3 = d.get('scope3_categories') or []
+    if any(c['t'] or c['relevant'] in ('yes', 'no') for c in s3):
+        rel = {'yes': 'Relevant', 'no': 'Not relevant', 'unknown': 'Not screened', None: ''}
+        rows = ''.join(f"<tr><td style='padding:3px 6px;border-bottom:1px solid #eee;font-size:11px'>{c['category'] or '-'}</td><td style='padding:3px 6px;border-bottom:1px solid #eee;font-size:11px'>{esc(c['name'])}</td>"
+                       f"<td style='padding:3px 6px;border-bottom:1px solid #eee;font-size:11px'>{rel.get(c['relevant'], '')}{(' - ' + esc(c['reason'])) if c.get('reason') and c['relevant'] == 'no' else ''}</td>"
+                       f"<td style='padding:3px 6px;border-bottom:1px solid #eee;font-size:11px;text-align:right'>{c['t']:,.2f}</td></tr>" for c in s3)
+        extra.append(f"""<div style="font-family:Segoe UI,Arial,sans-serif;color:#17324d;margin-top:18px;page-break-inside:avoid">
+          <h3 style="margin:0 0 4px">Scope 3 by category (GHG Protocol)</h3>
+          <table style="border-collapse:collapse;width:100%"><tr><th style="text-align:left;font-size:11px">#</th><th style="text-align:left;font-size:11px">Category</th><th style="text-align:left;font-size:11px">Screening</th><th style="text-align:right;font-size:11px">t CO2e</th></tr>{rows}</table></div>""")
+    return html + ''.join(extra)
 
 
 if __name__ == '__main__':
