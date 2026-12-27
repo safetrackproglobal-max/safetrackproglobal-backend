@@ -9181,7 +9181,7 @@ def mfa_verify():
         db.session.add(UserSession(
             user_id=user.id, session_id=session_id,
             ip_address=request.remote_addr, user_agent=request.headers.get('User-Agent', '')[:512],
-            expires_at=datetime.utcnow() + timedelta(hours=24), is_active=True, mfa_used=True
+            expires_at=datetime.utcnow() + timedelta(hours=24), is_active=True, mfa_used=True, sign_in_method='mfa'
         ))
         db.session.commit()
         UserCache.clear(user.id)
@@ -37378,7 +37378,8 @@ def _finish_login(user):
         ip_address=request.remote_addr,
         user_agent=request.headers.get('User-Agent', '')[:512],
         expires_at=datetime.utcnow() + timedelta(hours=24),
-        is_active=True
+        is_active=True,
+        sign_in_method=(getattr(g, 'signin_method', None) or 'password')[:20]
     )
     db.session.add(user_session)
     db.session.commit()
@@ -37389,7 +37390,8 @@ def _finish_login(user):
             user_id=user.id,
             ip_address=request.remote_addr,
             user_agent=request.headers.get('User-Agent', ''),
-            login_type=user.user_type or 'user'
+            login_type=user.user_type or 'user',
+            session_id=session_id
         )
     except Exception as log_err:
         logger.warning(f"track_login failed (non-fatal): {log_err}")
@@ -37591,7 +37593,8 @@ def login():
                     user_id=user.id,
                     ip_address=request.remote_addr,
                     user_agent=request.headers.get('User-Agent', ''),
-                    login_type='super_admin'
+                    login_type='super_admin',
+                    session_id=session_id
                 )
             except Exception as log_err:
                 logger.warning(f"track_login failed (non-fatal): {log_err}")
@@ -38026,24 +38029,18 @@ def get_admin_avg_approval_time(admin_id):
 
 # ============== TRACKING HELPER FUNCTIONS ==============
 
-def track_login(user_id, ip_address, user_agent, login_type='user'):
-    """Track user login with full forensic context (uses new platform_activity_logs table)"""
+def track_login(user_id, ip_address, user_agent, login_type='user', session_id=None):
+    """Track user login with full forensic context (uses new platform_activity_logs table).
+    The sign-in already made the session; pass its id. (Before 2026-12-27 this made a second, never-ended session.)"""
     try:
         from models import PlatformActivityLog  # use the new model
 
-        # Create login session
-        session_id = str(uuid.uuid4())
-        session = UserSession(
-            user_id=user_id,
-            session_id=session_id,
-            ip_address=ip_address,
-            user_agent=(user_agent or '')[:512],
-            login_time=datetime.utcnow(),
-            last_activity=datetime.utcnow(),
-            expires_at=datetime.utcnow() + timedelta(hours=24),
-            is_active=True
-        )
-        db.session.add(session)
+        if not session_id:
+            session_id = str(uuid.uuid4())
+            db.session.add(UserSession(
+                user_id=user_id, session_id=session_id, ip_address=ip_address, user_agent=(user_agent or '')[:512],
+                login_time=datetime.utcnow(), last_activity=datetime.utcnow(),
+                expires_at=datetime.utcnow() + timedelta(hours=24), is_active=True))
 
         # Parse device info
         device_info = extract_device_info(user_agent)
@@ -180213,7 +180210,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql', '2026-12-27_construction_doc_control.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql', '2026-12-27_construction_doc_control.sql', '2026-12-27_enterprise_polish.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -200183,6 +200180,7 @@ def social_exchange():
             return jsonify({'success': False, 'code': 'use_password',
                             'error': 'Please sign in with your email and password.'}), 403
         try:
+            g.signin_method = str(t.provider or 'social')[:20]
             return _finish_login(user)
         except Exception as e:
             db.session.rollback()
@@ -207171,6 +207169,7 @@ class CompanySSO(db.Model):
     oidc_discovery = db.Column(db.Text)
     last_login_at = db.Column(db.DateTime)
     last_error = db.Column(db.String(300))
+    sp_base = db.Column(db.String(200))           # address the identity provider was given (SAML entity ID / ACS, OIDC redirect)
     updated_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
     updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
@@ -209367,7 +209366,7 @@ import requests as _wh_requests
 
 AK_PREFIX = 'stp_'
 AK_CLOSED = ('/api/enterprise/', '/api/auth/', '/api/admin/', '/api/payment', '/api/billing', '/api/account', '/api/sso/', '/api/user/change-password',
-             '/api/subscription', '/api/company/billing')
+             '/api/subscription', '/api/company/billing', '/api/hosp', '/api/user/')
 AK_RATE = 600
 _AK_HITS = {}
 WH_BACKOFF = [60, 300, 1800, 7200, 21600]
@@ -209392,6 +209391,8 @@ class CompanyApiKey(db.Model):
     last_used_at = db.Column(db.DateTime)
     last_ip = db.Column(db.String(64))
     request_count = db.Column(db.Integer, nullable=False, default=0)
+    reason = db.Column(db.String(200))
+    rotated_at = db.Column(db.DateTime)
 
 
 class CompanyWebhook(db.Model):
@@ -209472,7 +209473,9 @@ def _ak_before_request():
     hit[1] += 1
     _AK_HITS[k.id] = hit
     if hit[1] > AK_RATE:
-        return jsonify({'success': False, 'code': 'RATE_LIMITED', 'error': f'More than {AK_RATE} requests a minute with this key.'}), 429
+        rl = jsonify({'success': False, 'code': 'RATE_LIMITED', 'error': f'More than {AK_RATE} requests a minute with this key.'})
+        rl.headers['Retry-After'] = str(max(1, 60 - int(_cr_time.time()) % 60))
+        return rl, 429
     tok = _cr_jwt.encode({'sub': str(u.id), 'user_id': u.id, 'email': u.email, 'user_type': u.user_type, 'token_version': u.token_version or 1,
                           'iat': int(_cr_time.time()), 'exp': int(_cr_time.time()) + 300, 'api_key_id': k.id},
                          app.config.get('JWT_SECRET_KEY') or app.config.get('SECRET_KEY'), algorithm='HS256')
@@ -209512,7 +209515,8 @@ def _ak_admin():
 def _ak_dict(k):
     return {'id': k.id, 'name': k.name, 'prefix': k.prefix, 'scopes': _ak_scopes(k), 'created_at': k.created_at.isoformat(),
             'expires_at': k.expires_at.isoformat() if k.expires_at else None, 'revoked': bool(k.revoked_at),
-            'last_used_at': k.last_used_at.isoformat() if k.last_used_at else None, 'last_ip': k.last_ip, 'requests': k.request_count or 0}
+            'last_used_at': k.last_used_at.isoformat() if k.last_used_at else None, 'last_ip': k.last_ip, 'requests': k.request_count or 0,
+            'created_by': k.created_by, 'reason': k.reason, 'rotated_at': k.rotated_at.isoformat() if k.rotated_at else None}
 
 
 @app.route('/api/enterprise/api-keys', methods=['GET', 'POST'])
@@ -209523,8 +209527,13 @@ def ak_list_route():
         return err
     if request.method == 'GET':
         rows = CompanyApiKey.query.filter_by(company_id=u.company_id).order_by(CompanyApiKey.created_at.desc()).all()
+        ipr = db.session.get(CompanyIpRules, u.company_id) if 'CompanyIpRules' in globals() else None
         return jsonify({'success': True, 'data': [_ak_dict(k) for k in rows], 'areas': [{'key': a, 'label': l} for a, l, _p in CR_AREAS],
-                        'base_url': f'{_es_base()}/api'}), 200
+                        'people': {str(k): v for k, v in _in_names([k.created_by for k in rows if k.created_by]).items()},
+                        'base_url': f'{_es_base()}/api', 'rate_limit_per_minute': AK_RATE, 'ip_rules_on': bool(ipr and ipr.enabled),
+                        'levels': {'none': 'Cannot see the area.', 'view': 'Read and export (GET).',
+                                   'edit': 'Read, add and change records (POST, PUT, PATCH).',
+                                   'full': 'Everything in Read and write, plus delete, approve, sign, close and issue. Never company settings, people, billing or sign-in.'}}), 200
     if not _es_enterprise(u):
         return jsonify({'success': False, 'error': 'API access is part of the Enterprise plan.'}), 402
     b = request.get_json(silent=True) or {}
@@ -209548,7 +209557,7 @@ def ak_list_route():
     # base level = the most the key could ever do (like a role's base); its scopes then restrict every request
     svc.role = 'Safety Manager' if any(v in ('edit', 'full') for v in scopes.values()) else 'Employee'
     k = CompanyApiKey(company_id=u.company_id, name=name, prefix=raw[:12], key_hash=_ak_hash(raw), scopes=json.dumps(scopes),
-               service_user_id=svc.id, created_by=u.id, expires_at=exp)
+               service_user_id=svc.id, created_by=u.id, expires_at=exp, reason=_rc_text(b.get('reason'), 200) or None)
     db.session.add(k)
     db.session.commit()
     log_admin_action(u.id, f'API key created: {name} ({", ".join(f"{a}={v}" for a, v in scopes.items() if v != "none")})', resource_type='api_key', resource_id=k.id)
@@ -209720,6 +209729,7 @@ def _wh_loop():
 def _wh_dict(h):
     return {'id': h.id, 'url': h.url, 'description': h.description, 'events': json.loads(h.events or '[]'), 'active': bool(h.active),
             'failure_count': h.failure_count or 0, 'disabled_reason': h.disabled_reason,
+            'state': 'paused' if not h.active else 'failing' if (h.failure_count or 0) > 0 else 'active',
             'last_success_at': h.last_success_at.isoformat() if h.last_success_at else None,
             'last_failure_at': h.last_failure_at.isoformat() if h.last_failure_at else None}
 
@@ -218706,6 +218716,262 @@ def _enva_source(r):
         return (json.loads(r.raw_data or '{}') or {}).get('source') or 'device'
     except (ValueError, TypeError):
         return 'device'
+
+
+
+# =====================================================================================================
+# ENTERPRISE SETTINGS POLISH (2026-12-27)
+# - Addresses for identity providers, SCIM and the API move to ENTERPRISE_PUBLIC_BASE (api.safetrackproglobal.com).
+#   A company whose identity provider was already set up with the old Railway address keeps it (company_sso.sp_base)
+#   until its administrator presses "Move to the new address" (POST /api/enterprise/sso/move-address).
+#   /api/sso/start hops to the company's own host first, because the sign-in cookie must be set on the host the
+#   identity provider answers to.
+# - POST /api/enterprise/ip-allowlist/check  {ranges} -> is my address inside? which lines are not valid?
+# - GET /api/user/sessions  readable device ("Chrome on Windows"), sign-in method, two-factor, sessions grouped per
+#   device and address with a count; ending sessions writes a clear company audit event.
+# - POST /api/enterprise/api-keys/<id>/rotate  new secret for the same key (the old secret stops at once).
+# DB: sql/2026-12-27_enterprise_polish.sql
+ES_NEW_BASE = (os.environ.get('ENTERPRISE_PUBLIC_BASE') or 'https://api.safetrackproglobal.com').rstrip('/')
+ES_LEGACY_BASE = _sa.public_base().rstrip('/')
+
+
+def _es_hostof(u):
+    return (u or '').split('://', 1)[-1].split('/', 1)[0].lower()
+
+
+ES_KNOWN_HOSTS = {_es_hostof(ES_NEW_BASE), _es_hostof(ES_LEGACY_BASE)}
+
+
+def _es_cbase(cid):
+    c = CompanySSO.query.filter_by(company_id=cid).first() if cid else None
+    if c is not None and c.sp_base:
+        return c.sp_base.rstrip('/')
+    if c is not None and (c.saml_sso_url or c.oidc_client_id):
+        return ES_LEGACY_BASE          # set up before the move; the identity provider has the old address
+    return ES_NEW_BASE
+
+
+def _es_base():   # noqa: F811  (SCIM, API and sign-in start addresses)
+    return ES_NEW_BASE
+
+
+def _es_sp(cid):   # noqa: F811
+    b = _es_cbase(cid)
+    return f'{b}/api/sso/saml/{cid}/metadata', f'{b}/api/sso/saml/{cid}/acs'
+
+
+def _es_oidc_redirect(cid):   # noqa: F811
+    return f'{_es_cbase(cid)}/api/sso/oidc/{cid}/callback'
+
+
+@app.before_request
+def _es_host_hop():
+    """Start company sign-in on the host the company's identity provider answers to (the bind cookie lives there)."""
+    if request.path != '/api/sso/start' or request.method != 'GET':
+        return None
+    host = (request.host or '').lower()
+    if host not in ES_KNOWN_HOSTS:
+        return None                    # local / test
+    try:
+        if request.args.get('test') == '1':
+            cid = int(_sa.unpack(app.config['SECRET_KEY'], ES_TEST_SALT, str(request.args.get('t') or ''), 300)['c'])
+        else:
+            _c, cid = _es_company_for_email(str(request.args.get('email') or '').strip().lower())
+    except Exception:
+        return None
+    if not cid:
+        return None
+    want = _es_cbase(cid)
+    if _es_hostof(want) == host:
+        return None
+    qs = request.query_string.decode('utf-8', 'ignore')
+    return redirect(f'{want}/api/sso/start' + (f'?{qs}' if qs else ''), code=302)
+
+
+_es_orig_settings_view = app.view_functions['es_settings_route']
+
+
+def _es_settings_wrapped(*a, **kw):
+    u = getattr(request, 'user', None)
+    cid = getattr(u, 'company_id', None)
+    before = CompanySSO.query.filter_by(company_id=cid).first() if cid else None
+    was_set = bool(before and (before.saml_sso_url or before.oidc_client_id))
+    resp = _es_orig_settings_view(*a, **kw)
+    try:
+        c = CompanySSO.query.filter_by(company_id=cid).first() if cid else None
+        if request.method == 'PUT' and c is not None and not was_set and not c.sp_base and (c.saml_sso_url or c.oidc_client_id):
+            c.sp_base = ES_NEW_BASE    # first identity provider saved now: it is given the new address
+            db.session.commit()
+        r0, code = (resp if isinstance(resp, tuple) else (resp, 200))[:2]
+        j = r0.get_json(silent=True) if hasattr(r0, 'get_json') else None
+        if j and j.get('success') and isinstance(j.get('data'), dict) and cid:
+            ent, acs = _es_sp(cid)
+            j['data']['sp'].update({'entity_id': ent, 'acs_url': acs, 'metadata_url': ent, 'oidc_redirect_uri': _es_oidc_redirect(cid)})
+            cur = _es_cbase(cid)
+            j['data']['addresses'] = {'current_base': cur, 'new_base': ES_NEW_BASE, 'on_new_address': cur == ES_NEW_BASE,
+                                      'new': {'entity_id': f'{ES_NEW_BASE}/api/sso/saml/{cid}/metadata', 'acs_url': f'{ES_NEW_BASE}/api/sso/saml/{cid}/acs',
+                                              'oidc_redirect_uri': f'{ES_NEW_BASE}/api/sso/oidc/{cid}/callback'}}
+            return jsonify(j), code
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'SSO settings address info: {e}')
+    return resp
+
+
+app.view_functions['es_settings_route'] = jwt_required(_es_settings_wrapped)
+
+
+@app.route('/api/enterprise/sso/move-address', methods=['POST'])
+@jwt_required
+def es_move_address_route():
+    u, err = _es_admin_guard()
+    if err:
+        return err
+    c = CompanySSO.query.filter_by(company_id=u.company_id).first()
+    if c is None:
+        return jsonify({'success': False, 'error': 'Single sign-on is not set up yet.'}), 400
+    c.sp_base = ES_NEW_BASE
+    c.updated_by, c.updated_at = u.id, datetime.utcnow()
+    db.session.commit()
+    _es_log(u, f'Company SSO moved to the address {ES_NEW_BASE}')
+    return jsonify({'success': True, 'base': ES_NEW_BASE}), 200
+
+
+@app.route('/api/enterprise/ip-allowlist/check', methods=['POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def ip_rules_check_route():
+    u = request.user
+    if not (u and getattr(u, 'company_id', None) and u.user_type == 'admin' and not _sa_is_system(u)) or request.environ.get('api_key_id'):
+        return jsonify({'success': False, 'error': 'Only the company administrator can change the network rules.'}), 403
+    b = request.get_json(silent=True) or {}
+    text = '\n'.join(b.get('ranges') or []) if isinstance(b.get('ranges'), list) else str(b.get('ranges') or '')[:20000]
+    nets, bad = _ip_parse(text)
+    me = _ip_now()
+    try:
+        a = _ip_mod.ip_address(str(me or ''))
+        hits = [str(n) for n in nets if n.version == a.version and a in n]
+    except ValueError:
+        hits = []
+    return jsonify({'success': True, 'your_ip': me, 'inside': bool(hits), 'matched_by': hits[:3], 'bad': bad[:20], 'count': len(nets)}), 200
+
+
+def _ua_label(ua):
+    s = ua or ''
+    if not s:
+        return 'Unknown device'
+    if 'SafeTrack' in s and 'okhttp' in s.lower():
+        return 'SafeTrack app on Android'
+    br = ('Edge' if 'Edg/' in s or 'Edge/' in s else 'Opera' if 'OPR/' in s else 'Samsung Internet' if 'SamsungBrowser' in s
+          else 'Firefox' if 'Firefox/' in s or 'FxiOS' in s else 'Chrome' if 'Chrome/' in s or 'CriOS' in s
+          else 'Safari' if 'Safari/' in s else 'curl' if s.startswith('curl/') else 'Python script' if 'python' in s.lower() else None)
+    os_ = ('iPhone' if 'iPhone' in s else 'iPad' if 'iPad' in s else 'Android' if 'Android' in s else 'Windows' if 'Windows' in s
+           else 'Mac' if 'Mac OS X' in s or 'Macintosh' in s else 'ChromeOS' if 'CrOS' in s else 'Linux' if 'Linux' in s else None)
+    if br and os_:
+        return f'{br} on {os_}'
+    return br or os_ or s[:60]
+
+
+SESS_METHOD = {'password': 'Password', 'mfa': 'Password + two-factor', 'google': 'Google', 'microsoft': 'Microsoft', 'linkedin': 'LinkedIn',
+               'sso': 'Company SSO'}
+
+
+def _sess_cur_id():
+    h = request.headers.get('Authorization') or ''
+    if not h.startswith('Bearer '):
+        return None
+    try:
+        return pyjwt.decode(h[7:].strip(), options={'verify_signature': False}).get('session_id')   # the route's sign-in check verified it
+    except Exception:
+        return None
+
+
+def get_user_sessions_v2():
+    user = request.user
+    cur = _sess_cur_id() or request.headers.get('X-Session-ID')
+    now = datetime.utcnow()
+    rows = UserSession.query.filter(UserSession.user_id == user.id, UserSession.is_active.is_(True),
+                                    or_(UserSession.expires_at.is_(None), UserSession.expires_at > now)).order_by(UserSession.last_activity.desc()).limit(300).all()
+    groups = {}
+    for s in rows:
+        label = _ua_label(s.user_agent)
+        k = (label, s.ip_address or '')
+        g_ = groups.get(k)
+        is_cur = bool(cur and s.session_id == cur)
+        if g_ is None:
+            g_ = groups[k] = {'id': s.id, 'ids': [], 'device_info': label, 'ip_address': s.ip_address, 'location': s.location if s.location and s.location != 'Unknown' else None,
+                             'created_at': _in_iso(s.login_time), 'last_activity': _in_iso(s.last_activity), 'is_current': False,
+                             'methods': [], 'mfa_used': False, 'count': 0}
+        g_['ids'].append(s.id)
+        g_['count'] += 1
+        g_['is_current'] = g_['is_current'] or is_cur
+        if is_cur:
+            g_['id'] = s.id
+        m = SESS_METHOD.get(s.sign_in_method or '')
+        if m and m not in g_['methods']:
+            g_['methods'].append(m)
+        g_['mfa_used'] = g_['mfa_used'] or bool(s.mfa_used) or s.sign_in_method == 'mfa'
+        if s.login_time and (not g_['created_at'] or _in_iso(s.login_time) < g_['created_at']):
+            g_['created_at'] = _in_iso(s.login_time)
+    out = sorted(groups.values(), key=lambda x: (not x['is_current'], x['last_activity'] or ''), reverse=False)
+    out = [x for x in out if x['is_current']] + sorted([x for x in out if not x['is_current']], key=lambda x: x['last_activity'] or '', reverse=True)
+    return jsonify({'success': True, 'sessions': out, 'total': len(rows),
+                    'help': 'If you see a device or place you do not recognise: end that session, change your password and turn on two-factor sign-in.'}), 200
+
+
+app.view_functions['get_user_sessions_profile'] = jwt_required(get_user_sessions_v2)
+
+_sess_orig_terminate = app.view_functions['terminate_user_session']
+
+
+def _sess_terminate_wrapped(session_id):
+    user = request.user
+    s = UserSession.query.filter_by(id=session_id, user_id=user.id).first()
+    label = f'{_ua_label(s.user_agent)}, {s.ip_address or "unknown address"}' if s else None
+    resp = _sess_orig_terminate(session_id)
+    code = resp[1] if isinstance(resp, tuple) else getattr(resp, 'status_code', 200)
+    if s is not None and 200 <= int(code) < 300 and getattr(user, 'company_id', None):
+        _au_write(user.company_id, user, action=f'Ended own session ({label})', area='Sign-in & SSO', source='web', method='DELETE',
+                  path='/api/user/sessions/<int:session_id>', status=int(code))
+        request.environ['au_explicit'] = True
+    return resp
+
+
+app.view_functions['terminate_user_session'] = jwt_required(_sess_terminate_wrapped)
+
+
+def _sess_revoke_all_after(resp):
+    try:
+        if request.path == '/api/user/sessions/revoke-all' and request.method == 'POST' and 200 <= resp.status_code < 300:
+            u = getattr(request, 'user', None)
+            if u is not None and getattr(u, 'company_id', None):
+                _au_write(u.company_id, u, action='Signed out everywhere (all own sessions ended)', area='Sign-in & SSO', source='web',
+                          method='POST', path=request.path, status=resp.status_code)
+                request.environ['au_explicit'] = True
+    except Exception as e:
+        logger.error(f'revoke-all audit: {e}')
+    return resp
+
+
+app.after_request_funcs.setdefault(None, []).insert(0, _sess_revoke_all_after)
+
+
+@app.route('/api/enterprise/api-keys/<int:kid>/rotate', methods=['POST'])
+@jwt_required
+def ak_rotate_route(kid):
+    u, err = _ak_admin()
+    if err:
+        return err
+    k = CompanyApiKey.query.filter_by(id=kid, company_id=u.company_id).first()
+    if not k:
+        return jsonify({'success': False, 'error': 'Key not found.'}), 404
+    if k.revoked_at is not None or (k.expires_at and k.expires_at < datetime.utcnow()):
+        return jsonify({'success': False, 'error': 'This key is revoked or expired. Make a new key instead.'}), 400
+    raw = AK_PREFIX + 'live_' + _es_secrets.token_urlsafe(32)
+    k.key_hash, k.prefix, k.rotated_at = _ak_hash(raw), raw[:12], datetime.utcnow()
+    db.session.commit()
+    log_admin_action(u.id, f'API key rotated: {k.name} (old secret stopped)', resource_type='api_key', resource_id=k.id)
+    return jsonify({'success': True, 'key': raw, 'data': _ak_dict(k)}), 200
 
 
 if __name__ == '__main__':

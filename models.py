@@ -2755,6 +2755,7 @@ class UserSession(db.Model):
     is_active = db.Column(db.Boolean, default=True)
     logout_time = db.Column(db.DateTime)
     mfa_used = db.Column(db.Boolean, default=False, nullable=False, server_default='false')
+    sign_in_method = db.Column(db.String(20))     # password / mfa / google / microsoft / linkedin / sso
     
     # Relationship
     user = db.relationship('User', backref=db.backref('sessions', lazy=True))
