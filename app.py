@@ -180213,7 +180213,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql', '2026-12-27_construction_doc_control.sql', '2026-12-27_enterprise_polish.sql', '2026-12-27_help_feedback.sql', '2026-12-27_esg_value_chain.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql', '2026-12-27_construction_doc_control.sql', '2026-12-27_enterprise_polish.sql', '2026-12-27_help_feedback.sql', '2026-12-27_esg_value_chain.sql', '2026-12-27_esg_score_basis.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -184671,6 +184671,7 @@ class EsgMaterialTopic(db.Model):
     risks = db.Column(db.Text)
     opportunities = db.Column(db.Text)
     rationale = db.Column(db.Text)
+    score_basis = db.Column(db.String(12))       # management | stakeholders | both (2026-12-27)
     updated_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
     updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
 
@@ -185759,7 +185760,7 @@ def _esgx_topic_dict(m, thr):
     return {'topic': m.topic, 'name': ESGX_TOPIC.get(m.topic), 'impact_type': m.impact_type, 'impact_sign': m.impact_sign, 'scale': m.scale,
             'scope': m.scope, 'irremediable': m.irremediable, 'likelihood': m.likelihood, 'fin_magnitude': m.fin_magnitude,
             'fin_likelihood': m.fin_likelihood, 'impacts': m.impacts, 'risks': m.risks, 'opportunities': m.opportunities,
-            'rationale': m.rationale, 'updated_by': _esgx_name(m.updated_by), 'updated_at': _in_iso(m.updated_at), **_esgx_scores(m, thr)}
+            'rationale': m.rationale, 'score_basis': getattr(m, 'score_basis', None), 'updated_by': _esgx_name(m.updated_by), 'updated_at': _in_iso(m.updated_at), **_esgx_scores(m, thr)}
 
 
 def _esgx_evidence(cid, year):
@@ -185955,6 +185956,8 @@ def esgx_materiality_route():
             raise ValueError('A potential impact needs a likelihood.')
         for f in ('impacts', 'risks', 'opportunities', 'rationale'):
             setattr(m, f, _rc_text(d.get(f), 3000) or None)
+        if 'score_basis' in d:
+            m.score_basis = d.get('score_basis') if d.get('score_basis') in ('management', 'stakeholders', 'both') else None
     except (ValueError, TypeError) as ex:
         db.session.rollback()
         return jsonify({'success': False, 'error': str(ex)}), 400
@@ -218905,6 +218908,15 @@ def get_user_sessions_v2():
             g_ = groups[k] = {'id': s.id, 'ids': [], 'device_info': label, 'ip_address': s.ip_address, 'location': s.location if s.location and s.location != 'Unknown' else None,
                              'created_at': _in_iso(s.login_time), 'last_activity': _in_iso(s.last_activity), 'is_current': False,
                              'methods': [], 'mfa_used': False, 'count': 0}
+            try:
+                gi = _ipi_info(s.ip_address) if s.ip_address else {}
+            except Exception:
+                gi = {}
+            g_['network'] = (gi.get('org') or None)
+            g_['country'] = gi.get('country')
+            g_['vpn'] = gi.get('kind') in ('hosting', 'vpn', 'proxy', 'tor')
+            if gi.get('country'):
+                g_['location'] = gi.get('country')        # the stored text also holds the network; show it once, as Network
         g_['ids'].append(s.id)
         g_['count'] += 1
         g_['is_current'] = g_['is_current'] or is_cur
@@ -219776,8 +219788,8 @@ def _esg_build(cid, year):   # noqa: F811
                 sc = _esgx_scores(rows[k], thr)
                 if sc['impact_score'] is not None or sc['financial_score'] is not None:
                     mat.append({'topic': k, 'name': name, 'impact': sc['impact_score'], 'financial': sc['financial_score'],
-                                'material': bool(sc['impact_material'] or sc['financial_material'])})
-        d['materiality_matrix'] = {'threshold': thr, 'topics': mat}
+                                'material': bool(sc['impact_material'] or sc['financial_material']), 'basis': rows[k].score_basis})
+        d['materiality_matrix'] = {'threshold': thr, 'topics': mat, 'not_scored': [f'{k} {n}' for k, n in ESGX_TOPICS if k not in {t['topic'] for t in mat}]}
         s3 = {}
         for e in GhgEntry.query.filter(GhgEntry.company_id == cid, GhgEntry.scope == 3, GhgEntry.period >= date(year, 1, 1), GhgEntry.period <= date(year, 12, 31)).all():
             s3[e.s3_category or 0] = s3.get(e.s3_category or 0, 0) + (e.co2e_kg or 0) / 1000
@@ -219819,7 +219831,13 @@ def _esg_html(d, company):   # noqa: F811
             trs.append('<tr>' + ''.join(tds) + '</tr>')
         pad = '&nbsp;' * 9
         trs.append("<tr><td></td>" + ''.join(f"<td style='font-size:10px;color:#55697f;text-align:center'>{pad}{f}{pad}</td>" for f in range(1, 6)) + "</tr>")
-        legend = ''.join(f"<div style='font-size:10px'><b>{esc(t['topic'])}</b> {esc(t['name'])}: impact {t['impact'] if t['impact'] is not None else '-'}, financial {t['financial'] if t['financial'] is not None else '-'}{' (material)' if t['material'] else ''}</div>" for t in mm['topics'])
+        basis = {'management': 'management assessment', 'stakeholders': 'stakeholder input', 'both': 'management assessment and stakeholder input', None: 'basis not recorded'}
+        legend = ''.join(f"<div style='font-size:10px'><b>{esc(t['topic'])}</b> {esc(t['name'])}: impact {t['impact'] if t['impact'] is not None else '-'}, financial {t['financial'] if t['financial'] is not None else '-'}"
+                         f"{' - MATERIAL' if t['material'] else ''} <span style='color:#55697f'>(scored from {basis.get(t.get('basis'), 'basis not recorded')})</span></div>" for t in mm['topics'])
+        if mm.get('not_scored'):
+            legend += f"<div style='font-size:10px;color:#55697f;margin-top:3px'>Not scored yet: {esc(', '.join(mm['not_scored']))}.</div>"
+        legend += ("<div style='font-size:10px;margin-top:5px'><b>Why this matters:</b> topics in cells at or above the threshold (orange border) are material: "
+                   "they are the topics included in this report under double materiality (ESRS 1).</div>")
         extra.append(f"""<div style="font-family:Segoe UI,Arial,sans-serif;color:#17324d;margin-top:18px;page-break-inside:avoid">
           <h3 style="margin:0 0 4px">Double materiality heatmap</h3>
           <div style="font-size:11px;color:#55697f;margin-bottom:6px">Rows: impact score (1-5). Columns: financial score (1-5). Cells with an orange border are at or above the materiality threshold ({thr:g}). Darker = higher score. Scores come from your own assessment on the ESG page.</div>
@@ -219835,6 +219853,104 @@ def _esg_html(d, company):   # noqa: F811
           <h3 style="margin:0 0 4px">Scope 3 by category (GHG Protocol)</h3>
           <table style="border-collapse:collapse;width:100%"><tr><th style="text-align:left;font-size:11px">#</th><th style="text-align:left;font-size:11px">Category</th><th style="text-align:left;font-size:11px">Screening</th><th style="text-align:right;font-size:11px">t CO2e</th></tr>{rows}</table></div>""")
     return html + ''.join(extra)
+
+
+
+# =====================================================================================================
+# TODAY BOARD: DOCUMENT CONTROL (2026-12-27): overdue RFIs, answered RFIs to close, unconfirmed transmittals,
+# people still holding an old drawing revision.
+_td_build_before_dc = _td_build
+DC_TODAY_URL = '/hse-management/industry/construction?tab='
+
+
+def _td_build(user, tz_min=0):   # noqa: F811
+    d = _td_build_before_dc(user, tz_min)
+    cid = getattr(user, 'company_id', None)
+    if not cid:
+        return d
+    try:
+        today = datetime.utcnow().date()
+        late = CnDcRfi.query.filter(CnDcRfi.company_id == cid, CnDcRfi.status == 'open', CnDcRfi.required_by.isnot(None), CnDcRfi.required_by < today).order_by(CnDcRfi.required_by).limit(50).all()
+        if late:
+            d['act_now' if any((today - r.required_by).days >= 3 or r.priority == 'urgent' for r in late) else 'work'].append({
+                'level': 'red' if any((today - r.required_by).days >= 3 or r.priority == 'urgent' for r in late) else 'amber',
+                'title': f'{len(late)} RFI(s) past the date the answer was needed'[:200], 'kind': 'rfi', 'url': DC_TODAY_URL + 'dcrfi', 'at': None,
+                'sub': '; '.join(f'{r.number} {r.subject} (needed {r.required_by:%d %b}, to {r.to_name or r.to_firm or "designer"})' for r in late[:3])[:300]})
+        ans = CnDcRfi.query.filter(CnDcRfi.company_id == cid, CnDcRfi.status == 'answered').count()
+        if ans:
+            d['work'].append({'level': 'amber', 'title': f'{ans} answered RFI(s) to review and close'[:200], 'kind': 'rfi', 'url': DC_TODAY_URL + 'dcrfi', 'at': None,
+                              'sub': 'Check the answer, issue a revised drawing if needed, then close the RFI.'})
+        cutoff = datetime.utcnow() - timedelta(days=DC_ACK_DAYS)
+        unack = db.session.query(func.count(CnDcTrRecipient.id)).join(CnDcTransmittal, CnDcTransmittal.id == CnDcTrRecipient.transmittal_id).filter(
+            CnDcTransmittal.company_id == cid, CnDcTrRecipient.ack_at.is_(None), CnDcTransmittal.sent_at < cutoff).scalar() or 0
+        if unack:
+            d['work'].append({'level': 'amber', 'title': f'{unack} transmittal recipient(s) have not confirmed receipt after {DC_ACK_DAYS} days'[:200], 'kind': 'transmittal',
+                              'url': DC_TODAY_URL + 'dctr', 'at': None, 'sub': 'Open the transmittal and press Remind, or call them.'})
+        holders = _dc_holders(cid)
+        n_people = len({(h.get('email') or h.get('name') or '').lower() for hs in holders.values() for h in hs})
+        if n_people:
+            docs = CnDcDoc.query.filter(CnDcDoc.company_id == cid, CnDcDoc.id.in_(list(holders))).limit(3).all()
+            d['act_now'].append({'level': 'red', 'title': f'{n_people} person(s) may be working from an old drawing revision'[:200], 'kind': 'old_revision',
+                                 'url': DC_TODAY_URL + 'dcreg', 'at': None,
+                                 'sub': ('Send them the current revision: ' + ', '.join(x.number for x in docs))[:300]})
+        lists = (d['act_now'], d['work'], d['people'], d['site'])
+        order = {'red': 0, 'amber': 1, 'green': 2, 'info': 3}
+        for lst in lists:
+            lst.sort(key=lambda x: (order.get(x['level'], 9), x['at'] or ''))
+        d['headline'] = {'red': sum(1 for lst in lists for x in lst if x['level'] == 'red'), 'amber': sum(1 for lst in lists for x in lst if x['level'] == 'amber')}
+    except Exception as e:  # noqa
+        db.session.rollback()
+        logger.warning(f'today document control: {e}')
+    return d
+
+
+
+# =====================================================================================================
+# DEMO FIXES (2026-12-27): ground movement card -> action + who is told.
+# - GET  /api/satellite/alert-recipients   who receives satellite alerts (in-app + e-mail): the company's supervisors,
+#        managers and admins, with their role, so the card can say who is told when the alert rate is reached.
+# - POST /api/satellite/sites/<sid>/ground-action {owner_id, due_date, title?}  raises a CAPA for ground movement at the
+#        site. When an open ground-movement alert exists it is linked to the alert (alert marked reviewed).
+@app.route('/api/satellite/alert-recipients', methods=['GET'])
+@jwt_required
+def sat_alert_recipients_route():
+    user, err = _esgx_user()
+    if err:
+        return err
+    people = [{'id': u.id, 'name': getattr(u, 'name', None) or u.email, 'role': (getattr(u, 'role', None) or getattr(u, 'user_type', None) or '').replace('_', ' ')}
+              for u in _rc_staff_users(user.company_id)]
+    return jsonify({'success': True, 'data': people[:50], 'total': len(people),
+                    'how': 'In-app notification and e-mail to every supervisor, manager and admin of your company. Give a person one of those roles to add them.'}), 200
+
+
+@app.route('/api/satellite/sites/<int:sid>/ground-action', methods=['POST'])
+@jwt_required
+@limiter.limit('30 per minute')
+def sat_ground_action_route(sid):
+    user, err = _esgx_user()
+    if err:
+        return err
+    s = _sat_get_site(user, sid)
+    if not s:
+        return jsonify({'success': False, 'error': 'Site not found.'}), 404
+    d = _in_body()
+    a = SatAlert.query.filter(SatAlert.company_id == user.company_id, SatAlert.site_id == s.id, SatAlert.kind.in_(('ground_movement', 'insar', 'insar_rate')),
+                              SatAlert.status == 'open').order_by(SatAlert.detected_at.desc()).first()
+    if a is not None and a.capa_id and db.session.get(_TdCAPA, a.capa_id):
+        return jsonify({'success': False, 'error': 'An action is already raised for this alert.', 'capa_id': a.capa_id}), 409
+    rate = d.get('rate_text') and _rc_text(d.get('rate_text'), 200)
+    det = _tbt_json(a.detail, {}) if a is not None else {}
+    problem = (f'{a.title}. {det.get("check") or ""}' if a is not None else
+               f'Ground movement from satellite radar at {s.name}{": " + rate if rate else ""}. Check with survey prisms, piezometers or slope radar and apply the TARP.')
+    try:
+        ca = _gx_capa(user, d, _rc_text(d.get('title'), 255) or f'Ground movement at {s.name}: check and act', 'environmental', a.id if a is not None else s.id,
+                      problem.strip(), priority='high')
+    except ValueError as ex:
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    if a is not None:
+        a.capa_id, a.status, a.reviewed_by, a.reviewed_at = ca.id, 'reviewed', user.id, datetime.utcnow()
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'capa_id': ca.id, 'number': ca.action_number, 'linked_alert': a.id if a is not None else None}}), 201
 
 
 if __name__ == '__main__':
