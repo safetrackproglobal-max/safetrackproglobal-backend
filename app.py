@@ -180203,7 +180203,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql', '2026-12-27_construction_doc_control.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -213093,6 +213093,9 @@ HOSP_SESSION_HOURS = 8
 HOSP_TRIAL_DAYS = int(os.environ.get('HOSPITAL_TRIAL_DAYS', '30') or 30)
 HOSP_LOCK_MIN = 15
 HOSP_MAX_FAILS_ACCOUNT = 5
+# Demo / test accounts that may sign in without the two-step code. Set only in Railway (HOSPITAL_MFA_EXEMPT_EMAILS,
+# comma-separated); never for an account that holds real patient data. Empty = two-step for everyone.
+HOSP_MFA_EXEMPT = {e.strip().lower() for e in (os.environ.get('HOSPITAL_MFA_EXEMPT_EMAILS') or '').split(',') if e.strip()}
 HOSP_MAX_FAILS_IP = 20
 HOSP_ROLES = {
     'hospital_admin': 'Hospital administrator', 'medical_director': 'Medical director', 'doctor': 'Doctor', 'nurse': 'Nurse',
@@ -213400,6 +213403,7 @@ def _hosp_me(user, s=None):
     mfa = db.session.get(HospMfa, user.id)
     return {'id': user.id, 'name': user.name, 'email': user.email, 'role': user.hosp_role, 'role_name': HOSP_ROLES.get(user.hosp_role or '', 'Staff'),
             'is_admin': user.hosp_role in HOSP_ADMIN_ROLES, 'mfa': bool(mfa and mfa.enabled_at),
+            'mfa_exempt': (user.email or '').lower() in HOSP_MFA_EXEMPT,
             'hospital': {'id': h.id, 'name': h.name, 'country': h.country} if h else None,
             'trial_ends_at': org.trial_ends_at.isoformat() if org and org.trial_ends_at else None,
             'session': {'expires_at': s.expires_at.isoformat(), 'idle_minutes': HOSP_IDLE_MIN} if s else None}
@@ -213686,6 +213690,10 @@ def hosp_login():
         return jsonify({'success': False, 'code': 'HOSPITAL_SUSPENDED', 'error': 'This hospital account is suspended. Contact support.'}), 403
     _hosp_guard_clear(akey)
     db.session.commit()
+    if (u.email or '').lower() in HOSP_MFA_EXEMPT:
+        tok, s = _hosp_start_session(u)
+        _hosp_audit(u.hospital_id, 'login_without_mfa', u.id, s.id, detail='demo/test account listed in HOSPITAL_MFA_EXEMPT_EMAILS')
+        return jsonify({'success': True, 'stage': 'done', 'token': tok, 'me': _hosp_me(u, s)}), 200
     mfa = db.session.get(HospMfa, u.id)
     if mfa and mfa.enabled_at:
         return jsonify({'success': True, 'stage': 'mfa', 'ticket': _hosp_ticket(u, 'hosp_mfa', 5),
@@ -217509,6 +217517,1050 @@ def hx_analysis(hospital_id):
                   'low_stock': len(low)},
         'speak_up': {'by_month': [vo_month[m] for m in months], 'not_acknowledged': ack_late},
         'quality_indicators': qis}}), 200
+
+
+# =====================================================================================================
+# CONSTRUCTION DOCUMENT CONTROL (2026-12-27): drawing and document register with revisions (one current revision,
+# older ones superseded, review codes), "is this the current revision?" check for the site, transmittals with a
+# receipt link per recipient (sees what was sent, downloads it, confirms receipt; told when a sent revision was
+# superseded), RFIs with a reply link for the designer, due dates and cost / time impact.
+# Who still holds an old revision = recipients of transmittals that sent an older revision and not the current one.
+# Public pages: /transmittal/<token>, /rfi/<token> (no login, rate limited). DB: sql/2026-12-27_construction_doc_control.sql
+# =====================================================================================================
+from datetime import date
+DC_DISCIPLINES = {'architectural': 'Architectural', 'structural': 'Structural', 'civil': 'Civil', 'mechanical': 'Mechanical (HVAC)',
+                  'electrical': 'Electrical', 'plumbing': 'Plumbing / drainage', 'fire': 'Fire protection', 'geotechnical': 'Geotechnical',
+                  'landscape': 'Landscape', 'temporary_works': 'Temporary works', 'hse': 'Health, safety and environment', 'general': 'General / other'}
+DC_TYPES = {'drawing': 'Drawing', 'specification': 'Specification', 'model': '3D model', 'calculation': 'Calculation', 'report': 'Report',
+            'schedule': 'Schedule', 'method_statement': 'Method statement', 'certificate': 'Certificate', 'other': 'Other'}
+DC_STATUS = {'wip': 'Work in progress', 'review': 'For review / approval', 'info': 'For information', 'tender': 'For tender',
+             'construction': 'For construction', 'as_built': 'As built', 'void': 'Void / withdrawn'}
+DC_REVIEW = {'A': 'Approved', 'B': 'Approved with comments: go ahead, include the comments', 'C': 'Not approved: revise and resubmit',
+             'D': 'Received for information: not reviewed'}
+DC_PURPOSE = {'construction': 'For construction', 'review': 'For review / approval', 'info': 'For information', 'tender': 'For tender',
+              'requested': 'As requested', 'record': 'For record'}
+DC_IMPACT = {'none': 'No', 'possible': 'Possibly', 'yes': 'Yes'}
+DC_EXT = {'pdf', 'dwg', 'dxf', 'dwf', 'ifc', 'rvt', 'nwd', 'nwc', 'skp', 'png', 'jpg', 'jpeg', 'webp', 'doc', 'docx', 'xls', 'xlsx', 'csv', 'txt', 'zip'}
+DC_MAX_FILE = 45 * 1024 * 1024
+DC_LINK_DAYS = 120          # transmittal and RFI links work this long after sending
+DC_ACK_DAYS = 3             # a recipient who has not confirmed after this many days is chased in the summary
+
+
+class CnDcDoc(db.Model):
+    __tablename__ = 'cn_dc_docs'
+    __table_args__ = (db.UniqueConstraint('company_id', 'number', name='uq_cn_dc_doc_number'), {'extend_existing': True})
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    project_id = db.Column(db.Integer, db.ForeignKey('projects.id', ondelete='SET NULL'), nullable=True, index=True)
+    number = db.Column(db.String(80), nullable=False)
+    title = db.Column(db.String(240), nullable=False)
+    discipline = db.Column(db.String(24), nullable=False, default='general')
+    doc_type = db.Column(db.String(24), nullable=False, default='drawing')
+    originator = db.Column(db.String(160))       # firm that produced it
+    area = db.Column(db.String(160))             # zone / level / building
+    current_rev_id = db.Column(db.Integer, nullable=True)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class CnDcRev(db.Model):
+    __tablename__ = 'cn_dc_revs'
+    __table_args__ = (db.UniqueConstraint('doc_id', 'rev', name='uq_cn_dc_rev'), {'extend_existing': True})
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    doc_id = db.Column(db.Integer, db.ForeignKey('cn_dc_docs.id', ondelete='CASCADE'), nullable=False, index=True)
+    rev = db.Column(db.String(12), nullable=False)
+    status = db.Column(db.String(16), nullable=False, default='wip')
+    suitability = db.Column(db.String(8))        # optional ISO 19650 code (S2, A1...)
+    description = db.Column(db.String(500))
+    path = db.Column(db.String(300))
+    filename = db.Column(db.String(200))
+    size = db.Column(db.Integer)
+    sha256 = db.Column(db.String(64))
+    uploaded_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    uploaded_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    superseded_at = db.Column(db.DateTime)
+    superseded_by = db.Column(db.Integer, nullable=True)
+    review_code = db.Column(db.String(2))
+    review_comment = db.Column(db.Text)
+    reviewed_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    reviewed_at = db.Column(db.DateTime)
+
+
+class CnDcTransmittal(db.Model):
+    __tablename__ = 'cn_dc_transmittals'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    project_id = db.Column(db.Integer, db.ForeignKey('projects.id', ondelete='SET NULL'), nullable=True, index=True)
+    number = db.Column(db.String(24), nullable=False)
+    subject = db.Column(db.String(240), nullable=False)
+    purpose = db.Column(db.String(16), nullable=False, default='info')
+    message = db.Column(db.Text)
+    respond_by = db.Column(db.Date)
+    sent_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    sent_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    expires_at = db.Column(db.DateTime, nullable=False)
+
+
+class CnDcTrItem(db.Model):
+    __tablename__ = 'cn_dc_tr_items'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    transmittal_id = db.Column(db.Integer, db.ForeignKey('cn_dc_transmittals.id', ondelete='CASCADE'), nullable=False, index=True)
+    doc_id = db.Column(db.Integer, db.ForeignKey('cn_dc_docs.id', ondelete='CASCADE'), nullable=False, index=True)
+    rev_id = db.Column(db.Integer, db.ForeignKey('cn_dc_revs.id', ondelete='CASCADE'), nullable=False, index=True)
+
+
+class CnDcTrRecipient(db.Model):
+    __tablename__ = 'cn_dc_tr_recipients'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    transmittal_id = db.Column(db.Integer, db.ForeignKey('cn_dc_transmittals.id', ondelete='CASCADE'), nullable=False, index=True)
+    name = db.Column(db.String(160), nullable=False)
+    email = db.Column(db.String(200))
+    firm = db.Column(db.String(160))
+    token = db.Column(db.String(40), nullable=False, unique=True, index=True)
+    opened_at = db.Column(db.DateTime)
+    ack_at = db.Column(db.DateTime)
+    ack_name = db.Column(db.String(160))
+    ack_note = db.Column(db.String(500))
+    emailed = db.Column(db.Boolean, nullable=False, default=False)
+
+
+class CnDcRfi(db.Model):
+    __tablename__ = 'cn_dc_rfis'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    project_id = db.Column(db.Integer, db.ForeignKey('projects.id', ondelete='SET NULL'), nullable=True, index=True)
+    number = db.Column(db.String(24), nullable=False)
+    subject = db.Column(db.String(240), nullable=False)
+    question = db.Column(db.Text, nullable=False)
+    proposal = db.Column(db.Text)                # the contractor's suggested answer
+    discipline = db.Column(db.String(24), nullable=False, default='general')
+    location = db.Column(db.String(160))
+    doc_ids = db.Column(db.Text)                 # JSON [doc id]
+    priority = db.Column(db.String(8), nullable=False, default='normal')
+    required_by = db.Column(db.Date)
+    to_name = db.Column(db.String(160))
+    to_email = db.Column(db.String(200))
+    to_firm = db.Column(db.String(160))
+    token = db.Column(db.String(40), nullable=False, unique=True, index=True)
+    status = db.Column(db.String(10), nullable=False, default='open', index=True)   # open | answered | closed | void
+    answer = db.Column(db.Text)
+    answered_by_name = db.Column(db.String(160))
+    answered_at = db.Column(db.DateTime)
+    answered_via = db.Column(db.String(8))       # app | link
+    cost_impact = db.Column(db.String(10))
+    time_impact = db.Column(db.String(10))
+    needs_revision = db.Column(db.Boolean, nullable=False, default=False)
+    close_note = db.Column(db.String(500))
+    closed_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    closed_at = db.Column(db.DateTime)
+    raised_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    emailed = db.Column(db.Boolean, nullable=False, default=False)
+
+
+class CnDcFile(db.Model):
+    """Files attached to an RFI (marked-up drawings, site photos), from the site team or the designer's reply."""
+    __tablename__ = 'cn_dc_files'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    rfi_id = db.Column(db.Integer, db.ForeignKey('cn_dc_rfis.id', ondelete='CASCADE'), nullable=False, index=True)
+    side = db.Column(db.String(8), nullable=False, default='question')   # question | answer
+    path = db.Column(db.String(300), nullable=False)
+    filename = db.Column(db.String(200), nullable=False)
+    size = db.Column(db.Integer)
+    sha256 = db.Column(db.String(64))
+    at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _dc_base():
+    return (app.config.get('FRONTEND_URL') or 'https://www.safetrackproglobal.com').rstrip('/')
+
+
+def _dc_store(cid, f):
+    """Saves an uploaded file in the volume. Returns (path, safe name, size, sha256) or raises ValueError."""
+    if not f or not getattr(f, 'filename', None):
+        raise ValueError('Choose a file.')
+    name = re.sub(r'[^A-Za-z0-9._ \-()]+', '_', os.path.basename(f.filename))[:180] or 'file'
+    ext = name.rsplit('.', 1)[-1].lower() if '.' in name else ''
+    if ext not in DC_EXT:
+        raise ValueError('That file type is not accepted. Use PDF, DWG, DXF, IFC, an image, Office file or ZIP.')
+    raw = f.read(DC_MAX_FILE + 1)
+    if len(raw) > DC_MAX_FILE:
+        raise ValueError(f'Files up to {DC_MAX_FILE // (1024 * 1024)} MB.')
+    if not raw:
+        raise ValueError('The file is empty.')
+    if ext == 'pdf' and not raw[:5] == b'%PDF-':
+        raise ValueError('That file is not a PDF.')
+    folder = os.path.join(os.environ.get('RAILWAY_VOLUME_MOUNT_PATH', '/app/data'), 'cn_docs', f'c{int(cid)}')
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, f'{secrets.token_hex(12)}.{ext}')
+    with open(path, 'wb') as fh:
+        fh.write(raw)
+    return path, name, len(raw), hashlib.sha256(raw).hexdigest()
+
+
+def _dc_send_file(path, name):
+    if not path or not os.path.exists(path):
+        return jsonify({'success': False, 'error': 'File not found.'}), 404
+    r = send_file(path, as_attachment=True, download_name=name or os.path.basename(path), max_age=0)
+    r.headers['X-Content-Type-Options'] = 'nosniff'
+    r.headers['Cache-Control'] = 'private, no-store'
+    return r
+
+
+def _dc_next(model, cid, prefix):
+    n = model.query.filter_by(company_id=cid).count() + 1
+    while model.query.filter_by(company_id=cid, number=f'{prefix}-{n:04d}').first():
+        n += 1
+    return f'{prefix}-{n:04d}'
+
+
+def _dc_rev_dict(r, names=None, full=False):
+    d = {'id': r.id, 'doc_id': r.doc_id, 'rev': r.rev, 'status': r.status, 'status_label': DC_STATUS.get(r.status, r.status), 'suitability': r.suitability,
+         'description': r.description, 'filename': r.filename, 'size': r.size, 'has_file': bool(r.path), 'uploaded_at': _rc_iso(r.uploaded_at),
+         'uploaded_by': (names or {}).get(r.uploaded_by), 'current': r.superseded_at is None, 'superseded_at': _rc_iso(r.superseded_at),
+         'review_code': r.review_code, 'review_label': DC_REVIEW.get(r.review_code or ''), 'review_comment': r.review_comment,
+         'reviewed_by': (names or {}).get(r.reviewed_by), 'reviewed_at': _rc_iso(r.reviewed_at)}
+    if full:
+        d['sha256'] = r.sha256
+    return d
+
+
+def _rc_iso(v):
+    return v.isoformat() if v else None
+
+
+def _dc_holders(cid, doc_ids=None):
+    """{doc_id: [recipient who got an older revision and not the current one]} for the given documents (all when None)."""
+    q = db.session.query(CnDcTrItem, CnDcTransmittal).join(CnDcTransmittal, CnDcTransmittal.id == CnDcTrItem.transmittal_id).filter(CnDcTransmittal.company_id == cid)
+    if doc_ids is not None:
+        if not doc_ids:
+            return {}
+        q = q.filter(CnDcTrItem.doc_id.in_(list(doc_ids)))
+    rows = q.limit(20000).all()
+    if not rows:
+        return {}
+    docs = {d.id: d for d in CnDcDoc.query.filter(CnDcDoc.id.in_({i.doc_id for i, _t in rows})).all()}
+    revs = {r.id: r for r in CnDcRev.query.filter(CnDcRev.id.in_({i.rev_id for i, _t in rows})).all()}
+    recips = {}
+    for x in CnDcTrRecipient.query.filter(CnDcTrRecipient.transmittal_id.in_({t.id for _i, t in rows})).all():
+        recips.setdefault(x.transmittal_id, []).append(x)
+    got = {}      # (doc, person key) -> {'current': bool, 'old': [(rev, transmittal number)], 'who': ...}
+    for it, t in rows:
+        d = docs.get(it.doc_id)
+        r = revs.get(it.rev_id)
+        if not d or not r:
+            continue
+        for p in recips.get(t.id, []):
+            key = (it.doc_id, (p.email or '').lower() or (p.name or '').lower() + '|' + (p.firm or '').lower())
+            g = got.setdefault(key, {'current': False, 'old': [], 'who': {'name': p.name, 'firm': p.firm, 'email': p.email}})
+            if r.id == d.current_rev_id:
+                g['current'] = True
+            else:
+                g['old'].append({'rev': r.rev, 'transmittal': t.number, 'transmittal_id': t.id})
+    out = {}
+    for (doc_id, _k), g in got.items():
+        if g['old'] and not g['current']:
+            out.setdefault(doc_id, []).append(dict(g['who'], had=g['old'][-1]))
+    return out
+
+
+def _dc_doc_dict(d, revs, names, holders=None, full=False):
+    cur = next((r for r in revs if r.id == d.current_rev_id), None)
+    x = {'id': d.id, 'number': d.number, 'title': d.title, 'discipline': d.discipline, 'discipline_label': DC_DISCIPLINES.get(d.discipline, d.discipline),
+         'doc_type': d.doc_type, 'type_label': DC_TYPES.get(d.doc_type, d.doc_type), 'originator': d.originator, 'area': d.area, 'project_id': d.project_id,
+         'current': _dc_rev_dict(cur, names) if cur else None, 'revisions': len(revs), 'updated_at': _rc_iso(d.updated_at),
+         'old_holders': holders or [], 'awaiting_review': bool(cur and cur.status == 'review' and not cur.review_code)}
+    if full:
+        x['history'] = [_dc_rev_dict(r, names, True) for r in sorted(revs, key=lambda r: r.uploaded_at, reverse=True)]
+    return x
+
+
+def _dc_doc_or_404(cid, did):
+    d = db.session.get(CnDcDoc, did)
+    return d if d and d.company_id == cid else None
+
+
+@app.route('/api/cn/dc/meta', methods=['GET'])
+@jwt_required
+def cn_dc_meta_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    projects = [{'id': p.id, 'name': p.name} for p in _WvProject.query.filter_by(company_id=user.company_id).order_by(_WvProject.id.desc()).limit(300).all()]
+    return jsonify({'success': True, 'data': {'disciplines': DC_DISCIPLINES, 'types': DC_TYPES, 'statuses': DC_STATUS, 'review_codes': DC_REVIEW,
+                                              'purposes': DC_PURPOSE, 'impacts': DC_IMPACT, 'extensions': sorted(DC_EXT), 'max_mb': DC_MAX_FILE // (1024 * 1024),
+                                              'projects': projects, 'can_manage': bool(_rc_staff(user)), 'link_days': DC_LINK_DAYS}}), 200
+
+
+@app.route('/api/cn/dc/docs', methods=['GET', 'POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_dc_docs_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    cid = user.company_id
+    if request.method == 'GET':
+        q = CnDcDoc.query.filter(CnDcDoc.company_id == cid)
+        a = request.args
+        if a.get('project_id'):
+            q = q.filter(CnDcDoc.project_id == (int(a['project_id']) if str(a['project_id']).isdigit() else -1))
+        if a.get('discipline') in DC_DISCIPLINES:
+            q = q.filter(CnDcDoc.discipline == a['discipline'])
+        docs = q.order_by(CnDcDoc.number).limit(3000).all()
+        s = _rc_text(a.get('q'), 80).lower()
+        if s:
+            docs = [d for d in docs if s in d.number.lower() or s in d.title.lower() or s in (d.area or '').lower() or s in (d.originator or '').lower()]
+        ids = [d.id for d in docs]
+        revs = {}
+        for r in (CnDcRev.query.filter(CnDcRev.doc_id.in_(ids)).all() if ids else []):
+            revs.setdefault(r.doc_id, []).append(r)
+        names = _in_names([r.uploaded_by for rs in revs.values() for r in rs] + [r.reviewed_by for rs in revs.values() for r in rs])
+        holders = _dc_holders(cid, ids)
+        items = [_dc_doc_dict(d, revs.get(d.id, []), names, holders.get(d.id)) for d in docs]
+        st = a.get('status')
+        if st in DC_STATUS:
+            items = [x for x in items if x['current'] and x['current']['status'] == st]
+        return jsonify({'success': True, 'data': {'items': items, 'can_manage': bool(_rc_staff(user))}}), 200
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    b = _in_body()
+    try:
+        number = _rc_text(b.get('number'), 80).upper()
+        if not re.fullmatch(r'[A-Z0-9][A-Z0-9 ._/\-]{1,79}', number or ''):
+            raise ValueError('Give the document number (letters, numbers, - _ . /), e.g. "PRJ-ARC-DR-0101".')
+        title = _rc_text(b.get('title'), 240)
+        if len(title) < 3:
+            raise ValueError('Give the title.')
+        if CnDcDoc.query.filter_by(company_id=cid, number=number).first():
+            raise ValueError(f'{number} is already in the register. Add a revision to it instead.')
+        if CnDcDoc.query.filter_by(company_id=cid).count() >= 20000:
+            raise ValueError('The register is full.')
+        d = CnDcDoc(company_id=cid, number=number, title=title, discipline=b.get('discipline') if b.get('discipline') in DC_DISCIPLINES else 'general',
+                    doc_type=b.get('doc_type') if b.get('doc_type') in DC_TYPES else 'drawing', originator=_rc_text(b.get('originator'), 160) or None,
+                    area=_rc_text(b.get('area'), 160) or None, project_id=_cn_project(cid, b.get('project_id')), created_by=user.id)
+    except (ValueError, TypeError) as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 400
+    db.session.add(d)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _dc_doc_dict(d, [], {}, None, True)}), 201
+
+
+@app.route('/api/cn/dc/docs/<int:did>', methods=['GET', 'PUT'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_dc_doc_route(did):
+    user, err = _cn_user()
+    if err:
+        return err
+    d = _dc_doc_or_404(user.company_id, did)
+    if not d:
+        return jsonify({'success': False, 'error': 'Document not found.'}), 404
+    if request.method == 'PUT':
+        deny = _cn_staff_or_403(user)
+        if deny:
+            return deny
+        b = _in_body()
+        try:
+            if 'title' in b:
+                t = _rc_text(b.get('title'), 240)
+                if len(t) < 3:
+                    raise ValueError('Give the title.')
+                d.title = t
+            if b.get('discipline') in DC_DISCIPLINES:
+                d.discipline = b['discipline']
+            if b.get('doc_type') in DC_TYPES:
+                d.doc_type = b['doc_type']
+            for k in ('originator', 'area'):
+                if k in b:
+                    setattr(d, k, _rc_text(b.get(k), 160) or None)
+            if 'project_id' in b:
+                d.project_id = _cn_project(user.company_id, b.get('project_id'))
+        except (ValueError, TypeError) as e:
+            db.session.rollback()
+            return jsonify({'success': False, 'error': str(e)}), 400
+        d.updated_at = datetime.utcnow()
+        db.session.commit()
+    revs = CnDcRev.query.filter_by(doc_id=d.id).all()
+    names = _in_names([r.uploaded_by for r in revs] + [r.reviewed_by for r in revs])
+    x = _dc_doc_dict(d, revs, names, _dc_holders(user.company_id, [d.id]).get(d.id), True)
+    sent = (db.session.query(CnDcTrItem, CnDcTransmittal).join(CnDcTransmittal, CnDcTransmittal.id == CnDcTrItem.transmittal_id)
+            .filter(CnDcTrItem.doc_id == d.id).order_by(CnDcTransmittal.sent_at.desc()).limit(200).all())
+    rv = {r.id: r.rev for r in revs}
+    x['transmittals'] = [{'id': t.id, 'number': t.number, 'rev': rv.get(i.rev_id), 'purpose': DC_PURPOSE.get(t.purpose, t.purpose), 'sent_at': _rc_iso(t.sent_at)} for i, t in sent]
+    rfis = [r for r in CnDcRfi.query.filter_by(company_id=user.company_id).order_by(CnDcRfi.id.desc()).limit(3000).all() if d.id in (_tbt_json(r.doc_ids, []) or [])]
+    x['rfis'] = [{'id': r.id, 'number': r.number, 'subject': r.subject, 'status': r.status} for r in rfis[:100]]
+    x['can_manage'] = bool(_rc_staff(user))
+    return jsonify({'success': True, 'data': x}), 200
+
+
+@app.route('/api/cn/dc/docs/<int:did>/revisions', methods=['POST'])
+@jwt_required
+@limiter.limit('30 per minute')
+def cn_dc_rev_add_route(did):
+    """multipart: rev, status, suitability, description, file (optional for a revision with no file yet)."""
+    user, err = _cn_user()
+    if err:
+        return err
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    d = _dc_doc_or_404(user.company_id, did)
+    if not d:
+        return jsonify({'success': False, 'error': 'Document not found.'}), 404
+    f = request.form
+    rev = _rc_text(f.get('rev'), 12).upper()
+    if not re.fullmatch(r'[A-Z0-9][A-Z0-9.\-]{0,11}', rev or ''):
+        return jsonify({'success': False, 'error': 'Give the revision, e.g. P01, C02, A or 3.'}), 400
+    if CnDcRev.query.filter_by(doc_id=d.id, rev=rev).first():
+        return jsonify({'success': False, 'error': f'Revision {rev} already exists for {d.number}. Give the next revision.'}), 400
+    status = f.get('status') if f.get('status') in DC_STATUS else None
+    if not status:
+        return jsonify({'success': False, 'error': 'Choose what the revision is for (status).'}), 400
+    try:
+        path = name = size = sha = None
+        if request.files.get('file'):
+            path, name, size, sha = _dc_store(user.company_id, request.files['file'])
+    except ValueError as e:
+        return jsonify({'success': False, 'error': str(e)}), 400
+    if status in ('construction', 'as_built') and not path:
+        return jsonify({'success': False, 'error': 'A revision for construction or as built needs its file.'}), 400
+    now = datetime.utcnow()
+    r = CnDcRev(company_id=user.company_id, doc_id=d.id, rev=rev, status=status, suitability=_rc_text(f.get('suitability'), 8).upper() or None,
+                description=_rc_text(f.get('description'), 500) or None, path=path, filename=name, size=size, sha256=sha, uploaded_by=user.id, uploaded_at=now)
+    db.session.add(r)
+    db.session.flush()
+    old = db.session.get(CnDcRev, d.current_rev_id) if d.current_rev_id else None
+    if old and old.superseded_at is None:
+        old.superseded_at, old.superseded_by = now, r.id
+    d.current_rev_id = r.id
+    d.updated_at = now
+    db.session.commit()
+    holders = _dc_holders(user.company_id, [d.id]).get(d.id) or []
+    return jsonify({'success': True, 'data': _dc_rev_dict(r, _in_names([user.id]), True), 'old_holders': holders,
+                    'message': (f'{d.number} rev {rev} is now current. {len(holders)} recipient(s) still have an older revision: send them a transmittal.'
+                                if holders else f'{d.number} rev {rev} is now current.')}), 201
+
+
+@app.route('/api/cn/dc/revisions/<int:rid>/review', methods=['POST'])
+@jwt_required
+@limiter.limit('30 per minute')
+def cn_dc_review_route(rid):
+    user, err = _cn_user()
+    if err:
+        return err
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    r = db.session.get(CnDcRev, rid)
+    if not r or r.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Revision not found.'}), 404
+    b = _in_body()
+    code = str(b.get('code') or '').upper()
+    if code not in DC_REVIEW:
+        return jsonify({'success': False, 'error': 'Choose the review code (A, B, C or D).'}), 400
+    comment = _rc_text(b.get('comment'), 4000)
+    if code in ('B', 'C') and len(comment) < 5:
+        return jsonify({'success': False, 'error': 'Code B and C need the comments.'}), 400
+    if r.uploaded_by == user.id and code in ('A', 'B') and any(_rc_staff(u) for u in _TbtUser.query.filter(_TbtUser.company_id == user.company_id, _TbtUser.id != user.id, _TbtUser.is_active.is_(True)).limit(200).all()):
+        return jsonify({'success': False, 'error': 'Someone else must approve a revision you uploaded.'}), 403
+    r.review_code, r.review_comment, r.reviewed_by, r.reviewed_at = code, comment or None, user.id, datetime.utcnow()
+    db.session.commit()
+    return jsonify({'success': True, 'data': _dc_rev_dict(r, _in_names([r.uploaded_by, user.id]), True)}), 200
+
+
+@app.route('/api/cn/dc/revisions/<int:rid>/file', methods=['GET'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_dc_rev_file_route(rid):
+    user, err = _cn_user()
+    if err:
+        return err
+    r = db.session.get(CnDcRev, rid)
+    if not r or r.company_id != user.company_id or not r.path:
+        return jsonify({'success': False, 'error': 'File not found.'}), 404
+    d = db.session.get(CnDcDoc, r.doc_id)
+    base, ext = os.path.splitext(r.filename or 'file')
+    return _dc_send_file(r.path, f'{d.number}_rev{r.rev}{"_SUPERSEDED" if r.superseded_at else ""}{ext}'.replace('/', '-'))
+
+
+@app.route('/api/cn/dc/check', methods=['GET'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cn_dc_check_route():
+    """Is this printed drawing current? number + rev -> current | superseded (with the current one) | unknown."""
+    user, err = _cn_user()
+    if err:
+        return err
+    number = _rc_text(request.args.get('number'), 80).upper()
+    rev = _rc_text(request.args.get('rev'), 12).upper()
+    d = CnDcDoc.query.filter_by(company_id=user.company_id, number=number).first() if number else None
+    if not d:
+        return jsonify({'success': True, 'data': {'result': 'unknown', 'message': f'{number or "That number"} is not in the register. Ask document control before using it.'}}), 200
+    cur = db.session.get(CnDcRev, d.current_rev_id) if d.current_rev_id else None
+    r = CnDcRev.query.filter_by(doc_id=d.id, rev=rev).first() if rev else None
+    out = {'number': d.number, 'title': d.title, 'current': _dc_rev_dict(cur) if cur else None}
+    if not cur:
+        out.update(result='unknown', message=f'{d.number} has no issued revision yet.')
+    elif not r:
+        out.update(result='unknown', message=f'Revision {rev or "?"} of {d.number} is not in the register. The current revision is {cur.rev} ({DC_STATUS.get(cur.status)}).')
+    elif r.id == cur.id:
+        ok = cur.status in ('construction', 'as_built')
+        out.update(result='current', ok_to_build=ok, message=(f'{d.number} rev {r.rev} is the current revision, issued for construction.' if cur.status == 'construction'
+                                                               else f'{d.number} rev {r.rev} is current but it is "{DC_STATUS.get(cur.status)}", not for construction.' if not ok
+                                                               else f'{d.number} rev {r.rev} is the current (as built) revision.'))
+    else:
+        out.update(result='superseded', ok_to_build=False,
+                   message=f'STOP: {d.number} rev {r.rev} was superseded on {r.superseded_at:%d %b %Y}. Use rev {cur.rev} ({DC_STATUS.get(cur.status)}) and remove the old copy.')
+    return jsonify({'success': True, 'data': out}), 200
+
+
+# ---------------------------------------------------------------- transmittals
+def _dc_tr_dict(t, items, recips, revs, docs, names, full=False):
+    now = datetime.utcnow()
+    acked = [p for p in recips if p.ack_at]
+    late = [p for p in recips if not p.ack_at and now - t.sent_at > timedelta(days=DC_ACK_DAYS)]
+    x = {'id': t.id, 'number': t.number, 'subject': t.subject, 'purpose': t.purpose, 'purpose_label': DC_PURPOSE.get(t.purpose, t.purpose), 'message': t.message,
+         'respond_by': t.respond_by.isoformat() if t.respond_by else None, 'sent_at': _rc_iso(t.sent_at), 'sent_by': names.get(t.sent_by), 'project_id': t.project_id,
+         'expires_at': _rc_iso(t.expires_at), 'items_count': len(items), 'recipients_count': len(recips), 'acknowledged': len(acked), 'not_confirmed_late': len(late),
+         'status': 'confirmed' if recips and len(acked) == len(recips) else 'partly confirmed' if acked else 'sent',
+         'superseded_items': sum(1 for i in items if revs.get(i.rev_id) and revs[i.rev_id].superseded_at)}
+    if full:
+        x['items'] = [{'id': i.id, 'doc_id': i.doc_id, 'number': docs[i.doc_id].number if i.doc_id in docs else '?', 'title': docs[i.doc_id].title if i.doc_id in docs else '',
+                       'rev': _dc_rev_dict(revs[i.rev_id]) if i.rev_id in revs else None} for i in items]
+        x['recipients'] = [{'id': p.id, 'name': p.name, 'email': p.email, 'firm': p.firm, 'opened_at': _rc_iso(p.opened_at), 'ack_at': _rc_iso(p.ack_at),
+                            'ack_name': p.ack_name, 'ack_note': p.ack_note, 'emailed': p.emailed, 'link': f'{_dc_base()}/transmittal/{p.token}'} for p in recips]
+    return x
+
+
+def _dc_tr_load(trs):
+    ids = [t.id for t in trs]
+    items, recips = {}, {}
+    if ids:
+        for i in CnDcTrItem.query.filter(CnDcTrItem.transmittal_id.in_(ids)).all():
+            items.setdefault(i.transmittal_id, []).append(i)
+        for p in CnDcTrRecipient.query.filter(CnDcTrRecipient.transmittal_id.in_(ids)).order_by(CnDcTrRecipient.id).all():
+            recips.setdefault(p.transmittal_id, []).append(p)
+    rids = {i.rev_id for v in items.values() for i in v}
+    revs = {r.id: r for r in CnDcRev.query.filter(CnDcRev.id.in_(rids)).all()} if rids else {}
+    dids = {i.doc_id for v in items.values() for i in v}
+    docs = {d.id: d for d in CnDcDoc.query.filter(CnDcDoc.id.in_(dids)).all()} if dids else {}
+    return items, recips, revs, docs, _in_names([t.sent_by for t in trs])
+
+
+def _dc_mail_transmittal(t, p, docs_lines, company):
+    if not p.email:
+        return False
+    try:
+        body = (f'Hello {p.name},\n\n{company} has sent you transmittal {t.number}: {t.subject}\nPurpose: {DC_PURPOSE.get(t.purpose, t.purpose)}\n\n'
+                + '\n'.join(docs_lines[:40]) + ('\n...' if len(docs_lines) > 40 else '')
+                + (f'\n\nMessage: {t.message}' if t.message else '')
+                + (f'\nPlease respond by {t.respond_by:%d %b %Y}.' if t.respond_by else '')
+                + f'\n\nOpen the documents and confirm you received them:\n{_dc_base()}/transmittal/{p.token}\n\n'
+                  f'The link works until {t.expires_at:%d %b %Y}. If a document is replaced by a newer revision, the page will say so.')
+        return bool(send_email(to=p.email, subject=f'Transmittal {t.number}: {t.subject}', body=body))
+    except Exception as e:  # noqa
+        logger.info(f'cn dc transmittal mail: {e}')
+        return False
+
+
+@app.route('/api/cn/dc/transmittals', methods=['GET', 'POST'])
+@jwt_required
+@limiter.limit('30 per minute')
+def cn_dc_transmittals_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    cid = user.company_id
+    if request.method == 'GET':
+        q = CnDcTransmittal.query.filter(CnDcTransmittal.company_id == cid)
+        if str(request.args.get('project_id') or '').isdigit():
+            q = q.filter(CnDcTransmittal.project_id == int(request.args['project_id']))
+        trs = q.order_by(CnDcTransmittal.sent_at.desc()).limit(1000).all()
+        items, recips, revs, docs, names = _dc_tr_load(trs)
+        return jsonify({'success': True, 'data': {'items': [_dc_tr_dict(t, items.get(t.id, []), recips.get(t.id, []), revs, docs, names) for t in trs],
+                                                  'can_manage': bool(_rc_staff(user))}}), 200
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    b = _in_body()
+    try:
+        subject = _rc_text(b.get('subject'), 240)
+        if len(subject) < 3:
+            raise ValueError('Give the subject, e.g. "Level 2 slab drawings for construction".')
+        purpose = b.get('purpose') if b.get('purpose') in DC_PURPOSE else None
+        if not purpose:
+            raise ValueError('Choose the purpose.')
+        rev_ids = []
+        for v in (b.get('rev_ids') or [])[:200]:
+            try:
+                rev_ids.append(int(v))
+            except (TypeError, ValueError):
+                raise ValueError('Unknown revision.')
+        revs = CnDcRev.query.filter(CnDcRev.id.in_(rev_ids), CnDcRev.company_id == cid).all() if rev_ids else []
+        if not revs or len(revs) != len(set(rev_ids)):
+            raise ValueError('Choose the documents to send.')
+        if any(not r.path for r in revs):
+            raise ValueError('Every revision you send needs its file.')
+        sup = [r for r in revs if r.superseded_at]
+        if sup and not b.get('allow_superseded'):
+            raise ValueError(f'{len(sup)} of the chosen revisions are superseded. Send the current revisions, or tick "send superseded on purpose".')
+        if purpose == 'construction':
+            bad = [r for r in revs if r.status != 'construction' or r.review_code == 'C']
+            if bad:
+                raise ValueError('"For construction" can only send revisions issued for construction and not rejected (code C).')
+        people = []
+        for p in (b.get('recipients') or [])[:30]:
+            if not isinstance(p, dict):
+                continue
+            nm = _rc_text(p.get('name'), 160)
+            em = _rc_text(p.get('email'), 200).lower()
+            if em and not re.fullmatch(r'[^@\s]+@[^@\s]+\.[a-z]{2,}', em):
+                raise ValueError(f'"{em}" is not an e-mail address.')
+            if len(nm) >= 2:
+                people.append((nm, em or None, _rc_text(p.get('firm'), 160) or None))
+        if not people:
+            raise ValueError('Add who it goes to.')
+        respond_by = _c3_date(b['respond_by'], 'Respond by') if b.get('respond_by') else None
+        if CnDcTransmittal.query.filter(CnDcTransmittal.company_id == cid, CnDcTransmittal.sent_at >= datetime.utcnow() - timedelta(days=1)).count() >= 300:
+            raise ValueError('Daily limit of transmittals reached.')
+        now = datetime.utcnow()
+        t = CnDcTransmittal(company_id=cid, project_id=_cn_project(cid, b.get('project_id')), number=_dc_next(CnDcTransmittal, cid, 'TR'), subject=subject,
+                            purpose=purpose, message=_rc_text(b.get('message'), 3000) or None, respond_by=respond_by, sent_by=user.id, sent_at=now,
+                            expires_at=now + timedelta(days=DC_LINK_DAYS))
+    except (ValueError, TypeError) as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 400
+    db.session.add(t)
+    db.session.flush()
+    for r in revs:
+        db.session.add(CnDcTrItem(transmittal_id=t.id, doc_id=r.doc_id, rev_id=r.id))
+    recs = []
+    for nm, em, firm in people:
+        p = CnDcTrRecipient(transmittal_id=t.id, name=nm, email=em, firm=firm, token=secrets.token_urlsafe(24)[:32])
+        db.session.add(p)
+        recs.append(p)
+    db.session.commit()
+    docs = {d.id: d for d in CnDcDoc.query.filter(CnDcDoc.id.in_({r.doc_id for r in revs})).all()}
+    lines = [f'- {docs[r.doc_id].number} rev {r.rev}: {docs[r.doc_id].title} ({DC_STATUS.get(r.status)})' for r in revs]
+    co = getattr(db.session.get(Company, cid), 'name', None) or 'Your contractor'
+    if b.get('send_email', True):
+        for p in recs:
+            p.emailed = _dc_mail_transmittal(t, p, lines, co)
+        db.session.commit()
+    items, recips, rv, dd, names = _dc_tr_load([t])
+    return jsonify({'success': True, 'data': _dc_tr_dict(t, items.get(t.id, []), recips.get(t.id, []), rv, dd, names, True)}), 201
+
+
+@app.route('/api/cn/dc/transmittals/<int:tid>', methods=['GET'])
+@jwt_required
+def cn_dc_transmittal_route(tid):
+    user, err = _cn_user()
+    if err:
+        return err
+    t = db.session.get(CnDcTransmittal, tid)
+    if not t or t.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Transmittal not found.'}), 404
+    items, recips, revs, docs, names = _dc_tr_load([t])
+    x = _dc_tr_dict(t, items.get(t.id, []), recips.get(t.id, []), revs, docs, names, True)
+    if not _rc_staff(user):
+        for p in x['recipients']:
+            p.pop('link', None)
+    return jsonify({'success': True, 'data': x}), 200
+
+
+@app.route('/api/cn/dc/transmittals/<int:tid>/remind', methods=['POST'])
+@jwt_required
+@limiter.limit('10 per minute')
+def cn_dc_transmittal_remind_route(tid):
+    user, err = _cn_user()
+    if err:
+        return err
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    t = db.session.get(CnDcTransmittal, tid)
+    if not t or t.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'Transmittal not found.'}), 404
+    if not _c4_ip_ok(f'dcr{t.id}', 3):
+        return jsonify({'success': False, 'error': 'Reminders for this transmittal were already sent today.'}), 429
+    items, recips, revs, docs, _n = _dc_tr_load([t])
+    lines = [f'- {docs[i.doc_id].number} rev {revs[i.rev_id].rev}: {docs[i.doc_id].title}' for i in items.get(t.id, []) if i.doc_id in docs and i.rev_id in revs]
+    co = getattr(db.session.get(Company, t.company_id), 'name', None) or 'Your contractor'
+    n = sum(1 for p in recips.get(t.id, []) if not p.ack_at and _dc_mail_transmittal(t, p, lines, co))
+    return jsonify({'success': True, 'message': f'Reminder sent to {n} recipient(s).' if n else 'Nobody to remind (everyone confirmed, or no e-mail address).'}), 200
+
+
+def _dc_public_recipient(token):
+    p = CnDcTrRecipient.query.filter_by(token=str(token or '')[:40]).first() if token else None
+    if not p:
+        return None, None
+    t = db.session.get(CnDcTransmittal, p.transmittal_id)
+    if not t or t.expires_at < datetime.utcnow():
+        return None, None
+    return p, t
+
+
+@app.route('/api/public/transmittal/<token>', methods=['GET', 'POST'])
+@limiter.limit('30 per minute')
+def cn_public_transmittal_route(token):
+    p, t = _dc_public_recipient(token)
+    if not p:
+        return jsonify({'success': False, 'error': 'This transmittal link is not valid or has expired. Ask the sender for a new one.'}), 404
+    if request.method == 'POST':
+        if not _c4_ip_ok('dcack', 60):
+            return jsonify({'success': False, 'error': 'Too many attempts today from this connection.'}), 429
+        b = _in_body()
+        nm = _rc_text(b.get('name'), 160)
+        if len(nm) < 3:
+            return jsonify({'success': False, 'error': 'Type your full name to confirm.'}), 400
+        if not p.ack_at:
+            p.ack_at, p.ack_name, p.ack_note = datetime.utcnow(), nm, _rc_text(b.get('note'), 500) or None
+            db.session.commit()
+    elif not p.opened_at:
+        p.opened_at = datetime.utcnow()
+        db.session.commit()
+    items, _r, revs, docs, _n = _dc_tr_load([t])
+    curs = {d.id: db.session.get(CnDcRev, d.current_rev_id) for d in docs.values() if d.current_rev_id}
+    co = db.session.get(Company, t.company_id)
+    out = []
+    for i in items.get(t.id, []):
+        r, d = revs.get(i.rev_id), docs.get(i.doc_id)
+        if not r or not d:
+            continue
+        c = curs.get(d.id)
+        out.append({'id': i.id, 'number': d.number, 'title': d.title, 'rev': r.rev, 'status': DC_STATUS.get(r.status), 'filename': r.filename, 'size': r.size,
+                    'superseded': bool(r.superseded_at), 'current_rev': c.rev if c and c.id != r.id else None,
+                    'note': (f'Superseded by rev {c.rev} on {r.superseded_at:%d %b %Y}. Do not use this revision; ask the sender for rev {c.rev}.'
+                             if r.superseded_at and c else None)})
+    resp = jsonify({'success': True, 'data': {'number': t.number, 'subject': t.subject, 'purpose': DC_PURPOSE.get(t.purpose, t.purpose), 'message': t.message,
+                                               'sent_at': _rc_iso(t.sent_at), 'respond_by': t.respond_by.isoformat() if t.respond_by else None,
+                                               'company': getattr(co, 'name', None), 'to': p.name, 'firm': p.firm, 'items': out,
+                                               'acknowledged_at': _rc_iso(p.ack_at), 'acknowledged_by': p.ack_name, 'expires_at': _rc_iso(t.expires_at)}})
+    resp.headers['Cache-Control'] = 'no-store'
+    resp.headers['X-Robots-Tag'] = 'noindex'
+    return resp, 200
+
+
+@app.route('/api/public/transmittal/<token>/file/<int:item_id>', methods=['GET'])
+@limiter.limit('60 per minute')
+def cn_public_transmittal_file_route(token, item_id):
+    p, t = _dc_public_recipient(token)
+    i = db.session.get(CnDcTrItem, item_id) if p else None
+    if not p or not i or i.transmittal_id != t.id:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    if not _c4_ip_ok('dcdl', 400):
+        return jsonify({'success': False, 'error': 'Too many downloads today from this connection.'}), 429
+    r, d = db.session.get(CnDcRev, i.rev_id), db.session.get(CnDcDoc, i.doc_id)
+    if not r or not d:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    if not p.opened_at:
+        p.opened_at = datetime.utcnow()
+        db.session.commit()
+    ext = os.path.splitext(r.filename or '')[1]
+    return _dc_send_file(r.path, f'{d.number}_rev{r.rev}{"_SUPERSEDED" if r.superseded_at else ""}{ext}'.replace('/', '-'))
+
+
+# ---------------------------------------------------------------- RFIs
+def _dc_rfi_dict(r, names, files=None, full=False, staff=False):
+    today = date.today()
+    x = {'id': r.id, 'number': r.number, 'subject': r.subject, 'discipline': r.discipline, 'discipline_label': DC_DISCIPLINES.get(r.discipline, r.discipline),
+         'location': r.location, 'priority': r.priority, 'required_by': r.required_by.isoformat() if r.required_by else None, 'status': r.status,
+         'to_name': r.to_name, 'to_firm': r.to_firm, 'raised_by': names.get(r.raised_by), 'created_at': _rc_iso(r.created_at), 'project_id': r.project_id,
+         'answered_at': _rc_iso(r.answered_at), 'answered_by_name': r.answered_by_name,
+         'overdue': bool(r.status == 'open' and r.required_by and r.required_by < today),
+         'days_open': ((r.answered_at or datetime.utcnow()) - r.created_at).days, 'cost_impact': r.cost_impact, 'time_impact': r.time_impact,
+         'needs_revision': r.needs_revision}
+    if full:
+        x.update(question=r.question, proposal=r.proposal, answer=r.answer, answered_via=r.answered_via, close_note=r.close_note, closed_at=_rc_iso(r.closed_at),
+                 closed_by=names.get(r.closed_by), to_email=r.to_email, emailed=r.emailed, doc_ids=_tbt_json(r.doc_ids, []),
+                 files=[{'id': f.id, 'side': f.side, 'filename': f.filename, 'size': f.size, 'at': _rc_iso(f.at)} for f in (files or [])])
+        if staff:
+            x['link'] = f'{_dc_base()}/rfi/{r.token}'
+    return x
+
+
+def _dc_mail_rfi(r, company):
+    if not r.to_email:
+        return False
+    try:
+        body = (f'Hello {r.to_name or ""},\n\n{company} has a request for information for you.\n\n{r.number}: {r.subject}\n'
+                + (f'Location: {r.location}\n' if r.location else '') + (f'Answer needed by: {r.required_by:%d %b %Y}\n' if r.required_by else '')
+                + f'\nQuestion:\n{r.question[:3000]}\n' + (f'\nProposed solution:\n{r.proposal[:2000]}\n' if r.proposal else '')
+                + f'\nRead the RFI, see the attached files and answer here:\n{_dc_base()}/rfi/{r.token}\n')
+        return bool(send_email(to=r.to_email, subject=f'RFI {r.number}: {r.subject}', body=body))
+    except Exception as e:  # noqa
+        logger.info(f'cn dc rfi mail: {e}')
+        return False
+
+
+def _dc_rfi_or_404(cid, rid):
+    r = db.session.get(CnDcRfi, rid)
+    return r if r and r.company_id == cid else None
+
+
+@app.route('/api/cn/dc/rfis', methods=['GET', 'POST'])
+@jwt_required
+@limiter.limit('30 per minute')
+def cn_dc_rfis_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    cid = user.company_id
+    if request.method == 'GET':
+        q = CnDcRfi.query.filter(CnDcRfi.company_id == cid)
+        if request.args.get('status') in ('open', 'answered', 'closed', 'void'):
+            q = q.filter(CnDcRfi.status == request.args['status'])
+        if str(request.args.get('project_id') or '').isdigit():
+            q = q.filter(CnDcRfi.project_id == int(request.args['project_id']))
+        rows = q.order_by(CnDcRfi.id.desc()).limit(2000).all()
+        names = _in_names([r.raised_by for r in rows])
+        return jsonify({'success': True, 'data': {'items': [_dc_rfi_dict(r, names) for r in rows], 'can_manage': bool(_rc_staff(user))}}), 200
+    # any company member may raise an RFI (multipart so photos / marked-up drawings can go with it)
+    f = request.form if request.form else _in_body()
+    try:
+        subject = _rc_text(f.get('subject'), 240)
+        question = str(f.get('question') or '').strip()[:6000]
+        if len(subject) < 3:
+            raise ValueError('Give the subject.')
+        if len(question) < 10:
+            raise ValueError('Write the question so the designer can answer it.')
+        doc_ids = []
+        raw_ids = f.getlist('doc_ids') if hasattr(f, 'getlist') else (f.get('doc_ids') or [])
+        for v in list(raw_ids)[:30]:
+            d = _dc_doc_or_404(cid, int(v))
+            if not d:
+                raise ValueError('That document is not in your register.')
+            doc_ids.append(d.id)
+        em = _rc_text(f.get('to_email'), 200).lower()
+        if em and not re.fullmatch(r'[^@\s]+@[^@\s]+\.[a-z]{2,}', em):
+            raise ValueError(f'"{em}" is not an e-mail address.')
+        req_by = _c3_date(f['required_by'], 'Answer needed by') if f.get('required_by') else None
+        if req_by and req_by < date.today():
+            raise ValueError('The answer date is in the past.')
+        if CnDcRfi.query.filter(CnDcRfi.company_id == cid, CnDcRfi.created_at >= datetime.utcnow() - timedelta(days=1)).count() >= 300:
+            raise ValueError('Daily limit of RFIs reached.')
+        r = CnDcRfi(company_id=cid, project_id=_cn_project(cid, f.get('project_id')), number=_dc_next(CnDcRfi, cid, 'RFI'), subject=subject, question=question,
+                    proposal=str(f.get('proposal') or '').strip()[:4000] or None, discipline=f.get('discipline') if f.get('discipline') in DC_DISCIPLINES else 'general',
+                    location=_rc_text(f.get('location'), 160) or None, doc_ids=json.dumps(doc_ids), priority='urgent' if f.get('priority') == 'urgent' else 'normal',
+                    required_by=req_by, to_name=_rc_text(f.get('to_name'), 160) or None, to_email=em or None, to_firm=_rc_text(f.get('to_firm'), 160) or None,
+                    token=secrets.token_urlsafe(24)[:32], raised_by=user.id)
+        stored = [_dc_store(cid, x) for x in request.files.getlist('files')[:10]] if request.files else []
+    except (ValueError, TypeError) as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 400
+    db.session.add(r)
+    db.session.flush()
+    for path, name, size, sha in stored:
+        db.session.add(CnDcFile(company_id=cid, rfi_id=r.id, side='question', path=path, filename=name, size=size, sha256=sha))
+    db.session.commit()
+    if str(f.get('send_email', 'true')).lower() not in ('false', '0', 'no'):
+        r.emailed = _dc_mail_rfi(r, getattr(db.session.get(Company, cid), 'name', None) or 'Your contractor')
+        db.session.commit()
+    return jsonify({'success': True, 'data': _dc_rfi_dict(r, _in_names([user.id]), CnDcFile.query.filter_by(rfi_id=r.id).all(), True, _rc_staff(user))}), 201
+
+
+@app.route('/api/cn/dc/rfis/<int:rid>', methods=['GET'])
+@jwt_required
+def cn_dc_rfi_route(rid):
+    user, err = _cn_user()
+    if err:
+        return err
+    r = _dc_rfi_or_404(user.company_id, rid)
+    if not r:
+        return jsonify({'success': False, 'error': 'RFI not found.'}), 404
+    x = _dc_rfi_dict(r, _in_names([r.raised_by, r.closed_by]), CnDcFile.query.filter_by(rfi_id=r.id).all(), True, _rc_staff(user))
+    docs = {d.id: d for d in CnDcDoc.query.filter(CnDcDoc.id.in_(x['doc_ids'] or [-1])).all()}
+    x['docs'] = [{'id': i, 'number': docs[i].number, 'title': docs[i].title} for i in x['doc_ids'] if i in docs]
+    x['can_manage'] = bool(_rc_staff(user))
+    return jsonify({'success': True, 'data': x}), 200
+
+
+@app.route('/api/cn/dc/rfis/<int:rid>/action', methods=['POST'])
+@jwt_required
+@limiter.limit('30 per minute')
+def cn_dc_rfi_action_route(rid):
+    """action: answer (staff typing the designer's reply) | close | reopen | void | resend."""
+    user, err = _cn_user()
+    if err:
+        return err
+    deny = _cn_staff_or_403(user)
+    if deny:
+        return deny
+    r = _dc_rfi_or_404(user.company_id, rid)
+    if not r:
+        return jsonify({'success': False, 'error': 'RFI not found.'}), 404
+    b = _in_body()
+    a = b.get('action')
+    now = datetime.utcnow()
+    if a == 'answer':
+        if r.status != 'open':
+            return jsonify({'success': False, 'error': 'Only an open RFI can be answered.'}), 409
+        ans = str(b.get('answer') or '').strip()[:6000]
+        who = _rc_text(b.get('answered_by_name'), 160)
+        if len(ans) < 3 or len(who) < 2:
+            return jsonify({'success': False, 'error': 'Give the answer and who gave it.'}), 400
+        r.answer, r.answered_by_name, r.answered_at, r.answered_via, r.status = ans, who, now, 'app', 'answered'
+        r.cost_impact = b.get('cost_impact') if b.get('cost_impact') in DC_IMPACT else None
+        r.time_impact = b.get('time_impact') if b.get('time_impact') in DC_IMPACT else None
+        r.needs_revision = bool(b.get('needs_revision'))
+    elif a == 'close':
+        if r.status != 'answered':
+            return jsonify({'success': False, 'error': 'An RFI is closed after it is answered. Void it if it is no longer needed.'}), 409
+        r.status, r.closed_by, r.closed_at, r.close_note = 'closed', user.id, now, _rc_text(b.get('note'), 500) or None
+    elif a == 'reopen':
+        if r.status not in ('answered', 'closed'):
+            return jsonify({'success': False, 'error': 'Only an answered or closed RFI can be reopened.'}), 409
+        note = _rc_text(b.get('note'), 500)
+        if len(note) < 5:
+            return jsonify({'success': False, 'error': 'Say why the answer is not enough.'}), 400
+        r.question = (r.question + f'\n\n[Follow-up {now:%d %b %Y}] {note}')[:12000]
+        r.status, r.closed_by, r.closed_at = 'open', None, None
+    elif a == 'void':
+        if r.status == 'closed':
+            return jsonify({'success': False, 'error': 'A closed RFI stays in the record.'}), 409
+        note = _rc_text(b.get('note'), 500)
+        if len(note) < 5:
+            return jsonify({'success': False, 'error': 'Give the reason for voiding it.'}), 400
+        r.status, r.close_note, r.closed_by, r.closed_at = 'void', note, user.id, now
+    elif a == 'resend':
+        if r.status != 'open':
+            return jsonify({'success': False, 'error': 'Only an open RFI can be sent again.'}), 409
+        if not _c4_ip_ok(f'dcrfi{r.id}', 3):
+            return jsonify({'success': False, 'error': 'Already sent again today.'}), 429
+        r.emailed = _dc_mail_rfi(r, getattr(db.session.get(Company, r.company_id), 'name', None) or 'Your contractor')
+    else:
+        return jsonify({'success': False, 'error': 'Unknown action.'}), 400
+    db.session.commit()
+    return jsonify({'success': True, 'data': _dc_rfi_dict(r, _in_names([r.raised_by, r.closed_by]), CnDcFile.query.filter_by(rfi_id=r.id).all(), True, True)}), 200
+
+
+@app.route('/api/cn/dc/rfis/files/<int:fid>', methods=['GET'])
+@jwt_required
+def cn_dc_rfi_file_route(fid):
+    user, err = _cn_user()
+    if err:
+        return err
+    f = db.session.get(CnDcFile, fid)
+    if not f or f.company_id != user.company_id:
+        return jsonify({'success': False, 'error': 'File not found.'}), 404
+    return _dc_send_file(f.path, f.filename)
+
+
+def _dc_public_rfi(token):
+    r = CnDcRfi.query.filter_by(token=str(token or '')[:40]).first() if token else None
+    if not r or r.status == 'void' or datetime.utcnow() - r.created_at > timedelta(days=DC_LINK_DAYS):
+        return None
+    return r
+
+
+@app.route('/api/public/rfi/<token>', methods=['GET', 'POST'])
+@limiter.limit('30 per minute')
+def cn_public_rfi_route(token):
+    r = _dc_public_rfi(token)
+    if not r:
+        return jsonify({'success': False, 'error': 'This RFI link is not valid or has expired.'}), 404
+    if request.method == 'POST':
+        if not _c4_ip_ok('dcrfi', 30):
+            return jsonify({'success': False, 'error': 'Too many attempts today from this connection.'}), 429
+        if r.status != 'open':
+            return jsonify({'success': False, 'error': 'This RFI is already answered. Contact the sender if you need to change the answer.'}), 409
+        f = request.form if request.form else _in_body()
+        ans = str(f.get('answer') or '').strip()[:6000]
+        who = _rc_text(f.get('name'), 160)
+        if len(ans) < 3:
+            return jsonify({'success': False, 'error': 'Write your answer.'}), 400
+        if len(who) < 3:
+            return jsonify({'success': False, 'error': 'Type your full name.'}), 400
+        try:
+            stored = [_dc_store(r.company_id, x) for x in request.files.getlist('files')[:10]] if request.files else []
+        except ValueError as e:
+            return jsonify({'success': False, 'error': str(e)}), 400
+        for path, name, size, sha in stored:
+            db.session.add(CnDcFile(company_id=r.company_id, rfi_id=r.id, side='answer', path=path, filename=name, size=size, sha256=sha))
+        r.answer, r.answered_by_name, r.answered_at, r.answered_via, r.status = ans, who, datetime.utcnow(), 'link', 'answered'
+        r.cost_impact = f.get('cost_impact') if f.get('cost_impact') in DC_IMPACT else None
+        r.time_impact = f.get('time_impact') if f.get('time_impact') in DC_IMPACT else None
+        r.needs_revision = str(f.get('needs_revision') or '').lower() in ('1', 'true', 'yes', 'on')
+        db.session.commit()
+        try:
+            _in_notify([(u.id, u.email) for u in _rc_staff_users(r.company_id)[:20]], f'RFI {r.number} answered', f'{who} answered "{r.subject}".',
+                       '/hse/construction/dcrfi')
+        except Exception as e:  # noqa
+            logger.info(f'cn dc rfi notify: {e}')
+    co = db.session.get(Company, r.company_id)
+    files = CnDcFile.query.filter_by(rfi_id=r.id).all()
+    docs = CnDcDoc.query.filter(CnDcDoc.id.in_(_tbt_json(r.doc_ids, []) or [-1])).all()
+    resp = jsonify({'success': True, 'data': {'number': r.number, 'subject': r.subject, 'question': r.question, 'proposal': r.proposal, 'location': r.location,
+                                               'discipline': DC_DISCIPLINES.get(r.discipline), 'required_by': r.required_by.isoformat() if r.required_by else None,
+                                               'priority': r.priority, 'company': getattr(co, 'name', None), 'to': r.to_name, 'status': r.status,
+                                               'answer': r.answer, 'answered_by_name': r.answered_by_name, 'answered_at': _rc_iso(r.answered_at),
+                                               'docs': [{'number': d.number, 'title': d.title} for d in docs], 'impacts': DC_IMPACT,
+                                               'files': [{'id': x.id, 'side': x.side, 'filename': x.filename, 'size': x.size} for x in files]}})
+    resp.headers['Cache-Control'] = 'no-store'
+    resp.headers['X-Robots-Tag'] = 'noindex'
+    return resp, 200
+
+
+@app.route('/api/public/rfi/<token>/file/<int:fid>', methods=['GET'])
+@limiter.limit('60 per minute')
+def cn_public_rfi_file_route(token, fid):
+    r = _dc_public_rfi(token)
+    f = db.session.get(CnDcFile, fid) if r else None
+    if not r or not f or f.rfi_id != r.id:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    return _dc_send_file(f.path, f.filename)
+
+
+@app.route('/api/cn/dc/summary', methods=['GET'])
+@jwt_required
+def cn_dc_summary_route():
+    user, err = _cn_user()
+    if err:
+        return err
+    cid = user.company_id
+    now = datetime.utcnow()
+    docs = CnDcDoc.query.filter_by(company_id=cid).limit(20000).all()
+    curs = {r.id: r for r in CnDcRev.query.filter(CnDcRev.company_id == cid, CnDcRev.superseded_at.is_(None)).limit(20000).all()}
+    rfis = CnDcRfi.query.filter(CnDcRfi.company_id == cid).limit(5000).all()
+    trs = CnDcTransmittal.query.filter(CnDcTransmittal.company_id == cid, CnDcTransmittal.sent_at >= now - timedelta(days=DC_LINK_DAYS)).all()
+    late = 0
+    if trs:
+        sent = {t.id: t.sent_at for t in trs}
+        late = sum(1 for p in CnDcTrRecipient.query.filter(CnDcTrRecipient.transmittal_id.in_(list(sent)), CnDcTrRecipient.ack_at.is_(None)).all()
+                   if now - sent[p.transmittal_id] > timedelta(days=DC_ACK_DAYS))
+    answered = [r for r in rfis if r.answered_at]
+    holders = _dc_holders(cid)
+    by_disc = {}
+    for d in docs:
+        by_disc[d.discipline] = by_disc.get(d.discipline, 0) + 1
+    cur_status = {}
+    for d in docs:
+        c = curs.get(d.current_rev_id)
+        k = c.status if c else 'none'
+        cur_status[k] = cur_status.get(k, 0) + 1
+    resp_days = sorted((r.answered_at - r.created_at).total_seconds() / 86400 for r in answered)
+    return jsonify({'success': True, 'data': {
+        'documents': len(docs), 'by_discipline': [{'key': k, 'label': DC_DISCIPLINES.get(k, k), 'count': v} for k, v in sorted(by_disc.items(), key=lambda kv: -kv[1])],
+        'by_status': [{'key': k, 'label': DC_STATUS.get(k, 'No revision yet'), 'count': v} for k, v in sorted(cur_status.items(), key=lambda kv: -kv[1])],
+        'awaiting_review': sum(1 for d in docs if (c := curs.get(d.current_rev_id)) and c.status == 'review' and not c.review_code),
+        'rejected_current': sum(1 for d in docs if (c := curs.get(d.current_rev_id)) and c.review_code == 'C'),
+        'old_revision_holders': sum(len(v) for v in holders.values()), 'docs_with_old_holders': len(holders),
+        'transmittals_recent': len(trs), 'recipients_not_confirmed': late,
+        'rfis_open': sum(1 for r in rfis if r.status == 'open'), 'rfis_overdue': sum(1 for r in rfis if r.status == 'open' and r.required_by and r.required_by < date.today()),
+        'rfis_answered_not_closed': sum(1 for r in rfis if r.status == 'answered'), 'rfis_needing_revision': sum(1 for r in rfis if r.needs_revision and r.status in ('answered', 'closed')),
+        'rfi_median_days': round(resp_days[len(resp_days) // 2], 1) if resp_days else None,
+        'rfis_cost_impact': sum(1 for r in rfis if r.cost_impact == 'yes'), 'rfis_time_impact': sum(1 for r in rfis if r.time_impact == 'yes')}}), 200
 
 
 if __name__ == '__main__':
