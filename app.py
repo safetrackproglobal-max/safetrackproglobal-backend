@@ -180213,7 +180213,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql', '2026-12-27_construction_doc_control.sql', '2026-12-27_enterprise_polish.sql', '2026-12-27_help_feedback.sql', '2026-12-27_esg_value_chain.sql', '2026-12-27_esg_score_basis.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql', '2026-12-27_construction_doc_control.sql', '2026-12-27_enterprise_polish.sql', '2026-12-27_help_feedback.sql', '2026-12-27_esg_value_chain.sql', '2026-12-27_esg_score_basis.sql', '2026-12-28_esg_pro.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -219951,6 +219951,968 @@ def sat_ground_action_route(sid):
         a.capa_id, a.status, a.reviewed_by, a.reviewed_at = ca.id, 'reviewed', user.id, datetime.utcnow()
     db.session.commit()
     return jsonify({'success': True, 'data': {'capa_id': ca.id, 'number': ca.action_number, 'linked_alert': a.id if a is not None else None}}), 201
+
+
+
+
+# =====================================================================================================
+# ESG PRO (2026-12-28): ESRS disclosure checklist, market-based Scope 2, emissions bridge + intensity, auditor portal,
+# utility bill reading (AI, confirmed by a person), public investor page of a published version, transition scenarios.
+# DB: sql/2026-12-28_esg_pro.sql
+# - GET/PUT /api/esg/disclosures            ESRS disclosure requirements by topic, required when the topic is material
+#        (ESRS 2 always), status worked out from figures and records, owner status/note per requirement.
+# - GET/POST/DELETE /api/esg/scope2/instruments, PUT /api/esg/year-base   market-based Scope 2 (instruments + residual mix),
+#        revenue / production / EBITDA per year for intensity and scenarios.
+# - GET /api/esg/scope2?year=  location- and market-based Scope 2 side by side with the quality checks.
+# - GET /api/esg/bridge?year=  change in emissions from the year before, by source; intensity per hour, revenue, product.
+# - Auditor links: POST/GET /api/esg/auditors, POST /api/esg/auditors/<id>/revoke, findings GET /api/esg/audit-findings,
+#        POST /api/esg/audit-findings/<id>/answer|close; public GET /api/public/esg-audit/<token>, POST .../findings.
+# - POST /api/esg/bills/read (PDF) -> a draft line to confirm; nothing is saved by the reader.
+# - Investor page: POST/GET /api/esg/public-page, POST /api/esg/public-page/<id>/off; public GET /api/public/esg-report/<token>
+#        (published versions only; figures from the frozen snapshot; fingerprint re-checked on every view).
+# - Scenarios: GET/POST/DELETE /api/esg/scenarios -> carbon cost per year from the company's own price paths.
+import hashlib as _e5h
+
+ESG5_DRS = {
+    'ESRS2': ('General disclosures (always required)', [
+        ('BP-1', 'General basis for preparation of the sustainability statement'), ('BP-2', 'Disclosures in relation to specific circumstances'),
+        ('GOV-1', 'The role of the administrative, management and supervisory bodies'),
+        ('GOV-2', 'Information provided to and sustainability matters addressed by those bodies'),
+        ('GOV-3', 'Integration of sustainability-related performance in incentive schemes'), ('GOV-4', 'Statement on due diligence'),
+        ('GOV-5', 'Risk management and internal controls over sustainability reporting'), ('SBM-1', 'Strategy, business model and value chain'),
+        ('SBM-2', 'Interests and views of stakeholders'), ('SBM-3', 'Material impacts, risks and opportunities and their interaction with strategy and business model'),
+        ('IRO-1', 'Description of the process to identify and assess material impacts, risks and opportunities'),
+        ('IRO-2', 'Disclosure requirements in ESRS covered by the sustainability statement')]),
+    'E1': ('Climate change', [
+        ('E1-1', 'Transition plan for climate change mitigation'), ('E1-2', 'Policies related to climate change mitigation and adaptation'),
+        ('E1-3', 'Actions and resources in relation to climate change policies'), ('E1-4', 'Targets related to climate change mitigation and adaptation'),
+        ('E1-5', 'Energy consumption and mix'), ('E1-6', 'Gross Scopes 1, 2, 3 and total GHG emissions'),
+        ('E1-7', 'GHG removals and GHG mitigation projects financed through carbon credits'), ('E1-8', 'Internal carbon pricing'),
+        ('E1-9', 'Anticipated financial effects from material physical and transition risks and potential climate-related opportunities')]),
+    'E2': ('Pollution', [
+        ('E2-1', 'Policies related to pollution'), ('E2-2', 'Actions and resources related to pollution'), ('E2-3', 'Targets related to pollution'),
+        ('E2-4', 'Pollution of air, water and soil'), ('E2-5', 'Substances of concern and substances of very high concern'),
+        ('E2-6', 'Anticipated financial effects from pollution-related impacts, risks and opportunities')]),
+    'E3': ('Water and marine resources', [
+        ('E3-1', 'Policies related to water and marine resources'), ('E3-2', 'Actions and resources related to water and marine resources'),
+        ('E3-3', 'Targets related to water and marine resources'), ('E3-4', 'Water consumption'),
+        ('E3-5', 'Anticipated financial effects from water and marine resources-related impacts, risks and opportunities')]),
+    'E4': ('Biodiversity and ecosystems', [
+        ('E4-1', 'Transition plan and consideration of biodiversity and ecosystems in strategy and business model'),
+        ('E4-2', 'Policies related to biodiversity and ecosystems'), ('E4-3', 'Actions and resources related to biodiversity and ecosystems'),
+        ('E4-4', 'Targets related to biodiversity and ecosystems'), ('E4-5', 'Impact metrics related to biodiversity and ecosystems change'),
+        ('E4-6', 'Anticipated financial effects from biodiversity and ecosystem-related risks and opportunities')]),
+    'E5': ('Resource use and circular economy', [
+        ('E5-1', 'Policies related to resource use and circular economy'), ('E5-2', 'Actions and resources related to resource use and circular economy'),
+        ('E5-3', 'Targets related to resource use and circular economy'), ('E5-4', 'Resource inflows'), ('E5-5', 'Resource outflows'),
+        ('E5-6', 'Anticipated financial effects from resource use and circular economy-related impacts, risks and opportunities')]),
+    'S1': ('Own workforce', [
+        ('S1-1', 'Policies related to own workforce'), ('S1-2', 'Processes for engaging with own workers and workers\' representatives about impacts'),
+        ('S1-3', 'Processes to remediate negative impacts and channels for own workers to raise concerns'),
+        ('S1-4', 'Taking action on material impacts on own workforce, and effectiveness of those actions'),
+        ('S1-5', 'Targets related to managing material negative impacts, advancing positive impacts, and managing risks and opportunities'),
+        ('S1-6', 'Characteristics of the undertaking\'s employees'), ('S1-7', 'Characteristics of non-employee workers in the undertaking\'s own workforce'),
+        ('S1-8', 'Collective bargaining coverage and social dialogue'), ('S1-9', 'Diversity metrics'), ('S1-10', 'Adequate wages'),
+        ('S1-11', 'Social protection'), ('S1-12', 'Persons with disabilities'), ('S1-13', 'Training and skills development metrics'),
+        ('S1-14', 'Health and safety metrics'), ('S1-15', 'Work-life balance metrics'), ('S1-16', 'Remuneration metrics (pay gap and total remuneration)'),
+        ('S1-17', 'Incidents, complaints and severe human rights impacts')]),
+    'S2': ('Workers in the value chain', [
+        ('S2-1', 'Policies related to value chain workers'), ('S2-2', 'Processes for engaging with value chain workers about impacts'),
+        ('S2-3', 'Processes to remediate negative impacts and channels for value chain workers to raise concerns'),
+        ('S2-4', 'Taking action on material impacts on value chain workers, and effectiveness of those actions'),
+        ('S2-5', 'Targets related to managing material impacts, risks and opportunities')]),
+    'S3': ('Affected communities', [
+        ('S3-1', 'Policies related to affected communities'), ('S3-2', 'Processes for engaging with affected communities about impacts'),
+        ('S3-3', 'Processes to remediate negative impacts and channels for affected communities to raise concerns'),
+        ('S3-4', 'Taking action on material impacts on affected communities, and effectiveness of those actions'),
+        ('S3-5', 'Targets related to managing material impacts, risks and opportunities')]),
+    'S4': ('Consumers and end-users', [
+        ('S4-1', 'Policies related to consumers and end-users'), ('S4-2', 'Processes for engaging with consumers and end-users about impacts'),
+        ('S4-3', 'Processes to remediate negative impacts and channels for consumers and end-users to raise concerns'),
+        ('S4-4', 'Taking action on material impacts on consumers and end-users, and effectiveness of those actions'),
+        ('S4-5', 'Targets related to managing material impacts, risks and opportunities')]),
+    'G1': ('Business conduct', [
+        ('G1-1', 'Business conduct policies and corporate culture'), ('G1-2', 'Management of relationships with suppliers'),
+        ('G1-3', 'Prevention and detection of corruption and bribery'), ('G1-4', 'Incidents of corruption or bribery'),
+        ('G1-5', 'Political influence and lobbying activities'), ('G1-6', 'Payment practices')]),
+}
+# where SafeTrack holds records that support a requirement (help, link); 'count' says whether records exist for the year
+ESG5_WHERE = {
+    'E1-1': ('Decarbonisation plan: projects, pathway and target', '/esg?tab=plan'), 'E1-3': ('Decarbonisation projects (actions, capex)', '/esg?tab=plan'),
+    'E1-4': ('GHG target and target tracking', '/esg?tab=plan'), 'E1-5': ('ESG data: energy figures; Scope 2 and energy tab', '/esg?tab=scope2'),
+    'E1-6': ('GHG inventory, Scope 2 location- and market-based, Scope 3 categories', '/esg?tab=scope2'),
+    'E1-8': ('Carbon price in ESG settings and transition scenarios', '/esg?tab=climate'),
+    'E1-9': ('Climate outlook (physical) and transition scenarios', '/esg?tab=climate'),
+    'E2-4': ('Environmental monitoring plan, live sensors and exceedances', '/environmental-management?tab=monitoring-plan'),
+    'E2-5': ('SDS register (hazard statements of the substances you hold)', '/hse-management/industry/chemical?tab=sds'),
+    'E3-4': ('ESG data: water figures', '/esg?tab=data'), 'E4-5': ('ESG data: land; satellite land and protected areas', '/environmental-management?tab=satellite'),
+    'E5-5': ('Waste log and ESG data: waste figures', '/esg?tab=data'),
+    'S1-3': ('Workplace Voice: anonymous and named worker reports', '/workplace-voice'), 'S1-4': ('CAPA tracker: actions and effectiveness checks', '/capa'),
+    'S1-6': ('ESG data: headcount', '/esg?tab=data'), 'S1-7': ('ESG data: non-employee workers; contractors', '/esg?tab=data'),
+    'S1-13': ('Training and competence matrix', '/esg?tab=data'), 'S1-14': ('Incidents, injury outcomes and hours worked', '/analytics'),
+    'S1-17': ('Workplace Voice and incident records', '/workplace-voice'),
+    'S2-2': ('Contractor management and supplier ESG requests', '/esg?tab=scope3'), 'S2-3': ('Workplace Voice is open to contractors', '/workplace-voice'),
+    'S3-3': ('Community complaints register', '/environmental-management'), 'G1-1': ('Document control (policies) and legal register', '/document-management'),
+    'G1-2': ('Supplier evaluation and supplier ESG requests', '/supplier-evaluation'),
+}
+ESG5_STATUS = ('todo', 'drafted', 'done', 'not_applicable')
+ESG5_INSTR = {'ppa': 'Power purchase agreement (PPA)', 'green_tariff': 'Green tariff from the supplier', 'certificate': 'Energy attribute certificates (GO, REC, I-REC)',
+              'supplier_factor': 'Supplier-specific emission factor', 'onsite': 'On-site generation you own (no grid electricity)'}
+ESG5_LINK_DAYS = 90
+
+
+class EsgDisclosureStatus(db.Model):
+    __tablename__ = 'esg_disclosure_status'
+    __table_args__ = (db.UniqueConstraint('company_id', 'year', 'dr', name='uq_esg_dr'), {'extend_existing': True})
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    year = db.Column(db.Integer, nullable=False)
+    dr = db.Column(db.String(8), nullable=False)
+    status = db.Column(db.String(16), nullable=False, default='todo')
+    note = db.Column(db.String(1000))
+    owner_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    updated_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class EsgScope2Instrument(db.Model):
+    __tablename__ = 'esg_scope2_instruments'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    year = db.Column(db.Integer, nullable=False)
+    kind = db.Column(db.String(20), nullable=False)
+    site = db.Column(db.String(160))
+    supplier = db.Column(db.String(200))
+    mwh = db.Column(db.Float, nullable=False)
+    factor_kg_kwh = db.Column(db.Float, nullable=False, default=0.0)
+    vintage_year = db.Column(db.Integer)
+    reference = db.Column(db.String(200))
+    evidence = db.Column(db.String(300))
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class EsgYearBase(db.Model):
+    __tablename__ = 'esg_year_base'
+    __table_args__ = (db.UniqueConstraint('company_id', 'year', name='uq_esg_year_base'), {'extend_existing': True})
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    year = db.Column(db.Integer, nullable=False)
+    revenue = db.Column(db.Float)
+    ebitda = db.Column(db.Float)
+    currency = db.Column(db.String(3))
+    production = db.Column(db.Float)
+    production_unit = db.Column(db.String(30))
+    residual_mix_kg_kwh = db.Column(db.Float)
+    residual_mix_source = db.Column(db.String(200))
+    updated_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class EsgAuditorLink(db.Model):
+    __tablename__ = 'esg_auditor_links'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    report_id = db.Column(db.Integer, db.ForeignKey('esg_reports.id', ondelete='CASCADE'), nullable=False)
+    name = db.Column(db.String(160), nullable=False)
+    email = db.Column(db.String(200), nullable=False)
+    firm = db.Column(db.String(200))
+    token = db.Column(db.String(64), nullable=False, unique=True, index=True)
+    show_records = db.Column(db.Boolean, nullable=False, default=True)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    revoked_at = db.Column(db.DateTime)
+    last_opened_at = db.Column(db.DateTime)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class EsgAuditFinding(db.Model):
+    __tablename__ = 'esg_audit_findings'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    link_id = db.Column(db.Integer, db.ForeignKey('esg_auditor_links.id', ondelete='CASCADE'), nullable=False, index=True)
+    metric = db.Column(db.String(200))
+    kind = db.Column(db.String(12), nullable=False, default='question')     # question | sample | finding
+    text = db.Column(db.Text, nullable=False)
+    status = db.Column(db.String(10), nullable=False, default='open')       # open | answered | closed
+    answer = db.Column(db.Text)
+    answered_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    answered_at = db.Column(db.DateTime)
+    closed_at = db.Column(db.DateTime)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class EsgPublicPage(db.Model):
+    __tablename__ = 'esg_public_pages'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    report_id = db.Column(db.Integer, db.ForeignKey('esg_reports.id', ondelete='CASCADE'), nullable=False)
+    token = db.Column(db.String(64), nullable=False, unique=True, index=True)
+    intro = db.Column(db.String(1000))
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    views = db.Column(db.Integer, nullable=False, default=0)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class EsgScenario(db.Model):
+    __tablename__ = 'esg_scenarios'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    name = db.Column(db.String(80), nullable=False)
+    source = db.Column(db.String(300), nullable=False)
+    currency = db.Column(db.String(3), nullable=False, default='USD')
+    prices = db.Column(db.Text, nullable=False)                    # JSON {"2026": 30, "2030": 90}
+    scopes = db.Column(db.String(3), nullable=False, default='1')
+    free_pct = db.Column(db.Float, nullable=False, default=0.0)    # share of emissions not charged (free allocation, exemptions)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _e5_year(v=None):
+    return _esg4_year(v if v is not None else request.args.get('year'))
+
+
+def _e5_code(x):
+    if isinstance(x, dict):
+        return x.get('framework'), x.get('code')
+    if isinstance(x, (list, tuple)) and len(x) >= 2:
+        return x[0], x[1]
+    return None, None
+
+
+def _e5_measured_drs(d):
+    """{DR code: [metric labels that are measured]} from the report figures and their ESRS crosswalk."""
+    out = {}
+    for m in d.get('metrics') or []:
+        if not m.get('measured'):
+            continue
+        for x in ESGX_XWALK.get(m['label'], []):
+            fw, code = _e5_code(x)
+            if fw != 'ESRS' or not code:
+                continue
+            mm = re.search(r'\b([ESG]\d)-(\d+)\b', code)
+            if mm:
+                out.setdefault(f'{mm.group(1)}-{mm.group(2)}', []).append(m['label'])
+    return out
+
+
+def _e5_records(cid, year):
+    """Requirements with records for the year in other modules (not figures, but evidence to write from)."""
+    start, end = datetime(year, 1, 1), datetime(year + 1, 1, 1)
+    have = set()
+    def cnt(q):
+        try:
+            return q.count()
+        except Exception:
+            db.session.rollback()
+            return 0
+    if 'EsgProject' in globals() and cnt(EsgProject.query.filter_by(company_id=cid)):
+        have.update({'E1-1', 'E1-3'})
+    if cnt(EsgScenario.query.filter_by(company_id=cid)):
+        have.update({'E1-9', 'E1-8'})
+    if cnt(EsgScope2Instrument.query.filter_by(company_id=cid, year=year)):
+        have.add('E1-6')
+    if 'SdsSheet' in globals() and cnt(SdsSheet.query.filter(SdsSheet.company_id == cid, SdsSheet.status == 'current')):
+        have.add('E2-5')
+    if 'EnvMonResult' in globals() and cnt(EnvMonResult.query.filter(EnvMonResult.company_id == cid)):
+        have.add('E2-4')
+    if '_TdCAPA' in globals() and cnt(_TdCAPA.query.filter(_TdCAPA.company_id == cid, _TdCAPA.created_at >= start, _TdCAPA.created_at < end)):
+        have.add('S1-4')
+    if 'EnvComplaint' in globals() and cnt(EnvComplaint.query.filter(EnvComplaint.company_id == cid)):
+        have.add('S3-3')
+    if cnt(EsgSupplierRequest.query.filter(EsgSupplierRequest.company_id == cid, EsgSupplierRequest.year == year)):
+        have.update({'S2-2', 'G1-2'})
+    return have
+
+
+@app.route('/api/esg/disclosures', methods=['GET', 'PUT'])
+@jwt_required
+@limiter.limit('60 per minute')
+def esg5_disclosures_route():
+    user, err = _esgx_user()
+    if err:
+        return err
+    cid = user.company_id
+    if request.method == 'PUT':
+        b = request.get_json(silent=True) or {}
+        year = _e5_year(b.get('year'))
+        dr = str(b.get('dr') or '')
+        if not any(dr == c for _t, (_n, items) in ESG5_DRS.items() for c, _l in items):
+            return jsonify({'success': False, 'error': 'Unknown disclosure requirement.'}), 400
+        if _esgx_year_locked(cid, year):
+            return jsonify({'success': False, 'error': _esgx_lock_msg(year)}), 409
+        st = b.get('status') if b.get('status') in ESG5_STATUS else 'todo'
+        note = _rc_text(b.get('note'), 1000) or None
+        if st == 'not_applicable' and not note:
+            return jsonify({'success': False, 'error': 'Say why it does not apply (ESRS asks for the reason when a requirement is omitted).'}), 400
+        r = EsgDisclosureStatus.query.filter_by(company_id=cid, year=year, dr=dr).first()
+        if r is None:
+            r = EsgDisclosureStatus(company_id=cid, year=year, dr=dr)
+            db.session.add(r)
+        try:
+            owner_id = _in_user_in_company(cid, b.get('owner_id')) if b.get('owner_id') else None
+        except ValueError as ex:
+            db.session.rollback()
+            return jsonify({'success': False, 'error': str(ex)}), 400
+        r.status, r.note, r.owner_id, r.updated_by, r.updated_at = st, note, owner_id, user.id, datetime.utcnow()
+        db.session.commit()
+        _esgx_log(user, 'disclosure', f'{year}:{dr}', 'update', f'{dr}: {st}', None, {'status': st, 'note': note})
+        db.session.commit()
+        return jsonify({'success': True}), 200
+    year = _e5_year()
+    thr = (_esgx_settings(cid) or EsgSetting()).materiality_threshold or 3.0
+    mats = {m.topic: _esgx_scores(m, thr) for m in EsgMaterialTopic.query.filter(EsgMaterialTopic.company_id == cid, EsgMaterialTopic.year == year).all()}
+    d = _esg_build(cid, year)
+    figs = _e5_measured_drs(d)
+    recs = _e5_records(cid, year)
+    st = {r.dr: r for r in EsgDisclosureStatus.query.filter_by(company_id=cid, year=year).all()}
+    names = _in_names([r.owner_id for r in st.values() if r.owner_id])
+    topics, tot_req, tot_done = [], 0, 0
+    for t, (tname, items) in ESG5_DRS.items():
+        if t == 'ESRS2':
+            req, why = True, 'Always required.'
+        elif t not in mats:
+            req, why = None, 'Assess this topic on the Materiality tab first.'
+        else:
+            req = bool(mats[t]['impact_material'] or mats[t]['financial_material'])
+            why = 'Material: report it.' if req else ('Not material. Under ESRS 1, if climate change is not material you still explain why in detail.' if t == 'E1' else 'Not material: not required.')
+        rows = []
+        for code, title in items:
+            s = st.get(code)
+            auto = 'figures' if code in figs else 'records' if code in recs else 'to_write'
+            status = s.status if s else 'todo'
+            done = status in ('done', 'not_applicable')
+            if req:
+                tot_req += 1
+                tot_done += 1 if done else 0
+            w = ESG5_WHERE.get(code)
+            rows.append({'dr': code, 'title': title, 'evidence': auto, 'figures': figs.get(code, [])[:6], 'where': w[0] if w else None, 'link': w[1] if w else None,
+                         'status': status, 'note': s.note if s else None, 'owner': names.get(s.owner_id) if s and s.owner_id else None, 'owner_id': s.owner_id if s else None})
+        topics.append({'topic': t, 'name': tname, 'required': req, 'why': why, 'items': rows,
+                       'done': sum(1 for r in rows if r['status'] in ('done', 'not_applicable')), 'total': len(rows)})
+    return jsonify({'success': True, 'data': {
+        'year': year, 'topics': topics, 'required_total': tot_req, 'required_done': tot_done, 'locked': _esgx_year_locked(cid, year),
+        'readiness_pct': round(100 * tot_done / tot_req, 1) if tot_req else None,
+        'note': 'Disclosure requirements of ESRS Set 1 (2023) by code and title. "Figures" means SafeTrack holds numbers for it this year; '
+                '"records" means related records to write from; "to write" means a written disclosure is needed. Check the full ESRS text and the '
+                'EFRAG implementation guidance for every datapoint before you publish.'}}), 200
+
+
+def _e5_elec_kwh(cid, year):
+    rows = GhgEntry.query.filter(GhgEntry.company_id == cid, GhgEntry.scope == 2, GhgEntry.period >= date(year, 1, 1), GhgEntry.period <= date(year, 12, 31)).all()
+    kwh, kg = 0.0, 0.0
+    for e in rows:
+        u = (e.unit or '').lower()
+        q = e.quantity * (1000 if u == 'mwh' else 1) if u in ('kwh', 'mwh') else None
+        if q is not None:
+            kwh += q
+            kg += e.co2e_kg or 0
+    loc_t = sum((e.co2e_kg or 0) for e in rows) / 1000
+    return kwh, loc_t, (kg / kwh if kwh else None)
+
+
+def _e5_scope2(cid, year):
+    kwh, loc_t, loc_factor = _e5_elec_kwh(cid, year)
+    base = EsgYearBase.query.filter_by(company_id=cid, year=year).first()
+    ins = EsgScope2Instrument.query.filter_by(company_id=cid, year=year).all()
+    covered_kwh, inst_kg, checks = 0.0, 0.0, []
+    for i in ins:
+        covered_kwh += i.mwh * 1000
+        inst_kg += i.mwh * 1000 * (i.factor_kg_kwh or 0)
+        if i.kind == 'certificate' and i.vintage_year and abs(i.vintage_year - year) > 1:
+            checks.append(f'Certificates "{i.reference or i.supplier or i.id}" are from {i.vintage_year}: the GHG Protocol Scope 2 quality criteria ask for a vintage close to the reporting year.')
+        if i.kind in ('certificate', 'ppa', 'green_tariff') and not (i.evidence or i.reference):
+            checks.append(f'{ESG5_INSTR[i.kind]} {i.supplier or ""}: add the certificate or contract reference as evidence.')
+    if kwh and covered_kwh > kwh * 1.001:
+        checks.append(f'Instruments cover {covered_kwh / 1000:,.1f} MWh, more than the {kwh / 1000:,.1f} MWh of electricity in your inventory: check the figures.')
+    rest = max(0.0, kwh - covered_kwh)
+    resid = base.residual_mix_kg_kwh if base and base.residual_mix_kg_kwh is not None else None
+    if rest and resid is None:
+        checks.append('No residual mix factor entered: the uncovered electricity uses your location-based factor. Enter the residual mix of your market (with its source) for a correct market-based figure.')
+    rest_kg = rest * (resid if resid is not None else (loc_factor or 0))
+    mkt_t = (inst_kg + rest_kg) / 1000 if kwh else None
+    return {'year': year, 'electricity_mwh': round(kwh / 1000, 3), 'location_t': round(loc_t, 3), 'market_t': round(mkt_t, 3) if mkt_t is not None else None,
+            'covered_mwh': round(covered_kwh / 1000, 3), 'covered_pct': round(100 * min(covered_kwh, kwh) / kwh, 1) if kwh else None,
+            'residual_mix_kg_kwh': resid, 'residual_mix_source': base.residual_mix_source if base else None, 'location_factor_kg_kwh': round(loc_factor, 4) if loc_factor else None,
+            'instruments': [{'id': i.id, 'kind': i.kind, 'kind_name': ESG5_INSTR.get(i.kind, i.kind), 'site': i.site, 'supplier': i.supplier, 'mwh': i.mwh,
+                             'factor_kg_kwh': i.factor_kg_kwh, 'vintage_year': i.vintage_year, 'reference': i.reference, 'evidence': i.evidence} for i in ins],
+            'checks': checks, 'kinds': ESG5_INSTR,
+            'note': 'Location-based uses the grid factors of your inventory; market-based uses your contracts and certificates, and the residual mix for the rest '
+                    '(GHG Protocol Scope 2 Guidance). ESRS E1-6 asks for both.'}
+
+
+@app.route('/api/esg/scope2', methods=['GET'])
+@jwt_required
+def esg5_scope2_route():
+    user, err = _esgx_user()
+    if err:
+        return err
+    return jsonify({'success': True, 'data': _e5_scope2(user.company_id, _e5_year())}), 200
+
+
+@app.route('/api/esg/scope2/instruments', methods=['POST'])
+@jwt_required
+def esg5_instr_add_route():
+    user, err = _esgx_user()
+    if err:
+        return err
+    b = request.get_json(silent=True) or {}
+    year = _e5_year(b.get('year'))
+    if _esgx_year_locked(user.company_id, year):
+        return jsonify({'success': False, 'error': _esgx_lock_msg(year)}), 409
+    kind = b.get('kind')
+    if kind not in ESG5_INSTR:
+        return jsonify({'success': False, 'error': 'Choose the kind of instrument.'}), 400
+    try:
+        mwh = _gx_num(b.get('mwh'), 'the MWh covered', 0.001, 1e9)
+        f = 0.0 if kind in ('certificate', 'onsite') else _gx_num(b.get('factor_kg_kwh') if b.get('factor_kg_kwh') not in (None, '') else 0, 'the emission factor (kg CO2e per kWh)', 0, 2)
+        vy = int(b.get('vintage_year')) if b.get('vintage_year') not in (None, '') else None
+    except (ValueError, TypeError) as ex:
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    if kind == 'supplier_factor' and not _rc_text(b.get('reference'), 200):
+        return jsonify({'success': False, 'error': 'Say where the supplier-specific factor comes from (supplier disclosure, contract).'}), 400
+    i = EsgScope2Instrument(company_id=user.company_id, year=year, kind=kind, site=_rc_text(b.get('site'), 160) or None, supplier=_rc_text(b.get('supplier'), 200) or None,
+                            mwh=mwh, factor_kg_kwh=f, vintage_year=vy, reference=_rc_text(b.get('reference'), 200) or None,
+                            evidence=_rc_text(b.get('evidence'), 300) or None, created_by=user.id)
+    db.session.add(i)
+    db.session.commit()
+    _esgx_log(user, 'scope2', i.id, 'create', f'{ESG5_INSTR[kind]} {mwh:g} MWh for {year}', None, None)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _e5_scope2(user.company_id, year)}), 201
+
+
+@app.route('/api/esg/scope2/instruments/<int:iid>', methods=['DELETE'])
+@jwt_required
+def esg5_instr_del_route(iid):
+    user, err = _esgx_user()
+    if err:
+        return err
+    i = EsgScope2Instrument.query.filter_by(id=iid, company_id=user.company_id).first()
+    if not i:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    if _esgx_year_locked(user.company_id, i.year):
+        return jsonify({'success': False, 'error': _esgx_lock_msg(i.year)}), 409
+    y = i.year
+    db.session.delete(i)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _e5_scope2(user.company_id, y)}), 200
+
+
+@app.route('/api/esg/year-base', methods=['GET', 'PUT'])
+@jwt_required
+def esg5_year_base_route():
+    user, err = _esgx_user()
+    if err:
+        return err
+    if request.method == 'GET':
+        rows = EsgYearBase.query.filter_by(company_id=user.company_id).order_by(EsgYearBase.year).all()
+        return jsonify({'success': True, 'data': [{'year': r.year, 'revenue': r.revenue, 'ebitda': r.ebitda, 'currency': r.currency, 'production': r.production,
+                                                   'production_unit': r.production_unit, 'residual_mix_kg_kwh': r.residual_mix_kg_kwh,
+                                                   'residual_mix_source': r.residual_mix_source} for r in rows]}), 200
+    b = request.get_json(silent=True) or {}
+    year = _e5_year(b.get('year'))
+    r = EsgYearBase.query.filter_by(company_id=user.company_id, year=year).first()
+    if r is None:
+        r = EsgYearBase(company_id=user.company_id, year=year)
+        db.session.add(r)
+    try:
+        for k, lo, hi in (('revenue', 0, 1e15), ('ebitda', -1e15, 1e15), ('production', 0, 1e15), ('residual_mix_kg_kwh', 0, 2)):
+            if k in b:
+                setattr(r, k, None if b[k] in (None, '') else _gx_num(b[k], k.replace('_', ' '), lo, hi))
+    except (ValueError, TypeError) as ex:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    if 'currency' in b:
+        r.currency = (str(b.get('currency') or '').upper()[:3] or None)
+    if 'production_unit' in b:
+        r.production_unit = _rc_text(b.get('production_unit'), 30) or None
+    if 'residual_mix_source' in b:
+        r.residual_mix_source = _rc_text(b.get('residual_mix_source'), 200) or None
+    if r.residual_mix_kg_kwh is not None and not r.residual_mix_source:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': 'Say where the residual mix factor comes from (for example AIB European Residual Mix, national body).'}), 400
+    r.updated_by, r.updated_at = user.id, datetime.utcnow()
+    db.session.commit()
+    return jsonify({'success': True}), 200
+
+
+def _e5_by_source(cid, year):
+    out = {}
+    for e in GhgEntry.query.filter(GhgEntry.company_id == cid, GhgEntry.period >= date(year, 1, 1), GhgEntry.period <= date(year, 12, 31)).all():
+        k = (e.scope, e.source_key if e.source_key != 'custom' else 'custom:' + (e.description or '').lower()[:60])
+        x = out.setdefault(k, {'scope': e.scope, 'label': e.description, 't': 0.0})
+        x['t'] += (e.co2e_kg or 0) / 1000
+    return out
+
+
+@app.route('/api/esg/bridge', methods=['GET'])
+@jwt_required
+@limiter.limit('60 per minute')
+def esg5_bridge_route():
+    user, err = _esgx_user()
+    if err:
+        return err
+    cid, year = user.company_id, _e5_year()
+    a, b = _e5_by_source(cid, year - 1), _e5_by_source(cid, year)
+    steps = []
+    for k in set(a) | set(b):
+        d = (b.get(k, {}).get('t', 0) - a.get(k, {}).get('t', 0))
+        if abs(d) >= 0.0005:
+            lab = (b.get(k) or a.get(k))['label']
+            steps.append({'label': lab, 'scope': k[0], 'delta_t': round(d, 3), 'new': k not in a, 'gone': k not in b})
+    steps.sort(key=lambda x: -abs(x['delta_t']))
+    top, rest = steps[:8], steps[8:]
+    if rest:
+        top.append({'label': f'{len(rest)} other sources', 'scope': None, 'delta_t': round(sum(x['delta_t'] for x in rest), 3), 'new': False, 'gone': False})
+    t0, t1 = sum(x['t'] for x in a.values()), sum(x['t'] for x in b.values())
+    d = _esg_build(cid, year)
+    hours = next((m['value'] for m in d.get('metrics', []) if m['label'] == 'Hours worked' and m.get('measured')), None)
+    base = EsgYearBase.query.filter_by(company_id=cid, year=year).first()
+    s12 = sum(x['t'] for k, x in b.items() if k[0] in (1, 2))
+    inten = []
+    if hours:
+        inten.append({'label': 't CO2e (Scopes 1+2) per million hours worked', 'value': round(s12 / hours * 1e6, 2)})
+    if base and base.revenue:
+        inten.append({'label': f't CO2e (Scopes 1+2) per million {base.currency or ""} revenue'.replace('  ', ' '), 'value': round(s12 / base.revenue * 1e6, 3)})
+    if base and base.production:
+        inten.append({'label': f'kg CO2e (Scopes 1+2) per {base.production_unit or "unit"} produced', 'value': round(s12 * 1000 / base.production, 3)})
+    sites = {}
+    for e in GhgEntry.query.filter(GhgEntry.company_id == cid, GhgEntry.scope.in_((1, 2)), GhgEntry.period >= date(year, 1, 1), GhgEntry.period <= date(year, 12, 31)).all():
+        sites[e.site or 'Not given'] = sites.get(e.site or 'Not given', 0) + (e.co2e_kg or 0) / 1000
+    return jsonify({'success': True, 'data': {'year': year, 'from_t': round(t0, 3), 'to_t': round(t1, 3), 'steps': top, 'intensity': inten,
+                                              'sites': sorted([{'site': k, 't': round(v, 3)} for k, v in sites.items()], key=lambda x: -x['t'])[:15],
+                                              'missing_bases': [x for x, ok in (('hours worked', bool(hours)), ('revenue', bool(base and base.revenue)),
+                                                                                ('production', bool(base and base.production))) if not ok],
+                                              'note': 'Change by emission source between the two years of your GHG inventory (all scopes). Intensity uses Scopes 1 and 2.'}}), 200
+
+
+# ---- auditor portal
+def _e5_link_ok(token):
+    if not token or len(token) > 64:
+        return None
+    l = EsgAuditorLink.query.filter_by(token=token).first()
+    if not l or l.revoked_at or l.expires_at < datetime.utcnow():
+        return None
+    return l
+
+
+def _e5_snapshot(rep):
+    d = _tbt_json(rep.snapshot, {}) if rep and rep.snapshot else {}
+    ok = bool(rep and rep.snapshot and hashlib.sha256(rep.snapshot.encode('utf-8')).hexdigest() == rep.snapshot_hash)
+    return d, ok
+
+
+@app.route('/api/esg/auditors', methods=['GET', 'POST'])
+@jwt_required
+def esg5_auditors_route():
+    user, err = _esgx_user()
+    if err:
+        return err
+    cid = user.company_id
+    if request.method == 'GET':
+        rows = EsgAuditorLink.query.filter_by(company_id=cid).order_by(EsgAuditorLink.id.desc()).limit(100).all()
+        reps = {r.id: r for r in EsgReport.query.filter(EsgReport.id.in_([x.report_id for x in rows] or [0])).all()}
+        opn = {}
+        for f in EsgAuditFinding.query.filter(EsgAuditFinding.company_id == cid, EsgAuditFinding.status != 'closed').all():
+            opn[f.link_id] = opn.get(f.link_id, 0) + 1
+        return jsonify({'success': True, 'data': [{'id': x.id, 'name': x.name, 'email': x.email, 'firm': x.firm, 'year': reps[x.report_id].year if x.report_id in reps else None,
+                                                   'version': reps[x.report_id].version if x.report_id in reps else None, 'show_records': x.show_records,
+                                                   'expires_at': _in_iso(x.expires_at), 'revoked': bool(x.revoked_at), 'last_opened_at': _in_iso(x.last_opened_at),
+                                                   'open_findings': opn.get(x.id, 0)} for x in rows]}), 200
+    b = request.get_json(silent=True) or {}
+    rep = EsgReport.query.filter_by(id=b.get('report_id'), company_id=cid).first() if str(b.get('report_id') or '').isdigit() else None
+    if not rep or rep.status not in ('in_review', 'approved', 'published') or not rep.snapshot:
+        return jsonify({'success': False, 'error': 'Choose a frozen version (in review, approved or published) for the auditor.'}), 400
+    name = _rc_text(b.get('name'), 160)
+    email = str(b.get('email') or '').strip().lower()[:200]
+    if len(name) < 2 or not re.fullmatch(r'[^@\s]+@[^@\s]+\.[a-z]{2,}', email):
+        return jsonify({'success': False, 'error': 'Give the auditor\'s name and e-mail address.'}), 400
+    l = EsgAuditorLink(company_id=cid, report_id=rep.id, name=name, email=email, firm=_rc_text(b.get('firm'), 200) or None, token=secrets.token_urlsafe(32),
+                       show_records=b.get('show_records') is not False, expires_at=datetime.utcnow() + timedelta(days=ESG5_LINK_DAYS), created_by=user.id)
+    db.session.add(l)
+    db.session.commit()
+    _esgx_log(user, 'auditor_link', l.id, 'create', f'Auditor access for {name} ({l.firm or email}) to {rep.year} v{rep.version}', None, None)
+    db.session.commit()
+    co = db.session.get(Company, cid)
+    link = f'https://www.safetrackproglobal.com/esg-audit/{l.token}'
+    sent = False
+    try:
+        send_email(to=email, subject=f'{co.name if co else "A company"}: ESG {rep.year} figures for your review',
+                   body=f'{co.name if co else "The company"} gives you read-only access to its {rep.year} ESG figures (version {rep.version}) with the records behind them.\n\n'
+                        f'Open: {link}\nThe link works until {l.expires_at:%d %b %Y}. You can ask questions, request samples and record findings on the page.')
+        sent = True
+    except Exception as ex:
+        logger.warning(f'auditor mail {l.id}: {ex}')
+    return jsonify({'success': True, 'emailed': sent, 'link': link, 'id': l.id}), 201
+
+
+@app.route('/api/esg/auditors/<int:lid>/revoke', methods=['POST'])
+@jwt_required
+def esg5_auditor_revoke_route(lid):
+    user, err = _esgx_user()
+    if err:
+        return err
+    l = EsgAuditorLink.query.filter_by(id=lid, company_id=user.company_id).first()
+    if not l:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    l.revoked_at = l.revoked_at or datetime.utcnow()
+    db.session.commit()
+    _esgx_log(user, 'auditor_link', l.id, 'revoke', f'Auditor access for {l.name} stopped', None, None)
+    db.session.commit()
+    return jsonify({'success': True}), 200
+
+
+def _e5_finding_dict(f, names=None):
+    return {'id': f.id, 'link_id': f.link_id, 'metric': f.metric, 'kind': f.kind, 'text': f.text, 'status': f.status, 'answer': f.answer,
+            'answered_by': (names or {}).get(f.answered_by), 'answered_at': _in_iso(f.answered_at), 'created_at': _in_iso(f.created_at)}
+
+
+@app.route('/api/esg/audit-findings', methods=['GET'])
+@jwt_required
+def esg5_findings_route():
+    user, err = _esgx_user()
+    if err:
+        return err
+    rows = EsgAuditFinding.query.filter_by(company_id=user.company_id).order_by(EsgAuditFinding.id.desc()).limit(300).all()
+    names = _in_names([f.answered_by for f in rows if f.answered_by])
+    links = {l.id: l for l in EsgAuditorLink.query.filter(EsgAuditorLink.id.in_([f.link_id for f in rows] or [0])).all()}
+    return jsonify({'success': True, 'data': [dict(_e5_finding_dict(f, names), auditor=links[f.link_id].name if f.link_id in links else None) for f in rows]}), 200
+
+
+@app.route('/api/esg/audit-findings/<int:fid>/<action>', methods=['POST'])
+@jwt_required
+def esg5_finding_action_route(fid, action):
+    user, err = _esgx_user()
+    if err:
+        return err
+    f = EsgAuditFinding.query.filter_by(id=fid, company_id=user.company_id).first()
+    if not f:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    b = request.get_json(silent=True) or {}
+    if action == 'answer':
+        a = _rc_text(b.get('answer'), 4000)
+        if len(a) < 3:
+            return jsonify({'success': False, 'error': 'Write the answer.'}), 400
+        f.answer, f.status, f.answered_by, f.answered_at = a, 'answered', user.id, datetime.utcnow()
+    elif action == 'close':
+        f.status, f.closed_at = 'closed', datetime.utcnow()
+    else:
+        return jsonify({'success': False, 'error': 'Unknown action.'}), 400
+    db.session.commit()
+    _esgx_log(user, 'audit_finding', f.id, action, f'{f.kind} on {f.metric or "the report"}: {action}', None, None)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _e5_finding_dict(f)}), 200
+
+
+@app.route('/api/public/esg-audit/<token>', methods=['GET'])
+@limiter.limit('60 per minute')
+def esg5_public_audit_route(token):
+    l = _e5_link_ok(token)
+    if not l:
+        return jsonify({'success': False, 'error': 'This link is not valid or has expired.'}), 404
+    rep = db.session.get(EsgReport, l.report_id)
+    d, ok = _e5_snapshot(rep)
+    co = db.session.get(Company, l.company_id)
+    l.last_opened_at = datetime.utcnow()
+    db.session.commit()
+    metric = _rc_text(request.args.get('metric'), 200)
+    trace = None
+    if metric and l.show_records:
+        try:
+            trace = _esgx_trace(l.company_id, rep.year, metric)
+        except Exception:
+            db.session.rollback()
+            trace = None
+    names = {}
+    fs = EsgAuditFinding.query.filter_by(link_id=l.id).order_by(EsgAuditFinding.id).all()
+    resp = jsonify({'success': True, 'data': {
+        'company': co.name if co else '', 'auditor': l.name, 'firm': l.firm, 'year': rep.year, 'version': rep.version, 'status': ESGX_STATUS.get(rep.status, rep.status),
+        'approved_by': rep.approved_by_name, 'approved_at': _in_iso(rep.approved_at), 'snapshot_hash': rep.snapshot_hash, 'fingerprint_ok': ok,
+        'metrics': [{'pillar': m.get('pillar'), 'code': m.get('code'), 'label': m.get('label'), 'value': m.get('value'), 'unit': m.get('unit'),
+                     'measured': m.get('measured'), 'source': m.get('source'), 'note': m.get('note')} for m in d.get('metrics') or []],
+        'show_records': l.show_records, 'trace': trace, 'findings': [_e5_finding_dict(f, names) for f in fs], 'expires_at': _in_iso(l.expires_at),
+        'note': 'Figures are the frozen version shown; the fingerprint is checked again each time you open this page. Records are the company\'s current records behind each figure.'}})
+    resp.headers['Cache-Control'] = 'no-store'
+    resp.headers['X-Robots-Tag'] = 'noindex'
+    return resp, 200
+
+
+@app.route('/api/public/esg-audit/<token>/findings', methods=['POST'])
+@limiter.limit('30 per minute')
+def esg5_public_finding_route(token):
+    l = _e5_link_ok(token)
+    if not l:
+        return jsonify({'success': False, 'error': 'This link is not valid or has expired.'}), 404
+    b = request.get_json(silent=True) or {}
+    text = _rc_text(b.get('text'), 4000)
+    if len(text) < 5:
+        return jsonify({'success': False, 'error': 'Write your question, sample request or finding.'}), 400
+    if EsgAuditFinding.query.filter(EsgAuditFinding.link_id == l.id, EsgAuditFinding.created_at >= datetime.utcnow() - timedelta(days=1)).count() >= 100:
+        return jsonify({'success': False, 'error': 'Up to 100 entries a day.'}), 429
+    f = EsgAuditFinding(company_id=l.company_id, link_id=l.id, metric=_rc_text(b.get('metric'), 200) or None,
+                        kind=b.get('kind') if b.get('kind') in ('question', 'sample', 'finding') else 'question', text=text)
+    db.session.add(f)
+    db.session.commit()
+    try:
+        _in_notify([(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(l.company_id)], f'Auditor {f.kind}: {l.name}'[:200],
+                   f'{(f.metric + ": ") if f.metric else ""}{text}'[:900], '/esg?tab=assurance')
+    except Exception as ex:
+        logger.warning(f'auditor finding notify {f.id}: {ex}')
+    return jsonify({'success': True, 'data': _e5_finding_dict(f)}), 201
+
+
+# ---- utility bill reader
+ESG5_BILL_TYPES = ('electricity', 'natural_gas', 'diesel', 'petrol', 'lpg', 'water', 'other')
+
+
+@app.route('/api/esg/bills/read', methods=['POST'])
+@jwt_required
+@limiter.limit('30 per hour')
+def esg5_bill_read_route():
+    user, err = _esgx_user()
+    if err:
+        return err
+    up = request.files.get('file')
+    if not up:
+        return jsonify({'success': False, 'error': 'Choose the bill (PDF).'}), 400
+    raw = up.read(10 * 1024 * 1024 + 1)
+    if not raw.startswith(b'%PDF') or len(raw) > 10 * 1024 * 1024:
+        return jsonify({'success': False, 'error': 'Only PDF bills up to 10 MB.'}), 400
+    try:
+        import fitz as _fz
+        with _fz.open(stream=raw, filetype='pdf') as doc:
+            text = '\n'.join(doc[i].get_text('text') for i in range(min(2, doc.page_count)))[:12000]
+    except Exception:
+        return jsonify({'success': False, 'error': 'The PDF could not be read.'}), 400
+    if len(text.strip()) < 40:
+        return jsonify({'success': False, 'error': 'This bill has no readable text (a scanned image). Type the figures in instead.'}), 400
+    prompt = ('Below is the text of a utility or fuel bill. Return JSON only: {"bill_type": one of ' + ', '.join(ESG5_BILL_TYPES) +
+              ', "supplier": "...", "account_or_meter": "...", "site_address": "...", "period_from": "YYYY-MM-DD", "period_to": "YYYY-MM-DD", '
+              '"quantity": number, "unit": "kWh|MWh|litre|m3|kg", "amount": number, "currency": "ISO code", "warnings": ["..."]}. '
+              'Quantity is the energy, fuel or water consumed in the billing period (not the money). Use only values printed on the bill; '
+              'use null when a value is not on the bill.\n\nBILL TEXT:\n' + text)
+    try:
+        r, _m, _u, _d = call_gemini(prompt, json_mode=True, temperature=0.0, max_tokens=1500, feature='esg_bill_reader', current_user=user, use_cache=False)
+    except Exception:
+        return jsonify({'success': False, 'error': 'The bill reader is not available right now. Type the figures in instead.'}), 503
+    r = r if isinstance(r, dict) else {}
+    bt = r.get('bill_type') if r.get('bill_type') in ESG5_BILL_TYPES else 'other'
+    try:
+        qty = float(r.get('quantity')) if r.get('quantity') is not None else None
+    except (TypeError, ValueError):
+        qty = None
+    unit = str(r.get('unit') or '')[:10]
+    if qty is not None and unit.lower() == 'mwh' and bt == 'electricity':
+        qty, unit = qty * 1000, 'kWh'
+    found_in_text = qty is not None and any(s in text.replace(',', '') for s in {f'{qty:g}', f'{qty:.0f}', f'{qty:.1f}', f'{qty:.2f}'})
+    warnings = [str(x)[:200] for x in (r.get('warnings') or [])][:6]
+    if qty is not None and not found_in_text:
+        warnings.append('The quantity was not found as printed text on the bill: check it carefully.')
+    keymap = {'electricity': [k for k, v in GHG_FACTORS.items() if v[0] == 2], 'natural_gas': ['natural_gas'], 'diesel': ['diesel'], 'petrol': ['petrol'], 'lpg': ['lpg']}
+    factors = [{'key': k, 'label': GHG_FACTORS[k][1], 'unit': GHG_FACTORS[k][2], 'scope': GHG_FACTORS[k][0]} for k in keymap.get(bt, []) if k in GHG_FACTORS]
+    pt = str(r.get('period_to') or '')[:10]
+    return jsonify({'success': True, 'data': {
+        'bill_type': bt, 'supplier': str(r.get('supplier') or '')[:200] or None, 'account': str(r.get('account_or_meter') or '')[:100] or None,
+        'site': str(r.get('site_address') or '')[:160] or None, 'period_from': str(r.get('period_from') or '')[:10] or None, 'period_to': pt or None,
+        'month': pt[:7] if re.fullmatch(r'\d{4}-\d{2}-\d{2}', pt) else None, 'quantity': qty, 'unit': unit, 'amount': r.get('amount'), 'currency': str(r.get('currency') or '')[:3] or None,
+        'warnings': warnings, 'factors': factors, 'filename': (up.filename or '')[:120],
+        'target': 'water' if bt == 'water' else 'ghg' if factors else 'manual',
+        'note': 'Read by AI from the bill text. Nothing is saved until you check the figures and press Save.'}}), 200
+
+
+# ---- public investor page
+@app.route('/api/esg/public-page', methods=['GET', 'POST'])
+@jwt_required
+def esg5_public_page_route():
+    user, err = _esgx_user()
+    if err:
+        return err
+    cid = user.company_id
+    if request.method == 'GET':
+        rows = EsgPublicPage.query.filter_by(company_id=cid).order_by(EsgPublicPage.id.desc()).all()
+        reps = {r.id: r for r in EsgReport.query.filter(EsgReport.id.in_([x.report_id for x in rows] or [0])).all()}
+        pubs = EsgReport.query.filter_by(company_id=cid, status='published').order_by(EsgReport.year.desc(), EsgReport.version.desc()).all()
+        return jsonify({'success': True, 'data': [{'id': x.id, 'active': x.active, 'views': x.views, 'year': reps[x.report_id].year if x.report_id in reps else None,
+                                                   'version': reps[x.report_id].version if x.report_id in reps else None,
+                                                   'link': f'https://www.safetrackproglobal.com/esg-report/{x.token}', 'intro': x.intro} for x in rows],
+                        'published': [{'id': r.id, 'year': r.year, 'version': r.version} for r in pubs]}), 200
+    b = request.get_json(silent=True) or {}
+    rep = EsgReport.query.filter_by(id=b.get('report_id'), company_id=cid).first() if str(b.get('report_id') or '').isdigit() else None
+    if not rep or rep.status != 'published':
+        return jsonify({'success': False, 'error': 'Only a published version can go on a public page.'}), 400
+    p = EsgPublicPage(company_id=cid, report_id=rep.id, token=secrets.token_urlsafe(16), intro=_rc_text(b.get('intro'), 1000) or None, created_by=user.id)
+    db.session.add(p)
+    db.session.commit()
+    _esgx_log(user, 'public_page', p.id, 'create', f'Public ESG page for {rep.year} v{rep.version}', None, None)
+    db.session.commit()
+    return jsonify({'success': True, 'link': f'https://www.safetrackproglobal.com/esg-report/{p.token}', 'id': p.id}), 201
+
+
+@app.route('/api/esg/public-page/<int:pid>/off', methods=['POST'])
+@jwt_required
+def esg5_public_page_off_route(pid):
+    user, err = _esgx_user()
+    if err:
+        return err
+    p = EsgPublicPage.query.filter_by(id=pid, company_id=user.company_id).first()
+    if not p:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    p.active = False
+    db.session.commit()
+    return jsonify({'success': True}), 200
+
+
+@app.route('/api/public/esg-report/<token>', methods=['GET'])
+@limiter.limit('120 per minute')
+def esg5_public_report_route(token):
+    p = EsgPublicPage.query.filter_by(token=(token or '')[:64], active=True).first()
+    rep = db.session.get(EsgReport, p.report_id) if p else None
+    if not p or not rep or rep.status != 'published':
+        return jsonify({'success': False, 'error': 'This page is not available.'}), 404
+    d, ok = _e5_snapshot(rep)
+    co = db.session.get(Company, p.company_id)
+    p.views = (p.views or 0) + 1
+    db.session.commit()
+    resp = jsonify({'success': True, 'data': {
+        'company': co.name if co else '', 'year': rep.year, 'version': rep.version, 'intro': p.intro, 'published_at': _in_iso(rep.published_at),
+        'approved_by': rep.approved_by_name, 'approved_at': _in_iso(rep.approved_at), 'snapshot_hash': rep.snapshot_hash, 'fingerprint_ok': ok,
+        'completeness_pct': d.get('completeness_pct'), 'measured': d.get('measured'), 'total': d.get('total'),
+        'metrics': [{'pillar': m.get('pillar'), 'code': m.get('code'), 'label': m.get('label'), 'value': m.get('value'), 'unit': m.get('unit'), 'measured': m.get('measured')}
+                    for m in d.get('metrics') or []],
+        'materiality': d.get('materiality_matrix'), 'scope3': [c for c in (d.get('scope3_categories') or []) if c.get('t')],
+        'note': 'Figures of the published version, frozen at approval. The fingerprint is checked again each time this page opens. '
+                'Reported by the company with SafeTrack Pro; not an assurance opinion unless the company says it was assured.'}})
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp, 200
+
+
+# ---- transition scenarios
+def _e5_price(prices, y):
+    pts = sorted((int(k), float(v)) for k, v in prices.items())
+    if not pts:
+        return 0.0
+    if y <= pts[0][0]:
+        return pts[0][1]
+    if y >= pts[-1][0]:
+        return pts[-1][1]
+    for (y0, p0), (y1, p1) in zip(pts, pts[1:]):
+        if y0 <= y <= y1:
+            return p0 + (p1 - p0) * (y - y0) / (y1 - y0)
+    return pts[-1][1]
+
+
+def _e5_scenarios(cid):
+    plan = _esgx_plan(cid)
+    path = plan.get('path') or []
+    base = {r.year: r for r in EsgYearBase.query.filter_by(company_id=cid).all()}
+    last_ebitda = next((base[y].ebitda for y in sorted(base, reverse=True) if base[y].ebitda), None)
+    out = []
+    for s in EsgScenario.query.filter_by(company_id=cid).order_by(EsgScenario.id).all():
+        pr = _tbt_json(s.prices, {})
+        rows = []
+        for row in path:
+            p = _e5_price(pr, row['year'])
+            charged = (1 - (s.free_pct or 0) / 100)
+            rows.append({'year': row['year'], 'price': round(p, 2), 'bau_cost': round(row['bau_t'] * p * charged, 0), 'plan_cost': round(row['with_projects_t'] * p * charged, 0)})
+        tot_b = sum(r['bau_cost'] for r in rows)
+        tot_p = sum(r['plan_cost'] for r in rows)
+        peak = max(rows, key=lambda r: r['plan_cost']) if rows else None
+        out.append({'id': s.id, 'name': s.name, 'source': s.source, 'currency': s.currency, 'prices': pr, 'scopes': s.scopes, 'free_pct': s.free_pct, 'rows': rows,
+                    'total_bau': tot_b, 'total_plan': tot_p, 'saved_by_plan': tot_b - tot_p,
+                    'peak_year': peak['year'] if peak else None, 'peak_cost': peak['plan_cost'] if peak else None,
+                    'peak_pct_ebitda': round(100 * peak['plan_cost'] / last_ebitda, 1) if peak and last_ebitda and last_ebitda > 0 else None})
+    return {'scenarios': out, 'has_path': bool(path), 'ebitda': last_ebitda,
+            'note': 'Carbon cost = emissions on your pathway x the price you entered for each year (straight line between your years) x the charged share. '
+                    'The prices and their sources are yours; this is scenario analysis for IFRS S2 / ESRS E1-9, not a forecast.'}
+
+
+@app.route('/api/esg/scenarios', methods=['GET', 'POST'])
+@jwt_required
+def esg5_scenarios_route():
+    user, err = _esgx_user()
+    if err:
+        return err
+    if request.method == 'GET':
+        return jsonify({'success': True, 'data': _e5_scenarios(user.company_id)}), 200
+    b = request.get_json(silent=True) or {}
+    name, src = _rc_text(b.get('name'), 80), _rc_text(b.get('source'), 300)
+    if len(name) < 2 or len(src) < 4:
+        return jsonify({'success': False, 'error': 'Give the scenario a name and say where the prices come from.'}), 400
+    pr = {}
+    for k, v in (b.get('prices') or {}).items():
+        try:
+            y, p = int(k), float(v)
+        except (TypeError, ValueError):
+            return jsonify({'success': False, 'error': 'Prices must be year: number.'}), 400
+        if not (2000 <= y <= 2100) or not (0 <= p <= 10000):
+            return jsonify({'success': False, 'error': 'Check the years (2000-2100) and prices (0-10,000 per tonne).'}), 400
+        pr[str(y)] = p
+    if not pr:
+        return jsonify({'success': False, 'error': 'Enter at least one year and price.'}), 400
+    if EsgScenario.query.filter_by(company_id=user.company_id).count() >= 10:
+        return jsonify({'success': False, 'error': 'Up to 10 scenarios.'}), 400
+    try:
+        free = _gx_num(b.get('free_pct') if b.get('free_pct') not in (None, '') else 0, 'the free share', 0, 100)
+    except (ValueError, TypeError) as ex:
+        return jsonify({'success': False, 'error': str(ex)}), 400
+    s = EsgScenario(company_id=user.company_id, name=name, source=src, currency=(str(b.get('currency') or 'USD').upper()[:3]), prices=json.dumps(pr),
+                    scopes=b.get('scopes') if b.get('scopes') in ('1', '12', '123') else '1', free_pct=free, created_by=user.id)
+    db.session.add(s)
+    db.session.commit()
+    _esgx_log(user, 'scenario', s.id, 'create', f'Scenario {name}', None, None)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _e5_scenarios(user.company_id)}), 201
+
+
+@app.route('/api/esg/scenarios/<int:sid>', methods=['DELETE'])
+@jwt_required
+def esg5_scenario_del_route(sid):
+    user, err = _esgx_user()
+    if err:
+        return err
+    s = EsgScenario.query.filter_by(id=sid, company_id=user.company_id).first()
+    if not s:
+        return jsonify({'success': False, 'error': 'Not found.'}), 404
+    db.session.delete(s)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _e5_scenarios(user.company_id)}), 200
+
+
+# ---- market-based Scope 2 in the report (frozen with new versions)
+_esg_build_before_esg5 = _esg_build
+
+
+def _esg_build(cid, year):   # noqa: F811
+    d = _esg_build_before_esg5(cid, year)
+    try:
+        s2 = _e5_scope2(cid, year)
+        d['scope2_dual'] = {'location_t': s2['location_t'], 'market_t': s2['market_t'], 'covered_pct': s2['covered_pct'], 'residual_mix_source': s2['residual_mix_source']}
+    except Exception as ex:
+        db.session.rollback()
+        logger.warning(f'ESG scope2 dual {cid}: {ex}')
+    return d
+
+
+_esg_html_before_esg5 = _esg_html
+
+
+def _esg_html(d, company):   # noqa: F811
+    html = _esg_html_before_esg5(d, company)
+    s2 = d.get('scope2_dual') or {}
+    if s2.get('market_t') is not None:
+        from html import escape as esc
+        html += (f"""<div style="font-family:Segoe UI,Arial,sans-serif;color:#17324d;margin-top:18px;page-break-inside:avoid">
+          <h3 style="margin:0 0 4px">Scope 2: location-based and market-based</h3>
+          <table style="border-collapse:collapse"><tr><td style="padding:3px 10px;font-size:11px">Location-based</td><td style="padding:3px 10px;font-size:11px;text-align:right"><b>{s2['location_t']:,.2f}</b> t CO2e</td></tr>
+          <tr><td style="padding:3px 10px;font-size:11px">Market-based</td><td style="padding:3px 10px;font-size:11px;text-align:right"><b>{s2['market_t']:,.2f}</b> t CO2e</td></tr></table>
+          <div style="font-size:10px;color:#55697f">Electricity covered by contracts or certificates: {s2.get('covered_pct') if s2.get('covered_pct') is not None else 0}%. Residual mix: {esc(s2.get('residual_mix_source') or 'not entered (location factor used for the rest)')}.</div></div>""")
+    return html
 
 
 if __name__ == '__main__':
