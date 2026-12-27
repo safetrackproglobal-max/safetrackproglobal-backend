@@ -180210,7 +180210,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql', '2026-12-27_construction_doc_control.sql', '2026-12-27_enterprise_polish.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql', '2026-12-27_construction_doc_control.sql', '2026-12-27_enterprise_polish.sql', '2026-12-27_help_feedback.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -218972,6 +218972,83 @@ def ak_rotate_route(kid):
     db.session.commit()
     log_admin_action(u.id, f'API key rotated: {k.name} (old secret stopped)', resource_type='api_key', resource_id=k.id)
     return jsonify({'success': True, 'key': raw, 'data': _ak_dict(k)}), 200
+
+
+
+# =====================================================================================================
+# HELP CENTRE FEEDBACK (2026-12-27): "Was this helpful?" on each help article.
+# - POST /api/public/help-feedback {article, helpful, comment?}  no sign-in; 40 a day per address (hashed);
+#   the comment is optional (max 500 characters) and must not hold personal data (the page says so).
+# - GET  /api/admin/insights/help-feedback?days=  platform admins: per article yes / no and recent comments.
+# DB: help_feedback (sql/2026-12-27_help_feedback.sql)
+HELPFB_PER_IP_DAY = 40
+
+
+class HelpFeedback(db.Model):
+    __tablename__ = 'help_feedback'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    article = db.Column(db.String(80), nullable=False, index=True)
+    helpful = db.Column(db.Boolean, nullable=False)
+    comment = db.Column(db.String(500))
+    page = db.Column(db.String(20))                  # public / app
+    ip_hash = db.Column(db.String(64), index=True)
+    user_id = db.Column(db.Integer)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+
+
+def _helpfb_iphash():
+    try:
+        ip = _sec_ip() if '_sec_ip' in globals() else (request.remote_addr or '')
+    except Exception:
+        ip = request.remote_addr or ''
+    return _es_hl.sha256((str(app.config.get('SECRET_KEY')) + ':helpfb:' + str(ip)).encode()).hexdigest()
+
+
+@app.route('/api/public/help-feedback', methods=['POST'])
+@limiter.limit('20 per minute')
+def helpfb_post_route():
+    b = request.get_json(silent=True) or {}
+    art = str(b.get('article') or '').strip()[:80]
+    if not art or not re.fullmatch(r'[a-z0-9-]{2,80}', art):
+        return jsonify({'success': False, 'error': 'Unknown article.'}), 400
+    if not isinstance(b.get('helpful'), bool):
+        return jsonify({'success': False, 'error': 'Say yes or no.'}), 400
+    h = _helpfb_iphash()
+    since = datetime.utcnow() - timedelta(days=1)
+    if HelpFeedback.query.filter(HelpFeedback.ip_hash == h, HelpFeedback.created_at >= since).count() >= HELPFB_PER_IP_DAY:
+        return jsonify({'success': False, 'error': 'Thank you, we already have your feedback for today.'}), 429
+    uid = None
+    try:
+        hdr = request.headers.get('Authorization') or ''
+        if hdr.startswith('Bearer ') and not hdr.startswith('Bearer stp_'):
+            d = pyjwt.decode(hdr[7:].strip(), app.config.get('JWT_SECRET_KEY') or app.config.get('SECRET_KEY'), algorithms=['HS256'])
+            uid = int(d.get('user_id') or d.get('sub'))
+    except Exception:
+        uid = None
+    comment = _rc_text(b.get('comment'), 500) or None
+    db.session.add(HelpFeedback(article=art, helpful=b['helpful'], comment=comment, page='app' if b.get('page') == 'app' else 'public', ip_hash=h, user_id=uid))
+    db.session.commit()
+    return jsonify({'success': True}), 201
+
+
+@app.route('/api/admin/insights/help-feedback', methods=['GET'])
+@jwt_required
+def helpfb_admin_route():
+    if not _pi_platform():
+        return jsonify({'success': False, 'error': 'Access denied'}), 403
+    days = _pi_days()
+    since = datetime.utcnow() - timedelta(days=days)
+    rows = db.session.query(HelpFeedback.article, HelpFeedback.helpful, func.count(HelpFeedback.id)).filter(
+        HelpFeedback.created_at >= since).group_by(HelpFeedback.article, HelpFeedback.helpful).all()
+    per = {}
+    for art, ok, n in rows:
+        x = per.setdefault(art, {'article': art, 'yes': 0, 'no': 0})
+        x['yes' if ok else 'no'] += n
+    data = sorted(per.values(), key=lambda x: (-x['no'], -(x['yes'] + x['no'])))
+    recent = HelpFeedback.query.filter(HelpFeedback.created_at >= since, HelpFeedback.comment.isnot(None)).order_by(HelpFeedback.id.desc()).limit(50).all()
+    return jsonify({'success': True, 'days': days, 'data': data,
+                    'comments': [{'article': r.article, 'helpful': r.helpful, 'comment': r.comment, 'page': r.page, 'at': _in_iso(r.created_at)} for r in recent]}), 200
 
 
 if __name__ == '__main__':
