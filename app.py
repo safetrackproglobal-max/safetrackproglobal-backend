@@ -163593,6 +163593,7 @@ class ChemItem(db.Model):
     location = db.Column(db.String(160))
     quantity = db.Column(db.Float)
     min_quantity = db.Column(db.Float)                                       # reorder level (same unit)
+    label_token = db.Column(db.String(32), unique=True, index=True)          # container QR label (part 5)
     unit = db.Column(db.String(12))
     containers = db.Column(db.Integer)
     supplier = db.Column(db.String(160))
@@ -180213,7 +180214,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql', '2026-12-27_construction_doc_control.sql', '2026-12-27_enterprise_polish.sql', '2026-12-27_help_feedback.sql', '2026-12-27_esg_value_chain.sql', '2026-12-27_esg_score_basis.sql', '2026-12-28_esg_pro.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql', '2026-12-27_construction_doc_control.sql', '2026-12-27_enterprise_polish.sql', '2026-12-27_help_feedback.sql', '2026-12-27_esg_value_chain.sql', '2026-12-27_esg_score_basis.sql', '2026-12-28_esg_pro.sql', '2026-12-28_chemical_part5.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -220913,6 +220914,784 @@ def _esg_html(d, company):   # noqa: F811
           <tr><td style="padding:3px 10px;font-size:11px">Market-based</td><td style="padding:3px 10px;font-size:11px;text-align:right"><b>{s2['market_t']:,.2f}</b> t CO2e</td></tr></table>
           <div style="font-size:10px;color:#55697f">Electricity covered by contracts or certificates: {s2.get('covered_pct') if s2.get('covered_pct') is not None else 0}%. Residual mix: {esc(s2.get('residual_mix_source') or 'not entered (location factor used for the rest)')}.</div></div>""")
     return html
+
+
+# =====================================================================================================================
+# CHEMICAL SAFETY PART 5 (2026-12-28): chemical overview (what needs doing, stores, hazard profile), store layout
+# planner (which chemicals can share a cabinet), container QR labels with a phone scan that records use / receipt /
+# opening / counts / moves, a usage log, an emergency responder pack (PDF), CAPA from exposure results and chemical
+# items on the Today board. Everything is worked out from the company's own register, SDS sheets, waste log, spills,
+# exposure results and equipment register.
+# =====================================================================================================================
+class ChemMovement(db.Model):
+    __tablename__ = 'chem_movements'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    item_id = db.Column(db.Integer, db.ForeignKey('chem_items.id', ondelete='CASCADE'), nullable=False, index=True)
+    kind = db.Column(db.String(10), nullable=False)                          # use | receive | open | count | move | dispose
+    amount = db.Column(db.Float)
+    unit = db.Column(db.String(12))
+    qty_before = db.Column(db.Float)
+    qty_after = db.Column(db.Float)
+    from_location = db.Column(db.String(160))
+    to_location = db.Column(db.String(160))
+    note = db.Column(db.String(500))
+    via = db.Column(db.String(6), nullable=False, default='web')            # scan | web
+    by_user = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+
+
+C5_URL = '/hse-management/industry/chemical?tab='
+C5_KINDS = {'use': 'Used', 'receive': 'Received', 'open': 'Opened', 'count': 'Stock count', 'move': 'Moved', 'dispose': 'Disposed'}
+# storage type per hazard family, highest priority first. General good practice; country rules and SDS section 7 come first.
+C5_STORE_TYPES = [
+    ('Explosive', 'explosive', 'Explosives store', 'Licensed explosives store. Get specialist advice before storing.'),
+    ('Gas under pressure', 'gas', 'Gas cylinder store', 'Cylinder store or rack: upright, chained, ventilated, away from heat.'),
+    ('Flammable', 'flammable', 'Flammable cabinet', 'Flammable-liquid cabinet or flammable store, away from ignition sources and oxidisers.'),
+    ('Oxidiser', 'oxidiser', 'Oxidiser cabinet', 'Own cabinet or shelf, away from flammables, organics and reducing agents.'),
+    ('Corrosive', 'corrosive', 'Corrosive cabinet', 'Corrosion-resistant cabinet with a sump tray, low shelves; acids and alkalis on separate trays.'),
+    ('Acute toxic', 'toxic', 'Toxic cabinet', 'Lockable cabinet; only named people take from it.'),
+    ('Health hazard', 'health', 'Health-hazard cabinet', 'Closed, labelled cabinet; limit who can take from it.'),
+    ('Environment', 'environment', 'Bunded shelf', 'Bunded shelf or spill tray, away from drains.'),
+    ('Harmful / irritant', 'general', 'General chemical shelf', 'General chemical cabinet or shelf with a spill tray.'),
+]
+C5_STORE_NOTE = ('A planning guide from the EPA compatibility chart (EPA-600/2-80-076) and the GHS hazard types in your SDS sheets. '
+                 'Storage types are general good practice. Your country rules, fire officer and the supplier SDS (section 7) come first, '
+                 'and cabinet sizes and quantity limits are not checked here.')
+C5_SEP_RULES = [   # hazard types that are kept apart even when no reactivity group is set (GHS: oxidisers feed a fire)
+    ({'Oxidiser'}, {'Flammable'}, 'Oxidiser next to a flammable: an oxidiser makes a fire much worse.'),
+    ({'Oxidiser'}, {'Explosive'}, 'Oxidiser next to an explosive.'),
+    ({'Flammable'}, {'Explosive'}, 'Flammable next to an explosive.'),
+]
+
+
+C5_WATER = ('water', 'Water-reactive store', 'Dry, closed cabinet away from water, sinks, safety showers and sprinklers; keep away from acids and water-based solutions.')
+
+
+def _c5_is_water(it, codes):
+    return '107' in _tbt_json(it.groups, []) or bool(set(codes or ()) & {'H260', 'H261'})
+
+
+def _c5_families(codes):
+    return [lbl for lbl, rx in C4_HAZ_FAMILY if any(re.match(rx, c) for c in (codes or ()))]
+
+
+def _c5_store_type(families):
+    for fam, key, name, advice in C5_STORE_TYPES:
+        if fam in families:
+            return key, name, advice
+    return 'none', 'Shelf (no hazard data)', 'No GHS hazards found in the SDS or chemical record. Check the supplier SDS before choosing a place.'
+
+
+def _c5_ghs(company_id, items):
+    """Pictograms, signal word and UN number per item: current linked SDS first, then the chemical record."""
+    out = {}
+    ids = [i.id for i in items]
+    if not ids:
+        return out
+    try:
+        q = db.session.query(SdsLink.item_id, SdsSheet.pictograms, SdsSheet.signal_word, SdsSheet.un_number) \
+            .join(SdsSheet, SdsSheet.id == SdsLink.sds_id).filter(SdsLink.company_id == company_id, SdsSheet.status == 'current',
+                                                                 SdsLink.item_id.in_(ids))
+        for iid, pics, sig, un in q.all():
+            if iid in out:
+                continue
+            out[iid] = {'pictograms': [p.strip() for p in str(pics or '').split(',') if re.match(r'^GHS0\d$', p.strip())],
+                        'signal': sig or None, 'un': un or None, 'from': 'sds'}
+    except Exception as e:
+        db.session.rollback()
+        logger.info(f'chem part 5 ghs from SDS: {e}')
+    subs = {s.id: s for s in ChemSubstance.query.filter(ChemSubstance.id.in_([i.substance_id for i in items if i.substance_id] or [0])).all()}
+    for it in items:
+        if it.id in out and out[it.id]['pictograms']:
+            continue
+        g = (_tbt_json(subs[it.substance_id].data, {}).get('ghs') or {}) if it.substance_id in subs else {}
+        pics = [p.get('code') for p in (g.get('pictograms') or []) if isinstance(p, dict) and p.get('code')]
+        prev = out.get(it.id) or {}
+        out[it.id] = {'pictograms': pics, 'signal': prev.get('signal') or g.get('signal'), 'un': prev.get('un'),
+                      'from': 'record' if pics else prev.get('from')}
+    return out
+
+
+def _c5_pair_reasons(a, b, fam_a, fam_b):
+    """Why two containers should not share a cabinet: EPA chart reactions plus the hazard-type rules. -> (severity, [text])."""
+    worst, why = 0, []
+    for ga in _tbt_json(a.groups, []):
+        for gb in _tbt_json(b.groups, []):
+            c = _cs_pair(ga, gb)
+            if c:
+                worst = max(worst, _cs_rank(c))
+                t = _cs_explain(c)
+                if t not in why:
+                    why.append(t)
+    for x, y, text in C5_SEP_RULES:
+        if (x & set(fam_a) and y & set(fam_b)) or (x & set(fam_b) and y & set(fam_a)):
+            worst = max(worst, 3)
+            if text not in why:
+                why.append(text)
+    return worst, why
+
+
+def _c5_plan(company_id, items, label):
+    """Group containers into cabinets so that no two that react (EPA chart) or must be kept apart share one."""
+    codes = _c4_item_codes(company_id, {i.id for i in items})
+    fam = {i.id: _c5_families(codes.get(i.id, set())) for i in items}
+    edges = {}
+    for x in range(len(items)):
+        for y in range(x + 1, len(items)):
+            a, b = items[x], items[y]
+            sev, why = _c5_pair_reasons(a, b, fam[a.id], fam[b.id])
+            if sev:
+                edges[(a.id, b.id)] = edges[(b.id, a.id)] = {'severity': sev, 'why': why}
+    unknown = [i for i in items if not _tbt_json(i.groups, []) and not fam[i.id]]
+    unknown_ids = {i.id for i in unknown}
+    by_type = {}
+    for it in items:
+        if it.id in unknown_ids:
+            continue
+        key, name, advice = C5_WATER if _c5_is_water(it, codes.get(it.id, set())) else _c5_store_type(fam[it.id])
+        by_type.setdefault(key, {'name': name, 'advice': advice, 'items': []})['items'].append(it)
+    order = ['explosive', 'water'] + [k for _, k, _, _ in C5_STORE_TYPES if k != 'explosive'] + ['none']
+    cabinets = []
+    for key in sorted(by_type, key=order.index):
+        grp = by_type[key]
+        deg = {i.id: sum(1 for j in grp['items'] if (i.id, j.id) in edges) for i in grp['items']}
+        bins = []
+        for it in sorted(grp['items'], key=lambda i: (-deg[i.id], i.name.lower())):
+            for b in bins:
+                if not any((it.id, o.id) in edges for o in b):
+                    b.append(it)
+                    break
+            else:
+                bins.append([it])
+        for n, b in enumerate(bins, 1):
+            cabinets.append({'key': f'{key}-{n}', 'type': key, 'name': grp['name'] + (f' {n}' if len(bins) > 1 else ''),
+                             'advice': grp['advice'], 'split_reason': None if len(bins) == 1 else
+                             'Split because some of these react with each other (see the pairs below).',
+                             'items': [{'id': i.id, 'name': i.name, 'cas': i.cas, 'quantity': i.quantity, 'unit': i.unit,
+                                        'containers': i.containers, 'location': i.location, 'families': fam[i.id],
+                                        'groups': _tbt_json(i.groups, []), 'groups_confirmed': bool(i.groups_confirmed)} for i in b]})
+    where = {i['id']: c['key'] for c in cabinets for i in c['items']}
+    apart = {}
+    for (x, y), e in edges.items():
+        if x < y and where.get(x) and where.get(y) and where[x] != where[y] and e['severity'] >= 3:
+            k = tuple(sorted((where[x], where[y])))
+            apart.setdefault(k, set()).update(e['why'])
+    names = {c['key']: c['name'] for c in cabinets}
+    item_names = {i.id: i.name for i in items}
+    pairs = sorted(({'a': {'id': x, 'name': item_names[x]}, 'b': {'id': y, 'name': item_names[y]}, **e}
+                    for (x, y), e in edges.items() if x < y), key=lambda p: -p['severity'])
+    same_now = 0
+    for p in pairs:
+        la = next((i.location for i in items if i.id == p['a']['id']), None)
+        lb = next((i.location for i in items if i.id == p['b']['id']), None)
+        p['together_now'] = bool(la and lb and _c4_norm_loc(la) == _c4_norm_loc(lb))
+        same_now += 1 if p['together_now'] else 0
+    return {'label': label, 'chemicals': len(items), 'cabinets': cabinets,
+            'keep_apart': [{'a': names[a], 'b': names[b], 'why': sorted(w)[:4]} for (a, b), w in sorted(apart.items())],
+            'pairs': pairs[:200], 'pairs_together_now': same_now,
+            'check_first': [{'id': i.id, 'name': i.name, 'location': i.location,
+                             'why': 'No reactivity group and no GHS hazards: add the SDS or set the reactivity group so it can be placed.'} for i in unknown],
+            'note': C5_STORE_NOTE}
+
+
+def _c5_locations(items):
+    out = {}
+    for it in items:
+        k = _c4_norm_loc(it.location)
+        if k:
+            out.setdefault(k, {'location': it.location, 'chemicals': 0})['chemicals'] += 1
+    return sorted(out.values(), key=lambda x: x['location'].lower())
+
+
+@app.route('/api/chem/store-plan', methods=['GET', 'POST'])
+@jwt_required
+def c5_store_plan_route():
+    """GET ?location= : plan for a store in the register. POST {item_ids, label}: plan a new store from chosen chemicals."""
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    cid = user.company_id
+    allrows = ChemItem.query.filter_by(company_id=cid, status='in_use').all()
+    if request.method == 'POST':
+        data = request.get_json(silent=True) or {}
+        ids = {int(x) for x in (data.get('item_ids') or []) if str(x).isdigit()}
+        if not ids:
+            return jsonify({'success': False, 'error': 'Choose at least one chemical from the register.'}), 400
+        if len(ids) > 300:
+            return jsonify({'success': False, 'error': 'Choose 300 chemicals or fewer.'}), 400
+        rows = [i for i in allrows if i.id in ids]
+        if len(rows) != len(ids):
+            return jsonify({'success': False, 'error': 'Some chemicals were not found in your register.'}), 404
+        label = _rc_text(data.get('label'), 120) or 'New store'
+    else:
+        loc = _c4_norm_loc(request.args.get('location'))
+        locs = _c5_locations(allrows)
+        if not loc:
+            return jsonify({'success': True, 'data': {'locations': locs, 'plan': None}}), 200
+        rows = [i for i in allrows if _c4_norm_loc(i.location) == loc]
+        if not rows:
+            return jsonify({'success': False, 'error': 'No chemicals in use at this location.'}), 404
+        label = rows[0].location
+    if len(rows) > 300:
+        rows = rows[:300]
+    plan = _c5_plan(cid, rows, label)
+    return jsonify({'success': True, 'data': {'locations': _c5_locations(allrows), 'plan': plan}}), 200
+
+
+# ---------------------------------------------------------------- overview
+def _c5_open_capa_keys(company_id, keys):
+    if not keys:
+        return set()
+    rows = db.session.query(CapaDetail.source_key, CapaDetail.capa_id).join(_CapaCA, _CapaCA.id == CapaDetail.capa_id).filter(
+        CapaDetail.company_id == company_id, CapaDetail.source_key.in_(list(keys)), _CapaCA.status.notin_(('cancelled',))).all()
+    return {k for k, _ in rows}
+
+
+def _c5_overview(user):
+    cid = user.company_id
+    today = datetime.utcnow().date()
+    items = ChemItem.query.filter_by(company_id=cid, status='in_use').all()
+    codes = _c4_item_codes(cid, {i.id for i in items})
+    fam = {i.id: _c5_families(codes.get(i.id, set())) for i in items}
+    last = _cs_last_tests({i.id for i in items})
+    issues = [(it, iss) for it in items for iss in _cs_item_state(it, last.get(it.id), today)]
+    conflicts = _cs_storage_conflicts(items)
+    waste = [_cs_waste_dict(w, today) for w in ChemWaste.query.filter_by(company_id=cid, status='open').all()]
+    spills = ChemSpill.query.filter_by(company_id=cid, status='open').order_by(ChemSpill.reported_at.desc()).limit(50).all()
+    since = today - timedelta(days=180)
+    over = ChemExposure.query.filter(ChemExposure.company_id == cid, ChemExposure.result == 'over', ChemExposure.sampled_on >= since) \
+        .order_by(ChemExposure.sampled_on.desc()).limit(50).all()
+    capa_have = _c5_open_capa_keys(cid, [f'spill:{s.id}' for s in spills] + [f'chem_exposure:{e.id}' for e in over])
+    pending = ChemRequest.query.filter_by(company_id=cid, status='submitted').count()
+    ass = ChemAssessment.query.filter(ChemAssessment.company_id == cid, ChemAssessment.status == 'approved',
+                                      ChemAssessment.review_due.isnot(None), ChemAssessment.review_due < today).count()
+    hc_over = sum(1 for h in ChemHealthCheck.query.filter_by(company_id=cid, archived=False).all() if _c4_hc_dict(h, today)['state'] == 'overdue')
+    cover = _c4_emergency(cid, codes)
+    att = []
+
+    def add(level, title, sub, tab, count, capa=None):
+        att.append({'level': level, 'title': title, 'sub': sub, 'tab': tab, 'count': count, 'capa': capa or []})
+
+    def by_kind(*kinds):
+        return [(it, iss) for it, iss in issues if iss['kind'] in kinds]
+
+    px = by_kind('peroxide_high')
+    if px:
+        add('red', f'{len(px)} container(s) failed the peroxide test: do not use', '; '.join(f'{it.name} ({it.location or "no location"})' for it, _ in px[:3]),
+            'alerts', len(px))
+    pxo = by_kind('peroxide_test_overdue')
+    if pxo:
+        add('red', f'{len(pxo)} peroxide test(s) overdue', '; '.join(it.name for it, _ in pxo[:3]), 'alerts', len(pxo))
+    bad = [c for c in conflicts if c['severity'] >= 3]
+    if bad:
+        add('red', f'{len(bad)} pair(s) stored together that can react dangerously',
+            '; '.join(f'{c["a"]["name"]} + {c["b"]["name"]} at {c["location"]}' for c in bad[:3]), 'storeplan', len(bad))
+    elif conflicts:
+        add('amber', f'{len(conflicts)} pair(s) stored together that may react', '; '.join(f'{c["a"]["name"]} + {c["b"]["name"]}' for c in conflicts[:3]),
+            'storeplan', len(conflicts))
+    late = [w for w in waste if w['days_left'] is not None and w['days_left'] < 0]
+    soon = [w for w in waste if w['days_left'] is not None and 0 <= w['days_left'] <= 7]
+    if late:
+        add('red', f'{len(late)} waste container(s) past the storage limit', '; '.join(f'{w["name"]} ({-w["days_left"]} days over)' for w in late[:3]), 'waste', len(late))
+    if soon:
+        add('amber', f'{len(soon)} waste container(s) due for collection within 7 days', '; '.join(w['name'] for w in soon[:3]), 'waste', len(soon))
+    if spills:
+        serious = [s for s in spills if s.size == 'large' or s.injuries or s.reached_drain]
+        add('red' if serious else 'amber', f'{len(spills)} spill(s) still open' + (f', {len(serious)} serious' if serious else ''),
+            '; '.join(f'{s.chemical} at {s.location or "unknown place"}' for s in spills[:3]), 'spill', len(spills),
+            [{'source_type': 'spill', 'source_id': s.id, 'label': f'{s.chemical} at {s.location or "unknown place"}',
+              'title': f'Spill of {s.chemical}: find the cause and stop it happening again'[:255]} for s in spills[:5] if f'spill:{s.id}' not in capa_have])
+    if over:
+        add('red', f'{len(over)} exposure result(s) over the limit in the last 6 months', '; '.join(f'{e.substance} ({e.seg})' for e in over[:3]),
+            'exposure', len(over),
+            [{'source_type': 'chem_exposure', 'source_id': e.id, 'label': f'{e.substance}, {e.seg}, {e.sampled_on:%d %b %Y}',
+              'title': f'Reduce {e.substance} exposure for {e.seg}'[:255]} for e in over[:5] if f'chem_exposure:{e.id}' not in capa_have])
+    gaps = [c for c in cover if c['gaps']]
+    if gaps:
+        add('red' if any('eyewash' in c['gaps'] for c in gaps) else 'amber', f'{len(gaps)} store(s) without an in-date spill kit or eyewash',
+            '; '.join(f'{c["location"]}: {", ".join(g.replace("_", " ") for g in c["gaps"])}' for c in gaps[:3]), 'emergency', len(gaps))
+    exp = by_kind('expired')
+    if exp:
+        add('amber', f'{len(exp)} container(s) past their expiry date', '; '.join(it.name for it, _ in exp[:3]), 'alerts', len(exp))
+    nosds = [i for i in items if not i.sds_file]
+    if nosds:
+        add('amber', f'{len(nosds)} chemical(s) without a safety data sheet', '; '.join(i.name for i in nosds[:3]), 'sds', len(nosds))
+    if pending:
+        add('amber', f'{pending} new chemical request(s) waiting for a decision', 'Check them before the chemical arrives on site.', 'approval', pending)
+    if ass:
+        add('amber', f'{ass} chemical risk assessment review(s) overdue', 'Reviews keep controls up to date.', 'assessment', ass)
+    if hc_over:
+        add('amber', f'{hc_over} health check(s) overdue', 'People exposed to chemicals that need a check.', 'health', hc_over)
+    low = by_kind('low_stock')
+    if low:
+        add('info', f'{len(low)} chemical(s) at or below the reorder level', '; '.join(it.name for it, _ in low[:3]), 'register', len(low))
+    nogroup = [i for i in items if not _tbt_json(i.groups, [])]
+    if nogroup:
+        add('info', f'{len(nogroup)} chemical(s) without a reactivity group', 'The mixing check and store planner cannot cover them until it is set.',
+            'register', len(nogroup))
+    stores = {}
+    conf_by = {}
+    for c in conflicts:
+        k = _c4_norm_loc(c['location'])
+        conf_by.setdefault(k, []).append(c['severity'])
+    gap_by = {_c4_norm_loc(c['location']): c['gaps'] for c in cover}
+    waste_by = {}
+    for w in waste:
+        waste_by[_c4_norm_loc(w['location'])] = waste_by.get(_c4_norm_loc(w['location']), 0) + 1
+    for it in items:
+        k = _c4_norm_loc(it.location) or '(no location)'
+        s = stores.setdefault(k, {'location': it.location or '(no location)', 'chemicals': 0, 'containers': 0, 'families': {}})
+        s['chemicals'] += 1
+        s['containers'] += it.containers or 1
+        for f in fam[it.id] or ['No hazard data']:
+            s['families'][f] = s['families'].get(f, 0) + 1
+    store_rows = []
+    for k, s in stores.items():
+        sev = conf_by.get(k, [])
+        store_rows.append({**s, 'conflicts': len(sev), 'worst': max(sev or [0]), 'gaps': gap_by.get(k, []), 'waste_open': waste_by.get(k, 0)})
+    store_rows.sort(key=lambda r: (-(r['worst'] >= 3), -len(r['gaps']), -r['chemicals']))
+    families = {}
+    for it in items:
+        for f in fam[it.id] or ['No hazard data']:
+            families[f] = families.get(f, 0) + 1
+    year0 = today.replace(month=1, day=1)
+    collected = {}
+    for w in ChemWaste.query.filter(ChemWaste.company_id == cid, ChemWaste.status == 'collected', ChemWaste.collected_on >= year0).all():
+        u = (w.unit or 'units').strip()
+        collected[u] = round(collected.get(u, 0) + (w.quantity or 0), 3)
+    moves = ChemMovement.query.filter_by(company_id=cid).order_by(ChemMovement.at.desc()).limit(12).all()
+    names = _in_names([m.by_user for m in moves])
+    iname = {i.id: i.name for i in ChemItem.query.filter(ChemItem.id.in_([m.item_id for m in moves] or [0])).all()}
+    lvl = {'red': 0, 'amber': 1, 'info': 2}
+    att.sort(key=lambda a: lvl[a['level']])
+    return {
+        'totals': {'chemicals': len(items), 'containers': sum(i.containers or 1 for i in items), 'stores': len(stores),
+                   'with_sds_pct': round(100 * (len(items) - len(nosds)) / len(items)) if items else None,
+                   'conflicts': len(conflicts), 'serious_conflicts': len(bad), 'open_spills': len(spills), 'over_limit': len(over),
+                   'labelled': sum(1 for i in items if i.label_token), 'open_waste': len(waste),
+                   'red': sum(1 for a in att if a['level'] == 'red'), 'amber': sum(1 for a in att if a['level'] == 'amber')},
+        'attention': att, 'stores': store_rows[:60],
+        'families': [{'name': k, 'count': v} for k, v in sorted(families.items(), key=lambda x: -x[1])],
+        'waste_collected_this_year': [{'unit': u, 'quantity': q} for u, q in sorted(collected.items())],
+        'esg_note': 'Hazardous waste collected this year, from the waste log. Enter the tonnes in ESG > Data so the ESG report counts it.',
+        'activity': [{'at': _in_iso(m.at), 'kind': m.kind, 'kind_name': C5_KINDS.get(m.kind, m.kind), 'item_id': m.item_id,
+                      'item': iname.get(m.item_id, ''), 'amount': m.amount, 'unit': m.unit, 'to_location': m.to_location,
+                      'by': names.get(m.by_user, ''), 'via': m.via} for m in moves],
+        'can_manage': _rc_staff(user),
+    }
+
+
+@app.route('/api/chem/overview', methods=['GET'])
+@jwt_required
+def c5_overview_route():
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    return jsonify({'success': True, 'data': _c5_overview(user)}), 200
+
+
+# ---------------------------------------------------------------- container labels, scan and usage log
+def _c5_token(it):
+    if not it.label_token:
+        for _ in range(5):
+            t = secrets.token_urlsafe(12)[:16]
+            if not ChemItem.query.filter_by(label_token=t).first():
+                it.label_token = t
+                break
+    return it.label_token
+
+
+def _c5_scan_url(token):
+    return f'{_wf_frontend_url()}/chem/c/{token}'
+
+
+C5_LABEL_SIZES = {'medium': (2, 4), 'small': (3, 7)}   # columns, rows on A4
+
+
+def _c5_labels_pdf(items, ghs, company, size):
+    import pymupdf as _mu
+    import ghs_labels as _gl
+    cols, rows_ = C5_LABEL_SIZES[size]
+    doc = _mu.open()
+    W, H, M, G = 595, 842, 24, 8
+    lw, lh = (W - 2 * M - (cols - 1) * G) / cols, (H - 2 * M - (rows_ - 1) * G) / rows_
+    per = cols * rows_
+    picdocs = {}
+    for n, it in enumerate(items):
+        if n % per == 0:
+            page = doc.new_page(width=W, height=H)
+        k = n % per
+        x0, y0 = M + (k % cols) * (lw + G), M + (k // cols) * (lh + G)
+        r = _mu.Rect(x0, y0, x0 + lw, y0 + lh)
+        page.draw_rect(r, color=(0.25, 0.25, 0.25), width=0.8)
+        pad = 6
+        qs = min(lh - 2 * pad - 10, lw * 0.36)
+        qr = _mu.Rect(r.x1 - pad - qs, r.y0 + pad, r.x1 - pad, r.y0 + pad + qs)
+        page.insert_image(qr, stream=_dcp_qr_png(_c5_scan_url(it.label_token), box=5))
+        tx = _mu.Rect(r.x0 + pad, r.y0 + pad, qr.x0 - 4, r.y1 - pad)
+        big = 11 if size == 'medium' else 8.5
+        _gl._fit(page, _mu.Rect(tx.x0, tx.y0, tx.x1, tx.y0 + big * 2.6), it.name, big, 6, bold=True)
+        y = tx.y0 + big * 2.6
+        g = ghs.get(it.id) or {}
+        info = [f'CAS {it.cas}' if it.cas else '', it.location or '', f'Container ID C-{it.id:06d}', ', '.join(g.get('families') or [])]
+        if g.get('signal'):
+            info.insert(0, str(g['signal']).upper())
+        small = 7.5 if size == 'medium' else 6
+        _gl._fit(page, _mu.Rect(tx.x0, y, tx.x1, y + small * 6), '\n'.join(x for x in info if x), small, 5)
+        y += small * 6 + 2
+        pics = (g.get('pictograms') or [])[:4]
+        ps = min((r.x1 - pad - tx.x0) / max(len(pics), 3) - 3, r.y1 - pad - y - small * 2.6, 64)
+        if pics and ps >= 12:
+            for j, code in enumerate(pics):
+                if code in _gl.GHS_SVG:
+                    page.show_pdf_page(_mu.Rect(tx.x0 + j * (ps + 2), y, tx.x0 + j * (ps + 2) + ps, y + ps), picdocs.setdefault(code, _mu.open('pdf', _gl._pic(code))), 0)
+        _gl._fit(page, _mu.Rect(r.x0 + pad, r.y1 - pad - small * 2.4, r.x1 - pad, r.y1 - pad),
+                 f'Scan to record use and see the safety summary. {company}'.strip() + '\nTracking label only: keep the supplier label on the container.', small - 1, 4)
+    out = doc.tobytes(garbage=3, deflate=True)
+    doc.close()
+    return out
+
+
+@app.route('/api/chem/labels.pdf', methods=['GET'])
+@jwt_required
+def c5_labels_route():
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Only safety staff can print container labels.'}), 403
+    size = request.args.get('size') if request.args.get('size') in C5_LABEL_SIZES else 'medium'
+    ids = [int(x) for x in str(request.args.get('ids') or '').split(',') if x.strip().isdigit()][:200]
+    loc = _c4_norm_loc(request.args.get('location'))
+    q = ChemItem.query.filter_by(company_id=user.company_id, status='in_use')
+    rows = q.filter(ChemItem.id.in_(ids)).all() if ids else [i for i in q.all() if loc and _c4_norm_loc(i.location) == loc]
+    if not rows:
+        return jsonify({'success': False, 'error': 'Choose the chemicals to print labels for.'}), 400
+    rows.sort(key=lambda i: ((i.location or '').lower(), i.name.lower()))
+    copies = max(1, min(int(request.args.get('copies') or 1) if str(request.args.get('copies') or '1').isdigit() else 1, 20))
+    for it in rows:
+        _c5_token(it)
+    db.session.commit()
+    comp = db.session.get(_TbtCompany, user.company_id)
+    ghs = _c5_ghs(user.company_id, rows)
+    codes = _c4_item_codes(user.company_id, {i.id for i in rows})
+    for it in rows:
+        ghs.setdefault(it.id, {})['families'] = _c5_families(codes.get(it.id, set()))
+    pdf = _c5_labels_pdf([it for it in rows for _ in range(copies)][:400], ghs, getattr(comp, 'name', '') or '', size)
+    return Response(pdf, mimetype='application/pdf', headers={'Content-Disposition': 'inline; filename="chemical-container-labels.pdf"'})
+
+
+def _c5_item_by_token(user, token):
+    if not re.match(r'^[A-Za-z0-9_-]{8,32}$', str(token or '')):
+        return None
+    it = ChemItem.query.filter_by(label_token=token).first()
+    return it if it and it.company_id == user.company_id else None
+
+
+def _c5_move_dict(m, names, unit=None):
+    return {'id': m.id, 'at': _in_iso(m.at), 'kind': m.kind, 'kind_name': C5_KINDS.get(m.kind, m.kind), 'amount': m.amount,
+            'unit': m.unit or unit, 'qty_before': m.qty_before, 'qty_after': m.qty_after, 'from_location': m.from_location,
+            'to_location': m.to_location, 'note': m.note, 'via': m.via, 'by': names.get(m.by_user, '')}
+
+
+def _c5_scan_payload(user, it):
+    today = datetime.utcnow().date()
+    last = _cs_last_tests({it.id}).get(it.id)
+    sub = db.session.get(ChemSubstance, it.substance_id) if it.substance_id else None
+    d = _cs_item_dict(it, today, last, sub)
+    g = _c5_ghs(it.company_id, [it]).get(it.id) or {}
+    codes = sorted(_c4_item_codes(it.company_id, {it.id}).get(it.id, set()))
+    try:
+        import ghs_labels as _gl
+        hs = [{'code': c, 'text': _gl.statement(c)} for c in codes if c.startswith('H') or c.startswith('EUH')][:12]
+    except Exception:
+        hs = [{'code': c, 'text': ''} for c in codes][:12]
+    moves = ChemMovement.query.filter_by(item_id=it.id).order_by(ChemMovement.at.desc()).limit(10).all()
+    names = _in_names([m.by_user for m in moves])
+    blocked = next((i['text'] for i in d['issues'] if i['kind'] == 'peroxide_high'), None)
+    return {'item': d, 'pictograms': g.get('pictograms') or [], 'signal': g.get('signal'), 'un': g.get('un'),
+            'hazards': hs, 'families': _c5_families(codes), 'movements': [_c5_move_dict(m, names, it.unit) for m in moves],
+            'do_not_use': blocked, 'can_manage': _rc_staff(user),
+            'links': {'item': f'{C5_URL}register&item={it.id}', 'spill': f'{C5_URL}spill', 'sds': f'{C5_URL}sds'}}
+
+
+def _c5_record(user, it, data, via):
+    """Record use / receipt / opening / count / move / disposal of a container. Returns (payload, error, status)."""
+    kind = data.get('kind')
+    if kind not in C5_KINDS:
+        return None, 'Choose what you are recording.', 400
+    if it.status != 'in_use':
+        return None, 'This container is no longer in use.', 409
+    note = _rc_text(data.get('note'), 500) or None
+    amt = None
+    if kind in ('use', 'receive', 'count'):
+        try:
+            amt = float(data.get('amount'))
+        except (TypeError, ValueError):
+            return None, 'Enter the amount.', 400
+        if amt != amt or amt < 0 or amt > 1e9 or (kind != 'count' and amt == 0):
+            return None, 'Enter an amount above zero.' if kind != 'count' else 'Enter the amount counted (zero or more).', 400
+    today = datetime.utcnow().date()
+    m = ChemMovement(company_id=it.company_id, item_id=it.id, kind=kind, amount=amt, unit=it.unit, qty_before=it.quantity,
+                     note=note, via=via, by_user=user.id, from_location=it.location)
+    warnings = []
+    if kind == 'use':
+        last = _cs_last_tests({it.id}).get(it.id)
+        if any(i['kind'] == 'peroxide_high' for i in _cs_item_state(it, last, today)):
+            return None, 'Do not use: the last peroxide test was over the limit. Arrange disposal.', 409
+        if it.quantity is None:
+            return None, 'The amount in stock is not known. Record a stock count first.', 409
+        if amt > it.quantity + 1e-9:
+            return None, f'That is more than the {it.quantity:g} {it.unit or ""} recorded. Record a stock count first.'.replace('  ', ' '), 409
+        if it.expires_on and it.expires_on < today:
+            warnings.append(f'This container expired on {it.expires_on:%d %b %Y}.')
+        it.quantity = round(it.quantity - amt, 6)
+        if not it.opened_on:
+            it.opened_on = today
+    elif kind == 'receive':
+        it.quantity = round((it.quantity or 0) + amt, 6)
+        it.received_on = today
+        n = data.get('containers')
+        if str(n or '').isdigit() and 0 < int(n) <= 10000:
+            it.containers = (it.containers or 0) + int(n)
+    elif kind == 'count':
+        it.quantity = amt
+    elif kind == 'open':
+        if it.opened_on:
+            return None, f'Already recorded as opened on {it.opened_on:%d %b %Y}.', 409
+        it.opened_on = today
+    elif kind == 'move':
+        to = _rc_text(data.get('to_location'), 160)
+        if len(to) < 2:
+            return None, 'Where is it going?', 400
+        if _c4_norm_loc(to) == _c4_norm_loc(it.location):
+            return None, 'It is already at this location.', 400
+        there = [o for o in ChemItem.query.filter_by(company_id=it.company_id, status='in_use').all()
+                 if o.id != it.id and _c4_norm_loc(o.location) == _c4_norm_loc(to)]
+        codes = _c4_item_codes(it.company_id, {it.id} | {o.id for o in there})
+        fa = _c5_families(codes.get(it.id, set()))
+        clash = []
+        for o in there:
+            sev, why = _c5_pair_reasons(it, o, fa, _c5_families(codes.get(o.id, set())))
+            if sev >= 3:
+                clash.append({'name': o.name, 'severity': sev, 'why': why[:3]})
+        if clash and not data.get('confirm'):
+            return {'code': 'CONFLICT', 'conflicts': clash}, f'{len(clash)} chemical(s) at {to} can react dangerously with this one.', 409
+        if clash and len(note or '') < 10:
+            return None, 'Moving it next to chemicals it can react with needs a note on how they are kept apart.', 400
+        if clash:
+            warnings.append(f'Stored with {len(clash)} chemical(s) it can react with: {", ".join(c["name"] for c in clash[:3])}.')
+        m.to_location = to
+        it.location = to
+    elif kind == 'dispose':
+        if not _rc_staff(user):
+            return None, 'Only safety staff can record a disposal.', 403
+        if len(note or '') < 5:
+            return None, 'Say how it was disposed of (e.g. waste container or contractor).', 400
+        it.status = 'disposed'
+    m.qty_after = it.quantity
+    it.updated_at = datetime.utcnow()
+    db.session.add(m)
+    db.session.commit()
+    if _c4_low_stock(it):
+        warnings.append(f'Low stock: {it.quantity:g} {it.unit or ""} left. Reorder.'.replace('  ', ' '))
+    p = _c5_scan_payload(user, it)
+    p['warnings'] = warnings
+    return p, None, 200
+
+
+@app.route('/api/chem/c/<token>', methods=['GET'])
+@jwt_required
+def c5_scan_route(token):
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    it = _c5_item_by_token(user, token)
+    if not it:
+        return jsonify({'success': False, 'error': 'This label is not one of your company\'s containers.'}), 404
+    return jsonify({'success': True, 'data': _c5_scan_payload(user, it)}), 200
+
+
+@app.route('/api/chem/c/<token>/record', methods=['POST'])
+@jwt_required
+def c5_scan_record_route(token):
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    it = _c5_item_by_token(user, token)
+    if not it:
+        return jsonify({'success': False, 'error': 'This label is not one of your company\'s containers.'}), 404
+    p, e, st = _c5_record(user, it, request.get_json(silent=True) or {}, 'scan')
+    if e:
+        return jsonify({'success': False, 'error': e, **(p or {})}), st
+    return jsonify({'success': True, 'data': p}), 200
+
+
+@app.route('/api/chem/items/<int:iid>/movements', methods=['GET', 'POST'])
+@jwt_required
+def c5_item_moves_route(iid):
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    it = ChemItem.query.filter_by(id=iid, company_id=user.company_id).first()
+    if not it:
+        return jsonify({'success': False, 'error': 'Chemical not found.'}), 404
+    if request.method == 'POST':
+        p, e, st = _c5_record(user, it, request.get_json(silent=True) or {}, 'web')
+        if e:
+            return jsonify({'success': False, 'error': e, **(p or {})}), st
+        return jsonify({'success': True, 'data': p}), 200
+    moves = ChemMovement.query.filter_by(item_id=it.id).order_by(ChemMovement.at.desc()).limit(200).all()
+    names = _in_names([m.by_user for m in moves])
+    used30 = sum(m.amount or 0 for m in moves if m.kind == 'use' and m.at >= datetime.utcnow() - timedelta(days=30))
+    return jsonify({'success': True, 'data': {'movements': [_c5_move_dict(m, names, it.unit) for m in moves],
+                                              'label_token': it.label_token, 'scan_url': _c5_scan_url(it.label_token) if it.label_token else None,
+                                              'used_30_days': round(used30, 6), 'unit': it.unit,
+                                              'days_left': (round(it.quantity / (used30 / 30)) if used30 and it.quantity is not None else None)}}), 200
+
+
+# ---------------------------------------------------------------- emergency responder pack
+def _c5_responder_html(user, location=None):
+    from html import escape as _e
+    cid = user.company_id
+    today = datetime.utcnow()
+    items = ChemItem.query.filter_by(company_id=cid, status='in_use').all()
+    if location:
+        items = [i for i in items if _c4_norm_loc(i.location) == location]
+    codes = _c4_item_codes(cid, {i.id for i in items})
+    ghs = _c5_ghs(cid, items)
+    cover = {_c4_norm_loc(c['location']): c for c in _c4_emergency(cid, codes)}
+    comp = db.session.get(_TbtCompany, cid)
+    picto = {k: (v.split('(')[1].rstrip(')') if '(' in v else v).capitalize() for k, v in CS_PICTO.items()}
+    stores = {}
+    for it in items:
+        stores.setdefault(_c4_norm_loc(it.location) or '(no location)', []).append(it)
+    special = []
+    for it in items:
+        cs = codes.get(it.id, set())
+        groups = _tbt_json(it.groups, [])
+        if '107' in groups or cs & {'H260', 'H261'}:
+            special.append((it, 'Reacts with water: do not use water on it.'))
+        if it.peroxide_class:
+            special.append((it, f'Peroxide former (class {it.peroxide_class}): do not move or open old containers.'))
+        if any(c.startswith('H20') for c in cs):
+            special.append((it, 'Explosive.'))
+        if cs & {'H300', 'H310', 'H330'}:
+            special.append((it, 'Fatal if swallowed, in contact with skin or inhaled.'))
+        if cs & {'H270', 'H271', 'H272'}:
+            special.append((it, 'Oxidiser: makes a fire much worse.'))
+    th = 'style="background-color:#eeeeee;text-align:left;padding:4px;border:1px solid #999"'
+    td = 'style="padding:4px;border:1px solid #999;vertical-align:top"'
+    h = [f'<h1 style="font-size:20px;margin:0">Chemical emergency information</h1>',
+         f'<p style="margin:4px 0"><b>{_e(getattr(comp, "name", "") or "")}</b>{" &middot; " + _e(items[0].location) if location and items else ""}</p>',
+         f'<p style="margin:4px 0;font-size:11px">Made from the chemical register on {today:%d %b %Y %H:%M} UTC. {len(items)} chemical(s) in {len(stores)} place(s). '
+         'Quantities are as last recorded. Read the supplier SDS for each chemical. This sheet does not replace the site emergency plan.</p>']
+    if special:
+        h.append('<h2 style="font-size:15px;margin:12px 0 4px">Special dangers</h2><table style="border-collapse:collapse;width:100%;font-size:11px">'
+                 f'<tr><td {th}>Chemical&nbsp;&nbsp;&nbsp;&nbsp;</td><td {th}>Where</td><td {th}>Danger&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td></tr>')
+        for it, why in special[:60]:
+            h.append(f'<tr><td {td}>{_e(it.name)}</td><td {td}>{_e(it.location or "-")}</td><td {td}><b>{_e(why)}</b></td></tr>')
+        h.append('</table>')
+    for k in sorted(stores, key=lambda x: x):
+        rows = sorted(stores[k], key=lambda i: i.name.lower())
+        c = cover.get(k) or {}
+        eq = c.get('equipment') or {}
+        kit = '; '.join(f'{n}: {"in date" if eq[key]["ok"] else "NOT in date"} ({_e(eq[key]["tag_no"] or "")})' if key in eq else f'{n}: none recorded'
+                        for key, n in (('spill_kit', 'Spill kit'), ('eyewash', 'Eyewash'), ('shower', 'Shower')))
+        h.append(f'<h2 style="font-size:15px;margin:14px 0 2px">{_e(rows[0].location or "(no location)")}</h2>'
+                 f'<p style="margin:0 0 4px;font-size:11px">{kit}</p>'
+                 '<table style="border-collapse:collapse;width:100%;font-size:10.5px">'
+                 f'<tr><td {th}>Chemical&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td><td {th}>CAS</td><td {th}>UN</td><td {th}>Amount</td>'
+                 f'<td {th}>Hazards&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td><td {th}>Signal</td></tr>')
+        for it in rows:
+            g = ghs.get(it.id) or {}
+            hz = ', '.join(picto.get(p, p) for p in g.get('pictograms') or []) or ', '.join(_c5_families(codes.get(it.id, set()))) or 'No hazard data'
+            amt = f'{it.quantity:g} {it.unit or ""}'.strip() if it.quantity is not None else '-'
+            if it.containers:
+                amt += f' ({it.containers} cont.)'
+            h.append(f'<tr><td {td}>{_e(it.name)}</td><td {td}>{_e(it.cas or "-")}</td><td {td}>{_e(g.get("un") or "-")}</td>'
+                     f'<td {td}>{_e(amt)}</td><td {td}>{_e(hz)}</td><td {td}>{_e(g.get("signal") or "-")}</td></tr>')
+        h.append('</table>')
+    return '<html><body style="margin:22px;font-family:Helvetica,Arial,sans-serif">' + ''.join(h) + '</body></html>', len(items)
+
+
+@app.route('/api/chem/responder-pack.pdf', methods=['GET'])
+@jwt_required
+def c5_responder_route():
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'Only safety staff can make the responder pack.'}), 403
+    loc = _c4_norm_loc(request.args.get('location')) or None
+    html_, n = _c5_responder_html(user, loc)
+    if not n:
+        return jsonify({'success': False, 'error': 'No chemicals in use' + (' at this location.' if loc else '.')}), 404
+    try:
+        import pdf_edit_engine
+        pdf = pdf_edit_engine.html_to_pdf(html_)
+    except Exception as e:
+        logger.error(f'chem responder pack: {e}')
+        return jsonify({'success': False, 'error': 'Could not make the PDF.'}), 500
+    return Response(pdf, mimetype='application/pdf', headers={'Content-Disposition': 'inline; filename="chemical-emergency-information.pdf"'})
+
+
+# ---------------------------------------------------------------- CAPA from an exposure result
+CAPA_RAISE_SOURCES = CAPA_RAISE_SOURCES + ('chem_exposure',)
+CAPA_SOURCE_NAMES.update({'chem_exposure': 'Chemical exposure result'})
+_capa_source_text_before_c5 = _capa_source_text
+
+
+def _capa_source_text(user, kind, sid, key):   # noqa: F811
+    if kind == 'chem_exposure':
+        e = ChemExposure.query.filter_by(id=sid, company_id=user.company_id).first() if sid else None
+        if not e or e.result not in ('over', 'action'):
+            return None
+        word = 'over the exposure limit' if e.result == 'over' else 'at the action level'
+        # the person's name stays in exposure monitoring; the CAPA names the exposure group only
+        return (f'{e.substance} exposure {word} for the group "{e.seg}": {e.value:g} {e.unit} {e.kind.upper()} on {e.sampled_on:%d %b %Y}, '
+                f'limit {e.limit:g} {e.unit} ({round(100 * (e.ratio or 0))}% of the limit). {e.note or ""}').strip()[:4000], e.id
+    return _capa_source_text_before_c5(user, kind, sid, key)
+
+
+# ---------------------------------------------------------------- Today board
+_td_build_before_c5 = _td_build
+
+
+def _td_build(user, tz_min=0):   # noqa: F811
+    d = _td_build_before_c5(user, tz_min)
+    cid = getattr(user, 'company_id', None)
+    if not cid:
+        return d
+    try:
+        if not ChemItem.query.filter_by(company_id=cid, status='in_use').first() and not ChemSpill.query.filter_by(company_id=cid, status='open').first():
+            return d
+        o = _c5_overview(user)
+        for a in o['attention']:
+            if a['level'] == 'info':
+                continue
+            d['act_now' if a['level'] == 'red' else 'work'].append({
+                'level': a['level'], 'title': ('Chemicals: ' + a['title'])[:200], 'kind': 'chemical', 'url': C5_URL + a['tab'], 'at': None,
+                'sub': (a['sub'] or '')[:300]})
+        lists = (d['act_now'], d['work'], d['people'], d['site'])
+        order = {'red': 0, 'amber': 1, 'green': 2, 'info': 3}
+        for lst in lists:
+            lst.sort(key=lambda x: (order.get(x['level'], 9), x['at'] or ''))
+        d['headline'] = {'red': sum(1 for lst in lists for x in lst if x['level'] == 'red'),
+                         'amber': sum(1 for lst in lists for x in lst if x['level'] == 'amber')}
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f'today board chemicals: {e}')
+    return d
 
 
 if __name__ == '__main__':
