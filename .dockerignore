@@ -12,6 +12,7 @@
 !extensions.py
 !pdf_edit_engine.py
 !permit_templates.py
+!docgen_library.py
 !env_documents.py
 !env_analytics.py
 !social_auth.py

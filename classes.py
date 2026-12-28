@@ -1764,7 +1764,7 @@ class HSEHTMLStylist:
                 font-size: 12px;
                 text-align: right;
             ">
-                {standard_style.get('reference_format', '').format(standard=standard)}
+                { {'osha': 'Reference: OSHA', 'hse': 'Reference: UK HSE', 'uk_hse': 'Reference: UK HSE', 'iso': 'Reference: ISO 45001'}.get(str(standard).lower(), 'Reference: ' + str(standard).upper()) }
             </div>
             """
         
@@ -1798,7 +1798,7 @@ class HSEHTMLStylist:
                 
                 <div class="document-footer">
                     <p></p>
-                    <p>ISO 45001:2018 Compliant | {standard.upper()} Compliant</p>
+                    <p>Template for guidance: check it against your site conditions and the {standard.upper()} rules that apply to you before use.</p>
                 </div>
             </div>
         </body>

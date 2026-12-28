@@ -42,6 +42,7 @@ COPY language_middleware.py .
 COPY extensions.py .
 COPY pdf_edit_engine.py .
 COPY permit_templates.py .
+COPY docgen_library.py .
 COPY env_documents.py .
 COPY env_analytics.py .
 COPY social_auth.py .

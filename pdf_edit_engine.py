@@ -446,12 +446,160 @@ def apply_edits(pdf_bytes, objects):
                         poly = [_to_unrot(page, _num(p[0], 'point'), _num(p[1], 'point')) for p in pts[:5000]]
                         page.draw_polyline(poly, color=color, width=max(0.5, min(20.0, _num(o.get('width', 2), 'width'))),
                                            overlay=True, lineCap=1, lineJoin=1)
+                elif t == 'image':
+                    x, y, w, h = (_num(o[k], k) for k in ('x', 'y', 'w', 'h'))
+                    if w < 4 or h < 4:
+                        raise PdfEditError('The picture is too small')
+                    page.insert_image(_rect_to_unrot(page, x, y, x + w, y + h), stream=_image_bytes(o.get('data')),
+                                      keep_proportion=False, rotate=page.rotation, overlay=True)
                 elif t in ('whiteout', 'erase'):
                     pass  # done in the removal pass
                 else:
                     raise PdfEditError(f"Unknown change type: {t}")
 
         return doc.tobytes(garbage=3, deflate=True)
+    finally:
+        doc.close()
+
+
+IMAGE_MAX = 4 * 1024 * 1024
+_IMG_URI = re.compile(r'^data:image/(png|jpeg|jpg);base64,([A-Za-z0-9+/=\s]+)$')
+
+
+def _image_bytes(data):
+    """A PNG or JPEG picture sent by the editor as a data URI."""
+    import base64
+    m = _IMG_URI.match(str(data or ''))
+    if not m:
+        raise PdfEditError('Pictures must be PNG or JPG')
+    raw = base64.b64decode(m.group(2))
+    if len(raw) > IMAGE_MAX:
+        raise PdfEditError('The picture is larger than 4 MB')
+    if not (raw[:8] == b'\x89PNG\r\n\x1a\n' or raw[:3] == b'\xff\xd8\xff'):
+        raise PdfEditError('Pictures must be PNG or JPG')
+    return raw
+
+
+# ================================================================ whole-document tools
+POSITIONS = ('top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right')
+
+
+def _page_text(page, text, position, size, color, margin=24):
+    """Write one line at a corner or centre of the page as the user sees it (rotation applied)."""
+    vw, vh = page.rect.width, page.rect.height      # visible size
+    tw = fitz.get_text_length(text, fontname='helv', fontsize=size)
+    vert, horiz = position.split('-')
+    x = margin if horiz == 'left' else (vw - tw - margin if horiz == 'right' else (vw - tw) / 2)
+    base = margin + size if vert == 'top' else vh - margin
+    _insert_lines(page, x, None, text, size, color, 'helv', 'Helvetica', baseline=base)
+
+
+def stamp_document(pdf_bytes, opts):
+    """Watermark, page numbers, header and footer on every page (or a page range).
+    opts: {watermark: {text, opacity, size, color, angle}, page_numbers: {format, position, start},
+           header: {text, position}, footer: {text, position}, pages: [from, to]}"""
+    opts = opts if isinstance(opts, dict) else {}
+    wm, pn, hd, ft = (opts.get(k) or {} for k in ('watermark', 'page_numbers', 'header', 'footer'))
+    if not any(isinstance(x, dict) and x.get('text' if x is not pn else 'format') for x in (wm, pn, hd, ft)):
+        raise PdfEditError('Choose a watermark, page numbers, a header or a footer')
+    doc = fitz.open(stream=pdf_bytes, filetype='pdf')
+    try:
+        if doc.needs_pass:
+            raise PdfEditError('This PDF is password protected and cannot be edited')
+        total = doc.page_count
+        rng = opts.get('pages') or [1, total]
+        try:
+            a, b = max(1, int(rng[0])), min(total, int(rng[1]))
+        except (TypeError, ValueError, IndexError):
+            raise PdfEditError('Page range is not valid')
+        if a > b:
+            raise PdfEditError('Page range is not valid')
+        for txt in (wm.get('text'), hd.get('text'), ft.get('text'), pn.get('format')):
+            if txt:
+                if len(str(txt)) > 200:
+                    raise PdfEditError('Text is too long (200 characters at most)')
+                _check_encodable(str(txt))
+        start = int(pn.get('start') or 1) if str(pn.get('start') or '1').lstrip('-').isdigit() else 1
+        for i in range(a - 1, b):
+            page = doc[i]
+            if wm.get('text'):
+                size = max(12.0, min(160.0, _num(wm.get('size', 60), 'size')))
+                opacity = max(0.05, min(1.0, _num(wm.get('opacity', 0.15), 'opacity')))
+                angle = int(_num(wm.get('angle', 45), 'angle')) % 360
+                text = str(wm['text'])
+                tw = fitz.get_text_length(text, fontname='hebo', fontsize=size)
+                vw, vh = page.rect.width, page.rect.height
+                if tw > 1.3 * max(vw, vh):
+                    size = size * 1.3 * max(vw, vh) / tw
+                    tw = fitz.get_text_length(text, fontname='hebo', fontsize=size)
+                import math
+                ctr = fitz.Point(vw / 2, vh / 2)
+                rad = math.radians(angle)
+                start_pt = fitz.Point(ctr.x - tw / 2 * math.cos(rad) + size * 0.35 * math.sin(rad),
+                                      ctr.y + tw / 2 * math.sin(rad) + size * 0.35 * math.cos(rad))
+                mat = fitz.Matrix(1, 0, 0, 1, 0, 0).prerotate(angle)
+                p0 = start_pt * page.derotation_matrix
+                page.insert_text(p0, text, fontsize=size, fontname='hebo', color=_rgb(wm.get('color', '#cf1322')),
+                                 fill_opacity=opacity, stroke_opacity=opacity, morph=(p0, mat), rotate=page.rotation, overlay=True)
+            if hd.get('text'):
+                _page_text(page, str(hd['text']), hd.get('position') if hd.get('position') in POSITIONS[:3] else 'top-center',
+                           max(6.0, min(24.0, _num(hd.get('size', 9), 'size'))), _rgb(hd.get('color', '#555555')))
+            if ft.get('text'):
+                _page_text(page, str(ft['text']), ft.get('position') if ft.get('position') in POSITIONS[3:] else 'bottom-left',
+                           max(6.0, min(24.0, _num(ft.get('size', 9), 'size'))), _rgb(ft.get('color', '#555555')))
+            if pn.get('format'):
+                n = i + 1 - (a - 1) + start - 1
+                label = str(pn['format']).replace('{n}', str(n)).replace('{total}', str(b - a + start))
+                _page_text(page, label, pn.get('position') if pn.get('position') in POSITIONS else 'bottom-right',
+                           max(6.0, min(24.0, _num(pn.get('size', 9), 'size'))), _rgb(pn.get('color', '#333333')))
+        return doc.tobytes(garbage=3, deflate=True)
+    finally:
+        doc.close()
+
+
+def merge_pdfs(base_bytes, other_bytes, position='end'):
+    """Add the pages of another PDF at the end, at the start, or after a page number."""
+    doc = fitz.open(stream=base_bytes, filetype='pdf')
+    try:
+        try:
+            other = fitz.open(stream=other_bytes, filetype='pdf')
+        except Exception:
+            raise PdfEditError('The file to add is not a readable PDF')
+        try:
+            if doc.needs_pass or other.needs_pass:
+                raise PdfEditError('Password protected PDFs cannot be merged')
+            if doc.page_count + other.page_count > 2000:
+                raise PdfEditError('The merged document would have more than 2000 pages')
+            if position == 'start':
+                at = 0
+            elif str(position).isdigit():
+                at = max(0, min(doc.page_count, int(position)))
+            else:
+                at = doc.page_count
+            doc.insert_pdf(other, start_at=at)
+            return doc.tobytes(garbage=3, deflate=True), other.page_count
+        finally:
+            other.close()
+    finally:
+        doc.close()
+
+
+def search_text(pdf_bytes, query, limit=500):
+    """Every place the words appear: [{page, rects: [[x0, y0, x1, y1] visible coords]}], case-insensitive."""
+    q = str(query or '').strip()
+    if len(q) < 2 or len(q) > 100:
+        raise PdfEditError('Type 2 to 100 characters to search')
+    doc = fitz.open(stream=pdf_bytes, filetype='pdf')
+    try:
+        out, n = [], 0
+        for i, page in enumerate(doc):
+            for r in page.search_for(q, quads=False):
+                v = r * page.rotation_matrix
+                out.append({'page': i + 1, 'rect': [round(v.x0, 2), round(v.y0, 2), round(v.x1, 2), round(v.y1, 2)]})
+                n += 1
+                if n >= limit:
+                    return out
+        return out
     finally:
         doc.close()
 
