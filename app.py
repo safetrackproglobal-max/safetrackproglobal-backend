@@ -221911,6 +221911,19 @@ def pe_search_route(document_id):
         return jsonify({'success': False, 'error': str(pe)}), 400
     return jsonify({'success': True, 'data': hits, 'count': len(hits), 'pages': sorted({h['page'] for h in hits})}), 200
 
+
+# get_jwt_identity() from flask_jwt_extended raises inside routes protected by this app's own @jwt_required (it needs
+# flask_jwt_extended's verify first). Document generation called it after saving and failed for every user.
+_get_jwt_identity_lib = get_jwt_identity
+
+
+def get_jwt_identity():   # noqa: F811
+    try:
+        return _get_jwt_identity_lib()
+    except Exception:
+        u = getattr(request, 'user', None) if has_request_context() else None
+        return getattr(u, 'id', None)
+
 if __name__ == '__main__':
     print("\n" + "="*60)
     print("🚀 Starting SafeTrack Pro Application")
