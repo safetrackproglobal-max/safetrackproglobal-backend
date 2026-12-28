@@ -171156,6 +171156,7 @@ class ChemRequest(db.Model):
     decided_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
     decided_at = db.Column(db.DateTime)
     item_id = db.Column(db.Integer, db.ForeignKey('chem_items.id', ondelete='SET NULL'), nullable=True)
+    reorder_of = db.Column(db.Integer, db.ForeignKey('chem_items.id', ondelete='SET NULL'), nullable=True)   # part 6: reorder of this item
     requested_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
 
@@ -180215,7 +180216,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql', '2026-12-27_construction_doc_control.sql', '2026-12-27_enterprise_polish.sql', '2026-12-27_help_feedback.sql', '2026-12-27_esg_value_chain.sql', '2026-12-27_esg_score_basis.sql', '2026-12-28_esg_pro.sql', '2026-12-28_chemical_part5.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql', '2026-12-27_construction_doc_control.sql', '2026-12-27_enterprise_polish.sql', '2026-12-27_help_feedback.sql', '2026-12-27_esg_value_chain.sql', '2026-12-27_esg_score_basis.sql', '2026-12-28_esg_pro.sql', '2026-12-28_chemical_part5.sql', '2026-12-28_chemical_part6.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -197972,6 +197973,7 @@ class SdsSheet(db.Model):
     transport_class = db.Column(db.String(20))
     packing_group = db.Column(db.String(5))
     marine_pollutant = db.Column(db.Boolean)
+    supplier_email = db.Column(db.String(200))  # part 6 (2026-12-28): automatic review requests
     created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
@@ -221923,6 +221925,1429 @@ def get_jwt_identity():   # noqa: F811
     except Exception:
         u = getattr(request, 'user', None) if has_request_context() else None
         return getattr(u, 'id', None)
+
+# =====================================================================================================================
+# CHEMICAL SAFETY PART 6 (2026-12-28): confirm reactivity groups in one step, stocktake by scanning, store quantity
+# limits, reorder requests from low stock (through New chemical approval), exposure monitoring plan with due dates,
+# substitution reviews for high-hazard chemicals and automatic SDS requests to suppliers when a review is due.
+# The limits and intervals are the company's own; suggestions say where they come from.
+# DB: sql/2026-12-28_chemical_part6.sql (auto migration)
+# =====================================================================================================================
+class ChemStocktake(db.Model):
+    __tablename__ = 'chem_stocktakes'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    location = db.Column(db.String(160))                                     # None = every store
+    status = db.Column(db.String(8), nullable=False, default='open')        # open | closed
+    started_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    started_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    closed_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    closed_at = db.Column(db.DateTime)
+    summary = db.Column(db.Text)                                             # JSON result at close
+
+
+class ChemStocktakeLine(db.Model):
+    __tablename__ = 'chem_stocktake_lines'
+    __table_args__ = (db.UniqueConstraint('stocktake_id', 'item_id', name='uq_chem_stocktake_line'), {'extend_existing': True})
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    stocktake_id = db.Column(db.Integer, db.ForeignKey('chem_stocktakes.id', ondelete='CASCADE'), nullable=False, index=True)
+    item_id = db.Column(db.Integer, db.ForeignKey('chem_items.id', ondelete='CASCADE'), nullable=False, index=True)
+    expected = db.Column(db.Boolean, nullable=False, default=True)           # on the register at this store when the count started
+    expected_location = db.Column(db.String(160))
+    expected_qty = db.Column(db.Float)
+    found = db.Column(db.Boolean, nullable=False, default=False)
+    counted_qty = db.Column(db.Float)
+    via = db.Column(db.String(6))                                            # scan | manual
+    by_user = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    at = db.Column(db.DateTime)
+
+
+class ChemStoreLimit(db.Model):
+    __tablename__ = 'chem_store_limits'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    location = db.Column(db.String(160), nullable=False)
+    family = db.Column(db.String(40), nullable=False, default='any')         # 'any' or a hazard family (C4_HAZ_FAMILY label)
+    dim = db.Column(db.String(6), nullable=False)                            # volume (litres) | mass (kg)
+    max_amount = db.Column(db.Float, nullable=False)
+    source = db.Column(db.String(300))                                       # where the limit comes from (licence, fire officer ...)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class ChemExposurePlan(db.Model):
+    __tablename__ = 'chem_exposure_plans'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    seg = db.Column(db.String(120), nullable=False)                          # exposure group
+    substance = db.Column(db.String(200), nullable=False)
+    cas = db.Column(db.String(40))
+    item_id = db.Column(db.Integer, db.ForeignKey('chem_items.id', ondelete='SET NULL'), nullable=True)
+    kind = db.Column(db.String(4), nullable=False, default='twa')            # twa | stel
+    interval_months = db.Column(db.Integer, nullable=False, default=12)
+    first_due = db.Column(db.Date)                                           # used until the first result is recorded
+    owner_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    method = db.Column(db.String(500))
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    notified_on = db.Column(db.Date)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class ChemSubstitution(db.Model):
+    __tablename__ = 'chem_substitutions'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    item_id = db.Column(db.Integer, db.ForeignKey('chem_items.id', ondelete='SET NULL'), nullable=True, index=True)
+    name = db.Column(db.String(200), nullable=False)
+    hazards = db.Column(db.String(400))                                      # H codes that made it a candidate
+    reason = db.Column(db.String(1000))
+    alternatives = db.Column(db.Text)                                        # JSON [{name, note, outcome}]
+    decision = db.Column(db.String(12), nullable=False, default='pending')   # pending | substitute | reduce | eliminate | keep
+    decision_note = db.Column(db.String(2000))
+    status = db.Column(db.String(8), nullable=False, default='open')        # open | decided | done
+    review_due = db.Column(db.Date)
+    owner_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    new_item_id = db.Column(db.Integer, db.ForeignKey('chem_items.id', ondelete='SET NULL'), nullable=True)
+    decided_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    decided_at = db.Column(db.DateTime)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+C6_DEFAULTS = {'sds_auto_request': False, 'sds_reply_to': '', 'sds_days_ahead': 14}
+C6_FAMILIES = [lbl for lbl, _ in C4_HAZ_FAMILY]
+C6_HIGH_HAZARD = dict(CS_CMR, **{'H300': 'fatal if swallowed', 'H310': 'fatal in contact with skin', 'H330': 'fatal if inhaled',
+                                 'H334': 'may cause allergy or asthma symptoms if inhaled', 'H372': 'causes damage to organs (repeated exposure)'})
+C6_DECISIONS = {'substitute': 'Replace with a safer chemical', 'reduce': 'Keep but use less / a safer form',
+                'eliminate': 'Stop using it', 'keep': 'Keep: no suitable alternative yet'}
+C6_OUTCOMES = ('better', 'trial', 'not_suitable')
+# units the store limits can add up (the register's unit is free text)
+C6_UNITS = {'l': ('volume', 1.0), 'lt': ('volume', 1.0), 'ltr': ('volume', 1.0), 'litre': ('volume', 1.0), 'litres': ('volume', 1.0),
+            'liter': ('volume', 1.0), 'liters': ('volume', 1.0), 'ml': ('volume', 0.001), 'm3': ('volume', 1000.0), 'gal': ('volume', 3.785411784),
+            'kg': ('mass', 1.0), 'kgs': ('mass', 1.0), 'g': ('mass', 0.001), 'mg': ('mass', 1e-6), 't': ('mass', 1000.0), 'tonne': ('mass', 1000.0),
+            'tonnes': ('mass', 1000.0)}
+C6_DIM_UNIT = {'volume': 'L', 'mass': 'kg'}
+C6_EN689_NOTE = ('Suggested interval from the latest result, following the approach in the informative annex of EN 689:2018 '
+                 '(12 months above half the limit, 18 months at 25-50%, 24 months at 10-25%, 36 months below 10%). '
+                 'EN 689 uses the geometric mean of several results; your hygienist or local rules may set other intervals.')
+
+
+def _c6_settings(cid):
+    return {**C6_DEFAULTS, **(_dm_setting_get('chem6_settings', cid, C6_DEFAULTS) or {})}
+
+
+def _c6_dim(unit):
+    return C6_UNITS.get(re.sub(r'[\s.]', '', str(unit or '')).lower().replace('³', '3'), (None, None))
+
+
+def _c6_staff(user):
+    return None if _rc_staff(user) else (jsonify({'success': False, 'error': 'Only supervisors and admins can do this.'}), 403)
+
+
+def _c6_date(v, name):
+    if v in (None, ''):
+        return None
+    d = _ct_date(v)
+    if not d:
+        raise ValueError(f'{name}: use a date like 2027-03-01.')
+    return d
+
+
+# ---------------------------------------------------------------- 1. reactivity groups in one step
+def _c6_group_suggestions(cid, items):
+    codes = _c4_item_codes(cid, {i.id for i in items})
+    subs = {s.id: s for s in ChemSubstance.query.filter(ChemSubstance.id.in_([i.substance_id for i in items if i.substance_id] or [0])).all()}
+    out = []
+    for it in items:
+        cur = _tbt_json(it.groups, [])
+        sug, src = [], []
+        if it.substance_id in subs:
+            g = _cs_suggest_groups(_tbt_json(subs[it.substance_id].data, {}))
+            if g:
+                sug += g
+                src.append('PubChem record')
+        hc = codes.get(it.id, set())
+        for hs, e in CS_H_TO_EPA.items():
+            if hc & set(hs) and e not in sug:
+                sug.append(e)
+                if 'SDS hazard codes' not in src:
+                    src.append('SDS hazard codes')
+        if cur and not it.groups_confirmed:
+            for g in cur:
+                if g not in sug:
+                    sug.append(g)
+            src.append('suggested when added')
+        out.append({'id': it.id, 'name': it.name, 'cas': it.cas, 'location': it.location, 'groups': cur, 'confirmed': bool(it.groups_confirmed),
+                    'suggested': [g for g in sug if g in CS_EPA_GROUPS][:8], 'sources': src,
+                    'hazards': sorted(hc)[:10]})
+    return out
+
+
+@app.route('/api/chem/groups/review', methods=['GET', 'POST'])
+@jwt_required
+def c6_groups_review_route():
+    """GET: chemicals whose reactivity groups are missing or not confirmed, with suggestions.
+    POST {items: [{id, groups}]}: confirm many at once (supervisor)."""
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    cid = user.company_id
+    if request.method == 'GET':
+        items = [i for i in ChemItem.query.filter_by(company_id=cid, status='in_use').order_by(ChemItem.name).all()
+                 if not i.groups_confirmed or not _tbt_json(i.groups, [])]
+        rows = _c6_group_suggestions(cid, items[:500])
+        return jsonify({'success': True, 'data': rows, 'groups': [{'id': k, 'name': v} for k, v in CS_EPA_GROUPS.items()],
+                        'can_manage': bool(_rc_staff(user)),
+                        'note': 'Suggestions come from the PubChem reactive groups and the hazard codes on the SDS. Check each one against '
+                                'section 10 of the SDS (stability and reactivity) before confirming.'}), 200
+    deny = _c6_staff(user)
+    if deny:
+        return deny
+    rows = (_in_body().get('items') or [])
+    if not isinstance(rows, list) or not rows or len(rows) > 500:
+        return jsonify({'success': False, 'error': 'Choose the chemicals to confirm.'}), 400
+    ids = [r.get('id') for r in rows if isinstance(r, dict) and str(r.get('id') or '').isdigit()]
+    items = {i.id: i for i in ChemItem.query.filter(ChemItem.company_id == cid, ChemItem.id.in_([int(x) for x in ids] or [0])).all()}
+    done, skipped = 0, []
+    for r in rows:
+        it = items.get(int(r.get('id'))) if str(r.get('id') or '').isdigit() else None
+        gs = r.get('groups')
+        if not it or not isinstance(gs, list) or not gs or len(gs) > 8 or any(str(g) not in CS_EPA_GROUPS for g in gs):
+            skipped.append(r.get('id'))
+            continue
+        it.groups = json.dumps(list(dict.fromkeys(str(g) for g in gs)))
+        it.groups_confirmed = True
+        it.updated_at = datetime.utcnow()
+        done += 1
+    db.session.commit()
+    return jsonify({'success': True, 'confirmed': done, 'skipped': skipped}), 200
+
+
+# ---------------------------------------------------------------- 2. stocktake by scanning
+def _c6_st_get(user, sid):
+    return ChemStocktake.query.filter_by(id=sid, company_id=user.company_id).first()
+
+
+def _c6_st_dict(s, lines=None, names=None, full=False):
+    lines = lines if lines is not None else ChemStocktakeLine.query.filter_by(stocktake_id=s.id).all()
+    names = names or {}
+    exp = [ln for ln in lines if ln.expected]
+    d = {'id': s.id, 'location': s.location, 'all_stores': not s.location, 'status': s.status, 'started_at': _in_iso(s.started_at),
+         'started_by': names.get(s.started_by, ''), 'closed_at': _in_iso(s.closed_at), 'closed_by': names.get(s.closed_by, ''),
+         'expected': len(exp), 'found': sum(1 for ln in exp if ln.found), 'extra': sum(1 for ln in lines if not ln.expected),
+         'missing': sum(1 for ln in exp if not ln.found), 'summary': _tbt_json(s.summary, None)}
+    d['progress'] = round(100 * d['found'] / d['expected']) if d['expected'] else 100
+    if full:
+        items = {i.id: i for i in ChemItem.query.filter(ChemItem.id.in_([ln.item_id for ln in lines] or [0])).all()}
+        d['lines'] = []
+        for ln in sorted(lines, key=lambda x: (x.found, (items.get(x.item_id).name if items.get(x.item_id) else '').lower())):
+            it = items.get(ln.item_id)
+            if not it:
+                continue
+            diff = None
+            if ln.found and ln.counted_qty is not None and ln.expected_qty is not None:
+                diff = round(ln.counted_qty - ln.expected_qty, 6)
+            d['lines'].append({'item_id': it.id, 'name': it.name, 'code': f'C-{it.id:06d}', 'unit': it.unit, 'expected': ln.expected,
+                               'expected_location': ln.expected_location, 'expected_qty': ln.expected_qty, 'found': ln.found,
+                               'counted_qty': ln.counted_qty, 'difference': diff, 'via': ln.via, 'by': names.get(ln.by_user, ''),
+                               'at': _in_iso(ln.at), 'labelled': bool(it.label_token), 'status': it.status})
+    return d
+
+
+def _c6_st_open_for(cid):
+    return ChemStocktake.query.filter_by(company_id=cid, status='open').order_by(ChemStocktake.started_at.desc()).limit(10).all()
+
+
+def _c6_st_mark(user, s, it, qty, via):
+    """Mark a container as found in an open stocktake. Returns (line, message)."""
+    if s.status != 'open':
+        raise ValueError('This stocktake is closed.')
+    if qty not in (None, ''):
+        try:
+            qty = float(qty)
+        except (TypeError, ValueError):
+            raise ValueError('The amount counted must be a number.')
+        if qty != qty or qty < 0 or qty > 1e9:
+            raise ValueError('The amount counted is out of range.')
+    else:
+        qty = None
+    ln = ChemStocktakeLine.query.filter_by(stocktake_id=s.id, item_id=it.id).first()
+    msg = 'Counted.'
+    if not ln:
+        if it.status != 'in_use':
+            raise ValueError('This container is recorded as disposed.')
+        ln = ChemStocktakeLine(company_id=s.company_id, stocktake_id=s.id, item_id=it.id, expected=False, expected_location=it.location,
+                               expected_qty=it.quantity)
+        db.session.add(ln)
+        msg = f'Found here, but the register has it at {it.location or "no location"}. It will be moved to {s.location} when the stocktake is closed.'
+    elif ln.found:
+        msg = 'Counted again: the new amount replaces the first count.'
+    ln.found, ln.counted_qty, ln.via, ln.by_user, ln.at = True, qty, via, user.id, datetime.utcnow()
+    db.session.commit()
+    return ln, msg
+
+
+@app.route('/api/chem/stocktakes', methods=['GET', 'POST'])
+@jwt_required
+def c6_stocktakes_route():
+    """GET list. POST {location} (blank = every store): start a count of every container the register has there (supervisor)."""
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    cid = user.company_id
+    if request.method == 'GET':
+        rows = ChemStocktake.query.filter_by(company_id=cid).order_by(ChemStocktake.started_at.desc()).limit(60).all()
+        names = _in_names([x for s in rows for x in (s.started_by, s.closed_by)])
+        locs = sorted({i.location for i in ChemItem.query.filter_by(company_id=cid, status='in_use').all() if i.location}, key=str.lower)
+        return jsonify({'success': True, 'data': [_c6_st_dict(s, names=names) for s in rows], 'locations': locs,
+                        'can_manage': bool(_rc_staff(user))}), 200
+    deny = _c6_staff(user)
+    if deny:
+        return deny
+    loc = _rc_text(_in_body().get('location'), 160) or None
+    key = _c4_norm_loc(loc) if loc else None
+    for o in _c6_st_open_for(cid):
+        if (o.location and _c4_norm_loc(o.location) == key) or (not o.location) or (key is None):
+            return jsonify({'success': False, 'error': f'A stocktake is already open for {o.location or "every store"}. Close it first.',
+                            'open_id': o.id}), 409
+    items = [i for i in ChemItem.query.filter_by(company_id=cid, status='in_use').all() if key is None or _c4_norm_loc(i.location) == key]
+    if not items:
+        return jsonify({'success': False, 'error': 'The register has no containers at that store.'}), 400
+    s = ChemStocktake(company_id=cid, location=(items[0].location if key else None), started_by=user.id)
+    db.session.add(s)
+    db.session.flush()
+    for it in items:
+        db.session.add(ChemStocktakeLine(company_id=cid, stocktake_id=s.id, item_id=it.id, expected=True, expected_location=it.location,
+                                         expected_qty=it.quantity))
+    db.session.commit()
+    return jsonify({'success': True, 'data': _c6_st_dict(s, names=_in_names([user.id]), full=True)}), 201
+
+
+@app.route('/api/chem/stocktakes/<int:sid>', methods=['GET', 'DELETE'])
+@jwt_required
+def c6_stocktake_one_route(sid):
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    s = _c6_st_get(user, sid)
+    if not s:
+        return jsonify({'success': False, 'error': 'Stocktake not found.'}), 404
+    if request.method == 'DELETE':
+        deny = _c6_staff(user)
+        if deny:
+            return deny
+        if s.status != 'open':
+            return jsonify({'success': False, 'error': 'A closed stocktake is kept as a record.'}), 409
+        db.session.delete(s)
+        db.session.commit()
+        return jsonify({'success': True}), 200
+    lines = ChemStocktakeLine.query.filter_by(stocktake_id=s.id).all()
+    names = _in_names([s.started_by, s.closed_by] + [ln.by_user for ln in lines])
+    return jsonify({'success': True, 'data': _c6_st_dict(s, lines, names, full=True), 'can_manage': bool(_rc_staff(user))}), 200
+
+
+@app.route('/api/chem/stocktakes/<int:sid>/scan', methods=['POST'])
+@jwt_required
+def c6_stocktake_scan_route(sid):
+    """{token | code (C-000123) | item_id, counted_qty}: any member of the company counts a container."""
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    s = _c6_st_get(user, sid)
+    if not s:
+        return jsonify({'success': False, 'error': 'Stocktake not found.'}), 404
+    data = _in_body()
+    it, via = None, 'manual'
+    raw = str(data.get('token') or data.get('code') or '').strip()
+    m = re.search(r'/chem/c/([A-Za-z0-9_-]{8,32})', raw)
+    if m:
+        raw = m.group(1)
+    if raw:
+        cm = re.fullmatch(r'[Cc]-?0*(\d{1,9})', raw)
+        if cm:
+            it = ChemItem.query.filter_by(id=int(cm.group(1)), company_id=user.company_id).first()
+        else:
+            it = _c5_item_by_token(user, raw)
+            via = 'scan'
+    elif str(data.get('item_id') or '').isdigit():
+        it = ChemItem.query.filter_by(id=int(data['item_id']), company_id=user.company_id).first()
+    if not it:
+        return jsonify({'success': False, 'error': 'That label is not one of your company\'s containers.'}), 404
+    try:
+        ln, msg = _c6_st_mark(user, s, it, data.get('counted_qty'), via)
+    except ValueError as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 400
+    return jsonify({'success': True, 'message': msg, 'item': {'id': it.id, 'name': it.name, 'unit': it.unit},
+                    'data': _c6_st_dict(s, names=_in_names([s.started_by]))}), 200
+
+
+@app.route('/api/chem/stocktakes/<int:sid>/close', methods=['POST'])
+@jwt_required
+def c6_stocktake_close_route(sid):
+    """Close: counted amounts become stock counts, containers found at another store are moved here. Missing ones are listed."""
+    user = request.user
+    deny = _in_company_403(user) or _c6_staff(user)
+    if deny:
+        return deny
+    s = _c6_st_get(user, sid)
+    if not s:
+        return jsonify({'success': False, 'error': 'Stocktake not found.'}), 404
+    if s.status != 'open':
+        return jsonify({'success': False, 'error': 'This stocktake is already closed.'}), 409
+    data = _in_body()
+    apply_counts = data.get('apply_counts', True) is not False
+    lines = ChemStocktakeLine.query.filter_by(stocktake_id=s.id).all()
+    items = {i.id: i for i in ChemItem.query.filter(ChemItem.id.in_([ln.item_id for ln in lines] or [0])).all()}
+    counts, moves, warnings, missing = 0, 0, [], []
+    for ln in lines:
+        it = items.get(ln.item_id)
+        if not it or it.status != 'in_use':
+            continue
+        if not ln.found:
+            missing.append({'item_id': it.id, 'name': it.name, 'location': it.location})
+            continue
+        if not ln.expected and s.location and _c4_norm_loc(it.location) != _c4_norm_loc(s.location):
+            p, e, _st = _c5_record(user, it, {'kind': 'move', 'to_location': s.location, 'confirm': True, 'confirm_limit': True,
+                                              'note': f'Found here during stocktake #{s.id}.'}, 'web')
+            if e:
+                warnings.append(f'{it.name}: {e}')
+            else:
+                moves += 1
+                warnings += [f'{it.name}: {w}' for w in (p or {}).get('warnings', []) if 'react' in w]
+        if apply_counts and ln.counted_qty is not None and (it.quantity is None or abs((it.quantity or 0) - ln.counted_qty) > 1e-9):
+            p, e, _st = _c5_record(user, it, {'kind': 'count', 'amount': ln.counted_qty, 'note': f'Stocktake #{s.id}'}, 'web')
+            if e:
+                warnings.append(f'{it.name}: {e}')
+            else:
+                counts += 1
+    s.status, s.closed_by, s.closed_at = 'closed', user.id, datetime.utcnow()
+    s.summary = json.dumps({'counts_applied': counts, 'moved_here': moves, 'missing': missing[:300], 'warnings': warnings[:50]})
+    db.session.commit()
+    if missing:
+        _in_notify([(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(s.company_id, user.id)],
+                   f'Stocktake: {len(missing)} chemical container(s) not found'[:200],
+                   '; '.join(f'{m["name"]} ({m["location"] or "no location"})' for m in missing[:8]), C5_URL + 'stocktake', 'medium')
+    lines = ChemStocktakeLine.query.filter_by(stocktake_id=s.id).all()
+    return jsonify({'success': True, 'data': _c6_st_dict(s, lines, _in_names([s.started_by, s.closed_by] + [ln.by_user for ln in lines]), full=True)}), 200
+
+
+@app.route('/api/chem/stocktakes/<int:sid>/missing/<int:iid>', methods=['POST'])
+@jwt_required
+def c6_stocktake_missing_route(sid, iid):
+    """{action: lost, note}: a container not found is written off (supervisor). Found later? Scan it in a new count."""
+    user = request.user
+    deny = _in_company_403(user) or _c6_staff(user)
+    if deny:
+        return deny
+    s = _c6_st_get(user, sid)
+    it = ChemItem.query.filter_by(id=iid, company_id=user.company_id).first()
+    ln = ChemStocktakeLine.query.filter_by(stocktake_id=s.id, item_id=iid).first() if s and it else None
+    if not ln or s.status != 'closed' or ln.found:
+        return jsonify({'success': False, 'error': 'Only a container not found in a closed stocktake can be written off here.'}), 404
+    note = _rc_text(_in_body().get('note'), 400)
+    if len(note) < 5:
+        return jsonify({'success': False, 'error': 'Say what was done to find it (at least 5 characters).'}), 400
+    p, e, st = _c5_record(user, it, {'kind': 'dispose', 'note': f'Lost: not found at stocktake #{s.id}. {note}'}, 'web')
+    if e:
+        return jsonify({'success': False, 'error': e}), st
+    return jsonify({'success': True}), 200
+
+
+def _c6_missing_now(cid):
+    """Containers not found at the latest closed count of each store and not seen since (no movement after the count)."""
+    out, seen_loc = [], set()
+    for s in ChemStocktake.query.filter_by(company_id=cid, status='closed').order_by(ChemStocktake.closed_at.desc()).limit(40).all():
+        k = _c4_norm_loc(s.location) if s.location else '*'
+        if k in seen_loc:
+            continue
+        seen_loc.add(k)
+        for m in (_tbt_json(s.summary, {}) or {}).get('missing', []):
+            it = db.session.get(ChemItem, m.get('item_id'))
+            if not it or it.company_id != cid or it.status != 'in_use':
+                continue
+            later = ChemMovement.query.filter(ChemMovement.item_id == it.id, ChemMovement.at > s.closed_at).first()
+            if not later:
+                out.append({'item_id': it.id, 'name': it.name, 'location': it.location, 'stocktake_id': s.id,
+                            'counted_on': s.closed_at.date().isoformat()})
+    return out
+
+
+# ---------------------------------------------------------------- 3. store quantity limits
+def _c6_limit_dict(lm):
+    return {'id': lm.id, 'location': lm.location, 'family': lm.family, 'dim': lm.dim, 'unit': C6_DIM_UNIT[lm.dim], 'max_amount': lm.max_amount,
+            'source': lm.source or ''}
+
+
+def _c6_usage(cid, items=None, what_if=None):
+    """Each limit with the amount the register holds now. what_if: [(item_id or None, location, qty, unit, families)] replaces
+    or adds containers before the sums (for a move, a delivery or a request)."""
+    limits = ChemStoreLimit.query.filter_by(company_id=cid).all()
+    if not limits:
+        return []
+    items = items if items is not None else ChemItem.query.filter_by(company_id=cid, status='in_use').all()
+    codes = _c4_item_codes(cid, {i.id for i in items})
+    rows = {i.id: (i.name, i.location, i.quantity, i.unit, _c5_families(codes.get(i.id, set()))) for i in items}
+    for n, (iid, loc, qty, unit, fams) in enumerate(what_if or []):
+        name = rows[iid][0] if iid in rows else 'requested chemical'
+        rows[iid if iid is not None else f'new{n}'] = (name, loc, qty, unit, fams if fams is not None else (rows.get(iid, [None] * 5)[4] or []))
+    out = []
+    for lm in limits:
+        k = _c4_norm_loc(lm.location)
+        total, uncounted, names = 0.0, [], []
+        for name, loc, qty, unit, fams in rows.values():
+            if _c4_norm_loc(loc) != k or (lm.family != 'any' and lm.family not in fams):
+                continue
+            dim, f = _c6_dim(unit)
+            if dim is None:
+                uncounted.append(f'{name} ({unit or "no unit"})')
+                continue
+            if qty is None:
+                uncounted.append(f'{name} (amount not known)')
+                continue
+            if dim != lm.dim:
+                continue
+            total += qty * f
+            names.append(name)
+        pct = round(100 * total / lm.max_amount) if lm.max_amount else None
+        out.append({**_c6_limit_dict(lm), 'total': round(total, 3), 'pct': pct, 'over': total > lm.max_amount + 1e-9,
+                    'near': pct is not None and 90 <= pct and total <= lm.max_amount + 1e-9, 'chemicals': len(names), 'uncounted': uncounted[:12]})
+    return out
+
+
+def _c6_new_overs(before, after):
+    was = {r['id'] for r in before if r['over']}
+    return [r for r in after if r['over'] and r['id'] not in was]
+
+
+@app.route('/api/chem/store-limits', methods=['GET', 'POST'])
+@app.route('/api/chem/store-limits/<int:lid>', methods=['PUT', 'DELETE'])
+@jwt_required
+def c6_limits_route(lid=None):
+    """Quantity limits per store and hazard type, as the licence, fire officer or local rules set them (supervisor edits)."""
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    cid = user.company_id
+    if request.method == 'GET':
+        locs = sorted({i.location for i in ChemItem.query.filter_by(company_id=cid, status='in_use').all() if i.location}, key=str.lower)
+        return jsonify({'success': True, 'data': _c6_usage(cid), 'locations': locs, 'families': C6_FAMILIES, 'can_manage': bool(_rc_staff(user)),
+                        'note': 'Enter the limits that apply to you (licence, fire officer, insurer or local rules). SafeTrack Pro adds up the '
+                                'register in litres or kilograms; containers in other units are listed as not counted.'}), 200
+    deny = _c6_staff(user)
+    if deny:
+        return deny
+    lm = None
+    if lid is not None:
+        lm = ChemStoreLimit.query.filter_by(id=lid, company_id=cid).first()
+        if not lm:
+            return jsonify({'success': False, 'error': 'Limit not found.'}), 404
+        if request.method == 'DELETE':
+            db.session.delete(lm)
+            db.session.commit()
+            return jsonify({'success': True}), 200
+    data = _in_body()
+    loc = _rc_text(data.get('location'), 160) if ('location' in data or lm is None) else lm.location
+    fam = data.get('family', lm.family if lm else 'any') or 'any'
+    dim = data.get('dim', lm.dim if lm else None)
+    try:
+        mx = float(data.get('max_amount', lm.max_amount if lm else None))
+    except (TypeError, ValueError):
+        mx = None
+    if len(loc or '') < 2:
+        return jsonify({'success': False, 'error': 'Choose the store.'}), 400
+    same = next((i.location for i in ChemItem.query.filter_by(company_id=cid, status='in_use').all()
+                 if i.location and _c4_norm_loc(i.location) == _c4_norm_loc(loc)), None)
+    loc = same or re.sub(r'\s+', ' ', loc).strip()      # use the register's spelling of the store
+    if fam != 'any' and fam not in C6_FAMILIES:
+        return jsonify({'success': False, 'error': 'Unknown hazard type.'}), 400
+    if dim not in C6_DIM_UNIT:
+        return jsonify({'success': False, 'error': 'Choose litres or kilograms.'}), 400
+    if mx is None or mx != mx or not (0 < mx <= 1e9):
+        return jsonify({'success': False, 'error': 'Enter the largest amount allowed (above zero).'}), 400
+    dup = [x for x in ChemStoreLimit.query.filter_by(company_id=cid, family=fam, dim=dim).all()
+           if _c4_norm_loc(x.location) == _c4_norm_loc(loc) and (lm is None or x.id != lm.id)]
+    if dup:
+        return jsonify({'success': False, 'error': 'That store already has a limit for this hazard type. Edit it instead.'}), 409
+    if lm is None:
+        lm = ChemStoreLimit(company_id=cid, created_by=user.id)
+        db.session.add(lm)
+    lm.location, lm.family, lm.dim, lm.max_amount = loc, fam, dim, mx
+    if 'source' in data or lm.source is None:
+        lm.source = _rc_text(data.get('source'), 300) or None
+    db.session.commit()
+    row = next((r for r in _c6_usage(cid) if r['id'] == lm.id), _c6_limit_dict(lm))
+    return jsonify({'success': True, 'data': row}), 201 if lid is None else 200
+
+
+_c5_record_before_c6 = _c5_record
+
+
+def _c5_record(user, it, data, via):   # noqa: F811
+    """Part 6: a move or delivery that takes a store over its quantity limit needs a reason (move) or gets a warning (delivery)."""
+    kind = data.get('kind')
+    extra = []
+    try:
+        if kind in ('move', 'receive') and it.status == 'in_use' and ChemStoreLimit.query.filter_by(company_id=it.company_id).first():
+            before = _c6_usage(it.company_id)
+            if kind == 'move':
+                to = _rc_text(data.get('to_location'), 160)
+                wi = [(it.id, to, it.quantity, it.unit, None)] if len(to) >= 2 else []
+            else:
+                try:
+                    amt = float(data.get('amount'))
+                except (TypeError, ValueError):
+                    amt = 0
+                wi = [(it.id, it.location, (it.quantity or 0) + max(amt, 0), it.unit, None)]
+            overs = _c6_new_overs(before, _c6_usage(it.company_id, what_if=wi)) if wi else []
+            if overs:
+                text = '; '.join(f'{o["location"]}: {o["total"]:g} {o["unit"]} of {o["family"] if o["family"] != "any" else "chemicals"} '
+                                 f'(limit {o["max_amount"]:g} {o["unit"]})' for o in overs[:3])
+                if kind == 'move':
+                    if not data.get('confirm_limit'):
+                        return {'code': 'LIMIT', 'limits': overs[:5]}, f'This move takes the store over its quantity limit: {text}.', 409
+                    if len(_rc_text(data.get('note'), 500)) < 10:
+                        return None, 'Going over a store limit needs a note on why and for how long (at least 10 characters).', 400
+                extra.append(f'Over the store limit: {text}.')
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f'chem store limit check: {e}')
+    p, err, st = _c5_record_before_c6(user, it, data, via)
+    if p and not err and extra:
+        p['warnings'] = list(p.get('warnings') or []) + extra
+    return p, err, st
+
+
+_cs_request_checks_before_c6 = _cs_request_checks
+
+
+def _cs_request_checks(cid, name, cas, location, groups, hcodes, sds_date, alternative, controls, quantity, unit, mh_extra=None):   # noqa: F811
+    out = _cs_request_checks_before_c6(cid, name, cas, location, groups, hcodes, sds_date, alternative, controls, quantity, unit, mh_extra)
+    try:
+        if quantity is not None and ChemStoreLimit.query.filter_by(company_id=cid).first():
+            reorder = getattr(g_c6_ctx, 'reorder', None) if 'g_c6_ctx' in globals() else None
+            fams = _c5_families(hcodes)
+            if reorder is not None:
+                wi = [(reorder.id, reorder.location if _c4_norm_loc(reorder.location) == _c4_norm_loc(location) else location,
+                       (reorder.quantity or 0) + quantity if _c4_norm_loc(reorder.location) == _c4_norm_loc(location) else quantity, unit, None)]
+            else:
+                wi = [(None, location, quantity, unit, fams)]
+            before = _c6_usage(cid)
+            overs = _c6_new_overs(before, _c6_usage(cid, what_if=wi))
+            over_now = [r for r in before if r['over'] and _c4_norm_loc(r['location']) == _c4_norm_loc(location)]
+            for o in overs[:3]:
+                out.append({'level': 'block', 'text': f'Store limit at {o["location"]}: this would bring {o["family"] if o["family"] != "any" else "all chemicals"} '
+                                                      f'to {o["total"]:g} {o["unit"]}, over the limit of {o["max_amount"]:g} {o["unit"]}'
+                                                      + (f' ({o["source"]})' if o['source'] else '') + '.'})
+            for o in over_now[:2]:
+                out.append({'level': 'warn', 'text': f'{o["location"]} is already over its {o["family"] if o["family"] != "any" else "chemical"} limit '
+                                                     f'({o["total"]:g} of {o["max_amount"]:g} {o["unit"]}).'})
+            if _c6_dim(unit)[0] is None and any(_c4_norm_loc(r['location']) == _c4_norm_loc(location) for r in before):
+                out.append({'level': 'warn', 'text': f'The store has a quantity limit but "{unit or "no unit"}" cannot be added up: give the amount in litres or kilograms.'})
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f'chem request limit check: {e}')
+    return out
+
+
+# ---------------------------------------------------------------- 4. reorder requests from low stock
+class _C6Ctx:
+    reorder = None
+
+
+g_c6_ctx = _C6Ctx()
+
+
+def _c6_open_reorders(cid, ids=None):
+    q = ChemRequest.query.filter(ChemRequest.company_id == cid, ChemRequest.reorder_of.isnot(None), ChemRequest.status.in_(('submitted', 'approved')))
+    if ids is not None:
+        q = q.filter(ChemRequest.reorder_of.in_(list(ids) or [0]))
+    return {r.reorder_of: r for r in q.all()}
+
+
+def _c6_item_sds_date(it):
+    row = db.session.query(SdsSheet.revision_date).join(SdsLink, SdsLink.sds_id == SdsSheet.id).filter(
+        SdsLink.item_id == it.id, SdsSheet.status == 'current', SdsSheet.revision_date.isnot(None)).order_by(SdsSheet.revision_date.desc()).first()
+    return row[0] if row else None
+
+
+_cs_req_dict_before_c6 = _cs_req_dict
+
+
+def _cs_req_dict(r, names):   # noqa: F811
+    d = _cs_req_dict_before_c6(r, names)
+    d['reorder_of'] = getattr(r, 'reorder_of', None)
+    d['kind'] = 'reorder' if d['reorder_of'] else 'new'
+    return d
+
+
+def _c6_reorder_checks(user, r, it):
+    v = {'name': r.name, 'cas': r.cas, 'location': r.location, 'groups': _tbt_json(r.groups, []), 'quantity': r.quantity, 'unit': r.unit,
+         'sds_date': r.sds_date, 'alternative': r.alternative, 'controls': r.controls,
+         'sub': db.session.get(ChemSubstance, r.substance_id) if r.substance_id else None, 'conv': None}
+    # hazard codes: the PubChem record plus the SDS codes already on the register for this container
+    hcodes = set(_cs_hcodes(v['sub'])) | {m.group(0) for c in (_c4_item_codes(it.company_id, {it.id}).get(it.id, set()) if it else set())
+                                          for m in [re.match(r'(EUH\d{3}|H\d{3})', c)] if m}
+    extra = None
+    sug = _cs_suggest_mh(v['name'], v['cas'], hcodes)
+    if v['quantity'] is not None and (sug['seveso_cats'] or sug['seveso_named'] or sug['psm_key']):
+        t, _ = _cs_tonnes(v['quantity'], v['unit'], None)
+        if t is not None:
+            extra = {'item_id': None, 'name': f'{v["name"]} (reorder)', 'location': v['location'], 'tonnes': t, 'cats': sug['seveso_cats'],
+                     'named': sug['seveso_named'], 'psm': sug['psm_key'], 'planned': True}
+    g_c6_ctx.reorder = it
+    try:
+        checks = _cs_request_checks(user.company_id, v['name'], v['cas'], v['location'], v['groups'], hcodes, v['sds_date'], v['alternative'],
+                                    v['controls'], v['quantity'], v['unit'], extra)
+    finally:
+        g_c6_ctx.reorder = None
+    # the chemical is already on site: drop the "already on site" and "not looked up" notes, the storage check stays
+    return [c for c in checks if not c['text'].startswith('Already on site') and not c['text'].startswith('Not looked up in PubChem')]
+
+
+@app.route('/api/chem/items/<int:iid>/reorder', methods=['POST'])
+@jwt_required
+def c6_reorder_route(iid):
+    """{quantity, note, supplier}: ask for more of a chemical already on the register. Goes through New chemical approval with the
+    same checks (storage, store limits, major-hazard thresholds, SDS date, CMR alternative). Any member can ask."""
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    it = ChemItem.query.filter_by(id=iid, company_id=user.company_id, status='in_use').first()
+    if not it:
+        return jsonify({'success': False, 'error': 'Chemical not found.'}), 404
+    have = _c6_open_reorders(user.company_id, {it.id}).get(it.id)
+    if have:
+        return jsonify({'success': False, 'error': f'A reorder is already {have.status} (request #{have.id}).', 'request_id': have.id}), 409
+    data = _in_body()
+    try:
+        q = float(data.get('quantity'))
+    except (TypeError, ValueError):
+        return jsonify({'success': False, 'error': 'How much is needed?'}), 400
+    if q != q or not (0 < q <= 1e9):
+        return jsonify({'success': False, 'error': 'Enter an amount above zero.'}), 400
+    note = _rc_text(data.get('note'), 500)
+    left = f'{it.quantity:g} {it.unit or ""}'.strip() if it.quantity is not None else 'amount not known'
+    purpose = (f'Reorder of {it.name} for {it.location or "the store"}: {left} left'
+               + (f', reorder level {it.min_quantity:g} {it.unit or ""}'.rstrip() if it.min_quantity is not None else '') + '.'
+               + (f' {note}' if note else ''))[:1000]
+    sub = ChemSubstitution.query.filter(ChemSubstitution.company_id == user.company_id, ChemSubstitution.item_id == it.id,
+                                        ChemSubstitution.decision == 'keep').order_by(ChemSubstitution.decided_at.desc()).first()
+    ass = ChemAssessment.query.filter(ChemAssessment.company_id == user.company_id, ChemAssessment.item_id == it.id,
+                                      ChemAssessment.status == 'approved').order_by(ChemAssessment.approved_at.desc()).first()
+    controls = '; '.join(x for x in ((ass.existing_controls if ass else None), (ass.extra_controls if ass else None)) if x) or None
+    r = ChemRequest(company_id=user.company_id, substance_id=it.substance_id, name=it.name, cas=it.cas,
+                    supplier=_rc_text(data.get('supplier'), 160) or it.supplier, purpose=purpose, location=it.location or 'not set', quantity=q,
+                    unit=it.unit, groups=it.groups or '[]', sds_date=_c6_item_sds_date(it),
+                    alternative=(f'Substitution review #{sub.id} (kept): {sub.decision_note}'[:1000] if sub else None),
+                    controls=(f'Risk assessment #{ass.id}: {controls}'[:1000] if controls else None), requested_by=user.id)
+    r.reorder_of = it.id
+    db.session.add(r)
+    db.session.flush()
+    checks = _c6_reorder_checks(user, r, it)
+    r.checks = json.dumps(checks)
+    db.session.commit()
+    _in_notify([(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(user.company_id, user.id)], f'Reorder to approve: {it.name}'[:200],
+               f'{q:g} {it.unit or ""} for {it.location or "the store"} | {sum(1 for c in checks if c["level"] == "block")} blocking issue(s)',
+               C5_URL + 'approval', 'normal')
+    return jsonify({'success': True, 'data': _cs_req_dict(r, _in_names([user.id]))}), 201
+
+
+_cs_request_one_view_before_c6 = app.view_functions['cs_request_one']
+
+
+def _c6_request_one_view(rid):
+    """Part 6: approving a reorder re-runs the reorder checks; 'add' on a reorder records the delivery on the existing container."""
+    user = request.user
+    r = db.session.get(ChemRequest, rid)
+    if not r or r.company_id != getattr(user, 'company_id', None) or not getattr(r, 'reorder_of', None):
+        return _cs_request_one_view_before_c6(rid)
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    data = _in_body()
+    action = data.get('action')
+    it = ChemItem.query.filter_by(id=r.reorder_of, company_id=r.company_id).first()
+    if action == 'approve':
+        if not _rc_staff(user):
+            return jsonify({'success': False, 'error': 'Only supervisors and admins decide.'}), 403
+        if r.status != 'submitted':
+            return jsonify({'success': False, 'error': f'This request is {r.status}.'}), 409
+        if r.requested_by == user.id:
+            return jsonify({'success': False, 'error': 'Someone other than the requester must decide.'}), 409
+        note = _rc_text(data.get('note'), 1000)
+        checks = _c6_reorder_checks(user, r, it) if it else []
+        r.checks = json.dumps(checks)
+        blocks = [c['text'] for c in checks if c['level'] == 'block']
+        if blocks and len(note) < 10:
+            db.session.commit()
+            return jsonify({'success': False, 'code': 'BLOCKED', 'checks': checks,
+                            'error': 'Blocking issues: ' + ' '.join(blocks) + ' To approve anyway, write the conditions (at least 10 characters).'}), 409
+        r.status, r.decision_note, r.decided_by, r.decided_at = 'approved', note or None, user.id, datetime.utcnow()
+        db.session.commit()
+        if r.requested_by:
+            u = db.session.get(User, r.requested_by)
+            _in_notify([(r.requested_by, getattr(u, 'email', None))], f'Reorder approved: {r.name}'[:200], note or '', C5_URL + 'approval', 'normal')
+        return jsonify({'success': True, 'data': _cs_req_dict(r, _in_names([r.requested_by, r.decided_by]))}), 200
+    if action == 'add':
+        if r.status != 'approved':
+            return jsonify({'success': False, 'error': 'Only an approved reorder can be received.'}), 409
+        if not (_rc_staff(user) or r.requested_by == user.id):
+            return jsonify({'success': False, 'error': 'Only the requester or a supervisor can record the delivery.'}), 403
+        if not it or it.status != 'in_use':
+            return jsonify({'success': False, 'error': 'The container on the register is no longer in use. Add the delivery as a new chemical.'}), 409
+        amt = data.get('amount', r.quantity)
+        p, e, st = _c5_record(user, it, {'kind': 'receive', 'amount': amt, 'containers': data.get('containers'),
+                                         'note': f'Delivery for reorder #{r.id}'}, 'web')
+        if e:
+            return jsonify({'success': False, 'error': e}), st
+        r = db.session.get(ChemRequest, rid)
+        r.item_id, r.status = it.id, 'added'
+        db.session.commit()
+        return jsonify({'success': True, 'data': _cs_req_dict(r, _in_names([r.requested_by, r.decided_by])),
+                        'warnings': (p or {}).get('warnings', [])}), 200
+    return _cs_request_one_view_before_c6(rid)
+
+
+app.view_functions['cs_request_one'] = jwt_required(_c6_request_one_view)
+
+
+# ---------------------------------------------------------------- 5. exposure monitoring plan
+def _c6_suggest_months(ratio, result):
+    if result == 'over' or (ratio or 0) > 1:
+        return 3
+    r = ratio or 0
+    return 12 if r > 0.5 else 18 if r > 0.25 else 24 if r > 0.1 else 36
+
+
+def _c6_match_results(cid, plans):
+    """Latest result per plan: same company, exposure group and substance (or CAS), same kind (TWA / STEL)."""
+    rows = ChemExposure.query.filter_by(company_id=cid).order_by(ChemExposure.sampled_on.desc()).limit(5000).all()
+    out = {}
+    for p in plans:
+        seg, sub, cas = p.seg.strip().lower(), p.substance.strip().lower(), _cs_norm_cas(p.cas)
+        hits = [e for e in rows if e.kind == p.kind and e.seg.strip().lower() == seg
+                and (e.substance.strip().lower() == sub or (cas and _cs_norm_cas(e.cas) == cas))]
+        out[p.id] = hits
+    return out
+
+
+def _c6_plan_dict(p, hits, names, today):
+    last = hits[0] if hits else None
+    if last:
+        due = _cs_months(last.sampled_on, p.interval_months)
+        if last.result == 'over':
+            due = min(due, _cs_months(last.sampled_on, 3))
+    else:
+        due = p.first_due or (p.created_at.date() if p.created_at else today)
+    state = 'inactive' if not p.active else 'overdue' if due < today else 'due_soon' if (due - today).days <= 30 else 'ok'
+    sug = _c6_suggest_months(last.ratio, last.result) if last else None
+    return {'id': p.id, 'seg': p.seg, 'substance': p.substance, 'cas': p.cas, 'item_id': p.item_id, 'kind': p.kind,
+            'interval_months': p.interval_months, 'first_due': p.first_due.isoformat() if p.first_due else None,
+            'owner_id': p.owner_id, 'owner': names.get(p.owner_id, ''), 'method': p.method or '', 'active': p.active,
+            'next_due': due.isoformat(), 'days_left': (due - today).days, 'state': state, 'samples': len(hits),
+            'last': {'sampled_on': last.sampled_on.isoformat(), 'value': last.value, 'unit': last.unit, 'limit': last.limit,
+                     'ratio': last.ratio, 'result': last.result} if last else None,
+            'suggested_months': sug, 'resample_after_over': bool(last and last.result == 'over')}
+
+
+def _c6_plans(cid, today=None):
+    today = today or datetime.utcnow().date()
+    plans = ChemExposurePlan.query.filter_by(company_id=cid).order_by(ChemExposurePlan.seg, ChemExposurePlan.substance).all()
+    hits = _c6_match_results(cid, plans)
+    names = _in_names([p.owner_id for p in plans])
+    return [_c6_plan_dict(p, hits.get(p.id, []), names, today) for p in plans]
+
+
+def _c6_plan_suggestions(cid):
+    plans = ChemExposurePlan.query.filter_by(company_id=cid).all()
+    have = {(p.seg.strip().lower(), p.substance.strip().lower(), p.kind) for p in plans}
+    out, seen = [], set()
+    for e in ChemExposure.query.filter_by(company_id=cid).order_by(ChemExposure.sampled_on.desc()).limit(3000).all():
+        k = (e.seg.strip().lower(), e.substance.strip().lower(), e.kind)
+        if k in have or k in seen:
+            continue
+        seen.add(k)
+        out.append({'seg': e.seg, 'substance': e.substance, 'cas': e.cas, 'item_id': e.item_id, 'kind': e.kind,
+                    'interval_months': _c6_suggest_months(e.ratio, e.result), 'why': f'Last result {e.value:g} {e.unit} on {e.sampled_on:%d %b %Y} '
+                                                                                        f'({round(100 * (e.ratio or 0))}% of the limit).'})
+    have_sub = {k[1] for k in have | seen}
+    for a in ChemAssessment.query.filter(ChemAssessment.company_id == cid, ChemAssessment.status == 'approved', ChemAssessment.approach >= 3).all():
+        if a.substance.strip().lower() in have_sub:
+            continue
+        have_sub.add(a.substance.strip().lower())
+        out.append({'seg': a.task[:120], 'substance': a.substance, 'cas': a.cas, 'item_id': a.item_id, 'kind': 'twa', 'interval_months': 12,
+                    'why': f'Risk assessment "{a.task}" rated approach {a.approach}: no air monitoring recorded yet. Measure to check the controls work.'})
+    return out[:60]
+
+
+def _c6_plan_apply(p, data):
+    if 'seg' in data or p.id is None:
+        p.seg = _rc_text(data.get('seg'), 120)
+        if len(p.seg) < 2:
+            raise ValueError('Name the exposure group (for example: Paint shop sprayers).')
+    if 'substance' in data or p.id is None:
+        p.substance = _rc_text(data.get('substance'), 200)
+        if len(p.substance) < 2:
+            raise ValueError('Name the substance.')
+    if 'cas' in data:
+        c = _rc_text(data.get('cas'), 40)
+        if c and not re.fullmatch(r'\d{2,7}-\d{2}-\d', c):
+            raise ValueError('A CAS number looks like 67-64-1.')
+        p.cas = c or None
+    if 'kind' in data:
+        if data.get('kind') not in ('twa', 'stel'):
+            raise ValueError('Choose 8-hour (TWA) or 15-minute (STEL).')
+        p.kind = data['kind']
+    if 'interval_months' in data or p.id is None:
+        try:
+            n = int(data.get('interval_months') or 12)
+        except (TypeError, ValueError):
+            raise ValueError('The interval is a whole number of months.')
+        if not 1 <= n <= 60:
+            raise ValueError('The interval must be 1 to 60 months.')
+        p.interval_months = n
+    if 'first_due' in data:
+        p.first_due = _c6_date(data.get('first_due'), 'First sampling')
+    if 'method' in data:
+        p.method = _rc_text(data.get('method'), 500) or None
+    if 'active' in data:
+        p.active = bool(data.get('active'))
+    if 'item_id' in data:
+        iid = data.get('item_id')
+        p.item_id = int(iid) if str(iid or '').isdigit() and ChemItem.query.filter_by(id=int(iid), company_id=p.company_id).first() else None
+    if 'owner_id' in data:
+        oid = data.get('owner_id')
+        u = db.session.get(User, int(oid)) if str(oid or '').isdigit() else None
+        if oid and (not u or u.company_id != p.company_id):
+            raise ValueError('The owner must be in your company.')
+        p.owner_id = u.id if u else None
+
+
+@app.route('/api/chem/exposure-plans', methods=['GET', 'POST'])
+@app.route('/api/chem/exposure-plans/<int:pid>', methods=['PUT', 'DELETE'])
+@jwt_required
+def c6_plans_route(pid=None):
+    """Planned air monitoring per exposure group: when the next sample is due, from the latest result in Exposure monitoring."""
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    cid = user.company_id
+    if request.method == 'GET':
+        return jsonify({'success': True, 'data': _c6_plans(cid), 'suggestions': _c6_plan_suggestions(cid) if _rc_staff(user) else [],
+                        'note': C6_EN689_NOTE, 'can_manage': bool(_rc_staff(user))}), 200
+    deny = _c6_staff(user)
+    if deny:
+        return deny
+    p = None
+    if pid is not None:
+        p = ChemExposurePlan.query.filter_by(id=pid, company_id=cid).first()
+        if not p:
+            return jsonify({'success': False, 'error': 'Plan not found.'}), 404
+        if request.method == 'DELETE':
+            db.session.delete(p)
+            db.session.commit()
+            return jsonify({'success': True}), 200
+    data = _in_body()
+    new = p is None
+    if new:
+        p = ChemExposurePlan(company_id=cid, created_by=user.id, kind='twa')
+    try:
+        _c6_plan_apply(p, data)
+    except ValueError as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 400
+    dup = [x for x in ChemExposurePlan.query.filter_by(company_id=cid, kind=p.kind).all()
+           if x.id != p.id and x.seg.strip().lower() == p.seg.strip().lower() and x.substance.strip().lower() == p.substance.strip().lower()]
+    if dup:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': 'There is already a plan for this group and substance.'}), 409
+    if new:
+        db.session.add(p)
+    p.notified_on = None
+    db.session.commit()
+    row = next(r for r in _c6_plans(cid) if r['id'] == p.id)
+    return jsonify({'success': True, 'data': row}), 201 if new else 200
+
+
+# ---------------------------------------------------------------- 6. substitution reviews
+def _c6_sub_candidates(cid):
+    items = ChemItem.query.filter_by(company_id=cid, status='in_use').all()
+    codes = _c4_item_codes(cid, {i.id for i in items})
+    reviewed = {s.item_id for s in ChemSubstitution.query.filter(ChemSubstitution.company_id == cid, ChemSubstitution.item_id.isnot(None)).all()}
+    out = []
+    for it in items:
+        hz = sorted(h for h in codes.get(it.id, set()) if h[:4] in C6_HIGH_HAZARD)
+        if hz and it.id not in reviewed:
+            out.append({'item_id': it.id, 'name': it.name, 'location': it.location, 'hazards': hz,
+                        'why': '; '.join(f'{h} {C6_HIGH_HAZARD[h[:4]]}' for h in hz[:4]),
+                        'cmr': any(h[:4] in CS_CMR for h in hz)})
+    out.sort(key=lambda x: (not x['cmr'], x['name'].lower()))
+    return out
+
+
+def _c6_sub_dict(s, names, today):
+    alts = _tbt_json(s.alternatives, [])
+    state = s.status
+    if s.status in ('open', 'decided') and s.review_due and s.review_due < today:
+        state = 'overdue'
+    return {'id': s.id, 'item_id': s.item_id, 'name': s.name, 'hazards': [h for h in (s.hazards or '').split(',') if h], 'reason': s.reason or '',
+            'alternatives': alts, 'decision': s.decision, 'decision_name': C6_DECISIONS.get(s.decision, 'Not decided'), 'decision_note': s.decision_note or '',
+            'status': s.status, 'state': state, 'review_due': s.review_due.isoformat() if s.review_due else None, 'owner_id': s.owner_id,
+            'owner': names.get(s.owner_id, ''), 'new_item_id': s.new_item_id, 'decided_by': names.get(s.decided_by, ''),
+            'decided_at': _in_iso(s.decided_at), 'created_at': _in_iso(s.created_at)}
+
+
+def _c6_alts(v):
+    if v is None:
+        return None
+    if not isinstance(v, list) or len(v) > 12:
+        raise ValueError('Up to 12 alternatives.')
+    out = []
+    for a in v:
+        if not isinstance(a, dict):
+            continue
+        name = _rc_text(a.get('name'), 200)
+        if len(name) < 2:
+            continue
+        oc = a.get('outcome') if a.get('outcome') in C6_OUTCOMES else 'trial'
+        out.append({'name': name, 'note': _rc_text(a.get('note'), 500), 'outcome': oc})
+    return out
+
+
+@app.route('/api/chem/substitutions', methods=['GET', 'POST'])
+@app.route('/api/chem/substitutions/<int:sid>', methods=['PUT', 'DELETE'])
+@jwt_required
+def c6_subs_route(sid=None):
+    """Substitution reviews for chemicals that cause cancer, genetic or fertility harm, are fatal or sensitise (supervisor edits).
+    PUT {action: decide, decision, note} | {action: done, new_item_id} | {action: reopen} | field changes."""
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    cid = user.company_id
+    today = datetime.utcnow().date()
+    if request.method == 'GET':
+        rows = ChemSubstitution.query.filter_by(company_id=cid).order_by(ChemSubstitution.created_at.desc()).limit(400).all()
+        names = _in_names([x for s in rows for x in (s.owner_id, s.decided_by)])
+        return jsonify({'success': True, 'data': [_c6_sub_dict(s, names, today) for s in rows], 'candidates': _c6_sub_candidates(cid),
+                        'decisions': C6_DECISIONS, 'can_manage': bool(_rc_staff(user)),
+                        'note': 'Most chemical laws ask you to remove or replace the most hazardous chemicals where you can, and to record why when you '
+                                'cannot (for example COSHH, REACH, the EU Carcinogens and Mutagens Directive). Record what you looked at and what you decided.'}), 200
+    deny = _c6_staff(user)
+    if deny:
+        return deny
+    data = _in_body()
+    if sid is None:
+        it = ChemItem.query.filter_by(id=int(data.get('item_id')), company_id=cid).first() if str(data.get('item_id') or '').isdigit() else None
+        if not it:
+            return jsonify({'success': False, 'error': 'Choose the chemical.'}), 400
+        if ChemSubstitution.query.filter(ChemSubstitution.company_id == cid, ChemSubstitution.item_id == it.id,
+                                         ChemSubstitution.status != 'done').first():
+            return jsonify({'success': False, 'error': 'This chemical already has a substitution review.'}), 409
+        hz = sorted(h for h in _c4_item_codes(cid, {it.id}).get(it.id, set()) if h[:4] in C6_HIGH_HAZARD)
+        s = ChemSubstitution(company_id=cid, item_id=it.id, name=it.name, hazards=','.join(hz)[:400], created_by=user.id,
+                             review_due=_cs_months(today, 3))
+        db.session.add(s)
+    else:
+        s = ChemSubstitution.query.filter_by(id=sid, company_id=cid).first()
+        if not s:
+            return jsonify({'success': False, 'error': 'Review not found.'}), 404
+        if request.method == 'DELETE':
+            if s.status != 'open':
+                return jsonify({'success': False, 'error': 'A decided review is kept as a record.'}), 409
+            db.session.delete(s)
+            db.session.commit()
+            return jsonify({'success': True}), 200
+    try:
+        act = data.get('action')
+        if 'reason' in data:
+            s.reason = _rc_text(data.get('reason'), 1000) or None
+        if 'alternatives' in data:
+            s.alternatives = json.dumps(_c6_alts(data.get('alternatives')))
+        if 'review_due' in data:
+            s.review_due = _c6_date(data.get('review_due'), 'Review date')
+        if 'owner_id' in data:
+            oid = data.get('owner_id')
+            u = db.session.get(User, int(oid)) if str(oid or '').isdigit() else None
+            if oid and (not u or u.company_id != cid):
+                raise ValueError('The owner must be in your company.')
+            s.owner_id = u.id if u else None
+        if act == 'decide':
+            dec = data.get('decision')
+            if dec not in C6_DECISIONS:
+                raise ValueError('Choose a decision.')
+            note = _rc_text(data.get('note'), 2000)
+            if len(note) < 10:
+                raise ValueError('Explain the decision (at least 10 characters).')
+            alts = _tbt_json(s.alternatives, [])
+            if dec == 'keep' and not alts:
+                raise ValueError('Record the alternatives looked at before deciding to keep it.')
+            s.decision, s.decision_note, s.decided_by, s.decided_at = dec, note, user.id, datetime.utcnow()
+            s.status = 'decided'
+            s.review_due = _c6_date(data.get('review_due'), 'Review date') or _cs_months(today, 12 if dec == 'keep' else 3)
+        elif act == 'done':
+            if s.status != 'decided' or s.decision == 'keep':
+                raise ValueError('Only a decision to replace, reduce or stop can be marked done.')
+            nid = data.get('new_item_id')
+            if nid:
+                n = ChemItem.query.filter_by(id=int(nid), company_id=cid).first() if str(nid).isdigit() else None
+                if not n:
+                    raise ValueError('Unknown replacement chemical.')
+                s.new_item_id = n.id
+            s.status = 'done'
+            s.review_due = None
+        elif act == 'reopen':
+            if s.status == 'open':
+                raise ValueError('The review is already open.')
+            s.status, s.decision = 'open', 'pending'
+            s.review_due = _cs_months(today, 3)
+        elif act not in (None, ''):
+            raise ValueError('Unknown action.')
+    except ValueError as e:
+        db.session.rollback()
+        return jsonify({'success': False, 'error': str(e)}), 400
+    db.session.commit()
+    return jsonify({'success': True, 'data': _c6_sub_dict(s, _in_names([s.owner_id, s.decided_by]), today)}), 201 if sid is None else 200
+
+
+CAPA_RAISE_SOURCES = CAPA_RAISE_SOURCES + ('chem_substitution',)
+CAPA_SOURCE_NAMES.update({'chem_substitution': 'Chemical substitution review'})
+_capa_source_text_before_c6 = _capa_source_text
+
+
+def _capa_source_text(user, kind, sid, key):   # noqa: F811
+    if kind == 'chem_substitution':
+        s = ChemSubstitution.query.filter_by(id=sid, company_id=user.company_id).first() if sid else None
+        if not s or s.status != 'decided' or s.decision == 'keep':
+            return None
+        alts = ', '.join(a['name'] for a in _tbt_json(s.alternatives, []) if a.get('outcome') in ('better', 'trial'))
+        return (f'Substitution review for {s.name} ({s.hazards.replace(",", ", ") if s.hazards else "high hazard"}): decided to '
+                f'{C6_DECISIONS[s.decision].lower()}. {s.decision_note or ""}' + (f' Alternatives: {alts}.' if alts else '')).strip()[:4000], s.id
+    return _capa_source_text_before_c6(user, kind, sid, key)
+
+
+# ---------------------------------------------------------------- 7. automatic SDS requests
+def _c6_sds_body(company, s, who, reply):
+    esc = _dl_html.escape
+    return (f'<p>Hello,</p><p>{esc(company)} uses the following product from you. Our copy of the safety data sheet (SDS) is due for review, '
+            f'so we would like the current version:</p>'
+            f'<ul><li><b>Product:</b> {esc(s.product_name)}</li>'
+            + (f'<li><b>Product code:</b> {esc(s.product_code)}</li>' if s.product_code else '')
+            + (f'<li><b>Our version:</b> {esc(s.version_label or "")} {("dated " + s.revision_date.isoformat()) if s.revision_date else ""}</li>'
+               if (s.version_label or s.revision_date) else '')
+            + f'</ul><p>Please send the latest revision as a PDF by reply to {esc(reply)}, or tell us if the version we have is still current.</p>'
+            f'<p>Thank you,<br/>{esc(who)}<br/>{esc(company)}</p><p style="color:#888;font-size:12px">Sent through SafeTrack Pro on behalf of {esc(company)}.</p>')
+
+
+def _c6_sds_due(cid, days, today=None):
+    today = today or datetime.utcnow().date()
+    rows = SdsSheet.query.filter(SdsSheet.company_id == cid, SdsSheet.status == 'current', SdsSheet.review_due.isnot(None),
+                                 SdsSheet.review_due <= today + timedelta(days=days)).order_by(SdsSheet.review_due).limit(500).all()
+    last = {}
+    if rows:
+        for sid_, at in db.session.query(SdsEvent.sds_id, db.func.max(SdsEvent.created_at)).filter(
+                SdsEvent.sds_id.in_([s.id for s in rows]), SdsEvent.action == 'emailed').group_by(SdsEvent.sds_id).all():
+            last[sid_] = at
+    return rows, last
+
+
+def _c6_sds_send(s, to, reply_to, who, company, auto):
+    since = datetime.utcnow() - timedelta(days=1)
+    if SdsEvent.query.filter(SdsEvent.company_id == s.company_id, SdsEvent.action == 'emailed', SdsEvent.created_at >= since).count() >= 20:
+        return 'limit'
+    try:
+        ok = send_email(to=to, subject=f'Request for the current safety data sheet: {s.product_name}'[:150],
+                        body=_c6_sds_body(company, s, who, reply_to), reply_to=reply_to)
+    except Exception as e:
+        logger.warning(f'sds auto request: {e}')
+        ok = False
+    if ok is False:
+        return 'failed'
+    s.requested_on = datetime.utcnow().date()
+    _sds_event(s, 'emailed', None, (f'Automatic request e-mailed to {to} (review due {s.review_due.isoformat() if s.review_due else "-"})' if auto
+                                    else f'Review request e-mailed to {to}')[:400])
+    db.session.commit()
+    return 'sent'
+
+
+EMAIL_RX_C6 = r'[^@\s<>"]+@[^@\s<>"]+\.[A-Za-z]{2,}'
+
+
+@app.route('/api/chem/sds-requests', methods=['GET', 'PUT', 'POST'])
+@jwt_required
+def c6_sds_requests_route():
+    """GET sheets due for review with the supplier e-mail and when they were last asked.
+    PUT {sds_auto_request, sds_reply_to, sds_days_ahead} settings; {sheet_id, supplier_email} per sheet.
+    POST {sheet_ids | all: true}: e-mail the suppliers now. Supervisor only for changes."""
+    user = request.user
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    cid = user.company_id
+    st = _c6_settings(cid)
+    today = datetime.utcnow().date()
+    if request.method == 'GET':
+        rows, last = _c6_sds_due(cid, max(int(st.get('sds_days_ahead') or 14), 30), today)
+        return jsonify({'success': True, 'settings': st, 'can_manage': bool(_rc_staff(user)), 'data': [
+            {'id': s.id, 'product_name': s.product_name, 'supplier': s.supplier or '', 'supplier_email': getattr(s, 'supplier_email', None) or '',
+             'review_due': s.review_due.isoformat(), 'days_left': (s.review_due - today).days, 'revision_date': s.revision_date.isoformat() if s.revision_date else None,
+             'last_asked': _in_iso(last.get(s.id)), 'asked_recently': bool(last.get(s.id) and last[s.id] >= datetime.utcnow() - timedelta(days=30))}
+            for s in rows]}), 200
+    deny = _c6_staff(user)
+    if deny:
+        return deny
+    data = _in_body()
+    if request.method == 'PUT':
+        if 'sheet_id' in data:
+            s = _sds_get(user, int(data['sheet_id'])) if str(data.get('sheet_id') or '').isdigit() else None
+            if not s:
+                return jsonify({'success': False, 'error': 'Safety data sheet not found.'}), 404
+            em = _rc_text(data.get('supplier_email'), 200)
+            if em and not re.fullmatch(EMAIL_RX_C6, em):
+                return jsonify({'success': False, 'error': 'That e-mail address does not look right.'}), 400
+            s.supplier_email = em or None
+            db.session.commit()
+            return jsonify({'success': True}), 200
+        new = dict(st)
+        if 'sds_reply_to' in data:
+            em = _rc_text(data.get('sds_reply_to'), 200)
+            if em and not re.fullmatch(EMAIL_RX_C6, em):
+                return jsonify({'success': False, 'error': 'The reply address does not look right.'}), 400
+            new['sds_reply_to'] = em
+        if 'sds_days_ahead' in data:
+            try:
+                n = int(data.get('sds_days_ahead'))
+            except (TypeError, ValueError):
+                n = -1
+            if not 0 <= n <= 60:
+                return jsonify({'success': False, 'error': 'Days ahead must be 0 to 60.'}), 400
+            new['sds_days_ahead'] = n
+        if 'sds_auto_request' in data:
+            new['sds_auto_request'] = bool(data.get('sds_auto_request'))
+        if new['sds_auto_request'] and not new['sds_reply_to']:
+            return jsonify({'success': False, 'error': 'Give the address suppliers should reply to before turning this on.'}), 400
+        _dm_setting_put('chem6_settings', cid, new, user.id)
+        db.session.commit()
+        return jsonify({'success': True, 'settings': new}), 200
+    rows, last = _c6_sds_due(cid, max(int(st.get('sds_days_ahead') or 14), 30), today)
+    want = None if data.get('all') else {int(x) for x in (data.get('sheet_ids') or []) if str(x).isdigit()}
+    if want is not None and not want:
+        return jsonify({'success': False, 'error': 'Choose the sheets.'}), 400
+    reply = st.get('sds_reply_to') or getattr(user, 'email', None)
+    company = getattr(db.session.get(_TbtCompany, cid), 'name', '') or 'our company'
+    res = {'sent': [], 'no_email': [], 'skipped_recent': [], 'failed': []}
+    for s in rows:
+        if want is not None and s.id not in want:
+            continue
+        if not getattr(s, 'supplier_email', None):
+            res['no_email'].append(s.product_name)
+            continue
+        if want is None and last.get(s.id) and last[s.id] >= datetime.utcnow() - timedelta(days=7):
+            res['skipped_recent'].append(s.product_name)
+            continue
+        r = _c6_sds_send(s, s.supplier_email, reply, getattr(user, 'name', '') or '', company, False)
+        if r == 'limit':
+            res['failed'].append(f'{s.product_name} (daily limit of 20 e-mails reached)')
+            break
+        (res['sent'] if r == 'sent' else res['failed']).append(s.product_name)
+    return jsonify({'success': True, 'data': res}), 200
+
+
+def _c6_daily(today=None):
+    """Exposure samples due (14 days ahead, weekly repeat) and automatic SDS requests for companies that turned them on."""
+    today = today or datetime.utcnow().date()
+    told = sent = 0
+    for cid in [c for (c,) in db.session.query(ChemExposurePlan.company_id).filter(ChemExposurePlan.active == True).distinct().all()]:  # noqa: E712
+        plans = ChemExposurePlan.query.filter(ChemExposurePlan.company_id == cid, ChemExposurePlan.active == True,  # noqa: E712
+                                              or_(ChemExposurePlan.notified_on.is_(None), ChemExposurePlan.notified_on <= today - timedelta(days=7))).all()
+        if not plans:
+            continue
+        rows = {r['id']: r for r in _c6_plans(cid, today)}
+        lines = []
+        for p in plans:
+            r = rows.get(p.id)
+            if r and r['days_left'] <= 14:
+                lines.append(f'{p.substance} for {p.seg}: {"overdue since" if r["days_left"] < 0 else "due"} {r["next_due"]}')
+                p.notified_on = today
+        db.session.commit()
+        if lines:
+            told += len(lines)
+            _in_notify([(u.id, getattr(u, 'email', None)) for u in _rc_staff_users(cid)], f'Air monitoring: {len(lines)} sample(s) due'[:200],
+                       '; '.join(lines[:10]), C5_URL + 'exposureplan', 'medium', email=any('overdue' in x for x in lines))
+    for row in _DmSettings.query.filter(_DmSettings.setting_key.like('chem6_settings:%')).all():
+        try:
+            cid = int(row.setting_key.split(':', 1)[1])
+            st = _c6_settings(cid)
+            if not st.get('sds_auto_request') or not st.get('sds_reply_to'):
+                continue
+            company = getattr(db.session.get(_TbtCompany, cid), 'name', '') or 'our company'
+            rows_, last = _c6_sds_due(cid, int(st.get('sds_days_ahead') or 14), today)
+            for s in rows_:
+                if not getattr(s, 'supplier_email', None) or (last.get(s.id) and last[s.id] >= datetime.utcnow() - timedelta(days=30)):
+                    continue
+                r = _c6_sds_send(s, s.supplier_email, st['sds_reply_to'], f'{company} safety team', company, True)
+                if r == 'limit':
+                    break
+                sent += r == 'sent'
+        except Exception as e:
+            db.session.rollback()
+            logger.warning(f'sds auto request {row.setting_key}: {e}')
+    return told, sent
+
+
+_c4_daily_before_c6 = _c4_daily
+
+
+def _c4_daily(today=None):   # noqa: F811
+    n = _c4_daily_before_c6(today)
+    try:
+        _c6_daily(today)
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'chemical part 6 daily: {e}')
+    return n
+
+
+_sds_dict_before_c6 = _sds_dict
+
+
+def _sds_dict(s, today, links=None, names=None, full=False):   # noqa: F811
+    d = _sds_dict_before_c6(s, today, links, names, full)
+    d['supplier_email'] = getattr(s, 'supplier_email', None) or ''
+    return d
+
+
+# ---------------------------------------------------------------- overview and scan page additions
+_c5_overview_before_c6 = _c5_overview
+
+
+def _c5_overview(user):   # noqa: F811
+    o = _c5_overview_before_c6(user)
+    cid = user.company_id
+    today = datetime.utcnow().date()
+    att = o['attention']
+    extra = {}
+    try:
+        items = ChemItem.query.filter_by(company_id=cid, status='in_use').all()
+        low = [i for i in items if _c4_low_stock(i)]
+        open_r = _c6_open_reorders(cid, {i.id for i in low})
+        extra['low_stock'] = [{'id': i.id, 'name': i.name, 'location': i.location, 'quantity': i.quantity, 'unit': i.unit, 'min_quantity': i.min_quantity,
+                               'request': ({'id': open_r[i.id].id, 'status': open_r[i.id].status} if i.id in open_r else None)} for i in low[:40]]
+        for a in att:
+            if a['tab'] == 'register' and 'reorder level' in a['title']:
+                waiting = sum(1 for i in low if i.id not in open_r)
+                a['sub'] = (a['sub'] + (f'. {waiting} without a reorder request.' if waiting else '. Reorders requested for all.'))[:300]
+                a['tab'] = 'reorder'
+            if a['tab'] == 'register' and 'reactivity group' in a['title']:
+                a['tab'] = 'groups'
+        unconf = [i for i in items if _tbt_json(i.groups, []) and not i.groups_confirmed]
+        if unconf:
+            att.append({'level': 'info', 'title': f'{len(unconf)} suggested reactivity group(s) waiting to be confirmed',
+                        'sub': '; '.join(i.name for i in unconf[:3]), 'tab': 'groups', 'count': len(unconf), 'capa': []})
+        usage = _c6_usage(cid, items)
+        over = [r for r in usage if r['over']]
+        near = [r for r in usage if r['near']]
+        if over:
+            att.append({'level': 'red', 'title': f'{len(over)} store limit(s) exceeded', 'tab': 'limits', 'count': len(over), 'capa': [],
+                        'sub': '; '.join(f'{r["location"]}: {r["total"]:g} of {r["max_amount"]:g} {r["unit"]} '
+                                         f'{r["family"] if r["family"] != "any" else ""}'.strip() for r in over[:3])})
+        if near:
+            att.append({'level': 'amber', 'title': f'{len(near)} store(s) at 90% or more of a quantity limit', 'tab': 'limits', 'count': len(near), 'capa': [],
+                        'sub': '; '.join(f'{r["location"]} ({r["pct"]}%)' for r in near[:3])})
+        extra['limits_over'] = len(over)
+        miss = _c6_missing_now(cid)
+        if miss:
+            att.append({'level': 'amber', 'title': f'{len(miss)} container(s) not found at the last stocktake', 'tab': 'stocktake', 'count': len(miss),
+                        'capa': [], 'sub': '; '.join(f'{m["name"]} ({m["location"] or "no location"})' for m in miss[:3])})
+        opn = _c6_st_open_for(cid)
+        if opn:
+            att.append({'level': 'info', 'title': f'{len(opn)} stocktake(s) in progress', 'tab': 'stocktake', 'count': len(opn), 'capa': [],
+                        'sub': '; '.join(f'{s.location or "every store"}: {_c6_st_dict(s)["progress"]}% counted' for s in opn[:3])})
+        plans = _c6_plans(cid, today)
+        late = [p for p in plans if p['state'] == 'overdue']
+        soon = [p for p in plans if p['state'] == 'due_soon']
+        if late:
+            att.append({'level': 'red' if any(p['resample_after_over'] for p in late) else 'amber',
+                        'title': f'{len(late)} air monitoring sample(s) overdue', 'tab': 'exposureplan', 'count': len(late), 'capa': [],
+                        'sub': '; '.join(f'{p["substance"]} for {p["seg"]}' + (' (last result over the limit)' if p['resample_after_over'] else '') for p in late[:3])})
+        if soon:
+            att.append({'level': 'info', 'title': f'{len(soon)} air monitoring sample(s) due within 30 days', 'tab': 'exposureplan', 'count': len(soon),
+                        'capa': [], 'sub': '; '.join(f'{p["substance"]} ({p["next_due"]})' for p in soon[:3])})
+        cands = _c6_sub_candidates(cid)
+        if cands:
+            att.append({'level': 'amber' if any(c['cmr'] for c in cands) else 'info',
+                        'title': f'{len(cands)} high-hazard chemical(s) without a substitution review', 'tab': 'substitution', 'count': len(cands),
+                        'capa': [], 'sub': '; '.join(f'{c["name"]} ({", ".join(c["hazards"][:2])})' for c in cands[:3])})
+        subs = ChemSubstitution.query.filter(ChemSubstitution.company_id == cid, ChemSubstitution.status.in_(('open', 'decided')),
+                                             ChemSubstitution.review_due.isnot(None), ChemSubstitution.review_due < today).all()
+        if subs:
+            att.append({'level': 'amber', 'title': f'{len(subs)} substitution review(s) overdue', 'tab': 'substitution', 'count': len(subs), 'capa': [],
+                        'sub': '; '.join(s.name for s in subs[:3])})
+        done_subs = ChemSubstitution.query.filter(ChemSubstitution.company_id == cid, ChemSubstitution.status == 'decided',
+                                                  ChemSubstitution.decision.in_(('substitute', 'reduce', 'eliminate'))).limit(20).all()
+        have = _c5_open_capa_keys(cid, [f'chem_substitution:{s.id}' for s in done_subs])
+        todo = [s for s in done_subs if f'chem_substitution:{s.id}' not in have]
+        if todo:
+            att.append({'level': 'info', 'title': f'{len(todo)} substitution decision(s) to put into action', 'tab': 'substitution', 'count': len(todo),
+                        'sub': '; '.join(f'{s.name}: {C6_DECISIONS[s.decision].lower()}' for s in todo[:3]),
+                        'capa': [{'source_type': 'chem_substitution', 'source_id': s.id, 'label': f'Substitution review: {s.name}',
+                                  'title': f'{C6_DECISIONS[s.decision]}: {s.name}'[:255]} for s in todo[:5]]})
+        st = _c6_settings(cid)
+        rows, last = _c6_sds_due(cid, int(st.get('sds_days_ahead') or 14), today)
+        ask = [s for s in rows if not (last.get(s.id) and last[s.id] >= datetime.utcnow() - timedelta(days=30))]
+        if ask:
+            noem = sum(1 for s in ask if not getattr(s, 'supplier_email', None))
+            att.append({'level': 'info', 'title': f'{len(ask)} SDS review(s) due: ask the supplier for the latest version', 'tab': 'sdsrequests',
+                        'count': len(ask), 'capa': [],
+                        'sub': ('Automatic requests are on.' if st.get('sds_auto_request') else 'Send the requests in one step.')
+                               + (f' {noem} without a supplier e-mail.' if noem else '')})
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f'chem overview part 6: {e}')
+    lvl = {'red': 0, 'amber': 1, 'info': 2}
+    att.sort(key=lambda a: lvl[a['level']])
+    o['totals']['red'] = sum(1 for a in att if a['level'] == 'red')
+    o['totals']['amber'] = sum(1 for a in att if a['level'] == 'amber')
+    o['part6'] = extra
+    return o
+
+
+_c5_scan_payload_before_c6 = _c5_scan_payload
+
+
+def _c5_scan_payload(user, it):   # noqa: F811
+    p = _c5_scan_payload_before_c6(user, it)
+    try:
+        opn = _c6_st_open_for(it.company_id)
+        mine = {ln.stocktake_id: ln for ln in ChemStocktakeLine.query.filter(ChemStocktakeLine.item_id == it.id,
+                                                                            ChemStocktakeLine.stocktake_id.in_([s.id for s in opn] or [0])).all()}
+        p['stocktakes'] = [{'id': s.id, 'location': s.location or 'every store', 'counted': bool(mine.get(s.id) and mine[s.id].found),
+                            'expected_here': bool(mine.get(s.id)), 'progress': _c6_st_dict(s)['progress']} for s in opn]
+        r = _c6_open_reorders(it.company_id, {it.id}).get(it.id)
+        p['reorder'] = {'id': r.id, 'status': r.status} if r else None
+        p['low_stock'] = bool(_c4_low_stock(it))
+        p['limits'] = [r for r in _c6_usage(it.company_id) if _c4_norm_loc(r['location']) == _c4_norm_loc(it.location)]
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f'chem scan part 6: {e}')
+    return p
+
 
 if __name__ == '__main__':
     print("\n" + "="*60)
