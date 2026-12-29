@@ -224926,6 +224926,178 @@ def _c4_daily(today=None):   # noqa: F811  (the daily loop also sends document s
     return n
 
 
+# ============================================================================
+# PERMIT CONTEXT PART 2: SATELLITE SIGNALS IN THE PERMIT GATE (2026-12-29)
+# A permit is matched to one of the company's satellite-monitored sites (chosen on the permit, else by the site name
+# appearing in the permit location / title; never a default site). Open satellite alerts for that site that matter for
+# the permit's type join the start gate: e.g. a RED ground movement alert blocks excavation / lifting / work at height until
+# someone reviews it (or an authorised person overrides with a reason); an active fire near the site blocks hot work.
+# Satellite results are screening signals: the message always says to confirm on site. Flood is left to the rain check.
+# ============================================================================
+PTSAT_GROUND = ('excavation', 'confined_space', 'lifting', 'work_at_height', 'scaffolding')
+PTSAT_GAS = ('hot_work', 'confined_space', 'line_breaking', 'isolation')
+PTSAT_RULES = {
+    # kind: (permit types it matters for, effect when red, effect when amber, days an open alert counts, what to do)
+    'ground_movement': (PTSAT_GROUND, 'block', 'warn', 90, 'Have a competent person check the ground on site before work, then review the alert.'),
+    'seepage': (PTSAT_GROUND, 'warn', 'warn', 60, 'Check the ground near the dam / slope on site before work.'),
+    'tsf_pond': (PTSAT_GROUND, 'warn', 'warn', 60, 'Check the tailings pond level and beach on site before work.'),
+    'fire': (('hot_work',), 'block', 'block', 2, 'Confirm on site that the fire is out or far enough away; agree the escape route before hot work.'),
+    'methane': (PTSAT_GAS, 'warn', 'warn', 30, 'Gas test before and during the work; find and stop the source.'),
+    'flare': (PTSAT_GAS, 'warn', 'warn', 14, 'Check flare and venting status with the control room before the work.'),
+    'oil_slick': (PTSAT_GAS + ('diving',), 'warn', 'warn', 14, 'Check the water and the shoreline on site before the work.'),
+    'protected_area': (('excavation', 'general'), 'warn', 'warn', 180, 'Work is near a protected area: keep to the approved footprint.'),
+    'outside_disturbance': (('excavation', 'general'), 'warn', 'warn', 90, 'Ground disturbed outside the site boundary: confirm the work stays inside it.'),
+    'river_turbidity': (('excavation',), 'warn', 'warn', 30, 'Muddy water downstream: check silt controls before digging.'),
+}
+PTSAT_ANY_TYPE = {'fire': 'warn'}          # kinds that still warn for every other permit type
+PTSAT_LINK = '/environmental-management?tab=satellite'
+
+
+def _ptsat_site(p):
+    """(site, how): how = 'chosen' | 'matched'; (None, 'none') when switched off; (None, None) when nothing matches."""
+    if not p.company_id:
+        return None, None
+    choice = _pt_data(p).get('sat_site')
+    if choice == 0:
+        return None, 'none'
+    if isinstance(choice, int) and choice > 0:
+        s = db.session.get(SatSite, choice)
+        if s and s.company_id == p.company_id and s.active:
+            return s, 'chosen'
+    words = _ptc_words(p.location, p.title)
+    if not words:
+        return None, None
+    best, score = None, 0
+    for s in SatSite.query.filter(SatSite.company_id == p.company_id, SatSite.active == True).limit(200).all():  # noqa: E712
+        n = len(words & _ptc_words(s.name))
+        if n > score:
+            best, score = s, n
+    return (best, 'matched') if best else (None, None)
+
+
+def _ptsat_signals(p, site, now=None):
+    """Open alerts for the site that matter for this permit: [{id, kind, level, title, effect, todo, age_days}]."""
+    now = now or datetime.utcnow()
+    if not site:
+        return []
+    ptype = p.permit_type or 'general'
+    out = []
+    rows = (SatAlert.query.filter(SatAlert.company_id == p.company_id, SatAlert.site_id == site.id, SatAlert.status == 'open',
+                                  SatAlert.detected_at >= now - timedelta(days=180))
+            .order_by(SatAlert.detected_at.desc()).limit(100).all())
+    for a in rows:
+        rule = PTSAT_RULES.get(a.kind)
+        if not rule:
+            continue
+        types, red, amber, days, todo = rule
+        seen = a.observed_at or a.detected_at
+        if seen < now - timedelta(days=days):
+            continue
+        if ptype in types:
+            effect = red if a.level == 'red' else amber
+        elif a.kind in PTSAT_ANY_TYPE:
+            effect = PTSAT_ANY_TYPE[a.kind]
+        elif a.level == 'red' and a.kind == 'ground_movement':
+            effect = 'warn'
+        else:
+            continue
+        out.append({'id': a.id, 'kind': a.kind, 'level': a.level, 'title': a.title, 'effect': effect, 'todo': todo,
+                    'seen': seen.isoformat() + 'Z', 'age_days': max(0, (now - seen).days)})
+    out.sort(key=lambda x: (x['effect'] != 'block', x['level'] != 'red', x['age_days']))
+    return out[:12]
+
+
+def _ptsat_info(p):
+    site, how = _ptsat_site(p)
+    sig = _ptsat_signals(p, site)
+    return {'site': ({'id': site.id, 'name': site.name, 'kind': site.kind} if site else None), 'how': how, 'signals': sig, 'link': PTSAT_LINK}
+
+
+def _ptsat_msg(site, s):
+    age = 'today' if s['age_days'] == 0 else f"{s['age_days']} day(s) ago"
+    return (f"Satellite {s['level'].upper()} at {site['name']}: {s['title']} (seen {age}). {s['todo']} "
+            f"Satellite results are screening signals; review the alert under Environmental > Satellite.")
+
+
+_og_gate_before_ptsat = _og_gate
+
+
+def _og_gate(p, user):   # noqa: F811  (open satellite alerts for the permit's site join the start gate)
+    g = _og_gate_before_ptsat(p, user)
+    try:
+        if p.company_id:
+            info = _ptsat_info(p)
+            g['satellite'] = info
+            for s in info['signals']:
+                (g['blockers'] if s['effect'] == 'block' else g['warnings']).append(_ptsat_msg(info['site'], s))
+            if info['site'] and not info['signals']:
+                g['passed'].append(f"Satellite alerts checked for {info['site']['name']}: none open for this work.")
+            g['ready'] = not g['blockers']
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f'permit satellite gate {p.id}: {e}')
+    return g
+
+
+_ptc_context_view_before_sat = app.view_functions['ptc_context_route']
+
+
+def ptc_context_route_v2(permit_id):
+    r = _ptc_context_view_before_sat.__wrapped__(permit_id) if hasattr(_ptc_context_view_before_sat, '__wrapped__') else _ptc_context_view_before_sat(permit_id)
+    resp, st = (r if isinstance(r, tuple) else (r, 200))[:2]
+    if st != 200:
+        return r
+    body = resp.get_json() or {}
+    try:
+        p = _pt_get(request.user, permit_id)
+        info = _ptsat_info(p)
+        info['sites'] = [{'id': s.id, 'name': s.name, 'kind': s.kind} for s in
+                         SatSite.query.filter(SatSite.company_id == p.company_id, SatSite.active == True).order_by(SatSite.name).limit(200).all()]  # noqa: E712
+        info['choice'] = _pt_data(p).get('sat_site')
+        body['data']['satellite'] = info
+        for s in info['signals']:
+            (body['data']['blockers'] if s['effect'] == 'block' else body['data']['warnings']).append(_ptsat_msg(info['site'], s))
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f'permit satellite context {permit_id}: {e}')
+        body['data']['satellite'] = None
+    return jsonify(body), 200
+
+
+app.view_functions['ptc_context_route'] = jwt_required(ptc_context_route_v2)
+
+
+@app.route('/api/work-permits/<int:permit_id>/satellite', methods=['PUT'])
+@jwt_required
+@limiter.limit('60 per minute')
+def ptsat_choose_route(permit_id):
+    """{site_id: <id>} choose the site, {site_id: 0} no satellite check, {site_id: null} match by name."""
+    user = request.user
+    p = _pt_get(user, permit_id)
+    if not p or not p.company_id:
+        return jsonify({'success': False, 'error': 'Permit not found'}), 404
+    if not _ptc_can_edit(user, p):
+        return jsonify({'success': False, 'error': 'Only the person who made the permit or a supervisor can change this, and not after it is closed.'}), 403
+    b = request.get_json(silent=True) or {}
+    sid = b.get('site_id')
+    d = _pt_data(p)
+    if sid is None or sid == '':
+        d.pop('sat_site', None)
+    else:
+        try:
+            sid = int(sid)
+        except (TypeError, ValueError):
+            return jsonify({'success': False, 'error': 'Choose a site.'}), 400
+        if sid != 0:
+            s = db.session.get(SatSite, sid)
+            if not s or s.company_id != p.company_id or not s.active:
+                return jsonify({'success': False, 'error': 'Site not found in your company.'}), 400
+        d['sat_site'] = sid
+    p.data = json.dumps(d)
+    db.session.commit()
+    return jsonify({'success': True, 'data': _ptsat_info(p)}), 200
+
+
 if __name__ == '__main__':
     print("\n" + "="*60)
     print("🚀 Starting SafeTrack Pro Application")
