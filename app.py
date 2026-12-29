@@ -138410,10 +138410,8 @@ def dm_advanced_search():
         query_text = (data.get('query') or data.get('q') or '').strip()
         mode = data.get('mode', 'fulltext')
 
-        q = Document.query
         is_super_admin = check_super_admin()
-        if not is_super_admin and user.company_id:
-            q = q.filter_by(company_id=user.company_id)
+        q = _dm_scope(Document.query, Document, user, is_super_admin)
 
         if query_text:
             like = f"%{query_text}%"
@@ -138443,7 +138441,7 @@ def dm_advanced_search():
         })
     except Exception as e:
         current_app.logger.error(f"dm_advanced_search error: {str(e)}")
-        return jsonify({'success': False, 'error': str(e)}), 500
+        return jsonify({'success': False, 'error': 'Search failed. Try again.'}), 500
 
 
 @app.route('/api/dm-documents/search/suggestions', methods=['GET'])
@@ -138463,15 +138461,14 @@ def dm_get_search_suggestions():
         like = f"%{q}%"
         doc_q = Document.query.filter(Document.title.ilike(like))
         is_super_admin = check_super_admin()
-        if not is_super_admin and user.company_id:
-            doc_q = doc_q.filter_by(company_id=user.company_id)
+        doc_q = _dm_scope(doc_q, Document, user, is_super_admin)
 
         docs = doc_q.limit(10).all()
         suggestions = [{'text': d.title, 'type': 'document', 'id': d.id} for d in docs]
         return jsonify({'success': True, 'suggestions': suggestions})
     except Exception as e:
         current_app.logger.error(f"dm_get_search_suggestions error: {str(e)}")
-        return jsonify({'success': False, 'error': str(e)}), 500
+        return jsonify({'success': False, 'error': 'Suggestions failed.'}), 500
 
 
 @app.route('/api/dm-documents/search/alerts', methods=['POST'])
@@ -140951,10 +140948,7 @@ def dm_export_custom_report():
 # ============================================================
 
 def _bi_base_query(user, is_super_admin):
-    q = Document.query
-    if not is_super_admin and user.company_id:
-        q = q.filter_by(company_id=user.company_id)
-    return q
+    return _dm_scope(Document.query, Document, user, is_super_admin)
 
 
 @app.route('/api/dm-documents/bi/kpis', methods=['GET'])
@@ -141300,8 +141294,7 @@ def dm_get_document_changes(document_id):
         if status_filter and status_filter != 'all':
             q = q.filter_by(status=status_filter)
 
-        if not is_super_admin and user.company_id:
-            q = q.filter_by(company_id=user.company_id)
+        q = _dm_scope(q, DocumentChange, user, is_super_admin)
 
         items = q.order_by(DocumentChange.created_at.desc()).all()
         return jsonify({
@@ -143349,9 +143342,7 @@ def list_redaction_logs():
             return jsonify({'success': False, 'error': 'Not authenticated'}), 401
 
         is_super_admin = check_super_admin()
-        q = RedactionLog.query
-        if not is_super_admin and user.company_id:
-            q = q.filter_by(company_id=user.company_id)
+        q = _dm_scope(RedactionLog.query, RedactionLog, user, is_super_admin)
 
         # Optional filters
         document_id = request.args.get('document_id')
@@ -224724,6 +224715,214 @@ def _c4_daily(today=None):   # noqa: F811  (the daily loop also sends ESG data o
     except Exception as e:
         db.session.rollback()
         logger.error(f'esg owner reminders: {e}')
+    return n
+
+
+# ============================================================================
+# DOCUMENT SEARCH SCOPE + SEARCH ALERTS THAT SEND (2026-12-29)
+# - A personal account (no company) used to get no filter at all in advanced search, suggestions, BI, change sets and
+#   redaction logs: it now sees only its own rows. Company users see their company.
+# - Search alerts: the old list crashed (the model has a column called "query", which hides Model.query) and nothing ever
+#   sent them. Alerts now list, pause and delete; recipients must be people in the same company (or yourself);
+#   the daily loop e-mails new matching documents once a day or once a week.
+# ============================================================================
+DM_ALERT_FREQ = {'daily': 1, 'weekly': 7}
+DM_ALERT_MAX = 20
+
+
+def _dm_scope(q, model, user, is_super_admin=False):
+    """Company rows for company users; a personal account sees only rows it owns."""
+    if is_super_admin:
+        return q
+    if getattr(user, 'company_id', None):
+        return q.filter(model.company_id == user.company_id)
+    owner = next((getattr(model, c) for c in ('user_id', 'author_id', 'created_by', 'redacted_by') if hasattr(model, c)), None)
+    if owner is None:
+        return q.filter(db.false())
+    return q.filter(model.company_id.is_(None), owner == user.id)
+
+
+def _dm_alert_q():
+    return db.session.query(SearchAlert)        # SearchAlert.query is a column, not the query property
+
+
+def _dm_alert_mine(user):
+    q = _dm_alert_q()
+    if user.company_id:
+        q = q.filter(SearchAlert.company_id == user.company_id)
+    else:
+        q = q.filter(SearchAlert.company_id.is_(None))
+    return q.filter(SearchAlert.created_by == user.id)
+
+
+def _dm_alert_dict(a):
+    d = a.to_dict()
+    d['frequency'] = a.frequency if a.frequency in DM_ALERT_FREQ else 'daily'
+    d['next_send_at'] = a.next_send_at.isoformat() + 'Z' if a.next_send_at else None
+    if a.last_sent_at:
+        d['last_sent_at'] = a.last_sent_at.isoformat() + 'Z'
+    return d
+
+
+def _dm_alert_recipients(user, raw):
+    """Only the user or active people in the same company. Returns (emails, dropped)."""
+    want = []
+    for e in (raw if isinstance(raw, list) else [raw]):
+        e = str(e or '').strip().lower()[:255]
+        if e and e not in want:
+            want.append(e)
+    own = (getattr(user, 'email', '') or '').lower()
+    if not want and own:
+        want = [own]
+    ok, dropped = [], []
+    for e in want[:10]:
+        if e == own:
+            ok.append(e)
+            continue
+        u = None
+        if user.company_id:
+            u = User.query.filter(db.func.lower(User.email) == e, User.company_id == user.company_id, User.is_active == True).first()  # noqa: E712
+        (ok if u else dropped).append(e)
+    dropped += want[10:]
+    return ok, dropped
+
+
+def _dm_alert_matches(a, since, limit=20):
+    creator = db.session.get(User, a.created_by) if a.created_by else None
+    if not creator or not getattr(creator, 'is_active', True):
+        return None
+    q = _dm_scope(Document.query, Document, creator)
+    text = (a.query or '').strip()
+    if text:
+        like = f"%{text}%"
+        conds = [Document.title.ilike(like), Document.description.ilike(like)]
+        if hasattr(Document, 'content'):
+            conds.append(Document.content.ilike(like))
+        q = q.filter(db.or_(*conds))
+    try:
+        filters = json.loads(a.filters) if isinstance(a.filters, str) else (a.filters or {})
+    except Exception:
+        filters = {}
+    for f in ('document_type', 'module', 'category', 'status', 'priority'):
+        v = (filters or {}).get(f)
+        if v and v != 'all' and hasattr(Document, f):
+            q = q.filter(getattr(Document, f) == v)
+    q = q.filter(Document.created_at > since)
+    return q.order_by(Document.created_at.desc()).limit(limit).all()
+
+
+def dm_get_search_alerts_v2():
+    user = request.user
+    rows = _dm_alert_mine(user).order_by(SearchAlert.created_at.desc()).all()
+    return jsonify({'success': True, 'alerts': [_dm_alert_dict(a) for a in rows], 'total': len(rows),
+                    'frequencies': {'daily': 'Once a day', 'weekly': 'Once a week'},
+                    'note': 'We e-mail a list of new documents that match the search. Recipients must be people in your company.'})
+
+
+def dm_create_search_alert_v2():
+    user = request.user
+    if not check_super_admin():
+        plan = (resolve_effective_plan(user).get('plan') or 'free').lower()
+        if plan not in ('pro', 'business', 'enterprise', 'custom'):
+            return jsonify({'success': False, 'error': 'Plan does not include search alerts', 'code': 'FEATURE_NOT_AVAILABLE'}), 403
+    data = request.get_json(silent=True) or {}
+    text = str(data.get('query') or '').strip()[:500]
+    if len(text) < 2:
+        return jsonify({'success': False, 'error': 'Type the words to watch for (at least 2 letters).'}), 400
+    freq = data.get('frequency') if data.get('frequency') in DM_ALERT_FREQ else 'daily'
+    if _dm_alert_mine(user).count() >= DM_ALERT_MAX:
+        return jsonify({'success': False, 'error': f'Limit of {DM_ALERT_MAX} alerts reached. Delete one first.'}), 400
+    rec, dropped = _dm_alert_recipients(user, data.get('recipients'))
+    if not rec:
+        return jsonify({'success': False, 'error': 'Add at least one recipient from your company.', 'dropped': dropped}), 400
+    filters = data.get('filters') if isinstance(data.get('filters'), dict) else {}
+    now = datetime.utcnow()
+    a = SearchAlert(name=(str(data.get('name') or '').strip() or f'Search: {text}')[:255], query=text,
+                    mode=str(data.get('mode') or 'fulltext')[:20], filters=json.dumps(filters)[:5000], frequency=freq,
+                    recipients=json.dumps(rec), enabled=True, next_send_at=now + timedelta(days=DM_ALERT_FREQ[freq]),
+                    company_id=user.company_id, created_by=user.id, created_at=now)
+    db.session.add(a)
+    db.session.commit()
+    msg = 'Alert created.' + (f" Not added (not in your company): {', '.join(dropped)}." if dropped else '')
+    return jsonify({'success': True, 'alert': _dm_alert_dict(a), 'dropped': dropped, 'message': msg}), 201
+
+
+@app.route('/api/dm-documents/search/alerts/<int:aid>', methods=['PUT', 'DELETE'])
+@jwt_required
+@limiter.limit('60 per minute')
+def dm_search_alert_one(aid):
+    user = request.user
+    a = _dm_alert_mine(user).filter(SearchAlert.id == aid).first()
+    if not a:
+        return jsonify({'success': False, 'error': 'Alert not found.'}), 404
+    if request.method == 'DELETE':
+        db.session.delete(a)
+        db.session.commit()
+        return jsonify({'success': True}), 200
+    data = request.get_json(silent=True) or {}
+    if 'enabled' in data:
+        a.enabled = bool(data.get('enabled'))
+        if a.enabled and (not a.next_send_at or a.next_send_at < datetime.utcnow()):
+            a.next_send_at = datetime.utcnow() + timedelta(days=DM_ALERT_FREQ.get(a.frequency, 1))
+    if data.get('frequency') in DM_ALERT_FREQ:
+        a.frequency = data['frequency']
+    if 'recipients' in data:
+        rec, dropped = _dm_alert_recipients(user, data.get('recipients'))
+        if not rec:
+            return jsonify({'success': False, 'error': 'Add at least one recipient from your company.', 'dropped': dropped}), 400
+        a.recipients = json.dumps(rec)
+    db.session.commit()
+    return jsonify({'success': True, 'alert': _dm_alert_dict(a)}), 200
+
+
+app.view_functions['dm_get_search_alerts'] = jwt_required(dm_get_search_alerts_v2)
+app.view_functions['dm_create_search_alert'] = jwt_required(dm_create_search_alert_v2)
+
+
+def _dm_alerts_send(now=None):
+    """Due alerts: e-mail the recipients the new matching documents (nothing new = no e-mail). Returns alerts sent."""
+    now = now or datetime.utcnow()
+    sent = 0
+    for a in _dm_alert_q().filter(SearchAlert.enabled == True, SearchAlert.next_send_at <= now).limit(500).all():  # noqa: E712
+        try:
+            since = a.last_sent_at or a.created_at or (now - timedelta(days=DM_ALERT_FREQ.get(a.frequency, 1)))
+            docs = _dm_alert_matches(a, since)
+            if docs is None:
+                a.enabled = False                                    # creator gone or deactivated
+            elif docs:
+                try:
+                    emails = json.loads(a.recipients) if isinstance(a.recipients, str) else (a.recipients or [])
+                except Exception:
+                    emails = []
+                targets = []
+                for e in emails[:10]:
+                    q = User.query.filter(db.func.lower(User.email) == str(e).lower(), User.is_active == True)  # noqa: E712
+                    q = q.filter(User.company_id == a.company_id) if a.company_id else q.filter(User.id == a.created_by)
+                    u = q.first()
+                    if u:
+                        targets.append((u.id, u.email))
+                lines = '\n'.join(f"- {d.title}" for d in docs[:20])
+                _in_notify(targets, f'{len(docs)} new document(s) match "{(a.query or "")[:80]}"'[:200],
+                           f'Search alert: {a.name}\n{lines}', '/documents', 'medium', email=True)
+                sent += 1
+            a.last_sent_at = now
+            a.next_send_at = now + timedelta(days=DM_ALERT_FREQ.get(a.frequency, 1))
+        except Exception as e:
+            logger.error(f'search alert {a.id}: {e}')
+    db.session.commit()
+    return sent
+
+
+_c4_daily_before_dma = _c4_daily
+
+
+def _c4_daily(today=None):   # noqa: F811  (the daily loop also sends document search alerts)
+    n = _c4_daily_before_dma(today)
+    try:
+        _dm_alerts_send()
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'document search alerts: {e}')
     return n
 
 
