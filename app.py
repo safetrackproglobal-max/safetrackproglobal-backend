@@ -225098,6 +225098,341 @@ def ptsat_choose_route(permit_id):
     return jsonify({'success': True, 'data': _ptsat_info(p)}), 200
 
 
+# ============================================================================
+# FIRST ESG REPORT FOR SMALL COMPANIES (2026-12-29)
+# A short wizard (energy and fuel, water and waste, people, policies) that ends in a one-page ESG summary and PDF.
+# - Figures already in the company's records (GHG entries, ESG data, incidents, man-hours, Workplace Voice) are used first
+#   and shown as "from your records"; the wizard only asks for what is missing.
+# - Typed answers are kept per year in settings (not written into the monthly ESG data, so the full tool's month checks
+#   are not upset) and labelled "entered by <name>"; policies are labelled "declared, not verified".
+# - Emissions use only the factors the app already holds (UK DESNZ 2024 for fuels; UK grid for UK companies) or a factor
+#   the user enters with its source. Electricity without a factor is shown in kWh with "Scope 2 not calculated".
+# ============================================================================
+ESGS_FUELS = ('diesel', 'petrol', 'lpg', 'natural_gas')
+ESGS_DATA = {   # answer key -> (ESG data metric, max)
+    'water_m3': ('water_withdrawal_m3', 1e9), 'general_waste_t': ('general_waste_t', 1e7), 'hazardous_waste_t': ('hazardous_waste_t', 1e7),
+    'waste_diverted_t': ('waste_diverted_t', 1e7), 'employees': ('employees_headcount', 1e6), 'women': ('employees_women', 1e6),
+    'training_hours': ('training_hours', 1e8),
+}
+ESGS_POLICIES = {
+    'code_of_conduct': 'Code of conduct for staff',
+    'anti_bribery': 'Anti-bribery and corruption policy',
+    'whistleblowing': 'A way for workers to raise concerns in confidence',
+    'hs_policy': 'Health and safety policy',
+    'env_policy': 'Environmental policy',
+    'privacy': 'Data protection / privacy policy',
+    'human_rights': 'Supplier code covering human rights (no forced or child labour)',
+}
+ESGS_SAFETY = ('Hours worked', 'Fatalities as a result of work-related injury', 'Recordable work-related injuries', 'Recordable injury rate',
+               'Lost time injury frequency rate', 'Near misses reported')
+
+
+def _esgs_is_uk(cid):
+    c = db.session.get(Company, cid)
+    return str(getattr(c, 'country', '') or '').strip().lower() in ('uk', 'united kingdom', 'gb', 'great britain', 'england', 'scotland', 'wales', 'northern ireland')
+
+
+def _esgs_saved(cid, year):
+    return _dm_setting_get(f'esg_starter_{year}', cid, {'answers': {}, 'by': None, 'by_name': None, 'at': None})
+
+
+def _esgs_records(cid, year):
+    """What the company's own records already hold for the year."""
+    start, end = date(year, 1, 1), date(year + 1, 1, 1)
+    out = {'fuels': {}, 'electricity': None, 'data': {}}
+    rows = GhgEntry.query.filter(GhgEntry.company_id == cid, GhgEntry.period >= start, GhgEntry.period < end).all()
+    for k in ESGS_FUELS:
+        rr = [r for r in rows if r.source_key == k]
+        if rr:
+            out['fuels'][k] = {'quantity': round(sum(r.quantity or 0 for r in rr), 2), 'co2e_t': round(sum(r.co2e_kg or 0 for r in rr) / 1000, 3), 'entries': len(rr)}
+    s2 = [r for r in rows if r.scope == 2]
+    if s2:
+        out['electricity'] = {'kwh': round(sum(r.quantity or 0 for r in s2 if (r.unit or '').lower() == 'kwh'), 1),
+                              'co2e_t': round(sum(r.co2e_kg or 0 for r in s2) / 1000, 3), 'entries': len(s2)}
+    out['scope1_other_t'] = round(sum(r.co2e_kg or 0 for r in rows if r.scope == 1 and r.source_key not in ESGS_FUELS) / 1000, 3) or None
+    for ak, (mk, _mx) in ESGS_DATA.items():
+        ents = EsgDataEntry.query.filter(EsgDataEntry.company_id == cid, EsgDataEntry.metric_key == mk,
+                                         EsgDataEntry.period >= start, EsgDataEntry.period < end).all()
+        if not ents:
+            continue
+        how = (ESGX_DATA.get(mk) or (None, None, None, 'sum'))[3]
+        if how == 'latest':
+            last = max(e.period for e in ents)
+            val = sum(e.value for e in ents if e.period == last)
+        else:
+            val = sum(e.value for e in ents)
+        out['data'][ak] = round(val, 2)
+    return out
+
+
+def _esgs_clean(b, is_uk):
+    """Validate the answers. Unknown keys are dropped; empty = not answered."""
+    a = {}
+    def num(k, mx):
+        v = b.get(k)
+        if v is None or v == '':
+            return
+        try:
+            f = float(v)
+        except (TypeError, ValueError):
+            raise ValueError(f'{k.replace("_", " ").capitalize()} must be a number.')
+        if f < 0 or f > mx:
+            raise ValueError(f'{k.replace("_", " ").capitalize()} looks wrong (0 to {mx:g}).')
+        a[k] = f
+    for k in ESGS_FUELS:
+        num(f'{k}_qty', 1e9)
+    num('electricity_kwh', 1e11)
+    num('grid_factor', 2.0)
+    for k, (_m, mx) in ESGS_DATA.items():
+        num(k, mx)
+    if 'women' in a and 'employees' in a and a['women'] > a['employees']:
+        raise ValueError('Women employees cannot be more than all employees.')
+    src = _rc_text(b.get('grid_factor_source'), 200)
+    if 'grid_factor' in a:
+        if len(src) < 4:
+            raise ValueError('Say where the grid factor comes from (supplier, grid operator, national inventory).')
+        a['grid_factor_source'] = src
+    pol = b.get('policies') if isinstance(b.get('policies'), dict) else {}
+    a['policies'] = {k: v for k, v in pol.items() if k in ESGS_POLICIES and v in ('yes', 'no', 'in_progress')}
+    a['evidence'] = _rc_text(b.get('evidence'), 300)
+    return a
+
+
+def _esgs_report(cid, year, user=None):
+    saved = _esgs_saved(cid, year)
+    ans = saved.get('answers') or {}
+    rec = _esgs_records(cid, year)
+    is_uk = _esgs_is_uk(cid)
+    who = saved.get('by_name') or 'a user'
+    E, S, G, missing, steps = [], [], [], [], []
+
+    def line(sec, label, value, unit, source, note=None):
+        sec.append({'label': label, 'value': value, 'unit': unit, 'source': source, 'note': note})
+
+    s1, s1_parts = 0.0, 0
+    for k in ESGS_FUELS:
+        scope, lab, unit, fac, fsrc = GHG_FACTORS[k]
+        if k in rec['fuels']:
+            r = rec['fuels'][k]
+            line(E, lab, r['quantity'], f'{unit}s' if unit == 'litre' else unit, 'records', f"{r['co2e_t']} t CO2e from {r['entries']} GHG entries")
+            s1 += r['co2e_t']; s1_parts += 1
+        elif ans.get(f'{k}_qty') is not None:
+            q = ans[f'{k}_qty']
+            t = round(q * fac / 1000, 3)
+            line(E, lab, q, f'{unit}s' if unit == 'litre' else unit, 'entered', f'{t} t CO2e at {fac} kg per {unit} ({fsrc})')
+            s1 += t; s1_parts += 1
+    if rec.get('scope1_other_t'):
+        line(E, 'Other direct emissions (refrigerants and other sources)', rec['scope1_other_t'], 't CO2e', 'records')
+        s1 += rec['scope1_other_t']; s1_parts += 1
+    if s1_parts:
+        line(E, 'Direct emissions (Scope 1)', round(s1, 3), 't CO2e', 'calculated', 'Fuel burned in your own vehicles, generators and boilers.')
+    else:
+        missing.append('Fuel used (diesel, petrol, LPG, gas)')
+    s2 = None
+    if rec['electricity']:
+        r = rec['electricity']
+        line(E, 'Electricity used', r['kwh'] or None, 'kWh', 'records')
+        s2 = r['co2e_t']
+        line(E, 'Electricity emissions (Scope 2, location-based)', s2, 't CO2e', 'records')
+    elif ans.get('electricity_kwh') is not None:
+        kwh = ans['electricity_kwh']
+        line(E, 'Electricity used', kwh, 'kWh', 'entered')
+        if ans.get('grid_factor') is not None:
+            s2 = round(kwh * ans['grid_factor'] / 1000, 3)
+            line(E, 'Electricity emissions (Scope 2, location-based)', s2, 't CO2e', 'calculated', f"{ans['grid_factor']} kg CO2e per kWh ({ans['grid_factor_source']})")
+        elif is_uk:
+            fac, fsrc = GHG_FACTORS['electricity_uk'][3], GHG_FACTORS['electricity_uk'][4]
+            s2 = round(kwh * fac / 1000, 3)
+            line(E, 'Electricity emissions (Scope 2, location-based)', s2, 't CO2e', 'calculated', f'{fac} kg CO2e per kWh ({fsrc})')
+        else:
+            line(E, 'Electricity emissions (Scope 2)', None, 't CO2e', 'not_calculated', 'Add the grid emission factor for your country to calculate this.')
+            steps.append('Ask your electricity supplier or national grid operator for the grid emission factor (kg CO2e per kWh).')
+    else:
+        missing.append('Electricity used (kWh, from your bills)')
+    if s1_parts and s2 is not None:
+        line(E, 'Total Scope 1 + 2 emissions', round(s1 + s2, 3), 't CO2e', 'calculated')
+    for ak, lab, unit in (('water_m3', 'Water used (withdrawn)', 'm3'), ('general_waste_t', 'General waste', 't'),
+                          ('hazardous_waste_t', 'Hazardous waste', 't'), ('waste_diverted_t', 'Waste reused or recycled', 't')):
+        if ak in rec['data']:
+            line(E, lab, rec['data'][ak], unit, 'records')
+        elif ans.get(ak) is not None:
+            line(E, lab, ans[ak], unit, 'entered')
+        else:
+            missing.append(lab)
+    val = lambda k: rec['data'].get(k) if k in rec['data'] else ans.get(k)
+    tot_w = sum(x for x in (val('general_waste_t'), val('hazardous_waste_t')) if x)
+    if tot_w and val('waste_diverted_t') is not None:
+        line(E, 'Share of waste reused or recycled', round(100 * val('waste_diverted_t') / (tot_w + val('waste_diverted_t')), 1), '%', 'calculated')
+
+    emp, women = val('employees'), val('women')
+    for ak, lab, unit in (('employees', 'Employees (end of year)', 'people'), ('women', 'Women employees', 'people'), ('training_hours', 'Training hours', 'hours')):
+        v = val(ak)
+        if v is None:
+            missing.append(lab)
+            continue
+        line(S, lab, v, unit, 'records' if ak in rec['data'] else 'entered')
+    if emp and women is not None:
+        line(S, 'Share of women employees', round(100 * women / emp, 1), '%', 'calculated')
+    if emp and val('training_hours') is not None:
+        line(S, 'Training hours per employee', round(val('training_hours') / emp, 1), 'hours', 'calculated')
+    try:
+        built = {m['label']: m for m in _esg_build(cid, year)['metrics']}
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f'esg starter build {cid}: {e}')
+        built = {}
+    for lab in ESGS_SAFETY:
+        m = built.get(lab)
+        if not m:
+            continue
+        if m['value'] is None:
+            if lab == 'Hours worked':
+                steps.append('Record hours worked (Analytics > Man-hours) so injury rates can be calculated.')
+            elif lab == 'Recordable work-related injuries':
+                steps.append('Classify the outcome of each injury (Analytics > Safety KPIs) so recordable injuries can be counted.')
+            continue
+        line(S, lab, m['value'], m['unit'], 'records', m.get('source'))
+    wv = built.get('Worker concerns raised through Workplace Voice')
+    pol = ans.get('policies') or {}
+    for k, lab in ESGS_POLICIES.items():
+        v = pol.get(k)
+        if k == 'whistleblowing' and wv and wv.get('value') is not None:
+            line(G, lab, 'Yes', '', 'records', f"Workplace Voice in use ({wv['value']} reports this year)")
+            continue
+        if v:
+            line(G, lab, {'yes': 'Yes', 'no': 'No', 'in_progress': 'Being written'}[v], '', 'declared')
+        else:
+            missing.append(lab)
+    for k, lab in (('anti_bribery', 'Write an anti-bribery policy and share it with staff and suppliers.'),
+                   ('whistleblowing', 'Give workers a confidential way to raise concerns (Workplace Voice can do this).')):
+        if pol.get(k) == 'no':
+            steps.append(lab)
+    answered = len(E) + len(S) + len(G)
+    return {'year': year, 'company': getattr(db.session.get(Company, cid), 'name', ''), 'environment': E, 'social': S, 'governance': G,
+            'missing': missing, 'next_steps': steps[:6], 'answered': answered,
+            'entered_by': saved.get('by_name'), 'entered_at': saved.get('at'), 'evidence': ans.get('evidence') or '',
+            'note': (f"Figures marked \"entered\" were typed in by {who}" + (f" on {saved['at'][:10]}" if saved.get('at') else '') +
+                     ' and have not been checked by anyone else. Policies are declared, not verified. Figures "from your records" come from '
+                     'the GHG, ESG data, incident and man-hour records in SafeTrackPro.')}
+
+
+def _esgs_access(user):
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'ESG reporting is for managers and admins.'}), 403
+    return None
+
+
+@app.route('/api/esg/starter', methods=['GET', 'PUT'])
+@jwt_required
+@limiter.limit('60 per minute')
+def esgs_route():
+    user = request.user
+    deny = _esgs_access(user)
+    if deny:
+        return deny
+    cid = user.company_id
+    if request.method == 'PUT':
+        b = request.get_json(silent=True) or {}
+        y = _rc_int(b.get('year'), 2000, datetime.utcnow().year)
+        if not y:
+            return jsonify({'success': False, 'error': 'Choose a year up to this year.'}), 400
+        if _esgx_year_locked(cid, y):
+            return jsonify({'success': False, 'error': f'{y} is locked in the full ESG report: change figures there.'}), 409
+        try:
+            a = _esgs_clean(b.get('answers') if isinstance(b.get('answers'), dict) else {}, _esgs_is_uk(cid))
+        except ValueError as e:
+            return jsonify({'success': False, 'error': str(e)}), 400
+        _dm_setting_put(f'esg_starter_{y}', cid, {'answers': a, 'by': user.id, 'by_name': getattr(user, 'name', None),
+                                                   'at': datetime.utcnow().replace(microsecond=0).isoformat() + 'Z'}, user.id)
+        db.session.commit()
+    else:
+        y = _esg_year()
+        if not y:
+            return jsonify({'success': False, 'error': 'Choose a year up to this year.'}), 400
+    rec = _esgs_records(cid, y)
+    return jsonify({'success': True, 'data': {
+        'year': y, 'answers': (_esgs_saved(cid, y).get('answers') or {}), 'records': rec, 'is_uk': _esgs_is_uk(cid),
+        'fuels': [{'key': k, 'label': GHG_FACTORS[k][1], 'unit': GHG_FACTORS[k][2], 'factor': GHG_FACTORS[k][3], 'source': GHG_FACTORS[k][4]} for k in ESGS_FUELS],
+        'uk_grid': {'factor': GHG_FACTORS['electricity_uk'][3], 'source': GHG_FACTORS['electricity_uk'][4]},
+        'grid_sources': E7_GRID_SOURCES, 'policies': ESGS_POLICIES, 'report': _esgs_report(cid, y, user),
+        'years': list(range(max(2000, datetime.utcnow().year - 6), datetime.utcnow().year + 1))}}), 200
+
+
+def _esgs_pdf(html):
+    """A4 with small margins and compact type, so the summary fits one page."""
+    import io
+    import fitz
+    css = ('body { font-family: sans-serif; font-size: 8.5pt; } h3 { margin: 6px 0 2px 0; } '
+           'table { border-collapse: collapse; width: 100%; } td { border: 0; border-bottom: 0.5px solid #ddd; padding: 1.5px 3px; }')
+    story = fitz.Story(html=html, user_css=css)
+    buf = io.BytesIO()
+    writer = fitz.DocumentWriter(buf)
+    box = fitz.paper_rect('a4')
+    more = True
+    while more:
+        dev = writer.begin_page(box)
+        more, _ = story.place(box + (28, 26, -28, -26))
+        story.draw(dev)
+        writer.end_page()
+    writer.close()
+    return buf.getvalue()
+
+
+@app.route('/api/esg/starter/report.pdf', methods=['GET'])
+@jwt_required
+@limiter.limit('20 per minute')
+def esgs_pdf_route():
+    user = request.user
+    deny = _esgs_access(user)
+    if deny:
+        return deny
+    y = _esg_year()
+    if not y:
+        return jsonify({'success': False, 'error': 'Choose a year up to this year.'}), 400
+    r = _esgs_report(user.company_id, y, user)
+    from html import escape as esc
+    SRC = {'records': 'from your records', 'entered': 'entered', 'calculated': 'calculated', 'declared': 'declared', 'not_calculated': 'not calculated'}
+
+    def fmt(v):
+        if v is None:
+            return '-'
+        if isinstance(v, (int, float)):
+            return f'{v:,.2f}'.rstrip('0').rstrip('.') if isinstance(v, float) else f'{v:,}'
+        return esc(str(v))
+
+    def table(title, rows, colour):
+        if not rows:
+            return f'<h3 style="color:{colour};margin:6px 0 2px;font-size:11pt">{title}</h3><p style="font-size:10px;color:#777">Nothing recorded yet.</p>'
+        trs = ''.join(f'<tr><td style="padding:1px 4px;border-bottom:0.5px solid #e5e5e5">{esc(x["label"])}'
+                      + (f'<div style="font-size:8px;color:#888">{esc(short(x["note"]))}</div>' if x.get('note') else '')
+                      + f'</td><td style="padding:1px 4px;border-bottom:0.5px solid #e5e5e5;text-align:right;white-space:nowrap">{fmt(x["value"])} {esc(x["unit"] or "")}</td>'
+                      f'<td style="padding:1px 4px;border-bottom:0.5px solid #e5e5e5;font-size:9px;color:#666">{SRC.get(x["source"], x["source"])}</td></tr>' for x in rows)
+        return (f'<h3 style="color:{colour};margin:6px 0 2px;font-size:11pt">{title}</h3>'
+                f'<table width="100%" style="width:100%;border-collapse:collapse;font-size:8.5pt">{trs}</table>')
+    def short(n):
+        return str(n).replace(_DESNZ, 'UK DESNZ 2024 factors').replace(_AR5, 'IPCC AR5')[:110]
+    miss = ''.join(f'<li>{esc(m)}</li>' for m in r['missing'][:12])
+    steps = ''.join(f'<li>{esc(s)}</li>' for s in r['next_steps'])
+    html = f"""<html><body style="margin:22px;font-family:Segoe UI,Arial,sans-serif;color:#17324d">
+<div style="border-bottom:3px solid #0f766e;padding-bottom:6px"><div style="font-size:20px;font-weight:700">{esc(r['company'])}: ESG summary {r['year']}</div>
+<div style="font-size:10px;color:#555">A first environmental, social and governance summary for a small company. It is not an audited sustainability report.</div></div>
+{table('Environment', r['environment'], '#0f766e')}{table('People and safety', r['social'], '#1d4ed8')}{table('Governance', r['governance'], '#7c3aed')}
+{f'<h3 style="font-size:12px;margin:10px 0 2px">Not reported yet</h3><ul style="font-size:9.5px;margin:0;padding-left:16px;columns:2">{miss}</ul>' if miss else ''}
+{f'<h3 style="font-size:12px;margin:8px 0 2px">Next steps</h3><ul style="font-size:9.5px;margin:0;padding-left:16px">{steps}</ul>' if steps else ''}
+<p style="font-size:8.5px;color:#666;margin-top:10px">{esc(r['note'])}{(' Evidence: ' + esc(r['evidence']) + '.') if r['evidence'] else ''} Made with SafeTrackPro on {datetime.utcnow():%d %b %Y}.</p>
+</body></html>"""
+    from flask import Response
+    try:
+        pdf = _esgs_pdf(html)
+    except Exception as e:
+        logger.error(f'esg starter pdf {user.company_id}: {e}')
+        return jsonify({'success': False, 'error': 'Could not make the PDF. Try again.'}), 500
+    return Response(pdf, mimetype='application/pdf', headers={'Content-Disposition': f'attachment; filename="esg-summary-{y}.pdf"'})
+
+
 if __name__ == '__main__':
     print("\n" + "="*60)
     print("🚀 Starting SafeTrack Pro Application")
