@@ -225437,10 +225437,10 @@ def esgs_pdf_route():
 # MONDAY SUMMARY FOR MANAGERS (2026-12-29)
 # One short e-mail each Monday to company admins (and supervisors if the company chooses): overdue actions, permits ending
 # this week or still open past their end, last week's incidents, inspections overdue / due, ESG months missing.
-# On by default for admins; the company can switch it off, each person can opt out, and "e-mail off" in a person's
+# Off until a company admin switches it on (the company decides); each person can opt out, and "e-mail off" in a person's
 # notification settings is respected (send_email routing). Nothing to report = no e-mail.
 # ============================================================================
-MW_DEFAULT = {'on': True, 'supervisors': False, 'last_sent': None, 'opted_out': []}
+MW_DEFAULT = {'on': False, 'supervisors': False, 'last_sent': None, 'opted_out': []}
 MW_ADMIN_TYPES = ('admin', 'company_admin')
 MW_SUPERVISOR_TYPES = ('safety_officer', 'manager', 'supervisor')
 MW_DONE = ('completed', 'closed', 'verified', 'cancelled', 'rejected')
