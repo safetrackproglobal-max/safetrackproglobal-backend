@@ -225433,6 +225433,254 @@ def esgs_pdf_route():
     return Response(pdf, mimetype='application/pdf', headers={'Content-Disposition': f'attachment; filename="esg-summary-{y}.pdf"'})
 
 
+# ============================================================================
+# MONDAY SUMMARY FOR MANAGERS (2026-12-29)
+# One short e-mail each Monday to company admins (and supervisors if the company chooses): overdue actions, permits ending
+# this week or still open past their end, last week's incidents, inspections overdue / due, ESG months missing.
+# On by default for admins; the company can switch it off, each person can opt out, and "e-mail off" in a person's
+# notification settings is respected (send_email routing). Nothing to report = no e-mail.
+# ============================================================================
+MW_DEFAULT = {'on': True, 'supervisors': False, 'last_sent': None, 'opted_out': []}
+MW_ADMIN_TYPES = ('admin', 'company_admin')
+MW_SUPERVISOR_TYPES = ('safety_officer', 'manager', 'supervisor')
+MW_DONE = ('completed', 'closed', 'verified', 'cancelled', 'rejected')
+
+
+def _mw_settings(cid):
+    s = _dm_setting_get('manager_weekly', cid, MW_DEFAULT)
+    s['opted_out'] = [int(x) for x in (s.get('opted_out') or []) if str(x).isdigit()]
+    return s
+
+
+def _mw_recipients(cid, s=None):
+    s = s or _mw_settings(cid)
+    types = MW_ADMIN_TYPES + (MW_SUPERVISOR_TYPES if s.get('supervisors') else ())
+    rows = User.query.filter(User.company_id == cid, User.is_active == True, User.user_type.in_(types)).limit(60).all()  # noqa: E712
+    return [u for u in rows if getattr(u, 'email', None) and u.id not in s['opted_out']]
+
+
+def _mw_build(cid, now=None):
+    """The summary lines: [{key, title, count, detail, link, level}]. level: red | amber | info."""
+    now = now or datetime.utcnow()
+    week_ago, week_on = now - timedelta(days=7), now + timedelta(days=7)
+    lines = []
+
+    def add(key, title, count, detail, link, level):
+        lines.append({'key': key, 'title': title, 'count': count, 'detail': detail, 'link': link, 'level': level})
+
+    def safe(fn):
+        try:
+            fn()
+        except Exception as e:
+            db.session.rollback()
+            logger.warning(f'manager weekly {cid}: {e}')
+
+    def actions():
+        q = CorrectiveAction.query.filter(CorrectiveAction.company_id == cid, CorrectiveAction.due_date < now,
+                                          db.or_(CorrectiveAction.status.is_(None), ~CorrectiveAction.status.in_(MW_DONE)))
+        n = q.count()
+        if n:
+            oldest = q.order_by(CorrectiveAction.due_date).first()
+            add('actions', 'Corrective actions overdue', n, f'Oldest: {oldest.title[:80]} (due {oldest.due_date:%d %b})', '/capa', 'red')
+    safe(actions)
+
+    def permits():
+        open_late = WorkPermit.query.filter(WorkPermit.company_id == cid, WorkPermit.status.in_(('active', 'suspended')),
+                                            WorkPermit.end_at.isnot(None), WorkPermit.end_at < now).count()
+        ending = WorkPermit.query.filter(WorkPermit.company_id == cid, WorkPermit.status.in_(('active', 'approved')),
+                                         WorkPermit.end_at >= now, WorkPermit.end_at < week_on).count()
+        if open_late:
+            add('permits_late', 'Permits still open after their end time', open_late, 'Close them out or extend them.', '/document-management?tab=ptw', 'red')
+        if ending:
+            add('permits_ending', 'Permits ending this week', ending, 'Plan the close-out or a new permit.', '/document-management?tab=ptw', 'info')
+    safe(permits)
+
+    def incidents():
+        rows = Incident.query.filter(Incident.company_id == cid, Incident.date_reported >= week_ago).all()
+        if rows:
+            t = [str(r.incident_type or '').lower() for r in rows]
+            inj = sum(1 for x in t if x in ('injury', 'first_aid', 'lost_time') or 'injur' in x)
+            nm = sum(1 for x in t if x == 'near_miss' or 'near' in x)
+            add('incidents', 'Incidents reported last week', len(rows), f'{inj} injury, {nm} near miss, {len(rows) - inj - nm} other', '/incidents',
+                'amber' if inj else 'info')
+    safe(incidents)
+
+    def inspections():
+        today = now.date()
+        q = InspectionSchedule.query.filter(InspectionSchedule.company_id == cid, InspectionSchedule.active == True)  # noqa: E712
+        late = q.filter(InspectionSchedule.next_due < today).count()
+        due = q.filter(InspectionSchedule.next_due >= today, InspectionSchedule.next_due < today + timedelta(days=7)).count()
+        if late:
+            add('inspections_late', 'Inspections overdue', late, 'Scheduled inspections past their due date.', '/inspections', 'red')
+        if due:
+            add('inspections_due', 'Inspections due this week', due, 'From your inspection schedules.', '/inspections', 'info')
+    safe(inspections)
+
+    def esg():
+        y = now.year if now.month > 1 else now.year - 1
+        if not EsgDataEntry.query.filter(EsgDataEntry.company_id == cid).first():
+            return                                                       # company does not use ESG data
+        gaps = [g for g in _e7_gaps(cid, y) if g.get('missing')]
+        if gaps:
+            months = sum(len(g['missing']) for g in gaps)
+            add('esg', f'ESG data missing for {y}', len(gaps), f'{months} month(s) across {len(gaps)} figure(s), e.g. {gaps[0]["label"]}', '/esg?tab=data', 'amber')
+    safe(esg)
+    order = {'red': 0, 'amber': 1, 'info': 2}
+    lines.sort(key=lambda x: order.get(x['level'], 3))
+    return lines
+
+
+def _mw_html(company, lines, name):
+    from html import escape as _esc
+    site = _pay_frontend() if '_pay_frontend' in globals() else 'https://www.safetrackproglobal.com'
+    col = {'red': '#cf1322', 'amber': '#d48806', 'info': '#1677ff'}
+    rows = ''.join(f'<tr><td style="padding:8px 10px;border-bottom:1px solid #eee;width:56px;text-align:center;font-size:20px;font-weight:700;color:{col.get(x["level"], "#333")}">{x["count"]}</td>'
+                   f'<td style="padding:8px 0;border-bottom:1px solid #eee"><a href="{site}{x["link"]}" style="color:#17324d;font-weight:600;text-decoration:none">{_esc(x["title"])}</a>'
+                   f'<br><span style="color:#666;font-size:13px">{_esc(x["detail"])}</span></td></tr>' for x in lines)
+    return (f'<div style="font-family:Arial,sans-serif;max-width:620px"><h2 style="margin:0 0 4px">Monday summary: {_esc(company or "")}</h2>'
+            f'<p style="color:#555;margin:0 0 10px">Hello {_esc(name or "")}, here is what needs attention this week.</p>'
+            f'<table style="width:100%;border-collapse:collapse">{rows}</table>'
+            f'<p><a href="{site}/today">Open Today on site</a></p>'
+            f'<p style="color:#999;font-size:12px">Sent to company admins each Monday. Stop it for yourself, or for the company, in Settings &gt; Notifications &gt; Monday summary.</p></div>')
+
+
+def _mw_send_one(u, company, lines):
+    send_email(to=u.email, subject=f'Monday summary: {len(lines)} thing(s) need attention'[:120], body=_mw_html(company, lines, getattr(u, 'name', '')))
+
+
+def _mw_weekly(now=None):
+    """Monday from 06:00 UTC, once per company per week. Returns companies sent."""
+    now = now or datetime.utcnow()
+    if now.weekday() != 0 or now.hour < 6:
+        return 0
+    sent = 0
+    cids = [r[0] for r in db.session.query(User.company_id).filter(User.company_id.isnot(None), User.is_active == True,  # noqa: E712
+                                                                     User.user_type.in_(MW_ADMIN_TYPES)).distinct().limit(5000).all()]
+    for cid in cids:
+        try:
+            s = _mw_settings(cid)
+            if not s.get('on') or (s.get('last_sent') and s['last_sent'][:10] >= (now - timedelta(days=6)).date().isoformat()):
+                continue
+            s['last_sent'] = now.replace(microsecond=0).isoformat() + 'Z'      # claim the week first (several workers)
+            _dm_setting_put('manager_weekly', cid, s, None)
+            db.session.commit()
+            lines = _mw_build(cid, now)
+            if not lines:
+                continue
+            comp = getattr(db.session.get(Company, cid), 'name', '')
+            for u in _mw_recipients(cid, s):
+                _mw_send_one(u, comp, lines)
+            sent += 1
+        except Exception as e:
+            db.session.rollback()
+            logger.error(f'manager weekly {cid}: {e}')
+    return sent
+
+
+_cr_weekly_before_mw = _cr_weekly
+
+
+def _cr_weekly(now=None):   # noqa: F811  (the hourly Monday loop also sends the managers' summary)
+    n = _cr_weekly_before_mw(now)
+    try:
+        _mw_weekly(now)
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'manager weekly loop: {e}')
+    return n
+
+
+def _mw_user(user):
+    deny = _in_company_403(user)
+    if deny:
+        return deny
+    if not _rc_staff(user):
+        return jsonify({'success': False, 'error': 'The Monday summary is for managers and admins.'}), 403
+    return None
+
+
+@app.route('/api/manager-weekly', methods=['GET', 'PUT'])
+@jwt_required
+@limiter.limit('60 per minute')
+def mw_route():
+    user = request.user
+    deny = _mw_user(user)
+    if deny:
+        return deny
+    cid = user.company_id
+    s = _mw_settings(cid)
+    is_admin = (user.user_type or '') in MW_ADMIN_TYPES
+    if request.method == 'PUT':
+        b = request.get_json(silent=True) or {}
+        if 'on' in b or 'supervisors' in b:
+            if not is_admin:
+                return jsonify({'success': False, 'error': 'Only a company admin can change this for the company.'}), 403
+            for k in ('on', 'supervisors'):
+                if k in b:
+                    s[k] = bool(b[k])
+        if 'me' in b:
+            out = set(s['opted_out'])
+            (out.discard if b['me'] else out.add)(user.id)
+            s['opted_out'] = sorted(out)
+        _dm_setting_put('manager_weekly', cid, s, user.id)
+        db.session.commit()
+    rec = _mw_recipients(cid, s)
+    types = MW_ADMIN_TYPES + (MW_SUPERVISOR_TYPES if s.get('supervisors') else ())
+    return jsonify({'success': True, 'data': {
+        'on': bool(s.get('on')), 'supervisors': bool(s.get('supervisors')), 'last_sent': s.get('last_sent'),
+        'me': user.id not in s['opted_out'], 'i_am_recipient': (user.user_type or '') in types, 'can_manage': is_admin,
+        'recipients': len(rec) if is_admin else None, 'preview': _mw_build(cid),
+        'when': 'Monday from 06:00 UTC. Nothing to report means no e-mail.'}}), 200
+
+
+@app.route('/api/manager-weekly/send-me', methods=['POST'])
+@jwt_required
+@limiter.limit('3 per hour')
+def mw_send_me_route():
+    user = request.user
+    deny = _mw_user(user)
+    if deny:
+        return deny
+    lines = _mw_build(user.company_id)
+    if not lines:
+        return jsonify({'success': True, 'data': {'sent': False, 'message': 'Nothing needs attention right now, so there is nothing to send.'}}), 200
+    _mw_send_one(user, getattr(db.session.get(Company, user.company_id), 'name', ''), lines)
+    return jsonify({'success': True, 'data': {'sent': True, 'message': f'Sent to {user.email}.'}}), 200
+
+
+# ============================================================================
+# HIDE SECTIONS A COMPANY DOES NOT USE (2026-12-29)
+# Company admins switch off menu sections (no mining tabs for a hospital). This only tidies the menus: it is not access
+# control, direct links still open and no data is removed. Dashboard, incidents, documents and settings always stay.
+# ============================================================================
+CM_KEYS = ('today', 'site_index', 'ready_check', 'risk_assessment', 'roll_call', 'site_sign_in', 'inspections', 'capa', 'site_check',
+           'injury_cases', 'sif', 'first_aid', 'ehs_tools', 'lifting', 'contractors', 'competence', 'toolbox_talks', 'workplace_voice',
+           'analytics', 'ai_documents', 'camera', 'reports', 'environmental', 'hospital', 'esg',
+           'hse_oil_gas', 'hse_construction', 'hse_healthcare', 'hse_mining', 'hse_chemical', 'hse_aviation', 'hse_maritime', 'hse_general')
+
+
+@app.route('/api/company/modules', methods=['GET', 'PUT'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cm_route():
+    user = request.user
+    if not user.company_id:
+        return jsonify({'success': True, 'data': {'hidden': [], 'can_manage': False}}), 200
+    can = (user.user_type or '') in ('admin', 'company_admin')
+    s = _dm_setting_get('company_modules', user.company_id, {'hidden': []})
+    if request.method == 'PUT':
+        if not can:
+            return jsonify({'success': False, 'error': 'Only a company admin can choose the sections.'}), 403
+        b = request.get_json(silent=True) or {}
+        raw = b.get('hidden')
+        if not isinstance(raw, list):
+            return jsonify({'success': False, 'error': 'Send the list of hidden sections.'}), 400
+        s['hidden'] = sorted({str(k) for k in raw if str(k) in CM_KEYS})
+        _dm_setting_put('company_modules', user.company_id, s, user.id)
+        db.session.commit()
+    return jsonify({'success': True, 'data': {'hidden': [k for k in (s.get('hidden') or []) if k in CM_KEYS], 'can_manage': can, 'keys': list(CM_KEYS)}}), 200
+
+
 if __name__ == '__main__':
     print("\n" + "="*60)
     print("🚀 Starting SafeTrack Pro Application")
