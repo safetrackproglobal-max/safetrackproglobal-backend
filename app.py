@@ -77573,32 +77573,10 @@ def generate_construction_compliance_report():
 @app.route('/api/chemical/dashboard/metrics', methods=['GET'])
 @jwt_required
 def get_chemical_dashboard_metrics():
-    try:
-        # 1. Fetch real counts from the database
-        if request.user.company_id:
-            base_query = Chemical.query.filter_by(company_id=request.user.company_id)
-        else:
-            base_query = Chemical.query.filter_by(user_id=request.user.id)
-
-        total_chemicals = base_query.count()
-        high_risk = base_query.filter(Chemical.risk_level.in_(['High', 'Critical'])).count()
-        
-        # Calculate a real compliance score (deduct points for high-risk items)
-        compliance_score = max(0, 100 - (high_risk * 5))
-
-        return jsonify({
-            "success": True,
-            "data": {
-                "activeProcesses": total_chemicals,
-                "psmCompliance": compliance_score,
-                "systemHealth": 99.9,
-                "environmentalRisk": "High" if high_risk > 0 else "Low",
-                "criticalAlerts": high_risk
-            }
-        }), 200
-    except Exception as e:
-        logger.error(f"Chemical dashboard error: {str(e)}")
-        return jsonify({"success": False, "error": "Failed to load metrics"}), 500
+    """Retired 2026-12-28: it returned a fixed "system health 99.9" and a made-up compliance score. The real chemical overview is
+    /api/chem/overview (HSE > Chemical)."""
+    return jsonify({'success': False, 'code': 'MODULE_RETIRED',
+                    'error': 'Chemical safety moved to HSE > Chemical (register, compatibility, major-hazard thresholds).'}), 410
 
 
 @app.route('/api/chemical/inventory', methods=['GET'])
@@ -214386,8 +214364,21 @@ def _hx_denied(what='do this'):
     return jsonify({'success': False, 'code': 'ROLE_DENIED', 'error': f'Your role cannot {what}.'}), 403
 
 
+HX_PAST_DT = {'given_at', 'occurred_at', 'recorded_at', 'performed_date', 'completed_at', 'started_at', 'candour_informed_at'}
+
+
 def _hx_parse_dt(v, with_time):
     s = str(v).strip()
+    # 2026-12-28: times sent with a timezone (+03:00 or Z) are stored in UTC with a trailing Z, so every screen shows the
+    # reader's local time and server rules (24-hour windows, no future doses) work in any country. Old values without a zone stay as they are.
+    if with_time and re.search(r'(Z|[+-]\d{2}:?\d{2})$', s) and 'T' in s:
+        try:
+            d = datetime.fromisoformat(s.replace('Z', '+00:00'))
+            if d.tzinfo is not None:
+                from datetime import timezone as _hx_tz
+                return d.astimezone(_hx_tz.utc).replace(tzinfo=None, microsecond=0).isoformat() + "Z"
+        except ValueError:
+            pass
     for fmt in ('%Y-%m-%dT%H:%M:%S.%fZ', '%Y-%m-%dT%H:%M:%SZ', '%Y-%m-%dT%H:%M:%S.%f', '%Y-%m-%dT%H:%M:%S', '%Y-%m-%dT%H:%M', '%Y-%m-%d %H:%M:%S', '%Y-%m-%d'):
         try:
             d = datetime.strptime(s[:26] if '.' in s else s, fmt)
@@ -214395,6 +214386,19 @@ def _hx_parse_dt(v, with_time):
         except ValueError:
             continue
     raise ValueError('a date like 2026-12-31')
+
+
+def _hx_not_future(v, label):
+    """A time that has already happened cannot be in the future. With a timezone: 10 minutes of clock drift allowed.
+    Without one (older app versions send local time) only times more than 14 hours ahead, the widest timezone, are refused."""
+    try:
+        t = datetime.fromisoformat(str(v).rstrip('Z')[:19])
+    except ValueError:
+        return
+    slack = timedelta(minutes=10) if str(v).endswith('Z') else timedelta(hours=14, minutes=10)
+    label = label[:1].upper() + label[1:]
+    if t > datetime.utcnow() + slack:
+        raise ValueError(f'{label} cannot be in the future.')
 
 
 def _hx_clean(kind, body, partial=False):
@@ -214431,6 +214435,8 @@ def _hx_clean(kind, body, partial=False):
                 v = bool(v) if not isinstance(v, str) else v.strip().lower() in ('1', 'true', 'yes', 'on')
             elif typ in ('date', 'datetime'):
                 v = _hx_parse_dt(v, typ == 'datetime')
+                if typ == 'datetime' and name in HX_PAST_DT:
+                    _hx_not_future(v, label)
             elif typ == 'enum':
                 if v not in arg:
                     match = next((a for a in arg if str(a).lower() == str(v).strip().lower()), None)
@@ -215100,7 +215106,7 @@ def _hx_coerce(col, v):
             raise ValueError(f'{col.name} is not a number.')
         return f
     if py is datetime:
-        return datetime.fromisoformat(_hx_parse_dt(v, True))
+        return datetime.fromisoformat(_hx_parse_dt(v, True).rstrip('Z'))
     if py.__name__ == 'date':
         return datetime.fromisoformat(_hx_parse_dt(v, False)).date()
     if py in (dict, list):
@@ -215659,7 +215665,7 @@ def _inc_create(hid, u, role, d, b, status):
         raise ValueError('The incident date is in the future.')
     if d['incident_type'] == 'Near miss':
         d['harm'] = 'No harm'
-    now = datetime.utcnow().replace(microsecond=0).isoformat()
+    now = (datetime.utcnow().replace(microsecond=0).isoformat() + 'Z')
     d.update({'reference': _hx_next_ref(hid, 'incident', 'INC'), 'reported_by': u.name, 'reporter_role': HOSP_ROLES.get(u.hosp_role or '', 'Staff'),
               'timeline': [{'at': now, 'by': u.name, 'event': 'Reported'}], 'status_seen': 'Reported'})
     for k in ('harm_confirmed', 'triage_notes', 'investigation_level', 'investigator', 'contributing_factors', 'five_whys', 'root_cause',
@@ -215679,7 +215685,7 @@ def _inc_after_create(hid, u, r, d):
 
 def _inc_update(hid, u, role, r, cur, changes):
     _inc_lists(cur)
-    now = datetime.utcnow().replace(microsecond=0).isoformat()
+    now = (datetime.utcnow().replace(microsecond=0).isoformat() + 'Z')
     for a in cur.get('actions') or []:
         if a['done'] and not a.get('done_at'):
             a['done_at'] = now
@@ -216155,7 +216161,7 @@ def _wo_create(hid, u, role, d, b, status):
             d.pop(k, None)
         status = 'Open'
     d['parts'] = _wo_parts(hid, d.get('parts'))
-    d.update({'reference': _hx_next_ref(hid, 'work_order', 'WO'), 'reported_by': u.name, 'opened_at': datetime.utcnow().replace(microsecond=0).isoformat(),
+    d.update({'reference': _hx_next_ref(hid, 'work_order', 'WO'), 'reported_by': u.name, 'opened_at': (datetime.utcnow().replace(microsecond=0).isoformat() + 'Z'),
               'type': d.get('type') or 'Repair', 'priority': d.get('priority') or ('High' if d.get('out_of_service') else 'Medium'),
               'status_seen': status or 'Open'})
     if (status or 'Open') == 'Completed':
@@ -216185,7 +216191,7 @@ def _wo_update(hid, u, role, r, cur, changes):
             raise ValueError('Describe the work done before completing.')
         if cur.get('out_of_service') and cur.get('equipment_id') and not cur.get('safety_check_passed'):
             raise ValueError('This equipment was taken out of service: record a passed safety check before it goes back into use.')
-        cur['completed_at'] = cur.get('completed_at') or datetime.utcnow().replace(microsecond=0).isoformat()
+        cur['completed_at'] = cur.get('completed_at') or (datetime.utcnow().replace(microsecond=0).isoformat() + 'Z')
         opened, done = _hx_dt(cur.get('opened_at')), _hx_dt(cur['completed_at'])
         if opened and done:
             if done < opened:
@@ -216876,7 +216882,7 @@ def _rx_check(hid, u, pid, d, rid=None):
                                 'note': f'Duplicate therapy: {other} is already active ({MED_CLASSES[sorted(same)[0]]["name"]}).'})
     allergy = [m for m in matches if m['level'] == 'allergy']
     caution = [m for m in matches if m['level'] == 'caution']
-    now = datetime.utcnow().replace(microsecond=0).isoformat()
+    now = (datetime.utcnow().replace(microsecond=0).isoformat() + 'Z')
     if allergy and len(reason) < 10:
         raise HxConflict(f'Allergy conflict: {allergy[0]["note"]} Record why it must still be given (at least 10 characters), or choose another medicine.',
                          code='ALLERGY_CONFLICT', needs='reason', matches=matches)
@@ -216916,7 +216922,7 @@ def _rx_notify_pharmacist(hid, u, r, d, why):
     hx_alert(hid, f'{why}: {d.get("medication")} for patient #{r.patient_id}', f'{u.name} asks for pharmacist review.'
              + (f' Reason given: {(d.get("allergy_check") or {}).get("reason")}' if (d.get('allergy_check') or {}).get('reason') else ''),
              'high', roles={'pharmacist'}, url=f'/app/patients/{r.patient_id}', exclude=u.id)
-    return _hx_patch(r, {'pharmacist_notified_at': datetime.utcnow().replace(microsecond=0).isoformat(), 'pharmacist_notified_by': u.name}, u.id)
+    return _hx_patch(r, {'pharmacist_notified_at': (datetime.utcnow().replace(microsecond=0).isoformat() + 'Z'), 'pharmacist_notified_by': u.name}, u.id)
 
 
 def _rx_after_create(hid, u, r, d):
@@ -216956,7 +216962,7 @@ def _ma_create(hid, u, role, d, b, status):
         raise ValueError(f'Give the reason the dose was {d["outcome"].lower()}.')
     if not x.get('prn') and not d.get('scheduled_for'):
         raise ValueError('Choose which scheduled dose this is.')
-    d['given_at'] = d.get('given_at') or datetime.utcnow().replace(microsecond=0).isoformat()
+    d['given_at'] = d.get('given_at') or (datetime.utcnow().replace(microsecond=0).isoformat() + 'Z')
     mine = [(_hx_data(m), m.status) for m in _hx_live(hid, 'med_admin').filter(HxRecord.patient_id == pid).all()]
     mine = [(m, st) for m, st in mine if m.get('prescription_id') == rx.id]
     if d.get('scheduled_for') and any(m.get('scheduled_for') == d['scheduled_for'] for m, st in mine):
@@ -217007,11 +217013,13 @@ def hx_med_confirm(hospital_id, rid):
     b = request.get_json(silent=True) or {}
     try:
         given_at = _hx_parse_dt(b['given_at'], True) if b.get('given_at') else None
-    except ValueError:
-        return jsonify({'success': False, 'error': 'Time looks like 2026-12-31T08:00.'}), 400
+        if given_at:
+            _hx_not_future(given_at, 'The time given')
+    except ValueError as ex:
+        return jsonify({'success': False, 'error': str(ex) if 'future' in str(ex) else 'Time looks like 2026-12-31T08:00.'}), 400
     x = _hx_data(r)
     _hx_patch(r, {'status': 'Given', 'given_at': given_at or x.get('prepared_at'), 'second_checked_by': u.name, 'second_checked_by_id': u.id,
-                  'second_checked_role': HOSP_ROLES.get(role, role), 'second_checked_at': datetime.utcnow().replace(microsecond=0).isoformat()}, u.id)
+                  'second_checked_role': HOSP_ROLES.get(role, role), 'second_checked_at': (datetime.utcnow().replace(microsecond=0).isoformat() + 'Z')}, u.id)
     db.session.commit()
     return jsonify({'success': True, 'data': _hx_dict(r)}), 200
 
@@ -217028,7 +217036,7 @@ def hx_rx_verify(hospital_id, rid):
     if not r:
         return jsonify({'success': False, 'error': 'Prescription not found.'}), 404
     note = _rc_text((request.get_json(silent=True) or {}).get('note'), 300) or None
-    _hx_patch(r, {'verified_by': u.name, 'verified_at': datetime.utcnow().replace(microsecond=0).isoformat(), 'verify_note': note}, u.id)
+    _hx_patch(r, {'verified_by': u.name, 'verified_at': (datetime.utcnow().replace(microsecond=0).isoformat() + 'Z'), 'verify_note': note}, u.id)
     db.session.commit()
     return jsonify({'success': True, 'data': _hx_dict(r)}), 200
 
