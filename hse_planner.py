@@ -11,6 +11,7 @@
 Routes, tables and limits are in app.py ("HSE PROJECT PLANNER").
 """
 import base64
+import hashlib
 import html as _html
 import io
 import json
@@ -225,6 +226,7 @@ def clean_rows(section, rows, keep_ids=True):
             except (TypeError, ValueError):
                 p = None
             row['unit_price'] = round(p, 2) if p is not None and math.isfinite(p) and 0 <= p <= 1_000_000 else None
+            row['in_stock'] = _int(r.get('in_stock'), 0, 10_000_000, 0) if r.get('in_stock') not in (None, '') else None
         uid = str(r.get('id') or '') if keep_ids else ''
         if not re.fullmatch(r'[a-f0-9]{8}', uid) or uid in seen:
             uid = uuid.uuid4().hex[:8]
@@ -265,19 +267,24 @@ def clean_part(n, data):
 def ppe_totals(rows, weeks, spare_percent=10):
     """Pieces to buy per row = workers x pieces x number of issues, plus spares. Cost only where the user gave a price."""
     weeks, spare = max(1, int(weeks or 1)), max(0, min(100, int(spare_percent or 0)))
-    lines, pieces, cost, unpriced = [], 0, 0.0, 0
+    lines, pieces, cost, unpriced, short, uncounted = [], 0, 0.0, 0, 0, 0
     for r in rows or []:
         issues = math.ceil(weeks / r['replace_weeks']) if r.get('replace_weeks') else 1
         base = r.get('workers', 0) * r.get('qty_per_person', 0) * issues
         total = (base * (100 + spare) + 99) // 100
-        price = r.get('unit_price')
-        lines.append({'id': r.get('id'), 'issues': issues, 'total': total, 'cost': round(total * price, 2) if price is not None else None})
+        price, stock = r.get('unit_price'), r.get('in_stock')
+        first = r.get('workers', 0) * r.get('qty_per_person', 0)          # needed on the first day; later issues can still be bought
+        gap = max(0, first - stock) if stock is not None else None
+        lines.append({'id': r.get('id'), 'issues': issues, 'total': total, 'cost': round(total * price, 2) if price is not None else None, 'first_issue': first, 'short': gap,
+                      'to_buy': max(0, total - (stock or 0))})
+        short += 1 if gap else 0
+        uncounted += 1 if stock is None else 0
         pieces += total
         if price is None:
             unpriced += 1
         else:
             cost += total * price
-    return {'weeks': weeks, 'spare_percent': spare, 'rows': lines, 'pieces': pieces, 'cost': round(cost, 2), 'unpriced': unpriced}
+    return {'weeks': weeks, 'spare_percent': spare, 'rows': lines, 'pieces': pieces, 'cost': round(cost, 2), 'unpriced': unpriced, 'short': short, 'uncounted': uncounted}
 
 
 # ------------------------------------------------------------------ prompts
@@ -310,6 +317,9 @@ def project_context(p, plan=None, files=()):
              ('Type of work', p.get('project_type')), ('Start date', p.get('start_date')), ('End date', p.get('end_date')),
              ('Peak workforce', p.get('workforce')), ('Client or company standards to follow', p.get('standards')), ('Company', p.get('company'))]
     out = ['<project_material>', *[f'{k}: {v}' for k, v in lines if v not in (None, '')]]
+    for title, rows in (('Client requirements the plan and documents must meet', p.get('client_rules')), ('Lessons from earlier projects of this company', p.get('lessons_used'))):
+        if rows:
+            out += ['', f'{title}:', *[f'- {x["text"]}' for x in rows]]
     if p.get('scope_text'):
         out += ['', 'Scope of work typed by the user:', p['scope_text']]
     for f in files:
@@ -322,7 +332,7 @@ def project_context(p, plan=None, files=()):
     if plan and plan.get('phases'):
         slim = {k: v for k, v in plan.items() if k in PLAN_SPEC or k in ('summary', 'total_weeks', 'key_risks', 'assumptions')}
         for sec in PLAN_SPEC:
-            slim[sec] = [{k: v for k, v in r.items() if k not in ('id', 'unit_price')} for r in slim.get(sec) or []]
+            slim[sec] = [{k: v for k, v in r.items() if k not in ('id', 'unit_price', 'in_stock')} for r in slim.get(sec) or []]
         out += ['', 'Current HSE plan of this project (JSON):', '<plan>', json.dumps(slim, ensure_ascii=False, sort_keys=True), '</plan>']
     return '\n'.join(out)
 
@@ -362,9 +372,9 @@ def doc_task(kind, title, instructions, language, today, current=None, change=No
     return '\n\n'.join(t)
 
 
-def ask_task(question, history, language):
+def ask_task(question, history, language, facts=''):
     past = '\n'.join(f'{"User" if m["role"] == "user" else "You"}: {m["text"]}' for m in history)
-    return ((f'Earlier conversation:\n{past}\n\n' if past else '') + f'The user asks: {question}\n\nAnswer in {language} unless the question is in another language. '
+    return ((facts + '\n\n' if facts else '') + (f'Earlier conversation:\n{past}\n\n' if past else '') + f'The user asks: {question}\n\nAnswer in {language} unless the question is in another language. '
             'Be direct and practical, use this project\'s own facts, and say when something is not in the project material. Short Markdown is fine. '
             'When a full document is wanted, say they can create it in the Documents tab and give the outline.')
 
@@ -1117,8 +1127,8 @@ def plan_sheets(plan, totals):
         if sec == 'documents':
             body = [[b[0], DOC_INDEX.get(b[1], DOC_INDEX['custom'])[0], *b[2:]] for b in body]
         if sec == 'ppe':
-            head += ['Issues in the project', f'Pieces to buy (with {totals["spare_percent"]}% spare)', 'Your unit price', 'Cost']
-            body = [b + [extra[r['id']]['issues'], extra[r['id']]['total'], r.get('unit_price'), extra[r['id']]['cost']] for b, r in zip(body, rows)]
+            head += ['Issues in the project', f'Pieces for the project (with {totals["spare_percent"]}% spare)', 'In stock', 'Your unit price', 'Cost']
+            body = [b + [extra[r['id']]['issues'], extra[r['id']]['total'], r.get('in_stock'), r.get('unit_price'), extra[r['id']]['cost']] for b, r in zip(body, rows)]
             if totals['unpriced'] < len(rows):
                 note = f'Total ({totals["unpriced"]} without a price)' if totals['unpriced'] else 'Total'
                 body.append([note] + [None] * (len(head) - 3) + [None, totals['cost']])
@@ -1225,11 +1235,12 @@ def actual_percent(acts, work_days):
     return round(sum(w * p for w, p in ws) / sum(w for w, _p in ws), 1) if ws else 0.0
 
 
-def progress_curve(acts, history, today, work_days):
+def progress_curve(acts, history, today, work_days, original=None):
     """[{d, planned, actual}] for the line chart; actual stops today. history: {date: percent}"""
     if not acts:
         return []
-    first, last = min(a['start'] for a in acts), max(max(a['end'] for a in acts), today)
+    every = [*acts, *(original or [])]
+    first, last = min(a['start'] for a in every), max(max(a['end'] for a in every), today)
     step = max(1, math.ceil(((last - first).days + 1) / 90))
     dates = {first + timedelta(days=i) for i in range(0, (last - first).days + 1, step)} | {last}
     if first <= today <= last:
@@ -1238,7 +1249,8 @@ def progress_curve(acts, history, today, work_days):
     out = []
     for d in sorted(dates):
         past = [v for k, v in known if k <= d]
-        out.append({'d': d.isoformat(), 'planned': planned_percent(acts, d, work_days), 'actual': None if d > today else (past[-1] if past else 0.0)})
+        out.append({'d': d.isoformat(), 'planned': planned_percent(acts, d, work_days), 'actual': None if d > today else (past[-1] if past else 0.0),
+                    **({'original': planned_percent(original, d, work_days)} if original else {})})
     return out
 
 
@@ -1605,3 +1617,297 @@ def html_blocks(text):
         text_of(words(BeautifulSoup(_html.escape(loose), 'lxml')))
     walk(soup.body or soup)
     return out
+
+
+# ------------------------------------------------------------------ controlling a running project: work types, holds, clashes, resources, targets, close-out
+WORK_TYPES = {                                               # same keys as the permit types of the permit module, so its flood and satellite rules fit
+    'hot_work': r'hot work|weld|grind|flame|torch|braz|gas cut|cutting steel|burning', 'confined_space': r'confined|tank (?:entry|clean)|vessel entry|manhole|inside the tank',
+    'excavation': r'excavat|trench|digging|dig |piling|earthwork|foundation|shoring|backfill', 'work_at_height': r'height|roof|facade|ladder|mewp|cherry picker|steel erection|edge protection',
+    'scaffolding': r'scaffold', 'lifting': r'\blift(?!t)|crane|hoist|rigging', 'electrical': r'electric|energi[sz]|cabling|cable|switchgear|\bmcc\b', 'isolation': r'isolation|lock.?out|loto',
+    'line_breaking': r'line break|break(?:ing)? (?:the )?(?:line|flange|containment)|flange open|de.?commission', 'radiography': r'radiograph|x.?ray|gamma', 'diving': r'\bdiv(?:e|ing|er)|underwater',
+    'coating': r'paint|coating|solvent|resin|lining|adhesive', 'pressure_test': r'pressure test|hydro.?test|leak test|pneumatic test', 'blasting': r'abrasive|grit blast|sand ?blast|blasting',
+}
+WORK_LABEL = {'hot_work': 'hot work', 'confined_space': 'confined space', 'excavation': 'excavation', 'work_at_height': 'work at height', 'scaffolding': 'scaffolding', 'lifting': 'lifting',
+              'electrical': 'electrical work', 'isolation': 'isolation', 'line_breaking': 'line breaking', 'radiography': 'radiography', 'diving': 'diving', 'coating': 'painting and coating',
+              'pressure_test': 'pressure testing', 'blasting': 'blasting'}
+CLASHES = [
+    ({'hot_work'}, {'coating'}, 'Solvent vapour from painting can catch fire from sparks. Keep them apart in time or place.'),
+    ({'hot_work'}, {'line_breaking'}, 'Opening a line can release flammable product next to the hot work.'),
+    ({'hot_work'}, {'confined_space'}, 'Sparks, fumes and gas can reach the people in the space.'),
+    ({'hot_work'}, {'excavation'}, 'Digging can open buried lines or gas pockets near the flame.'),
+    ({'lifting'}, {'work_at_height', 'scaffolding', 'excavation', 'confined_space', 'diving'}, 'Loads must not pass over people. Agree the lift path and an exclusion zone.'),
+    ({'work_at_height', 'scaffolding'}, {'excavation', 'confined_space'}, 'Tools and material can fall on the people below.'),
+    ({'confined_space'}, {'line_breaking', 'coating'}, 'Gas or vapour can enter the space.'),
+    ({'excavation'}, {'scaffolding'}, 'Digging can take away the ground under the scaffold.'),
+    ({'blasting'}, {'coating', 'electrical', 'work_at_height', 'scaffolding'}, 'Dust and grit harm the people and the work next to it.'),
+    ({'radiography', 'pressure_test'}, None, 'Nobody else may be inside the barrier.'),
+]
+_NO_PERMIT = re.compile(r'^\W*(none|no|n/?a|not (needed|required|applicable)|-)?\W*$', re.I)
+_WORDS_OUT = {'and', 'the', 'for', 'with', 'from', 'work', 'works', 'site', 'all', 'new', 'install', 'installation', 'activity', 'activities', 'permit', 'every'}
+
+
+def work_types(*texts):
+    t = ' '.join(str(x or '') for x in texts).lower()
+    return {k for k, rx in WORK_TYPES.items() if re.search(rx, t)}
+
+
+def _words(text):
+    return {w[:6] for w in re.findall(r'\w{3,}', str(text or '').lower()) if w not in _WORDS_OUT}
+
+
+def fits(title, text):
+    """True when a plan line ("For which work") is about this activity."""
+    a, b = _words(title), _words(text)
+    return bool(a and b) and (len(a & b) >= 2 or a <= b or b <= a or bool(work_types(title) & work_types(text)))
+
+
+def activity_risks(plan, phase, title):
+    return [h for h in plan.get('hazards') or [] if h['phase'].lower() == phase.lower() and fits(title, h['activity'])]
+
+
+def permit_of(plan, phase, title):
+    """(permit text, needs a Ready Check) from the risk register, for a new activity."""
+    rs = activity_risks(plan, phase, title)
+    permits = list(dict.fromkeys(h['permit'].strip().rstrip('.') for h in rs if not _NO_PERMIT.match(h['permit'] or '')))
+    return '; '.join(permits)[:200] or None, bool(permits) or any(h['likelihood'] * h['severity'] >= 15 for h in rs)
+
+
+def activity_needs(plan, a):
+    """What must be ready before the activity: PPE rows and training rows of the plan that name this work or everybody."""
+    every = re.compile(r'\b(all|every|everyone|general|site.?wide|induction)\b', re.I)
+    ppe = [r['id'] for r in plan.get('ppe') or [] if every.search(r['activity']) or every.search(r['who']) or fits(a['title'], r['activity'])]
+    tr = [r['id'] for r in plan.get('training') or [] if every.search(r['who']) or fits(a['title'], f'{r["course"]} {r["when"]}')]
+    return {'ppe': ppe, 'training': tr}
+
+
+def clashes(acts, first, last):
+    """Pairs in the same area on the same days that should not run together. Only activities with an area can be checked."""
+    out, rows = [], [a for a in acts if a['percent'] < 100 and a['start'] <= last and a['end'] >= first]
+    for i, a in enumerate(rows):
+        for b in rows[i + 1:]:
+            if not a.get('area') or (a['area'].strip().lower() != (b.get('area') or '').strip().lower()):
+                continue
+            s, e = max(a['start'], b['start'], first), min(a['end'], b['end'], last)
+            if s > e:
+                continue
+            ta, tb = work_types(a['title'], a.get('permit')), work_types(b['title'], b.get('permit'))
+            why = next((w for x, y, w in CLASHES if (ta & x and (y is None or tb & y)) or (tb & x and (y is None or ta & y))), None)
+            if why:
+                out.append({'a': a['id'], 'b': b['id'], 'titles': [a['title'], b['title']], 'area': a['area'], 'first': s.isoformat(), 'last': e.isoformat(), 'why': why})
+    return {'pairs': out[:30], 'no_area': sum(1 for a in rows if not a.get('area') and work_types(a['title'], a.get('permit')))}
+
+
+def schedule_state(acts, today, work_days):
+    """Late activities and how many working days the project is behind: the time since the plan showed what is done now."""
+    late = [a['id'] for a in acts if a['percent'] < 100 and a['end'] < today]
+    done, plan = actual_percent(acts, work_days), planned_percent(acts, today, work_days)
+    days = 0
+    if acts and done + 0.05 < plan:
+        lo, hi = min(a['start'] for a in acts) - timedelta(days=1), today
+        while (hi - lo).days > 1:                            # first day on which the plan was past the work done so far
+            mid = lo + (hi - lo) // 2
+            if planned_percent(acts, mid, work_days) > done + 0.05:
+                hi = mid
+            else:
+                lo = mid
+        days = len(work_dates(hi, today, work_days))
+    return {'late': late, 'days_behind': days}
+
+
+def high_risks(plan, acts, day):
+    """High risks (before controls) in phases with open work on that day."""
+    on = {a['phase'].lower() for a in acts if a['percent'] < 100 and a['start'] <= day}
+    return [h['id'] for h in (plan or {}).get('hazards') or [] if h['likelihood'] * h['severity'] >= 15 and h['phase'].lower() in on]
+
+
+def resources(plan, acts, start_on, weeks_total):
+    """People, supervisors, equipment and new PPE for every project week. The peak is the busiest day of the week."""
+    if not acts:
+        return {'weeks': [], 'phases': [], 'missing': 0}
+    monday = min(min(a['start'] for a in acts), start_on)
+    monday -= timedelta(days=monday.weekday())
+    n = min(530, (max(a['end'] for a in acts) - monday).days // 7 + 1)
+    out = []
+    for w in range(n):
+        first = monday + timedelta(days=7 * w)
+        days = [first + timedelta(days=i) for i in range(7)]
+        run = [a for a in acts if a['start'] <= days[-1] and a['end'] >= first]
+        peak = (lambda k: max((sum(a.get(k) or 0 for a in run if a['start'] <= d <= a['end']) for d in days), default=0))
+        out.append({'week': w + 1, 'first': first.isoformat(), 'people': peak('people'), 'supervisors': peak('supervisors'), 'activities': len(run), 'ppe': 0,
+                    'equipment': sorted({x.strip() for a in run for x in re.split(r'[;,\n]', a.get('equipment') or '') if x.strip()})[:20]})
+    for r in (plan or {}).get('ppe') or []:                  # first issue in week 1, then at every replacement
+        step = r.get('replace_weeks') or 0
+        for w in (range(0, min(n, weeks_total), step) if step else (0,)):
+            out[w]['ppe'] += r['workers'] * r['qty_per_person']
+    phases = []
+    for name in dict.fromkeys(a['phase'] for a in acts):
+        mine = [a for a in acts if a['phase'] == name]
+        days = {d for a in mine for d in (a['start'], a['end'])}
+        phases.append({'phase': name, 'people': max(sum(a.get('people') or 0 for a in mine if a['start'] <= d <= a['end']) for d in days),
+                       'supervisors': max(sum(a.get('supervisors') or 0 for a in mine if a['start'] <= d <= a['end']) for d in days),
+                       'equipment': sorted({x.strip() for a in mine for x in re.split(r'[;,\n]', a.get('equipment') or '') if x.strip()})[:30]})
+    return {'weeks': out, 'phases': phases, 'missing': sum(1 for a in acts if a.get('people') is None)}
+
+
+# key: (label, unit, better when, default target, where the figure comes from)
+OBJECTIVES = {
+    'training': ('Training of the plan completed', '%', 'up', 100, 'Training lines ticked in the plan'),
+    'inspections': ('Inspections per working week', '', 'up', 2, 'Inspections counted in the daily log'),
+    'talks': ('Working days with a toolbox talk', '%', 'up', 90, 'Talks with recorded attendance'),
+    'actions': ('Corrective actions closed', '%', 'up', 95, 'Corrective actions linked to this project'),
+    'reports': ('Observations and near misses reported per working week', '', 'up', 5, 'Daily log. More reports is good: people speak up'),
+    'logs': ('Working days with a daily log', '%', 'up', 95, 'Daily log'),
+    'ltifr': ('Lost-time injury frequency (per 1,000,000 hours)', '', 'down', None, 'Lost-time injuries and hours of the daily log'),
+    'trir': ('Recordable injury rate (per 200,000 hours)', '', 'down', None, 'Medical treatment and lost-time cases and hours of the daily log'),
+}
+
+
+def objective_values(plan, ticks, days, talk_days, capa, started, today, work_days):
+    """{key: {value, basis}}. value None: nothing recorded yet. talk_days: days with a talk that was given. capa: (closed, all)."""
+    span = work_dates(started, today, work_days) if started and started <= today else []
+    weeks = max(1.0, len(span) / max(1, len(work_days)))
+    logged = [d for d in days if d['day'] <= today]
+    got = (lambda *ks: [d[k] for d in logged for k in ks if d.get(k) is not None])
+    pc = (lambda a, b: round(100 * a / b, 1) if b else None)
+    hours = sum(got('hours'))
+    out = {}
+    tr = (plan or {}).get('training') or []
+    out['training'] = (pc(sum(1 for r in tr if r['id'] in ticks), len(tr)), f'{sum(1 for r in tr if r["id"] in ticks)} of {len(tr)} lines')
+    ins = got('inspections')
+    out['inspections'] = (round(sum(ins) / weeks, 1) if ins else None, f'{sum(ins)} in {weeks:.0f} weeks')
+    s = set(span)
+    out['talks'] = (pc(len(s & set(talk_days)), len(span)), f'{len(s & set(talk_days))} of {len(span)} working days')
+    out['logs'] = (pc(len(s & {d['day'] for d in logged}), len(span)), f'{len(s & {d["day"] for d in logged})} of {len(span)} working days')
+    out['actions'] = (pc(*capa), f'{capa[0]} of {capa[1]} linked actions')
+    rep = got('observations', 'near_misses')
+    out['reports'] = (round(sum(rep) / weeks, 1) if rep else None, f'{sum(rep)} in {weeks:.0f} weeks')
+    few = ' Too few hours to judge a rate.' if hours < 200000 else ''
+    for key, ks, per in (('ltifr', ('lost_time',), 1_000_000), ('trir', ('medical', 'lost_time'), 200_000)):
+        n = got(*ks)
+        out[key] = (round(sum(n) * per / hours, 2) if n and hours else None, f'{sum(n)} case{"" if sum(n) == 1 else "s"} in {hours:,.0f} hours.{few}' if hours else 'No hours recorded yet')
+    return {k: {'value': v, 'basis': b if v is not None or k in ('ltifr', 'trir') else 'Nothing recorded yet'} for k, (v, b) in out.items()}
+
+
+def objective_state(value, target, better, today_share=1.0):
+    if value is None or target is None:
+        return 'none'
+    return 'ok' if (value >= target if better == 'up' else value <= target) else 'off'
+
+
+# ---- plans without AI
+def _starter_rows():
+    return {
+        'phases': [
+            {'name': 'Mobilisation', 'start_week': 1, 'duration_weeks': 2, 'activities': ['Set up the site, access and welfare', 'Induct workers and check certificates', 'Inspect plant and equipment on arrival'],
+             'hse_requirements': ['Induction before anyone starts work', 'Emergency plan known and practised'], 'hold_points': ['Risk assessments and method statements reviewed', 'First aid and emergency contacts in place'], 'deliverables': ['HSE plan', 'Induction records']},
+            {'name': 'Main work', 'start_week': 3, 'duration_weeks': 8, 'activities': ['Describe your first main activity', 'Describe your second main activity'],
+             'hse_requirements': ['Toolbox talk before each shift', 'Permits for high-risk work'], 'hold_points': ['Permit issued before high-risk work'], 'deliverables': ['Weekly HSE report']},
+            {'name': 'Demobilisation and close-out', 'start_week': 11, 'duration_weeks': 1, 'activities': ['Remove plant, waste and temporary works', 'Hand over records and close actions'],
+             'hse_requirements': ['Same rules as during the work until the last person leaves'], 'hold_points': ['All permits closed'], 'deliverables': ['HSE close-out report']}],
+        'roles': [{'role': 'Project manager', 'count': 1, 'duties': ['Provides people, time and money for HSE'], 'competence': ''}, {'role': 'HSE lead', 'count': 1, 'duties': ['Keeps this plan up to date', 'Checks the work on site'], 'competence': ''},
+                  {'role': 'Supervisor', 'count': 1, 'duties': ['Briefs the crew every day', 'Stops unsafe work'], 'competence': ''}, {'role': 'First aider', 'count': 1, 'duties': ['Gives first aid', 'Keeps the kit complete'], 'competence': 'Valid first aid certificate'}],
+        'ppe': [{'item': i, 'activity': 'All site work', 'who': 'Everyone on site', 'specification': '', 'standard': '', 'workers': 0, 'qty_per_person': 1, 'replace_weeks': 0, 'notes': ''} for i in ('Safety helmet', 'Safety boots', 'High-visibility vest', 'Safety glasses', 'Work gloves')],
+        'training': [{'course': 'Site induction', 'who': 'Everyone', 'when': 'Before the first shift', 'refresh': '', 'evidence': 'Signed attendance list'}, {'course': 'First aid', 'who': 'First aiders', 'when': 'Before the work starts', 'refresh': '', 'evidence': 'Certificate'}],
+        'inspections': [{'name': 'Site walk by the supervisor', 'frequency': 'Every day', 'who': 'Supervisor', 'record': 'Daily log'}, {'name': 'HSE inspection', 'frequency': 'Every week', 'who': 'HSE lead', 'record': 'Inspection checklist'}],
+        'emergency': [{'scenario': s, 'actions': [], 'equipment': [], 'lead': ''} for s in ('Serious injury', 'Fire', 'Evacuation')],
+        'welfare': [{'facility': f, 'quantity': '', 'basis': ''} for f in ('Drinking water', 'Toilets and washing', 'Rest and shade')],
+        'documents': [{'title': DOC_INDEX[k][0], 'kind': k, 'phase': ph, 'why': '', 'must_have': m} for k, ph, m in (('hse_plan', 'Mobilisation', True), ('risk_assessment', 'Mobilisation', True), ('method_statement', 'Main work', True),
+                                                                                                                 ('emergency_plan', 'Mobilisation', True), ('induction', 'Mobilisation', False), ('permit_plan', 'Main work', False), ('closeout', 'Demobilisation and close-out', True))],
+    }
+
+
+def own_plan(template, workforce=None):
+    """A plan the team fills in itself: empty, or a short general frame. No AI."""
+    rows = _starter_rows() if template == 'starter' else {'phases': [{'name': 'First phase', 'start_week': 1, 'duration_weeks': 4, 'activities': []}]}
+    out = {'summary': '', 'total_weeks': 1, 'key_risks': [], 'assumptions': [], 'questions': [], 'origin': 'own'}
+    for sec in PLAN_SPEC:
+        out[sec] = clean_rows(sec, rows.get(sec) or [], keep_ids=False)
+    for r in out['ppe']:
+        r['workers'] = int(workforce or 0)
+    out['total_weeks'] = max(p['start_week'] + p['duration_weeks'] - 1 for p in out['phases'])
+    return out
+
+
+def clean_about(b):
+    many = (lambda v, cap: [t for t in (_txt(x, 500) for x in (v if isinstance(v, list) else str(v or '').split('\n'))[:cap]) if t])
+    return {'summary': _txt(b.get('summary'), 4000), 'key_risks': many(b.get('key_risks'), 12), 'assumptions': many(b.get('assumptions'), 20)}
+
+
+def plan_hash(plan):
+    return hashlib.sha256(json.dumps(plan, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+
+def rows_changed(section, old, new):
+    """Short words for the audit trail: which lines were added, removed or changed."""
+    key = PLAN_SPEC[section][1][0][0]
+    a, b = {r['id']: r for r in old}, {r['id']: r for r in new}
+    bits = []
+    for word, ids, src in (('added', [i for i in b if i not in a], b), ('removed', [i for i in a if i not in b], a), ('changed', [i for i in b if i in a and a[i] != b[i]], b)):
+        if ids:
+            names = [f'"{src[i][key][:60]}"' for i in ids[:3]]
+            bits.append(f'{word} {", ".join(names)}' + (f' and {len(ids) - 3} more' if len(ids) > 3 else ''))
+    return '; '.join(bits)
+
+
+# ---- questions about the running project
+def run_facts(day, acts, days, links, figures, holds):
+    """What is recorded about the running project, for "Ask the planner"."""
+    row = (lambda a: [a['phase'], a['title'], a['start'].isoformat(), a['end'].isoformat(), 'cancelled' if a.get('cancelled') else f"{a['percent']}%", a.get('owner') or '',
+                      (f"blocked: {a.get('block_reason') or a.get('note') or 'no reason given'}" if a.get('blocked') and a['percent'] < 100 else a.get('note') or '')])
+    out = ['<project_material>', f'Records of the running project on {day.isoformat()}. "Not recorded" is not zero.', '', _md_table(['Measure', 'Last 30 days', 'Since the start'], figures), '', 'Activities:',
+           _md_table(['Phase', 'Activity', 'Start', 'End', 'Done', 'Owner', 'Note'], [row(a) for a in acts[:200]])]
+    if holds:
+        out += ['', 'Work that may not go on now:', *[f'- {h}' for h in holds[:30]]]
+    if days:
+        out += ['', 'Daily log, newest first:', _md_table(['Day', 'Workers', 'Hours', 'Near misses', 'Work done', 'Problems'], [[d['day'].isoformat(), d.get('workers'), d.get('hours'), d.get('near_misses'), d.get('work_done'), d.get('problems')] for d in days[:30]])]
+    out += ['', 'Linked records of other modules:', _md_table(['Type', 'Record', 'State', 'Date'], [[x['label'], x['title'], x['state'], x['date'] or ''] for x in links[:60]]) if links else 'None linked.', '</project_material>']
+    return '\n'.join(out)[:60000]
+
+
+# ---- client rules
+def rules_task(mode, rules, language):
+    if mode == 'find':
+        return ('Read the scope files and the typed scope above. List the HSE requirements the CLIENT sets for the contractor on this project, one short sentence each, in the order they appear, '
+                f'at most 40. Only requirements that are really in the material; when there are none, return an empty list. source: the file name or "typed scope". Write in {language}. Answer as JSON with the key items.')
+    return ('Check the current HSE plan above against each client requirement below. covered: "yes" only when the plan clearly deals with it, "partly" when something is missing, "no" when it is not there. '
+            f'where: the part of the plan. gap: what is missing, empty when nothing. Judge strictly. Write in {language}. Answer as JSON with the key items and use the same ids.\n<project_material>\n'
+            + '\n'.join(f'{r["id"]}: {r["text"]}' for r in rules) + '\n</project_material>')
+
+
+def rules_schema(mode):
+    s = {'type': 'string'}
+    props = {'text': s, 'source': s} if mode == 'find' else {'id': s, 'covered': {'type': 'string', 'enum': ['yes', 'partly', 'no']}, 'where': s, 'gap': s}
+    return {'type': 'object', 'additionalProperties': False, 'required': ['items'], 'properties': {'items': {'type': 'array', 'items': {'type': 'object', 'additionalProperties': False, 'required': list(props), 'properties': props}}}}
+
+
+# ---- close-out
+def closeout_brief(name, first, last, acts, cancelled, days, talks, figures, links, lessons, objectives, transferred):
+    f = (lambda d: d.strftime('%d %b %Y') if d else '')
+    out = [f'HSE close-out report of the project "{name}", {f(first)} to {f(last)}. Readers: the client, company management and the teams of later projects.',
+           'Contents: a summary in a few honest sentences; the key figures; what was planned and what was done, with the cancelled work and its reason; HSE performance against the targets; incidents, near misses and what was learned from them; '
+           'corrective actions, closed and handed over; training; environment and waste when recorded; lessons learned, each with what to do next time; records handed over; a sign-off table for the project manager and the HSE manager with empty signature and date.',
+           'Copy the key figures table with every row, in the same order and with the same numbers; translate the words when needed. "Not recorded" means nobody wrote it down: say so, never call it zero. Do not work out other figures.',
+           '<project_material>', 'Key figures:', '<figures>', _md_table(['Measure', 'Result'], figures), '</figures>', '', 'Activities:',
+           _md_table(['Phase', 'Activity', 'Planned end', 'Done', 'Finished on'], [[a['phase'], a['title'], f(a['end']), f"{a['percent']}%", f(a.get('done_on'))] for a in acts[:200]]) if acts else 'None.',
+           '', 'Cancelled activities:', _md_table(['Activity', 'Reason'], [[a['title'], a.get('cancel_reason') or ''] for a in cancelled[:60]]) if cancelled else 'None.',
+           '', 'HSE targets:', _md_table(['Measure', 'Target', 'Result', 'Basis'], objectives) if objectives else 'None set.',
+           '', 'Lessons learned written down by the team:', *([f'- {x["text"]}' for x in lessons] or ['None written down yet.']),
+           '', 'Linked records:', _md_table(['Type', 'Record', 'State', 'Date'], [[x['label'], x['title'], x['state'], x['date'] or ''] for x in links[:80]]) if links else 'None linked.',
+           '', 'Corrective actions handed over:', _md_table(['Action', 'Handed over to'], transferred) if transferred else 'None.',
+           '', 'Problems from the daily log:', *([f'- {f(d["day"])}: {d["problems"]}' for d in days if d.get('problems')][:60] or ['None recorded.']), '</project_material>']
+    return '\n'.join(out)[:60000]
+
+
+def closeout_plain(name, client, first, last, figures, acts, cancelled, objectives, lessons, links, transferred):
+    """The close-out report without AI: only our own records."""
+    f = (lambda d: d.strftime('%d %b %Y') if d else '')
+    out = [f'# HSE close-out report: {name}', '## 1. Project', _md_table(['Item', 'Detail'], [['Project', name], ['Client', client or ''], ['Period', f'{f(first)} to {f(last)}']]),
+           '## 2. Key figures', _md_table(['Measure', 'Result'], figures), '"Not recorded" means that nobody wrote it down. It does not mean zero.',
+           '## 3. HSE targets', _md_table(['Measure', 'Target', 'Result', 'Basis'], objectives) if objectives else 'No targets were set.',
+           '## 4. Work done', _md_table(['Phase', 'Activity', 'Planned end', 'Finished on', 'Done'], [[a['phase'], a['title'], f(a['end']), f(a.get('done_on')), f"{a['percent']}%"] for a in acts]) if acts else 'No activities.',
+           '## 5. Cancelled work', _md_table(['Activity', 'Reason'], [[a['title'], a.get('cancel_reason') or ''] for a in cancelled]) if cancelled else 'No work was cancelled.',
+           '## 6. Linked records', _md_table(['Type', 'Record', 'State', 'Date'], [[x['label'], x['title'], x['state'], x['date'] or ''] for x in links]) if links else 'No records were linked.',
+           '## 7. Corrective actions handed over', _md_table(['Action', 'Handed over to'], transferred) if transferred else 'None.',
+           '## 8. Lessons learned', '\n'.join(f'- {x["text"]}' for x in lessons) if lessons else 'None written down.',
+           '## 9. Sign-off', _md_table(['Role', 'Name', 'Signature', 'Date'], [['Project manager', '', '', ''], ['HSE manager', '', '', '']])]
+    return '\n\n'.join(out)[:MAX_DOC_CHARS]

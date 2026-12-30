@@ -30,6 +30,16 @@ CREATE TABLE IF NOT EXISTS hpp_projects (
 	started_on DATE, 
 	finished_on DATE, 
 	work_days VARCHAR(7), 
+	plan_version INTEGER NOT NULL, 
+	plan_hash VARCHAR(64), 
+	plan_review TEXT, 
+	baselines TEXT, 
+	prep TEXT, 
+	objectives TEXT, 
+	client_rules TEXT, 
+	lessons_used TEXT, 
+	closeout TEXT, 
+	place_key VARCHAR(20), 
 	job VARCHAR(32), 
 	job_status VARCHAR(12), 
 	job_step VARCHAR(200), 
@@ -134,6 +144,20 @@ CREATE TABLE IF NOT EXISTS hpp_activities (
 	"end" DATE NOT NULL, 
 	percent INTEGER NOT NULL, 
 	blocked BOOLEAN NOT NULL, 
+	blocked_on DATE, 
+	block_reason VARCHAR(1000), 
+	release TEXT, 
+	geo TEXT, 
+	permit VARCHAR(200), 
+	needs_check BOOLEAN NOT NULL, 
+	area VARCHAR(120), 
+	people INTEGER, 
+	supervisors INTEGER, 
+	equipment VARCHAR(300), 
+	cancelled BOOLEAN NOT NULL, 
+	cancel_reason VARCHAR(1000), 
+	owner_id INTEGER, 
+	late_told DATE, 
 	owner VARCHAR(120), 
 	note VARCHAR(1000), 
 	done_on DATE, 
@@ -142,6 +166,7 @@ CREATE TABLE IF NOT EXISTS hpp_activities (
 	updated_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
 	PRIMARY KEY (id), 
 	FOREIGN KEY(project_id) REFERENCES hpp_projects (id) ON DELETE CASCADE, 
+	FOREIGN KEY(owner_id) REFERENCES users (id) ON DELETE SET NULL, 
 	FOREIGN KEY(updated_by) REFERENCES users (id) ON DELETE SET NULL
 );
 CREATE INDEX IF NOT EXISTS ix_hpp_activities_project_id ON hpp_activities (project_id);
@@ -161,6 +186,7 @@ CREATE TABLE IF NOT EXISTS hpp_days (
 	day DATE NOT NULL, 
 	logged_at TIMESTAMP WITHOUT TIME ZONE, 
 	logged_by INTEGER, 
+	supervisor VARCHAR(160), 
 	workers INTEGER, 
 	hours FLOAT, 
 	weather VARCHAR(200), 
@@ -191,11 +217,80 @@ CREATE TABLE IF NOT EXISTS hpp_links (
 	project_id INTEGER NOT NULL, 
 	kind VARCHAR(20) NOT NULL, 
 	ref_id INTEGER NOT NULL, 
+	activity_id INTEGER, 
 	added_by INTEGER, 
 	at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
 	PRIMARY KEY (id), 
 	CONSTRAINT uq_hpp_links UNIQUE (project_id, kind, ref_id), 
 	FOREIGN KEY(project_id) REFERENCES hpp_projects (id) ON DELETE CASCADE, 
+	FOREIGN KEY(activity_id) REFERENCES hpp_activities (id) ON DELETE SET NULL, 
 	FOREIGN KEY(added_by) REFERENCES users (id) ON DELETE SET NULL
 );
 CREATE INDEX IF NOT EXISTS ix_hpp_links_project_id ON hpp_links (project_id);
+CREATE TABLE IF NOT EXISTS hpp_audit (
+	id SERIAL NOT NULL, 
+	project_id INTEGER NOT NULL, 
+	at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	user_id INTEGER, 
+	user_name VARCHAR(160), 
+	user_role VARCHAR(80), 
+	action VARCHAR(30) NOT NULL, 
+	what VARCHAR(1000) NOT NULL, 
+	reason VARCHAR(1000), 
+	plan_version INTEGER, 
+	plan_hash VARCHAR(64), 
+	prev_hash VARCHAR(64), 
+	hash VARCHAR(64) NOT NULL, 
+	PRIMARY KEY (id), 
+	FOREIGN KEY(project_id) REFERENCES hpp_projects (id) ON DELETE CASCADE, 
+	FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS ix_hpp_audit_project_id ON hpp_audit (project_id);
+CREATE TABLE IF NOT EXISTS hpp_versions (
+	id SERIAL NOT NULL, 
+	project_id INTEGER NOT NULL, 
+	version INTEGER NOT NULL, 
+	at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	by_name VARCHAR(160), 
+	note VARCHAR(300), 
+	plan TEXT NOT NULL, 
+	hash VARCHAR(64) NOT NULL, 
+	review TEXT, 
+	PRIMARY KEY (id), 
+	CONSTRAINT uq_hpp_versions UNIQUE (project_id, version), 
+	FOREIGN KEY(project_id) REFERENCES hpp_projects (id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS ix_hpp_versions_project_id ON hpp_versions (project_id);
+CREATE TABLE IF NOT EXISTS hpp_shares (
+	id SERIAL NOT NULL, 
+	project_id INTEGER NOT NULL, 
+	token_hash VARCHAR(64) NOT NULL, 
+	client_name VARCHAR(160) NOT NULL, 
+	show TEXT NOT NULL, 
+	expires_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	revoked_at TIMESTAMP WITHOUT TIME ZONE, 
+	created_by INTEGER, 
+	created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	view_count INTEGER NOT NULL, 
+	last_viewed_at TIMESTAMP WITHOUT TIME ZONE, 
+	PRIMARY KEY (id), 
+	FOREIGN KEY(project_id) REFERENCES hpp_projects (id) ON DELETE CASCADE, 
+	UNIQUE (token_hash), 
+	FOREIGN KEY(created_by) REFERENCES users (id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS ix_hpp_shares_project_id ON hpp_shares (project_id);
+CREATE TABLE IF NOT EXISTS hpp_photos (
+	id SERIAL NOT NULL, 
+	project_id INTEGER NOT NULL, 
+	day DATE NOT NULL, 
+	stored VARCHAR(60) NOT NULL, 
+	caption VARCHAR(300), 
+	client_id VARCHAR(64), 
+	created_by INTEGER, 
+	created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	PRIMARY KEY (id), 
+	CONSTRAINT uq_hpp_photos UNIQUE (project_id, client_id), 
+	FOREIGN KEY(project_id) REFERENCES hpp_projects (id) ON DELETE CASCADE, 
+	FOREIGN KEY(created_by) REFERENCES users (id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS ix_hpp_photos_project_id ON hpp_photos (project_id);
