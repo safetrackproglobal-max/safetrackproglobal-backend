@@ -20,7 +20,7 @@ import os
 import re
 import unicodedata
 import uuid
-from datetime import timedelta
+from datetime import date, datetime, timedelta
 
 DEFAULT_MODEL = 'claude-opus-5-6'
 # US dollars per million tokens: input, output, cache read (cache writes cost 1.25 x input). Used for the daily spending cap.
@@ -1184,7 +1184,7 @@ def plan_markdown(plan, totals, name):
 REPORT_KINDS = {'weekly_progress': 'Weekly HSE report', 'monthly_progress': 'Monthly HSE report'}
 DAY_COUNTS = (('inspections', 'Inspections done'), ('observations', 'Observations reported'), ('near_misses', 'Near misses'), ('first_aid', 'First aid cases'),
               ('medical', 'Medical treatment cases'), ('lost_time', 'Lost-time injuries'))
-MAX_ACTIVITIES = 400
+MAX_ACTIVITIES = 1000
 
 
 def work_dates(start, end, work_days):
@@ -1214,7 +1214,7 @@ def plan_activities(plan, start_on, work_days):
 
 
 def _weight(a, work_days):
-    return max(1, len(work_dates(a['start'], a['end'], work_days)))
+    return max(1, count_work_days(a['start'], a['end'], work_days))
 
 
 def planned_percent(acts, day, work_days):
@@ -1226,7 +1226,7 @@ def planned_percent(acts, day, work_days):
         if day >= a['end']:
             done += w
         elif day >= a['start']:
-            done += min(w, len(work_dates(a['start'], day, work_days)))
+            done += min(w, count_work_days(a['start'], day, work_days))
     return round(100 * done / total, 1) if total else 0.0
 
 
@@ -1282,7 +1282,7 @@ def _md_table(head, rows):
     return '\n'.join(['| ' + ' | '.join(head) + ' |', '|' + ' --- |' * len(head), *['| ' + ' | '.join(cell(c) for c in r) + ' |' for r in rows]])
 
 
-def report_brief(kind, first, last, acts, days, talks, figures, links, phases):
+def report_brief(kind, first, last, acts, days, talks, figures, links, phases, firms=()):
     """What the AI gets for a weekly or monthly report. Kept with the document, so a second try or a change uses the same facts."""
     f = (lambda d: d.strftime('%d %b %Y'))
     span = 7 if kind == 'weekly_progress' else 31
@@ -1307,6 +1307,8 @@ def report_brief(kind, first, last, acts, days, talks, figures, links, phases):
     given = [t for t in talks if first <= t['date'] <= last]
     out += ['', 'Toolbox talks:', _md_table(['Day', 'Talk', 'Given', 'People'], [[f(t['date']), t['title'], 'Yes' if t['given'] else 'Not recorded as given', t['people'] if t['given'] else ''] for t in given]) if given else 'None.']
     out += ['', 'Records of other SafeTrack modules linked to this project (state today):', _md_table(['Type', 'Record', 'State', 'Date'], [[x['label'], x['title'], x['state'], x['date'] or ''] for x in links[:60]]) if links else 'None linked.']
+    if firms:
+        out += ['', 'Subcontractors, state today:', *[f'- {x}' for x in firms[:60]]]
     nxt = [p for p in phases if p['first'] <= last + timedelta(days=span) and p['last'] > last]
     out += ['', 'Hold points of the phases ahead:', *([f"- {p['name']}: {h}" for p in nxt for h in p['hold_points']] or ['None.']), '</project_material>']
     return '\n'.join(out)[:60000]
@@ -1630,17 +1632,17 @@ WORK_TYPES = {                                               # same keys as the 
 WORK_LABEL = {'hot_work': 'hot work', 'confined_space': 'confined space', 'excavation': 'excavation', 'work_at_height': 'work at height', 'scaffolding': 'scaffolding', 'lifting': 'lifting',
               'electrical': 'electrical work', 'isolation': 'isolation', 'line_breaking': 'line breaking', 'radiography': 'radiography', 'diving': 'diving', 'coating': 'painting and coating',
               'pressure_test': 'pressure testing', 'blasting': 'blasting'}
-CLASHES = [
-    ({'hot_work'}, {'coating'}, 'Solvent vapour from painting can catch fire from sparks. Keep them apart in time or place.'),
-    ({'hot_work'}, {'line_breaking'}, 'Opening a line can release flammable product next to the hot work.'),
-    ({'hot_work'}, {'confined_space'}, 'Sparks, fumes and gas can reach the people in the space.'),
-    ({'hot_work'}, {'excavation'}, 'Digging can open buried lines or gas pockets near the flame.'),
-    ({'lifting'}, {'work_at_height', 'scaffolding', 'excavation', 'confined_space', 'diving'}, 'Loads must not pass over people. Agree the lift path and an exclusion zone.'),
-    ({'work_at_height', 'scaffolding'}, {'excavation', 'confined_space'}, 'Tools and material can fall on the people below.'),
-    ({'confined_space'}, {'line_breaking', 'coating'}, 'Gas or vapour can enter the space.'),
-    ({'excavation'}, {'scaffolding'}, 'Digging can take away the ground under the scaffold.'),
-    ({'blasting'}, {'coating', 'electrical', 'work_at_height', 'scaffolding'}, 'Dust and grit harm the people and the work next to it.'),
-    ({'radiography', 'pressure_test'}, None, 'Nobody else may be inside the barrier.'),
+CLASHES = [                                                  # one kind of work, the other, why, and how bad: 3 can kill several people, 1 harms health or quality
+    ({'hot_work'}, {'coating'}, 'Solvent vapour from painting can catch fire from sparks. Keep them apart in time or place.', 3),
+    ({'hot_work'}, {'line_breaking'}, 'Opening a line can release flammable product next to the hot work.', 3),
+    ({'hot_work'}, {'confined_space'}, 'Sparks, fumes and gas can reach the people in the space.', 3),
+    ({'hot_work'}, {'excavation'}, 'Digging can open buried lines or gas pockets near the flame.', 2),
+    ({'lifting'}, {'work_at_height', 'scaffolding', 'excavation', 'confined_space', 'diving'}, 'Loads must not pass over people. Agree the lift path and an exclusion zone.', 3),
+    ({'work_at_height', 'scaffolding'}, {'excavation', 'confined_space'}, 'Tools and material can fall on the people below.', 2),
+    ({'confined_space'}, {'line_breaking', 'coating'}, 'Gas or vapour can enter the space.', 3),
+    ({'excavation'}, {'scaffolding'}, 'Digging can take away the ground under the scaffold.', 2),
+    ({'blasting'}, {'coating', 'electrical', 'work_at_height', 'scaffolding'}, 'Dust and grit harm the people and the work next to it.', 1),
+    ({'radiography', 'pressure_test'}, None, 'Nobody else may be inside the barrier.', 3),
 ]
 _NO_PERMIT = re.compile(r'^\W*(none|no|n/?a|not (needed|required|applicable)|-)?\W*$', re.I)
 _WORDS_OUT = {'and', 'the', 'for', 'with', 'from', 'work', 'works', 'site', 'all', 'new', 'install', 'installation', 'activity', 'activities', 'permit', 'every'}
@@ -1680,6 +1682,22 @@ def activity_needs(plan, a):
     return {'ppe': ppe, 'training': tr}
 
 
+def clash_areas(pairs):
+    """The same clashes, one entry for each area and reason, the most dangerous first: nine pairs in one tank are one problem to solve."""
+    areas = {}
+    for x in pairs:
+        a = areas.setdefault(x['area'].strip().lower(), {'area': x['area'].strip(), 'jobs': {}, 'reasons': {}})
+        a['jobs'].update(zip((x['a'], x['b']), x['titles']))
+        a['reasons'].setdefault(x['why'], {'why': x['why'], 'level': x['level'], 'pairs': []})['pairs'].append({k: x[k] for k in ('a', 'b', 'titles', 'first', 'last')})
+    out = []
+    for a in areas.values():
+        rs = sorted(a['reasons'].values(), key=lambda r: (-r['level'], min(p['first'] for p in r['pairs'])))
+        every = [p for r in rs for p in r['pairs']]
+        out.append({'area': a['area'], 'jobs': [{'id': i, 'title': t} for i, t in a['jobs'].items()], 'reasons': rs, 'level': rs[0]['level'], 'count': len(every),
+                    'first': min(p['first'] for p in every), 'last': max(p['last'] for p in every)})
+    return sorted(out, key=lambda a: (-a['level'], a['first']))[:40]
+
+
 def clashes(acts, first, last):
     """Pairs in the same area on the same days that should not run together. Only activities with an area can be checked."""
     out, rows = [], [a for a in acts if a['percent'] < 100 and a['start'] <= last and a['end'] >= first]
@@ -1691,10 +1709,10 @@ def clashes(acts, first, last):
             if s > e:
                 continue
             ta, tb = work_types(a['title'], a.get('permit')), work_types(b['title'], b.get('permit'))
-            why = next((w for x, y, w in CLASHES if (ta & x and (y is None or tb & y)) or (tb & x and (y is None or ta & y))), None)
+            why, level = max(((w, n) for x, y, w, n in CLASHES if (ta & x and (y is None or tb & y)) or (tb & x and (y is None or ta & y))), key=lambda v: v[1], default=(None, 0))
             if why:
-                out.append({'a': a['id'], 'b': b['id'], 'titles': [a['title'], b['title']], 'area': a['area'], 'first': s.isoformat(), 'last': e.isoformat(), 'why': why})
-    return {'pairs': out[:30], 'no_area': sum(1 for a in rows if not a.get('area') and work_types(a['title'], a.get('permit')))}
+                out.append({'a': a['id'], 'b': b['id'], 'titles': [a['title'], b['title']], 'area': a['area'], 'first': s.isoformat(), 'last': e.isoformat(), 'why': why, 'level': level})
+    return {'pairs': out[:200], 'areas': clash_areas(out), 'no_area': sum(1 for a in rows if not a.get('area') and work_types(a['title'], a.get('permit')))}
 
 
 def schedule_state(acts, today, work_days):
@@ -1850,7 +1868,7 @@ def rows_changed(section, old, new):
 
 
 # ---- questions about the running project
-def run_facts(day, acts, days, links, figures, holds):
+def run_facts(day, acts, days, links, figures, holds, firms=()):
     """What is recorded about the running project, for "Ask the planner"."""
     row = (lambda a: [a['phase'], a['title'], a['start'].isoformat(), a['end'].isoformat(), 'cancelled' if a.get('cancelled') else f"{a['percent']}%", a.get('owner') or '',
                       (f"blocked: {a.get('block_reason') or a.get('note') or 'no reason given'}" if a.get('blocked') and a['percent'] < 100 else a.get('note') or '')])
@@ -1858,6 +1876,8 @@ def run_facts(day, acts, days, links, figures, holds):
            _md_table(['Phase', 'Activity', 'Start', 'End', 'Done', 'Owner', 'Note'], [row(a) for a in acts[:200]])]
     if holds:
         out += ['', 'Work that may not go on now:', *[f'- {h}' for h in holds[:30]]]
+    if firms:
+        out += ['', 'Subcontractors:', *[f'- {x}' for x in firms[:60]]]
     if days:
         out += ['', 'Daily log, newest first:', _md_table(['Day', 'Workers', 'Hours', 'Near misses', 'Work done', 'Problems'], [[d['day'].isoformat(), d.get('workers'), d.get('hours'), d.get('near_misses'), d.get('work_done'), d.get('problems')] for d in days[:30]])]
     out += ['', 'Linked records of other modules:', _md_table(['Type', 'Record', 'State', 'Date'], [[x['label'], x['title'], x['state'], x['date'] or ''] for x in links[:60]]) if links else 'None linked.', '</project_material>']
@@ -1911,3 +1931,530 @@ def closeout_plain(name, client, first, last, figures, acts, cancelled, objectiv
            '## 8. Lessons learned', '\n'.join(f'- {x["text"]}' for x in lessons) if lessons else 'None written down.',
            '## 9. Sign-off', _md_table(['Role', 'Name', 'Signature', 'Date'], [['Project manager', '', '', ''], ['HSE manager', '', '', '']])]
     return '\n\n'.join(out)[:MAX_DOC_CHARS]
+
+
+# ------------------------------------------------------------------ links between activities: what may start when, and what pushes the end date
+LINK_TYPES = {'FS': 'starts after the end of', 'SS': 'starts after the start of', 'FF': 'ends after the end of'}
+
+
+def _wd_index(work_days):
+    """(first, last, day): number of the first working day on or after a date, of the last one on or before it, and the date of a number."""
+    days = sorted(work_days) or list(range(7))
+    n, below = len(days), [sum(1 for x in days if x < i) for i in range(7)]
+
+    def first(d):
+        week, dow = divmod(d.toordinal() - 1, 7)              # 1 January of the year 1 was a Monday
+        return week * n + below[dow]
+
+    def day(i):
+        week, k = divmod(i, n)
+        return date.fromordinal(week * 7 + days[k] + 1)
+    return first, (lambda d: first(d + timedelta(days=1)) - 1), day
+
+
+def count_work_days(start, end, work_days):
+    first, last, _day = _wd_index(work_days)
+    return max(0, last(end) - first(start) + 1)
+
+
+def link_order(links):
+    """Activity ids so that each comes after everything it waits for, or None when the links go round in a circle. links: {id: [ids it waits for]}"""
+    todo = {k: {x for x in v if x in links} for k, v in links.items()}
+    after = {k: [] for k in links}
+    for k, v in todo.items():
+        for x in v:
+            after[x].append(k)
+    ready, out = [k for k in links if not todo[k]], []
+    while ready:
+        k = ready.pop()
+        out.append(k)
+        for x in after[k]:
+            todo[x].discard(k)
+            if not todo[x]:
+                ready.append(x)
+    return out if len(out) == len(links) else None
+
+
+def clean_links(raw, aid, known):
+    """Checked links of one activity. known: {id: [ids it waits for]} of the whole project."""
+    if not isinstance(raw, list) or len(raw) > 30:
+        raise PlannerError('An activity can wait for up to 30 others.')
+    out, seen = [], set()
+    for x in raw:
+        i = x.get('id') if isinstance(x, dict) else None
+        if not isinstance(i, int) or isinstance(i, bool) or i not in known or i == aid:
+            raise PlannerError('An activity can only wait for another activity of this project.')
+        if i in seen:
+            continue
+        seen.add(i)
+        lag = x.get('lag') or 0
+        if not isinstance(lag, (int, float)) or isinstance(lag, bool) or not math.isfinite(lag) or not -60 <= lag <= 365:
+            raise PlannerError('The waiting time can be from -60 to 365 working days.')
+        out.append({'id': i, 'type': x.get('type') if x.get('type') in LINK_TYPES else 'FS', 'lag': int(lag), 'must': x.get('must') is True})
+    if link_order({**known, aid if aid is not None else 0: [x['id'] for x in out]}) is None:
+        raise PlannerError('These activities would wait for each other in a circle. Take one link away first.')
+    return out
+
+
+def forecast(acts, today, work_days):
+    """Expected dates of every activity from the links and the work done so far. Planned dates are never pulled earlier. Nothing is guessed about blocked work:
+    it is expected to go on today. spare: working days it can still slip before the end date of the project moves."""
+    if not acts:
+        return {'end': None, 'planned_end': None, 'slip': 0, 'acts': {}, 'pushers': [], 'links': 0}
+    first, last, day = _wd_index(work_days)
+    rows = {a['id']: a for a in acts}
+    links = {i: [x for x in a.get('after') or [] if x['id'] in rows] for i, a in rows.items()}
+    order = link_order({i: [x['id'] for x in v] for i, v in links.items()})
+    if order is None:                                        # cannot be saved, but old data must never break the page
+        links, order = {i: [] for i in rows}, list(rows)
+    now, s, e, own, by, plan_end = first(today), {}, {}, {}, {}, {}
+    for i in order:
+        a = rows[i]
+        s0 = first(a['start'])
+        e0 = max(s0, last(a['end']))
+        n, pc = e0 - s0 + 1, a['percent']
+        plan_end[i], by[i] = e0, None
+        if pc >= 100:
+            e[i] = last(a['done_on']) if a.get('done_on') else e0
+            s[i], own[i] = min(s0, e[i]), 0
+            continue
+        if pc > 0:
+            s[i] = min(s0, now)
+            e[i] = max(e0, now + math.ceil(n * (100 - pc) / 100) - 1)
+            own[i] = e[i] - e0
+            for x in links[i]:
+                if x['type'] == 'FF' and e[x['id']] + x['lag'] > e[i]:
+                    e[i], by[i] = e[x['id']] + x['lag'], x['id']
+            continue
+        s[i] = max(s0, now)
+        own[i] = s[i] - s0
+        for x in links[i]:
+            p = x['id']
+            finished = rows[p]['percent'] >= 100
+            t = e[p] + (0 if finished else 1) + x['lag'] if x['type'] == 'FS' else s[p] + x['lag'] if x['type'] == 'SS' else e[p] + x['lag'] - n + 1
+            if t > s[i]:
+                s[i], by[i] = t, p
+        e[i] = s[i] + n - 1
+    end, planned = max(e.values()), max(plan_end.values())
+    late = {i: end for i in rows}                            # latest end that keeps the end date of the project
+    for i in reversed(order):
+        n = e[i] - s[i] + 1
+        if rows[i]['percent'] >= 100:
+            continue
+        for x in links[i]:
+            p, begun = x['id'], rows[i]['percent'] > 0
+            if x['type'] == 'FF':
+                late[p] = min(late[p], late[i] - x['lag'])
+            elif not begun:
+                late[p] = min(late[p], late[i] - n + 1 - x['lag'] - 1 if x['type'] == 'FS' else late[i] - n + 1 - x['lag'] + e[p] - s[p])
+    out = {}
+    for i, a in rows.items():
+        spare = max(0, late[i] - e[i]) if a['percent'] < 100 else None
+        moved = e[i] > plan_end[i]
+        out[i] = {'start': (day(s[i]) if a['percent'] == 0 and s[i] > first(a['start']) else a['start']).isoformat(), 'end': (day(e[i]) if moved else a['end']).isoformat(),
+                  'shift': max(0, e[i] - plan_end[i]) if a['percent'] < 100 else 0, 'spare': spare, 'critical': spare == 0, 'by': by[i]}
+    push = sorted((i for i in rows if out[i]['critical'] and by[i] is None and own[i] > 0), key=lambda i: -own[i])
+    return {'end': (day(end) if end > planned else max(a['end'] for a in acts)).isoformat(), 'planned_end': max(a['end'] for a in acts).isoformat(), 'slip': max(0, end - planned), 'acts': out,
+            'pushers': [{'id': i, 'title': rows[i]['title'], 'days': own[i]} for i in push[:5]] if end > planned else [], 'links': sum(len(v) for v in links.values())}
+
+
+def order_links(acts, work_days):
+    """Links that already agree with the dates: inside a phase each activity waits for the one that ends last before it starts. Nothing moves."""
+    first, last, _day = _wd_index(work_days)
+    out = {}
+    for a in acts:
+        if a.get('after') or a['percent'] >= 100:
+            continue
+        before = [b for b in acts if b['phase'] == a['phase'] and b['id'] != a['id'] and max(first(b['start']), last(b['end'])) < first(a['start'])]
+        if before:
+            b = max(before, key=lambda x: (x['end'], x['start'], x['id']))
+            out[a['id']] = [{'id': b['id'], 'type': 'FS', 'lag': 0, 'must': False}]
+    return out
+
+
+# ------------------------------------------------------------------ HSE cost and subcontractors
+COST_KINDS = {'ppe': 'PPE', 'training': 'Training', 'equipment': 'Safety equipment and signs', 'people': 'HSE staff', 'permits': 'Permits, inspections and testing', 'emergency': 'First aid and emergency',
+              'welfare': 'Welfare and health', 'environment': 'Environment and waste', 'other': 'Other'}
+
+
+def cost_summary(budget, costs, ppe_cost, done):
+    """Planned against spent for each kind. A kind without a budget is "not planned", not zero."""
+    rows, months = [], {}
+    for k, label in COST_KINDS.items():
+        spent, plan = round(sum(c['amount'] for c in costs if c['kind'] == k), 2), budget.get(k)
+        rows.append({'key': k, 'label': label, 'planned': plan, 'spent': spent, 'left': round(plan - spent, 2) if plan is not None else None, 'from_plan': ppe_cost if k == 'ppe' else None,
+                     'over': plan is not None and spent > plan})
+    for c in costs:
+        m = months.setdefault(c['day'].strftime('%Y-%m'), 0.0)
+        months[c['day'].strftime('%Y-%m')] = round(m + c['amount'], 2)
+    plan = round(sum(budget.values()), 2) if budget else None
+    spent = round(sum(c['amount'] for c in costs), 2)
+    return {'rows': rows, 'planned': plan, 'spent': spent, 'share': round(100 * spent / plan, 1) if plan else None, 'done': done, 'months': [{'month': k, 'amount': v} for k, v in sorted(months.items())]}
+
+
+CONTRACTOR_CHECKS = ('Liability insurance is valid', 'Risk assessment and method statement are accepted', 'Certificates of the workers are checked', 'Equipment certificates are checked',
+                     'A competent supervisor is named', 'Everybody has had the site induction', 'Emergency contacts are exchanged')
+
+
+def contractor_state(acts, checks, logs, started, today, work_days):
+    """Where one subcontractor stands: only from its own activities, preparations and daily logs."""
+    st = schedule_state(acts, today, work_days)
+    due = set()
+    for a in acts:
+        last = min(today, a['done_on'] or today) if a['percent'] >= 100 else today
+        due |= set(work_dates(max(a['start'], started), last, work_days)[-400:])
+    logged = {x['day'] for x in logs}
+    hours = [x['hours'] for x in logs if x['hours'] is not None]
+    return {'activities': len(acts), 'finished': sum(1 for a in acts if a['percent'] >= 100), 'late': st['late'], 'days_behind': st['days_behind'], 'blocked': sum(1 for a in acts if a['blocked'] and a['percent'] < 100),
+            'planned': planned_percent(acts, today, work_days) if acts else None, 'actual': actual_percent(acts, work_days) if acts else None,
+            'checks': len(checks), 'checks_done': sum(1 for c in checks if c['status'] == 'done'), 'checks_late': sum(1 for c in checks if c['status'] != 'done' and c.get('due') and c['due'] < today.isoformat()),
+            'log_days': len(due & logged), 'work_days': len(due), 'hours': sum(hours) if hours else None, 'last_log': max(logged).isoformat() if logged else None}
+
+
+# ------------------------------------------------------------------ reading a schedule made in another program
+IMPORT_TYPES = ('.xer', '.xml', '.xlsx', '.csv')
+IMPORT_FIELDS = {'key': 'Activity ID', 'title': 'Activity name', 'start': 'Start', 'end': 'Finish', 'days': 'Duration (days)', 'percent': 'Percent done', 'after': 'Predecessors', 'phase': 'Phase or WBS', 'area': 'Area',
+                 'owner': 'Responsible', 'contractor': 'Subcontractor', 'level': 'Outline level', 'summary': 'Summary row (yes or no)'}
+_IMPORT_WORDS = {
+    'key': ('id', 'activity id', 'task code', 'unique id', 'no', 'no.', 'nr', 'code', 'task id', 'item'), 'title': ('activity name', 'task name', 'name', 'activity', 'task', 'title', 'description', 'activity description', 'work'),
+    'start': ('start', 'start date', 'planned start', 'early start', 'begin', 'bl start', 'act start date', 'start_date', 'target start date'), 'end': ('finish', 'end', 'finish date', 'end date', 'planned end', 'planned finish', 'early finish', 'end_date', 'target end date'),
+    'days': ('duration', 'days', 'original duration', 'planned duration', 'orig dur', 'dur', 'duration days'), 'percent': ('% complete', 'percent complete', 'percent done', 'done %', 'done', 'progress', 'activity % complete', 'complete pct', 'physical % complete', '% done', '%'),
+    'after': ('predecessors', 'starts after', 'pred list', 'predecessor', 'depends on', 'dependency', 'dependencies'), 'phase': ('phase', 'wbs name', 'wbs', 'stage', 'group', 'section', 'wbs id', 'work package'),
+    'area': ('area', 'location', 'zone', 'place'), 'owner': ('responsible', 'owner', 'resource names', 'resource', 'resources', 'assigned to', 'person'), 'contractor': ('subcontractor', 'contractor', 'company', 'firm'),
+    'level': ('outline level', 'level'), 'summary': ('summary',)}
+_MONTHS = {m: i + 1 for i, m in enumerate(('jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'))}
+MAX_IMPORT_ROWS = 10000
+
+
+def read_date(v, order='dmy'):
+    """A date from a schedule cell. Primavera marks real dates with " A" and constraints with "*"."""
+    if isinstance(v, datetime):
+        return v.date()
+    if isinstance(v, date):
+        return v
+    t = re.sub(r'\s+A$|\*', '', str(v or '').strip()).strip()
+    t = re.sub(r'^(mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+', '', t, flags=re.I)
+    try:
+        m = re.match(r'(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})', t)
+        if m:
+            return date(int(m[1]), int(m[2]), int(m[3]))
+        m = re.match(r'(\d{1,2})[-/. ]+([A-Za-z]{3})[a-z]*\.?[-/., ]+(\d{4}|\d{2})\b', t)
+        if m:
+            return date(int(m[3]) + (2000 if len(m[3]) == 2 else 0), _MONTHS[m[2].lower()], int(m[1]))
+        m = re.match(r'([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})', t)
+        if m:
+            return date(int(m[3]), _MONTHS[m[1].lower()], int(m[2]))
+        m = re.match(r'(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})\b', t)
+        if m:
+            a, b, y = int(m[1]), int(m[2]), int(m[3]) + (2000 if len(m[3]) == 2 else 0)
+            return date(y, a, b) if order == 'mdy' else date(y, b, a)
+    except (KeyError, ValueError):
+        return None
+    return None
+
+
+def read_links(text, keys):
+    """"12", "12FS+3 days", "A1000: SS 2, A1010" -> ([(key, type, lag)], what could not be read)"""
+    out, bad = [], []
+    for part in re.split(r'[;,\n]', str(text or '')):
+        part = part.strip()
+        if not part:
+            continue
+        part = part[:-2] if re.fullmatch(r'\d+\.0', part) else part
+        if part in keys:
+            out.append((part, 'FS', 0))
+            continue
+        m = re.fullmatch(r'(.+?)[:\s]*(FS|SS|FF|SF)[:\s]*(?:([+-]?)\s*(\d+(?:\.\d+)?)\s*([a-z%]*)\.?)?', part, re.I) or re.fullmatch(r'(.+?)()\s*([+-])\s*(\d+(?:\.\d+)?)\s*([a-z%]*)\.?', part, re.I)
+        if not m or m[1].strip() not in keys or (m[2] or 'FS').upper() == 'SF' or m[5] == '%':
+            bad.append(part)
+            continue
+        unit, n = (m[5] or 'd').lower(), float(m[4] or 0)
+        n = n * 5 if unit.startswith('w') else n / 8 if unit.startswith('h') else n * 20 if unit.startswith('mo') else n
+        out.append((m[1].strip(), (m[2] or 'FS').upper(), int(math.copysign(math.ceil(n), -1 if m[3] == '-' else 1))))
+    return out, bad
+
+
+def _decode(raw):
+    for enc in ('utf-8-sig', 'utf-16') if raw[:2] in (b'\xff\xfe', b'\xfe\xff') else ('utf-8-sig',):
+        try:
+            return raw.decode(enc)
+        except UnicodeDecodeError:
+            continue
+    return raw.decode('cp1252', 'replace')
+
+
+def _phase_names(paths):
+    """One phase name for each path of WBS names: the deepest level that still gives 40 phases or fewer."""
+    best = [(p[0] if p else '') for p in paths]
+    for level in range(1, max((len(p) for p in paths), default=1)):
+        names = [(p[min(level, len(p) - 1)] if p else '') for p in paths]
+        if len(set(names)) > 40:
+            break
+        best = names
+    return best
+
+
+def _read_xer(raw):
+    tables, head, name = {}, [], None
+    for line in _decode(raw).splitlines():
+        cells = line.split('\t')
+        if cells[0] == '%T' and len(cells) > 1:
+            name, head = cells[1].strip(), []
+            tables.setdefault(name, [])
+        elif cells[0] == '%F':
+            head = [c.strip() for c in cells[1:]]
+        elif cells[0] == '%R' and name in ('TASK', 'PROJWBS', 'TASKPRED', 'CALENDAR', 'PROJECT'):
+            tables[name].append(dict(zip(head, cells[1:])))
+            if len(tables[name]) > 60000:
+                raise PlannerError('This schedule is too large. Export only the part you need.')
+    if not tables.get('TASK'):
+        raise PlannerError('There are no activities in this Primavera file.')
+    notes, wbs = [], {w.get('wbs_id'): w for w in tables.get('PROJWBS', [])}
+    hours = {}
+    for c in tables.get('CALENDAR', []):
+        try:
+            hours[c.get('clndr_id')] = float(c.get('day_hr_cnt') or 8) or 8
+        except ValueError:
+            pass
+    if len({t.get('proj_id') for t in tables['TASK']}) > 1:
+        notes.append('The file has more than one project. The activities of all of them are listed.')
+
+    def path(i):
+        out, seen = [], set()
+        while i in wbs and i not in seen:
+            seen.add(i)
+            if wbs[i].get('proj_node_flag') != 'Y':
+                out.append(wbs[i].get('wbs_name') or wbs[i].get('wbs_short_name') or '')
+            i = wbs[i].get('parent_wbs_id')
+        return out[::-1]
+    rows, effort, ids = [], 0, {}
+    for t in tables['TASK']:
+        if t.get('task_type') in ('TT_WBS', 'TT_LOE'):
+            effort += 1
+            continue
+        s = next((d for d in (read_date(t.get(k)) for k in ('act_start_date', 'early_start_date', 'target_start_date')) if d), None)
+        e = next((d for d in (read_date(t.get(k)) for k in ('act_end_date', 'early_end_date', 'target_end_date')) if d), None)
+        num = (lambda k: float(re.sub(r'[^\d.-]', '', t.get(k) or '') or 0))
+        if t.get('status_code') == 'TK_Complete':
+            pc = 100
+        elif t.get('status_code') == 'TK_NotStart':
+            pc = 0
+        elif t.get('complete_pct_type') == 'CP_Drtn' and num('target_drtn_hr_cnt') > 0:
+            pc = 100 * (1 - num('remain_drtn_hr_cnt') / num('target_drtn_hr_cnt'))
+        else:
+            pc = num('phys_complete_pct')
+        ids[t.get('task_id')] = t
+        rows.append({'key': t.get('task_id'), 'ext': t.get('task_code') or t.get('task_id'), 'title': t.get('task_name'), 'start': s or e, 'end': e or s, 'percent': pc, 'path': path(t.get('wbs_id')), 'after': []})
+    if effort:
+        notes.append(f'{effort} summary and level-of-effort lines were left out.')
+    at = {r['key']: r for r in rows}
+    for x in tables.get('TASKPRED', []):
+        r, kind = at.get(x.get('task_id')), (x.get('pred_type') or 'PR_FS')[-2:]
+        if r is not None and x.get('pred_task_id') in at:
+            try:
+                lag = float(x.get('lag_hr_cnt') or 0) / hours.get((ids[x['task_id']]).get('clndr_id'), 8)
+            except ValueError:
+                lag = 0
+            r['after'].append((x['pred_task_id'], kind, int(math.copysign(math.ceil(abs(lag)), lag))))
+    return rows, notes
+
+
+def _read_mspdi(raw):
+    import xml.etree.ElementTree as ET
+    if re.search(rb'<!\s*(DOCTYPE|ENTITY)', raw[:200000].replace(b'\x00', b''), re.I):
+        raise PlannerError('This XML file is not a plain Microsoft Project file.')
+    try:
+        root = ET.fromstring(raw)
+    except ET.ParseError as e:
+        raise PlannerError('This XML file could not be read. In Microsoft Project use Save As, XML Format.') from e
+    for el in root.iter():
+        el.tag = el.tag.rsplit('}', 1)[-1]
+    tasks = root.findall('./Tasks/Task')
+    if not tasks:
+        raise PlannerError('There are no tasks in this XML file. In Microsoft Project use Save As, XML Format.')
+    rows, trail = [], {}
+    for t in tasks:
+        g = (lambda k, d='': (t.findtext(k) or d).strip())
+        level = _int(g('OutlineLevel'), 0, 100, 0)
+        if g('UID') == '0' or g('IsNull') == '1' or not g('Name'):
+            continue
+        if g('Summary') == '1':
+            trail = {k: v for k, v in trail.items() if k < level}
+            trail[level] = g('Name')
+            continue
+        if g('Active', '1') == '0':
+            continue
+        after = []
+        for x in t.findall('PredecessorLink'):
+            kind = {'0': 'FF', '1': 'FS', '2': 'SF', '3': 'SS'}.get((x.findtext('Type') or '1').strip(), 'FS')
+            lag = _int(x.findtext('LinkLag'), -10_000_000, 10_000_000, 0) / 4800      # tenths of minutes, days of 8 hours
+            after.append(((x.findtext('PredecessorUID') or '').strip(), kind, int(math.copysign(math.ceil(abs(lag)), lag))))
+        s, e = read_date(g('Start')), read_date(g('Finish'))
+        rows.append({'key': g('UID'), 'ext': g('UID'), 'title': g('Name'), 'start': s or e, 'end': e or s, 'percent': _int(g('PercentComplete'), 0, 100, 0), 'path': [trail[k] for k in sorted(trail) if k < level], 'after': after})
+    return rows, []
+
+
+def _sheet_rows(raw, ext):
+    """[(sheet name, rows)] of a spreadsheet or CSV file."""
+    if ext == '.csv':
+        import csv
+        text = _decode(raw)
+        head = '\n'.join(text.splitlines()[:15])
+        sep = max(',;\t|', key=head.count)
+        return [('CSV', [r for _i, r in zip(range(MAX_IMPORT_ROWS + 20), csv.reader(io.StringIO(text), delimiter=sep))])]
+    import openpyxl
+    import zipfile
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            if sum(i.file_size for i in z.infolist()) > 300 * 1024 * 1024:
+                raise PlannerError('This Excel file is too large. Export only the part you need.')
+        wb = openpyxl.load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
+        out = []
+        for ws in wb.worksheets[:20]:
+            ws.reset_dimensions()
+            out.append((ws.title, [list(r)[:80] for r in ws.iter_rows(max_row=MAX_IMPORT_ROWS + 20, max_col=80, values_only=True)]))
+        wb.close()
+        return out
+    except PlannerError:
+        raise
+    except Exception as e:
+        raise PlannerError('This Excel file could not be read. Save it again as .xlsx and upload the new copy.') from e
+
+
+def _guess_columns(head):
+    out, names = {}, [re.sub(r'[\s_]+', ' ', re.sub(r'^\(\*\)', '', str(h or ''))).strip().lower() for h in head]
+    for exact in (True, False):                              # a full match anywhere wins over a name that only begins the same
+        for field, words in _IMPORT_WORDS.items():
+            for w in words if field not in out and (exact or field in ('title', 'start', 'end', 'percent', 'after')) else ():
+                i = next((i for i, n in enumerate(names) if i not in out.values() and (n == w if exact else len(w) > 4 and re.match(re.escape(w) + r'\b', n))), None)
+                if i is not None:
+                    out[field] = i
+                    break
+    return out
+
+
+def read_schedule(raw, ext, columns=None, order=None):
+    """Activities of a Primavera (.xer), Microsoft Project (.xml), Excel or CSV schedule.
+    -> {rows: [{ext, title, phase, start, end, percent, area, owner, contractor, after: [(ext, type, lag)]}], columns, guess, ask_order, notes, strong}"""
+    out = {'columns': None, 'guess': None, 'ask_order': False, 'order': order or 'dmy', 'strong': ext in ('.xer', '.xml'), 'sheet': None}
+    if ext == '.xer':
+        rows, notes = _read_xer(raw)
+    elif ext == '.xml':
+        rows, notes = _read_mspdi(raw)
+    elif ext in ('.xlsx', '.csv'):
+        rows, notes = _read_table(raw, ext, columns, out)
+    else:
+        raise PlannerError('Use a Primavera .xer, a Microsoft Project .xml, an Excel .xlsx or a .csv file. Save an .mpp file as XML first.')
+    if len(rows) > MAX_IMPORT_ROWS:
+        raise PlannerError(f'This schedule has more than {MAX_IMPORT_ROWS:,} activities. Export only the part you need.')
+    good, seen, undated, twice, lost = [], {}, 0, 0, set()
+    for r in rows:
+        r['title'] = _txt(r['title'], 300)
+        if len(r['title']) < 2:
+            continue
+        if not r['start'] or not r['end']:
+            undated += 1
+            continue
+        if r['key'] and r['key'] in seen:
+            twice += 1
+            continue
+        if r['end'] < r['start']:
+            r['end'] = r['start']
+        r['title'] = r['title'] if len(r['title']) >= 3 else f'{r["title"]} (activity)'
+        r['percent'] = max(0, min(100, int(round(r['percent'] or 0))))
+        seen[r['key'] or f'row {len(good)}'] = r
+        good.append(r)
+    names = _phase_names([r.pop('path') for r in good]) if good and 'path' in good[0] else [r.get('phase') for r in good]
+    for r, n in zip(good, names):
+        r['phase'] = _txt(n, 200) or 'Imported work'
+        links = []
+        for k, kind, lag in r['after']:
+            if k not in seen or kind not in LINK_TYPES or k == r['key']:
+                lost.add(f'{r["title"][:60]}: {k}{kind if kind not in LINK_TYPES else ""}')
+            elif k not in [x[0] for x in links]:
+                links.append((k, kind, max(-60, min(365, lag))))
+        r['after'] = links[:30]
+        r['ext'] = _txt(r.get('ext') or r['key'] or '', 80) or None
+    if undated:
+        notes.append(f'{undated} lines have no date that can be read. They are left out.')
+    if twice:
+        notes.append(f'{twice} lines repeat an ID that was used before. They are left out.')
+    if lost:
+        notes.append(f'{len(lost)} links point to work that is not in the file, or are of a kind the planner does not use. They are left out.')
+    if link_order({k: [x[0] for x in r['after']] for k, r in seen.items()}) is None:
+        for r in good:
+            r['after'] = []
+        notes.append('The links in this file go round in a circle, so no link was taken over.')
+    return {**out, 'rows': good, 'notes': notes}
+
+
+def _read_table(raw, ext, columns, out):
+    best = None
+    for name, rows in _sheet_rows(raw, ext):
+        for i, r in enumerate(rows[:15]):
+            g = _guess_columns(r)
+            score = len(g) + (3 if 'title' in g else 0) + (3 if 'start' in g else 0)
+            if best is None or score > best[0]:
+                best = (score, name, i, g, rows)
+    if not best or not best[4]:
+        raise PlannerError('This file is empty.')
+    _s, out['sheet'], at, guess, rows = best
+    head, body = rows[at], rows[at + 1:]
+    if len(body) > MAX_IMPORT_ROWS:
+        raise PlannerError(f'This schedule has more than {MAX_IMPORT_ROWS:,} lines. Export only the part you need.')
+    out['columns'] = [_txt(h, 60) or f'Column {i + 1}' for i, h in enumerate(head)]
+    out['guess'] = guess
+    col = {k: v for k, v in (columns if isinstance(columns, dict) else guess).items() if k in IMPORT_FIELDS and isinstance(v, int) and not isinstance(v, bool) and 0 <= v < len(head)}
+    out['guess'] = col
+    if 'title' not in col or 'start' not in col or not ({'end', 'days'} & set(col)):
+        return [], ['Choose the columns with the activity name, the start, and the finish or the duration.']
+    get = (lambda r, k: r[col[k]] if k in col and col[k] < len(r) else None)
+    text = (lambda v: '' if v is None else str(int(v)) if isinstance(v, float) and v == int(v) else str(v).strip())
+    body = [r for r in body if text(get(r, 'title'))]
+    # 03/04/2027: day or month first? Decided by a number above 12, otherwise the person says it
+    if out['order'] not in ('dmy', 'mdy'):
+        out['order'] = 'dmy'
+    pairs = [(int(m[1]), int(m[2])) for r in body for k in ('start', 'end') for m in [re.match(r'(?:[A-Za-z]{3}[a-z]*\.?\s+)?(\d{1,2})[-/.](\d{1,2})[-/.]\d', text(get(r, k)))] if m and not isinstance(get(r, k), date)]
+    if pairs:
+        if any(a > 12 for a, _b in pairs):
+            out['order'] = 'dmy'
+        elif any(b > 12 for _a, b in pairs):
+            out['order'] = 'mdy'
+        else:
+            out['ask_order'] = True
+    nums = []
+    for r in body:
+        m = re.fullmatch(r'(-?\d+(?:[.,]\d+)?)\s*(%?)', text(get(r, 'percent')) if not isinstance(get(r, 'percent'), float) else repr(get(r, 'percent')))
+        nums.append((float(m[1].replace(',', '.')), bool(m[2])) if m else (0.0, False))
+    share = ext == '.xlsx' and any(0 < n for n, _p in nums) and all(n <= 1 and not p for n, p in nums)       # Excel keeps 45% as 0.45
+    keys = {text(get(r, 'key')) for r in body} - {''}
+    rows, bad, trail, notes = [], [], {}, []
+    levels = [_int(get(r, 'level'), 0, 100, 0) for r in body] if 'level' in col else None
+    for i, r in enumerate(body):
+        title = text(get(r, 'title'))
+        if text(get(r, 'summary')).lower() in ('yes', 'true', '1', 'ja', 'oui') or (levels and i + 1 < len(levels) and levels[i + 1] > levels[i]):
+            if levels:
+                trail = {k: v for k, v in trail.items() if k < levels[i]}
+                trail[levels[i]] = title
+            continue
+        s, e = read_date(get(r, 'start'), out['order']), read_date(get(r, 'end'), out['order'])
+        if s and not e:
+            m = re.match(r'\d+(?:\.\d+)?', text(get(r, 'days')))
+            e = s + timedelta(days=max(0, math.ceil(float(m[0])) - 1)) if m and float(m[0]) < 4000 else None
+        links, no = read_links(text(get(r, 'after')), keys)
+        bad += no
+        x = {'key': text(get(r, 'key')) or None, 'ext': text(get(r, 'key')) or None, 'title': title, 'start': s, 'end': e, 'percent': nums[i][0] * (100 if share else 1), 'after': links,
+             **{k: _txt(text(get(r, k)), 160) for k in ('area', 'owner', 'contractor')}}
+        if levels and 'phase' not in col:
+            x['path'] = [trail[k] for k in sorted(trail) if k < levels[i]]
+        else:
+            x['phase'] = text(get(r, 'phase'))
+        rows.append(x)
+    if bad:
+        notes.append(f'{len(bad)} predecessors could not be read, for example "{bad[0][:40]}". They are left out.')
+    return rows, notes
+
+
+def links_text(after, codes):
+    """The links of an activity as schedule programs write them: "A10, A12SS+2" """
+    return ', '.join(f"{codes[x['id']]}{'' if x['type'] == 'FS' and not x['lag'] else x['type']}{format(x['lag'], '+d') if x['lag'] else ''}" for x in after or [] if x['id'] in codes)

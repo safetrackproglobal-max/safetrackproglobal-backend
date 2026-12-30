@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS hpp_projects (
 	plan_version INTEGER NOT NULL, 
 	plan_hash VARCHAR(64), 
 	plan_review TEXT, 
+	budget TEXT, 
 	baselines TEXT, 
 	prep TEXT, 
 	objectives TEXT, 
@@ -135,6 +136,56 @@ CREATE TABLE IF NOT EXISTS hpp_usage (
 CREATE INDEX IF NOT EXISTS ix_hpp_usage_at ON hpp_usage (at);
 CREATE INDEX IF NOT EXISTS ix_hpp_usage_company_id ON hpp_usage (company_id);
 CREATE INDEX IF NOT EXISTS ix_hpp_usage_user_id ON hpp_usage (user_id);
+CREATE TABLE IF NOT EXISTS hpp_contractors (
+	id SERIAL NOT NULL, 
+	project_id INTEGER NOT NULL, 
+	firm_id INTEGER, 
+	name VARCHAR(160) NOT NULL, 
+	trade VARCHAR(120), 
+	contact VARCHAR(200), 
+	checks TEXT, 
+	active BOOLEAN NOT NULL, 
+	created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	PRIMARY KEY (id), 
+	FOREIGN KEY(project_id) REFERENCES hpp_projects (id) ON DELETE CASCADE, 
+	FOREIGN KEY(firm_id) REFERENCES contractor_firms (id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS ix_hpp_contractors_project_id ON hpp_contractors (project_id);
+CREATE TABLE IF NOT EXISTS hpp_contractor_days (
+	id SERIAL NOT NULL, 
+	project_id INTEGER NOT NULL, 
+	contractor_id INTEGER NOT NULL, 
+	day DATE NOT NULL, 
+	workers INTEGER, 
+	hours FLOAT, 
+	near_misses INTEGER, 
+	work_done TEXT, 
+	problems TEXT, 
+	logged_by INTEGER, 
+	logged_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	PRIMARY KEY (id), 
+	CONSTRAINT uq_hpp_contractor_days UNIQUE (contractor_id, day), 
+	FOREIGN KEY(project_id) REFERENCES hpp_projects (id) ON DELETE CASCADE, 
+	FOREIGN KEY(contractor_id) REFERENCES hpp_contractors (id) ON DELETE CASCADE, 
+	FOREIGN KEY(logged_by) REFERENCES users (id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS ix_hpp_contractor_days_project_id ON hpp_contractor_days (project_id);
+CREATE TABLE IF NOT EXISTS hpp_costs (
+	id SERIAL NOT NULL, 
+	project_id INTEGER NOT NULL, 
+	day DATE NOT NULL, 
+	kind VARCHAR(20) NOT NULL, 
+	title VARCHAR(200) NOT NULL, 
+	amount NUMERIC(14, 2) NOT NULL, 
+	paid_to VARCHAR(160), 
+	reference VARCHAR(120), 
+	created_by INTEGER, 
+	created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	PRIMARY KEY (id), 
+	FOREIGN KEY(project_id) REFERENCES hpp_projects (id) ON DELETE CASCADE, 
+	FOREIGN KEY(created_by) REFERENCES users (id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS ix_hpp_costs_project_id ON hpp_costs (project_id);
 CREATE TABLE IF NOT EXISTS hpp_activities (
 	id SERIAL NOT NULL, 
 	project_id INTEGER NOT NULL, 
@@ -159,6 +210,9 @@ CREATE TABLE IF NOT EXISTS hpp_activities (
 	owner_id INTEGER, 
 	late_told DATE, 
 	owner VARCHAR(120), 
+	after TEXT, 
+	contractor_id INTEGER, 
+	ext_id VARCHAR(80), 
 	note VARCHAR(1000), 
 	done_on DATE, 
 	removed BOOLEAN NOT NULL, 
@@ -167,6 +221,7 @@ CREATE TABLE IF NOT EXISTS hpp_activities (
 	PRIMARY KEY (id), 
 	FOREIGN KEY(project_id) REFERENCES hpp_projects (id) ON DELETE CASCADE, 
 	FOREIGN KEY(owner_id) REFERENCES users (id) ON DELETE SET NULL, 
+	FOREIGN KEY(contractor_id) REFERENCES hpp_contractors (id) ON DELETE SET NULL, 
 	FOREIGN KEY(updated_by) REFERENCES users (id) ON DELETE SET NULL
 );
 CREATE INDEX IF NOT EXISTS ix_hpp_activities_project_id ON hpp_activities (project_id);

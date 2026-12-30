@@ -225788,6 +225788,7 @@ class HppProject(db.Model):
     plan_version = db.Column(db.Integer, default=0, nullable=False)        # goes up with every change of the plan itself (not stock, prices or answers)
     plan_hash = db.Column(db.String(64))
     plan_review = db.Column(db.Text)                                       # who checked it: name, role, qualification, plan version and hash
+    budget = db.Column(db.Text)                                            # planned HSE cost: {kind: amount}
     baselines = db.Column(db.Text)                                         # agreed activity dates: the original first, then each accepted change with its reason
     prep = db.Column(db.Text)                                              # preparations: {line id: {status, owner, due, note}}
     objectives = db.Column(db.Text)
@@ -225878,6 +225879,53 @@ class HppUsage(db.Model):
     at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False, index=True)
 
 
+class HppContractor(db.Model):
+    """A subcontractor on this project, from the contractor register or only by name."""
+    __tablename__ = 'hpp_contractors'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    project_id = db.Column(db.Integer, db.ForeignKey('hpp_projects.id', ondelete='CASCADE'), nullable=False, index=True)
+    firm_id = db.Column(db.Integer, db.ForeignKey('contractor_firms.id', ondelete='SET NULL'))
+    name = db.Column(db.String(160), nullable=False)
+    trade = db.Column(db.String(120))
+    contact = db.Column(db.String(200))
+    checks = db.Column(db.Text)                                            # preparations: [{id, text, status, due, note}]
+    active = db.Column(db.Boolean, default=True, nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+
+class HppContractorDay(db.Model):
+    __tablename__ = 'hpp_contractor_days'
+    __table_args__ = (db.UniqueConstraint('contractor_id', 'day', name='uq_hpp_contractor_days'), {'extend_existing': True})
+    id = db.Column(db.Integer, primary_key=True)
+    project_id = db.Column(db.Integer, db.ForeignKey('hpp_projects.id', ondelete='CASCADE'), nullable=False, index=True)
+    contractor_id = db.Column(db.Integer, db.ForeignKey('hpp_contractors.id', ondelete='CASCADE'), nullable=False)
+    day = db.Column(db.Date, nullable=False)
+    workers = db.Column(db.Integer)
+    hours = db.Column(db.Float)
+    near_misses = db.Column(db.Integer)
+    work_done = db.Column(db.Text)
+    problems = db.Column(db.Text)
+    logged_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    logged_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+
+class HppCost(db.Model):
+    """Money spent on HSE in this project."""
+    __tablename__ = 'hpp_costs'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    project_id = db.Column(db.Integer, db.ForeignKey('hpp_projects.id', ondelete='CASCADE'), nullable=False, index=True)
+    day = db.Column(db.Date, nullable=False)
+    kind = db.Column(db.String(20), nullable=False)
+    title = db.Column(db.String(200), nullable=False)
+    amount = db.Column(db.Numeric(14, 2), nullable=False)
+    paid_to = db.Column(db.String(160))
+    reference = db.Column(db.String(120))
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+
 class HppActivity(db.Model):
     __tablename__ = 'hpp_activities'
     __table_args__ = {'extend_existing': True}
@@ -225904,6 +225952,9 @@ class HppActivity(db.Model):
     owner_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
     late_told = db.Column(db.Date)                                         # the end date for which the owner was told that the work is late
     owner = db.Column(db.String(120))
+    after = db.Column(db.Text)                                             # what it waits for: [{id, type FS|SS|FF, lag, must}]
+    contractor_id = db.Column(db.Integer, db.ForeignKey('hpp_contractors.id', ondelete='SET NULL'))
+    ext_id = db.Column(db.String(80))                                      # its ID in the schedule program it came from
     note = db.Column(db.String(1000))
     done_on = db.Column(db.Date)
     removed = db.Column(db.Boolean, default=False, nullable=False)         # kept, so it is not offered again as "new in the plan"
@@ -226710,7 +226761,7 @@ def hpp_project(pid):
         if p.started_on and p.company_id and not _acct_is_company_admin(user):
             return _hpp_bad('This project has a site record. Only an administrator of your company can delete it. You can finish or archive it.', 403)
         _sec_record('planner_project_deleted', 'info', f'HSE planner project "{p.name}" deleted with its record', user_id=user.id)
-        for m in (HppPhoto, HppShare, HppVersion, HppAudit, HppLink, HppDay, HppProgress, HppActivity, HppMessage, HppDoc, HppFile):
+        for m in (HppPhoto, HppShare, HppVersion, HppAudit, HppLink, HppDay, HppProgress, HppCost, HppContractorDay, HppActivity, HppContractor, HppMessage, HppDoc, HppFile):
             m.query.filter_by(project_id=p.id).delete()
         db.session.delete(p)
         db.session.commit()
@@ -227423,8 +227474,8 @@ def _hpp_acts(p, cancelled=False):
 
 
 def _hpp_act(a):
-    return {k: getattr(a, k) for k in ('id', 'phase', 'title', 'start', 'end', 'percent', 'blocked', 'owner', 'note', 'done_on', 'blocked_on', 'block_reason', 'permit', 'needs_check', 'area', 'people',
-                                       'supervisors', 'equipment', 'cancelled', 'cancel_reason')}
+    return {**{k: getattr(a, k) for k in ('id', 'phase', 'title', 'start', 'end', 'percent', 'blocked', 'owner', 'note', 'done_on', 'blocked_on', 'block_reason', 'permit', 'needs_check', 'area', 'people',
+                                          'supervisors', 'equipment', 'cancelled', 'cancel_reason', 'contractor_id', 'ext_id')}, 'after': _tbt_json(a.after, None) or []}
 
 
 # ---- what stands in the way of an activity: weather, ground, tailings, fire, permits that cannot start
@@ -227447,11 +227498,24 @@ def _hpp_permits(p):
     return [(r, ids[r.id]) for r in _TdPermit.query.filter(_TdPermit.company_id == p.company_id, _TdPermit.id.in_(list(ids))).all()] if ids else []
 
 
-def _hpp_holds(user, p, acts, place=None, permits=None):
+def _hpp_waits(p, acts, strict):
+    """{activity id: holds} for work that is due while the work it waits for is not ready. strict: also for work that is due later."""
+    want = {v['id'] for a in acts for v in _tbt_json(a.after, None) or []}
+    if not want:
+        return {}
+    have, today, out = {a.id: a for a in HppActivity.query.filter(HppActivity.project_id == p.id, HppActivity.id.in_(list(want)), HppActivity.removed.is_(False), HppActivity.cancelled.is_(False)).all()}, datetime.utcnow().date(), {}
+    for a in acts:
+        for v in (_tbt_json(a.after, None) or []) if a.percent == 0 and (strict or a.start <= today) else []:
+            b = have.get(v['id'])
+            if b and (b.percent < 100 if v['type'] == 'FS' else b.percent == 0 if v['type'] == 'SS' else False):
+                out.setdefault(a.id, []).append({'key': f'after:{b.id}', 'kind': 'link', 'effect': 'block' if v.get('must') else 'warn',
+                                                 'text': f'"{b.title}" must be {"finished" if v["type"] == "FS" else "started"} first. It is {b.percent}% done.'})
+    return out
+
+
+def _hpp_holds(user, p, acts, place=None, permits=None, strict=False):
     """{activity id: [{key, kind, effect block|warn, text, released}]} for activities that are not finished."""
-    out = {}
-    if not p.company_id:
-        return out
+    out, waits = {}, _hpp_waits(p, [a for a in acts if a.percent < 100 and not a.cancelled and not a.removed], strict)
     place, permits = place or _hpp_place(p), _hpp_permits(p) if permits is None else permits
     site = db.session.get(SatSite, place['site_id']) if place and place.get('site_id') else None
     if site and site.company_id != p.company_id:
@@ -227474,7 +227538,7 @@ def _hpp_holds(user, p, acts, place=None, permits=None):
     for a in acts:
         if a.percent >= 100 or a.cancelled or a.removed:
             continue
-        rows, kinds = [], sorted(_hpp.work_types(a.title, a.permit))
+        rows, kinds = list(waits.get(a.id, [])), sorted(_hpp.work_types(a.title, a.permit))
         if place:
             for d in place['days']:
                 if d['level'] == 'high' and max(a.start, today).isoformat() <= d['date'] and (d['date'] <= a.end.isoformat() or (a.start <= today and d['date'] == today.isoformat())):
@@ -227518,7 +227582,7 @@ def _hpp_baseline(p, user, reason):
     no = (rows[-1]['no'] + 1) if rows else 1
     rows.append({'no': no, 'at': datetime.utcnow().isoformat(), 'by': _hpp_who(user)[1], 'reason': _hpp._txt(reason, 500),
                  'acts': [[a.phase, a.title, a.start.isoformat(), a.end.isoformat()] for a in _hpp_acts(p)]})
-    p.baselines = json.dumps(rows[:1] + rows[1:][-9:], ensure_ascii=False)
+    p.baselines = json.dumps(rows[:1] + rows[1:][-(9 if len(rows[-1]['acts']) <= 400 else 3):], ensure_ascii=False)
     return no
 
 
@@ -227641,7 +227705,7 @@ def _hpp_site(user, p):
         mine = [pm for pm, aid in permits if aid == a['id'] or (aid is None and pm.permit_type in types)]
         chk = next((x for x, aid in checks if aid == a['id'] or (aid is None and _hpp.fits(a['title'], x.task_name))), None)
         geo, rel = _tbt_json(row.geo, None), _tbt_json(row.release, None)
-        return {**a, **{k: _hpp_iso(a[k]) for k in ('start', 'end', 'done_on', 'blocked_on')}, 'types': sorted(types), 'holds': holds.get(a['id'], []), 'needs': _hpp.activity_needs(plan, a),
+        return {**a, **{k: _hpp_iso(a[k]) for k in ('start', 'end', 'done_on', 'blocked_on')}, 'types': sorted(types), 'expected': ahead['acts'].get(a['id']), 'holds': holds.get(a['id'], []), 'needs': _hpp.activity_needs(plan, a),
                 'permits': [{'id': pm.id, 'number': pm.permit_number, 'state': _hpp_permit_state(pm)[0], 'colour': _hpp_permit_state(pm)[1]} for pm in mine],
                 'check': {'result': chk.result, 'at': _hpp_iso(chk.done_at), 'by': chk.worker_name} if chk else None,
                 'geo': {k: geo.get(k) for k in ('name', 'qualification', 'note', 'at')} if geo else None, 'release': {k: rel.get(k) for k in ('by', 'reason', 'at')} if rel else None}
@@ -227656,12 +227720,16 @@ def _hpp_site(user, p):
     if original and sorted((a['title'], a['start'], a['end']) for a in original) == sorted((a['title'], a['start'], a['end']) for a in acts):
         original = []
     base, (flat, tl) = _tbt_json(p.baselines, []), _hpp_days(p)
+    ahead, actual = _hpp.forecast(acts, today, wd), _hpp.actual_percent(acts, wd)
+    firms = ContractorFirm.query.filter_by(company_id=p.company_id).order_by(ContractorFirm.name).limit(500).all() if p.company_id else []
     return {'started_on': _hpp_iso(p.started_on), 'finished_on': _hpp_iso(p.finished_on), 'work_days': sorted(wd), 'today': today.isoformat(), 'activities': [iso(a) for a in every],
             'photos': [{'id': x.id, 'day': _hpp_iso(x.day), 'caption': x.caption, 'by': names.get(x.created_by)} for v in photos.values() for x in v], 'photo_days': sorted(_hpp_iso(d) for d in photos if d not in known),
             'schedule': _hpp.schedule_state(acts, today, wd), 'high_risks': _hpp.high_risks(plan, acts, today), 'clashes': _hpp.clashes(acts, today, today + timedelta(days=14)),
             'weather': {'place': place['name'], 'key': place['key'], 'days': place['days'], 'stale': place['stale'], 'link': place['link']} if place else None,
             'objectives': _hpp_objective_rows(p, today, flat, tl), 'closing': _hpp_closing(p), 'baselines': [{k: x.get(k) for k in ('no', 'at', 'by', 'reason')} | {'activities': len(x['acts'])} for x in base],
-            'days': [day_dict(d) for d in days], 'curve': _hpp.progress_curve(acts, history, today, wd, original), 'planned': _hpp.planned_percent(acts, today, wd), 'actual': _hpp.actual_percent(acts, wd),
+            'forecast': {k: ahead[k] for k in ('end', 'planned_end', 'slip', 'pushers', 'links')}, 'contractors': _hpp_contractors(p, acts, today), 'firms': [{'id': x.id, 'name': x.name} for x in firms], 'costs': _hpp_costs(p, actual),
+            'link_types': [{'key': k, 'label': v} for k, v in _hpp.LINK_TYPES.items()], 'cost_kinds': [{'key': k, 'label': v} for k, v in _hpp.COST_KINDS.items()],
+            'days': [day_dict(d) for d in days], 'curve': _hpp.progress_curve(acts, history, today, wd, original), 'planned': _hpp.planned_percent(acts, today, wd), 'actual': actual,
             'new_in_plan': len(_hpp_new_in_plan(p)), 'counts': [{'key': k, 'label': label} for k, label in _hpp.DAY_COUNTS], 'links': links, 'can_link': bool(p.company_id),
             'link_kinds': [{'key': k, 'label': v[0]} for k, v in HPP_LINKS.items()]}
 
@@ -227775,6 +227843,17 @@ def _hpp_act_fields(p, a, b, user, today):
             setattr(a, k, None if b[k] in (None, '') else _hpp._int(b[k], 0, 100000, 0))
     if 'owner' in b:
         a.owner_id = _hpp_owner_id(p, a.owner)
+    if 'contractor_id' in b:
+        c = HppContractor.query.filter_by(id=b['contractor_id'], project_id=p.id).first() if isinstance(b['contractor_id'], int) and not isinstance(b['contractor_id'], bool) else None
+        if b['contractor_id'] and not c:
+            raise ValueError('That subcontractor is not in this project.')
+        a.contractor_id = c.id if c else None
+    if 'after' in b:
+        try:
+            v = _hpp.clean_links(b['after'], a.id, {x.id: [y['id'] for y in _tbt_json(x.after, None) or []] for x in _hpp_acts(p, cancelled=True)})
+        except _hpp.PlannerError as e:
+            raise ValueError(str(e))
+        a.after = json.dumps(v) if v else None
     if 'cancelled' in b:
         a.cancelled, a.cancel_reason = b['cancelled'] is True, (_hpp._txt(b.get('cancel_reason'), 1000) or None) if b['cancelled'] is True else None
         if a.cancelled and len(a.cancel_reason or '') < 3:
@@ -227784,7 +227863,7 @@ def _hpp_act_fields(p, a, b, user, today):
         if new > (a.percent or 0):
             if a.blocked:
                 raise ValueError('This activity is blocked. Unblock it with a reason first.')
-            hold = next((x for x in _hpp_holds(user, p, [a]).get(a.id, []) if x['effect'] == 'block' and not x['released']), None) if a.id else None
+            hold = next((x for x in _hpp_holds(user, p, [a], strict=True).get(a.id, []) if x['effect'] == 'block' and not x['released']), None) if a.id else None
             if hold:
                 raise ValueError(f'{hold["text"]} Release the activity with a reason, or record the review, before progress can go up.')
         a.percent = new
@@ -227841,7 +227920,10 @@ def hpp_activity(pid, aid=None):
         if not aid:
             _hpp_log(p, user, 'activity', f'Activity "{a.title}" added, {a.start.isoformat()} to {a.end.isoformat()}', b.get('reason'))
         else:
-            diff = [k for k in now if k not in ('id', 'done_on', 'blocked_on') and (now[k] or None) != (was[k] or None)]
+            diff = [k for k in now if k not in ('id', 'done_on', 'blocked_on', 'after') and (now[k] or None) != (was[k] or None)]
+            if now['after'] != was['after']:
+                names = {i: t for i, t in db.session.query(HppActivity.id, HppActivity.title).filter(HppActivity.project_id == p.id, HppActivity.id.in_([v['id'] for v in now['after']])).all()}
+                _hpp_log(p, user, 'schedule', f'Activity "{a.title}": ' + ('; '.join(f'{_hpp.LINK_TYPES[v["type"]]} "{names.get(v["id"], "")}"' + (f', {v["lag"]} working days later' if v['lag'] else '') + (' (hard stop)' if v['must'] else '') for v in now['after']) or 'waits for no other activity now'))
             if diff:
                 say = (lambda v: 'yes' if v is True else 'no' if v is False else 'empty' if v in (None, '') else f'{v}')
                 _hpp_log(p, user, 'blocked' if now['blocked'] and not was['blocked'] else 'activity', f'Activity "{a.title}": ' + '; '.join(f'{k.replace("_", " ")} {say(was[k])} to {say(now[k])}' for k in diff),
@@ -227869,7 +227951,7 @@ def hpp_activity_release(pid, aid):
     if not a or len(why) < 3:
         db.session.rollback()
         return _hpp_bad('Give the reason: what was done so the work can go on?') if a else _hpp_bad('Activity not found.', 404)
-    open_ = [x for x in _hpp_holds(user, p, [a]).get(a.id, []) if not x['released']]
+    open_ = [x for x in _hpp_holds(user, p, [a], strict=True).get(a.id, []) if not x['released']]
     ok = [x for x in open_ if x['kind'] != 'ground']          # ground and tailings warnings are only lifted by a geotechnical review
     if len(open_) > len(ok) and not ok and not a.blocked:
         db.session.rollback()
@@ -228052,12 +228134,13 @@ def hpp_report(pid):
     days, tl = _hpp_days(p, last)
     history = {h.day: h.percent for h in HppProgress.query.filter_by(project_id=p.id).all()}
     figures = _hpp.report_figures(acts, days, tl, history, first, last, wd)
+    figures += _hpp_end_rows(acts, today, wd)
     phases = []
     for ph in (_tbt_json(p.plan, None) or {}).get('phases') or []:
         mine = [a for a in acts if a['phase'] == ph['name']]
         if mine:
             phases.append({'name': ph['name'], 'first': min(a['start'] for a in mine), 'last': max(a['end'] for a in mine), 'hold_points': ph.get('hold_points') or []})
-    brief = _hpp.report_brief(kind, first, last, acts, days, tl, figures, _hpp_link_rows(p), phases)
+    brief = _hpp.report_brief(kind, first, last, acts, days, tl, figures, _hpp_link_rows(p), phases, _hpp_firm_lines(p, acts, today))
     title = f'{_hpp.REPORT_KINDS[kind]}, {first.day} {first:%b %Y} to {last.day} {last:%b %Y}'
     d = HppDoc(project_id=p.id, kind=kind, fmt=fmt, title=title, instructions=brief, version=0, created_by=user.id)
     db.session.add(d)
@@ -228148,8 +228231,11 @@ def hpp_site_xlsx(pid):
         return _hpp_bad('Project not found.', 404)
     x = _hpp_site(user, p)
     yes = (lambda v: 'Yes' if v else 'No')
-    acts = [[a['phase'], a['title'], a['start'], a['end'], a['percent'], 'Cancelled' if a['cancelled'] else 'Blocked' if a['blocked'] else 'Done' if a['percent'] == 100 else 'Open', a['blocked_on'], a['block_reason'] or a['cancel_reason'],
-             a['owner'], a['area'], a['permit'], ', '.join(f'{pm["number"]} ({pm["state"]})' for pm in a['permits']), yes(a['needs_check']), a['people'], a['supervisors'], a['equipment'], a['done_on'], a['note']] for a in x['activities']]
+    codes, firm = {}, {c['id']: c['name'] for c in x['contractors']}
+    for a in x['activities']:
+        codes[a['id']] = a['ext_id'] if a['ext_id'] and a['ext_id'] not in codes.values() else f'ST{a["id"]}'
+    acts = [[codes[a['id']], a['phase'], a['title'], a['start'], a['end'], a['percent'], 'Cancelled' if a['cancelled'] else 'Blocked' if a['blocked'] else 'Done' if a['percent'] == 100 else 'Open', a['blocked_on'], a['block_reason'] or a['cancel_reason'],
+             _hpp.links_text(a['after'], codes), firm.get(a['contractor_id']), a['owner'], a['area'], a['permit'], ', '.join(f'{pm["number"]} ({pm["state"]})' for pm in a['permits']), yes(a['needs_check']), a['people'], a['supervisors'], a['equipment'], a['done_on'], a['note']] for a in x['activities']]
     permits = [r for r, _a in _hpp_permits(p)]
     checks, links = {}, {}
     for c, _a in _hpp_checks(p, datetime.combine(p.started_on, datetime.min.time())):
@@ -228175,7 +228261,10 @@ def hpp_site_xlsx(pid):
                        [f'{v["label"]}: {v["title"]}' for v in links.get(day, [])], d.get('logged_by')])
     sheets = [('Site record', ['Date', 'Activities of the day', 'Supervisor', 'Workers', 'Hours', 'Permits running', 'Permits closed since', 'Incidents linked', 'Near misses', *[c['label'] for c in x['counts'] if c['key'] != 'near_misses'], 'Weather',
                                'Ready Checks', 'Work done', 'Problems', 'Toolbox talk', 'People at the talk', 'Photos', 'Linked records of the day', 'Logged by'], record),
-              ('Activities', ['Phase', 'Activity', 'Planned start', 'Planned end', 'Done %', 'State', 'Blocked since', 'Reason', 'Owner', 'Area', 'Permit needed', 'Permits linked', 'Ready Check needed', 'People', 'Supervisors', 'Equipment', 'Finished on', 'Note'], acts),
+              ('Activities', ['ID', 'Phase', 'Activity', 'Planned start', 'Planned end', 'Done %', 'State', 'Blocked since', 'Reason', 'Starts after', 'Subcontractor', 'Owner', 'Area', 'Permit needed', 'Permits linked', 'Ready Check needed', 'People', 'Supervisors', 'Equipment', 'Finished on', 'Note'], acts),
+              ('Subcontractors', ['Subcontractor', 'Trade', 'Activities', 'Finished', 'Planned %', 'Done %', 'Late', 'Blocked', 'Preparations done', 'Days with a log', 'Working days', 'Hours'],
+               [[c['name'], c['trade'], c['activities'], c['finished'], c['planned'], c['actual'], len(c['late']), c['blocked'], f'{c["checks_done"]} of {c["checks"]}', c['log_days'], c['work_days'],
+                 c['hours'] if c['hours'] is not None else 'Not recorded'] for c in x['contractors']]),
               ('Progress', ['Date', 'Planned %', 'Actual %'], [[c['d'], c['planned'], c['actual']] for c in x['curve']]),
               ('Targets', ['Measure', 'Target', 'Result', 'Basis'], [[o['label'], o['target'], o['value'] if o['value'] is not None else 'Not recorded', o['basis']] for o in x['objectives']]),
               ('Linked records', ['Type', 'Record', 'State', 'Date'], [[v['label'], v['title'], v['state'], v['date']] for v in x['links']]),
@@ -228464,6 +228553,18 @@ def hpp_closeout(pid):
     return _hpp_site_reply(user, p)
 
 
+def _hpp_end_rows(acts, today, wd):
+    f = _hpp.forecast(acts, today, wd)
+    if not f['end']:
+        return []
+    return [['Planned end of the last activity', '', _hpp_day_arg(f['planned_end']).strftime('%d %b %Y')], ['Expected end today, from the links and the work done', '', _hpp_day_arg(f['end']).strftime('%d %b %Y')]]
+
+
+def _hpp_firm_lines(p, acts, today):
+    return [c['name'] + (' (' + c['trade'] + ')' if c['trade'] else '') + f': {c["finished"]} of {c["activities"]} activities finished, {len(c["late"])} late, {c["blocked"]} blocked, {c["checks_done"]} of {c["checks"]} preparations done, '
+            f'daily log on {c["log_days"]} of {c["work_days"]} working days' for c in _hpp_contractors(p, acts, today) if c['active']]
+
+
 def _hpp_closeout_facts(p, today):
     acts, wd = [_hpp_act(a) for a in _hpp_acts(p, cancelled=True)], _hpp_wd(p)
     live, gone = [a for a in acts if not a['cancelled']], [a for a in acts if a['cancelled']]
@@ -228533,7 +228634,477 @@ def _hpp_facts(user, p):
     history = {h.day: h.percent for h in HppProgress.query.filter_by(project_id=p.id).all()}
     names = {a.id: a.title for a in rows}
     holds = [f'{names[k]}: {x["text"]}' for k, v in _hpp_holds(user, p, rows).items() for x in v if x['effect'] == 'block' and not x['released']]
-    return _hpp.run_facts(today, acts, days[::-1], _hpp_link_rows(p), _hpp.report_figures([a for a in acts if not a['cancelled']], days, tl, history, today - timedelta(days=29), today, wd), holds)
+    return _hpp.run_facts(today, acts, days[::-1], _hpp_link_rows(p), _hpp.report_figures([a for a in acts if not a['cancelled']], days, tl, history, today - timedelta(days=29), today, wd) + _hpp_end_rows([a for a in acts if not a['cancelled']], today, wd), holds,
+                          _hpp_firm_lines(p, [a for a in acts if not a['cancelled']], today))
+
+
+# ---------------------------------------------------------------- subcontractors of a project: preparations, own daily log, where each one stands
+def _hpp_contractor_rows(p):
+    return HppContractor.query.filter_by(project_id=p.id).order_by(HppContractor.id).all()
+
+
+def _hpp_contractors(p, acts, today):
+    rows = _hpp_contractor_rows(p)
+    if not rows:
+        return []
+    logs, firms, wd = {}, {}, _hpp_wd(p)
+    for x in HppContractorDay.query.filter_by(project_id=p.id).order_by(HppContractorDay.day.desc()).all():
+        logs.setdefault(x.contractor_id, []).append(x)
+    ids = [x.firm_id for x in rows if x.firm_id]
+    if ids and p.company_id:
+        docs = {}
+        for d in ContractorDoc.query.filter(ContractorDoc.firm_id.in_(ids), ContractorDoc.company_id == p.company_id).all():
+            docs.setdefault(d.firm_id, []).append(d)
+        firms = {f.id: {'id': f.id, 'status': f.status, 'issues': _ct_firm_issues(f, docs.get(f.id, []), today)} for f in ContractorFirm.query.filter(ContractorFirm.id.in_(ids), ContractorFirm.company_id == p.company_id).all()}
+    names, out = _in_names([x.logged_by for v in logs.values() for x in v[:60]]), []
+    for c in rows:
+        checks, mine = _tbt_json(c.checks, []), logs.get(c.id, [])
+        state = _hpp.contractor_state([a for a in acts if a['contractor_id'] == c.id], checks, [{'day': x.day, 'hours': x.hours} for x in mine], p.started_on, today, wd)
+        out.append({'id': c.id, 'name': c.name, 'trade': c.trade, 'contact': c.contact, 'active': c.active, 'firm': firms.get(c.firm_id), **state, 'items': checks,
+                    'logs': [{'day': _hpp_iso(x.day), 'workers': x.workers, 'hours': x.hours, 'near_misses': x.near_misses, 'work_done': x.work_done, 'problems': x.problems, 'logged_at': _hpp_iso(x.logged_at),
+                              'logged_by': names.get(x.logged_by)} for x in mine[:60]]})
+    return out
+
+
+def _hpp_new_contractor(p, name, trade=None, contact=None, firm_id=None):
+    plan = _tbt_json(p.plan, None) or {}
+    asked = [r['requirement'] for r in plan.get('subcontractors') or [] if r.get('requirement')] or list(_hpp.CONTRACTOR_CHECKS)
+    c = HppContractor(project_id=p.id, firm_id=firm_id, name=name, trade=trade, contact=contact, active=True,
+                      checks=json.dumps([{'id': uuid.uuid4().hex[:8], 'text': _hpp._txt(t, 300), 'status': 'pending', 'due': None, 'note': ''} for t in asked[:40]], ensure_ascii=False))
+    db.session.add(c)
+    db.session.flush()
+    return c
+
+
+def _hpp_open_site(user, pid):
+    """The running project, locked for a change, or (None, reply)."""
+    p = _hpp_locked(user, pid)
+    if not p or not p.started_on:
+        db.session.rollback()
+        return None, _hpp_bad('Project not found.', 404)
+    if p.finished_on:
+        db.session.rollback()
+        return None, _hpp_bad('This project is closed. Open it again first.', 409)
+    return p, None
+
+
+@app.route('/api/planner/projects/<int:pid>/contractors', methods=['POST'])
+@app.route('/api/planner/projects/<int:pid>/contractors/<int:cid>', methods=['PUT', 'DELETE'])
+@jwt_required
+@limiter.limit('60 per minute')
+def hpp_contractor(pid, cid=None):
+    user, b = request.user, _hpp_body()
+    p, no = _hpp_open_site(user, pid)
+    if no:
+        return no
+    c = HppContractor.query.filter_by(id=cid, project_id=p.id).first() if cid else None
+    err = 'Subcontractor not found.' if cid and not c else None
+    if not err and request.method == 'POST':
+        firm = _ct_firm(user, b['firm_id']) if user.company_id and isinstance(b.get('firm_id'), int) and not isinstance(b.get('firm_id'), bool) else None
+        name = _hpp._txt(firm.name if firm else b.get('name'), 160)
+        rows = _hpp_contractor_rows(p)
+        err = 'That firm is not in your contractor register.' if b.get('firm_id') and not firm else 'Type the name of the subcontractor.' if len(name) < 2 else 'Up to 60 subcontractors for one project.' if len(rows) >= 60 else \
+            'This subcontractor is already in the project.' if any(x.name.lower() == name.lower() for x in rows) else None
+        if not err:
+            _hpp_new_contractor(p, name, (firm.trade if firm else _hpp._txt(b.get('trade'), 120)) or None, (firm.contact_name if firm else _hpp._txt(b.get('contact'), 200)) or None, firm.id if firm else None)
+            _hpp_log(p, user, 'contractor', f'Subcontractor "{name}" added')
+    elif not err and request.method == 'DELETE':
+        if HppContractorDay.query.filter_by(contractor_id=c.id).count():
+            c.active = False
+            _hpp_log(p, user, 'contractor', f'Subcontractor "{c.name}" marked as gone. Its daily logs stay in the record.')
+        else:
+            HppActivity.query.filter_by(project_id=p.id, contractor_id=c.id).update({'contractor_id': None}, synchronize_session=False)
+            _hpp_log(p, user, 'contractor', f'Subcontractor "{c.name}" removed')
+            db.session.delete(c)
+    elif not err:
+        said = []
+        for k, n, need in (('name', 160, 2), ('trade', 120, 0), ('contact', 200, 0)):
+            if k in b:
+                v = _hpp._txt(b.get(k), n)
+                if len(v) < need:
+                    err = 'Type the name of the subcontractor.'
+                elif (v or None) != getattr(c, k):
+                    said.append(f'{k}: {getattr(c, k) or "empty"} to {v or "empty"}')
+                    setattr(c, k, v or None)
+        if isinstance(b.get('active'), bool) and b['active'] != c.active:
+            c.active = b['active']
+            said.append('works on the project again' if c.active else 'has left the project')
+        if not err and 'checks' in b:
+            rows, old = [], {x['id']: x for x in _tbt_json(c.checks, [])}
+            for x in (b['checks'] if isinstance(b['checks'], list) else [])[:41]:
+                x = x if isinstance(x, dict) else {}
+                text, due, st, note = _hpp._txt(x.get('text'), 300), _hpp_day_arg(x.get('due')), x.get('status'), _hpp._txt(x.get('note'), 500)
+                if len(text) < 3:
+                    continue
+                if st not in ('pending', 'blocked', 'done') or (x.get('due') and not due) or (st == 'blocked' and len(note) < 3):
+                    err = 'Say what is blocking it.' if st == 'blocked' and len(note) < 3 else 'A preparation is not valid.'
+                    break
+                i = x.get('id') if x.get('id') in old and x.get('id') not in [r['id'] for r in rows] else uuid.uuid4().hex[:8]
+                rows.append({'id': i, 'text': text, 'status': st, 'due': _hpp_iso(due), 'note': note})
+                if i not in old or old[i]['status'] != st or old[i]['text'] != text:
+                    said.append(f'"{text[:80]}": {st}')
+            if len(rows) > 40:
+                err = 'Up to 40 preparations for one subcontractor.'
+            gone = [v['text'][:80] for k, v in old.items() if k not in [r['id'] for r in rows]]
+            said += [f'"{t}" taken off the list' for t in gone]
+            c.checks = json.dumps(rows, ensure_ascii=False)
+        if not err and said:
+            _hpp_log(p, user, 'contractor', f'Subcontractor "{c.name}": ' + '; '.join(said))
+    if err:
+        db.session.rollback()
+        return _hpp_bad(err, 404 if cid and not c else 400)
+    p.updated_at = datetime.utcnow()
+    db.session.commit()
+    return _hpp_site_reply(user, p, 201 if request.method == 'POST' else 200)
+
+
+@app.route('/api/planner/projects/<int:pid>/contractors/<int:cid>/days/<day>', methods=['PUT'])
+@jwt_required
+@limiter.limit('60 per minute')
+def hpp_contractor_day(pid, cid, day):
+    """The daily log of one subcontractor. Its people are also in the total of the project log: the two are never added up."""
+    user, b, on = request.user, _hpp_body(), _hpp_day_arg(day)
+    p, no = _hpp_open_site(user, pid)
+    if no:
+        return no
+    c = HppContractor.query.filter_by(id=cid, project_id=p.id).first()
+    today = _tbt_today(user)
+    if not c or not on or on > today or (today - on).days > 3650:
+        db.session.rollback()
+        return _hpp_bad('Subcontractor not found.', 404) if not c else _hpp_bad('A daily log can only be written for today or an earlier day.')
+    d = HppContractorDay.query.filter_by(contractor_id=c.id, day=on).first()
+    if d and 'base' in b and b.get('force') is not True and b.get('base') != _hpp_iso(d.logged_at):
+        who = _in_names([d.logged_by]).get(d.logged_by, 'Someone')
+        db.session.rollback()
+        return jsonify({'success': False, 'conflict': True, 'error': f'{who} saved a log for this day after you opened it. Reload to see it, or save yours over it.'}), 409
+    vals = {}
+    try:
+        for k, hi in (('workers', 100000), ('hours', 2000000), ('near_misses', 10000)):
+            v = b.get(k)
+            vals[k] = None if v in (None, '') else float(v)
+            if vals[k] is not None and (not 0 <= vals[k] <= hi or (k != 'hours' and vals[k] != int(vals[k]))):
+                raise ValueError
+            if vals[k] is not None and k != 'hours':
+                vals[k] = int(vals[k])
+    except (TypeError, ValueError):
+        db.session.rollback()
+        return _hpp_bad('A number in the log is not valid.')
+    for k in ('work_done', 'problems'):
+        vals[k] = str(b.get(k) or '').replace('\x00', '').strip()[:4000] or None
+    if all(v is None for v in vals.values()):
+        db.session.rollback()
+        return _hpp_bad('Fill in at least one field.')
+    first = d is None
+    if first:
+        d = HppContractorDay(project_id=p.id, contractor_id=c.id, day=on)
+        db.session.add(d)
+    diff = [k for k, v in vals.items() if getattr(d, k) != v]
+    for k, v in vals.items():
+        setattr(d, k, v)
+    d.logged_at, d.logged_by, p.updated_at = datetime.utcnow(), user.id, datetime.utcnow()
+    if first or diff:
+        _hpp_log(p, user, 'log', f'Daily log of "{c.name}" for {on.isoformat()} ' + ('written' if first else 'changed: ' + ', '.join(k.replace('_', ' ') for k in diff)))
+    db.session.commit()
+    return _hpp_site_reply(user, p)
+
+
+# ---------------------------------------------------------------- HSE cost, planned against spent. Never in a report or on the client page
+from decimal import Decimal   # noqa: E402
+
+
+def _hpp_costs(p, actual):
+    rows = HppCost.query.filter_by(project_id=p.id).order_by(HppCost.day.desc(), HppCost.id.desc()).all()
+    plan = _tbt_json(p.plan, None)
+    t = _hpp.ppe_totals(plan.get('ppe'), _hpp_weeks(p, plan), p.spare_percent) if plan else None
+    items = [{'id': x.id, 'day': x.day, 'kind': x.kind, 'title': x.title, 'amount': float(x.amount), 'paid_to': x.paid_to, 'reference': x.reference} for x in rows]
+    return {**_hpp.cost_summary(_tbt_json(p.budget, {}), items, t['cost'] if t and t['unpriced'] < len(t['rows']) else None, actual), 'currency': p.currency, 'items': [{**x, 'day': _hpp_iso(x['day'])} for x in items]}
+
+
+def _hpp_amount(v, low):
+    v = Decimal(str(v)) if not isinstance(v, bool) else Decimal('NaN')
+    if not v.is_finite() or not low <= v <= Decimal('9999999999'):
+        raise ValueError
+    return v.quantize(Decimal('0.01'))
+
+
+@app.route('/api/planner/projects/<int:pid>/budget', methods=['PUT'])
+@jwt_required
+@limiter.limit('30 per minute')
+def hpp_budget(pid):
+    user, b = request.user, _hpp_body()
+    p, no = _hpp_open_site(user, pid)
+    if no:
+        return no
+    new = {}
+    try:
+        for k, v in (b.get('items') if isinstance(b.get('items'), dict) else {}).items():
+            if k in _hpp.COST_KINDS and v not in (None, ''):
+                new[k] = float(_hpp_amount(v, 0))
+    except (ArithmeticError, ValueError):
+        db.session.rollback()
+        return _hpp_bad('An amount is not valid.')
+    old = _tbt_json(p.budget, {})
+    if 'currency' in b:
+        p.currency = _hpp._txt(b.get('currency'), 10) or None
+    diff = [f'{_hpp.COST_KINDS[k]} {old.get(k, "not planned")} to {new.get(k, "not planned")}' for k in _hpp.COST_KINDS if old.get(k) != new.get(k)]
+    p.budget, p.updated_at = json.dumps(new), datetime.utcnow()
+    if diff:
+        _hpp_log(p, user, 'cost', 'Planned HSE cost changed. ' + '; '.join(diff), b.get('reason'))
+    db.session.commit()
+    return _hpp_site_reply(user, p)
+
+
+@app.route('/api/planner/projects/<int:pid>/costs', methods=['POST'])
+@app.route('/api/planner/projects/<int:pid>/costs/<int:xid>', methods=['PUT', 'DELETE'])
+@jwt_required
+@limiter.limit('60 per minute')
+def hpp_cost(pid, xid=None):
+    user, b = request.user, _hpp_body()
+    p, no = _hpp_open_site(user, pid)
+    if no:
+        return no
+    x = HppCost.query.filter_by(id=xid, project_id=p.id).first() if xid else HppCost(project_id=p.id, created_by=user.id)
+    if not x:
+        db.session.rollback()
+        return _hpp_bad('Cost not found.', 404)
+    if request.method == 'DELETE':
+        _hpp_log(p, user, 'cost', f'Cost removed: {x.title}, {x.amount} on {x.day.isoformat()}')
+        db.session.delete(x)
+    else:
+        if not xid and HppCost.query.filter_by(project_id=p.id).count() >= 5000:
+            db.session.rollback()
+            return _hpp_bad('A project can have up to 5,000 cost lines.', 409)
+        was = None if not xid else f'{x.title}, {x.amount} on {x.day.isoformat()}'
+        day, title = _hpp_day_arg(b.get('day')), _hpp._txt(b.get('title'), 200)
+        try:
+            amount = _hpp_amount(b.get('amount'), Decimal('-9999999999'))              # a credit note is a cost below zero
+        except (ArithmeticError, ValueError):
+            amount = None
+        err = 'Say what was paid for.' if len(title) < 2 else 'Choose the kind of cost.' if b.get('kind') not in _hpp.COST_KINDS else 'The amount is not valid.' if not amount else \
+            'The date is not valid.' if not day or day > _tbt_today(user) or (_tbt_today(user) - day).days > 5000 else None
+        if err:
+            db.session.rollback()
+            return _hpp_bad(err)
+        x.day, x.kind, x.title, x.amount, x.paid_to, x.reference = day, b['kind'], title, amount, _hpp._txt(b.get('paid_to'), 160) or None, _hpp._txt(b.get('reference'), 120) or None
+        db.session.add(x)
+        _hpp_log(p, user, 'cost', (f'Cost changed from {was} to ' if was else 'Cost added: ') + f'{title}, {amount} on {day.isoformat()}')
+    p.updated_at = datetime.utcnow()
+    db.session.commit()
+    return _hpp_site_reply(user, p, 201 if request.method == 'POST' else 200)
+
+
+@app.route('/api/planner/projects/<int:pid>/costs.xlsx', methods=['GET'])
+@jwt_required
+@limiter.limit('20 per minute')
+def hpp_cost_xlsx(pid):
+    user = request.user
+    p = None if _hpp_deny(user) else _hpp_project(user, pid)
+    if not p or not p.started_on:
+        return _hpp_bad('Project not found.', 404)
+    c, cur = _hpp_costs(p, None), f' ({p.currency})' if p.currency else ''
+    sheets = [('HSE cost', ['Kind', f'Planned{cur}', f'Spent{cur}', f'Left{cur}'], [[r['label'], r['planned'] if r['planned'] is not None else 'Not planned', r['spent'], r['left']] for r in c['rows']]
+               + [['Total', c['planned'] if c['planned'] is not None else 'Not planned', c['spent'], round(c['planned'] - c['spent'], 2) if c['planned'] is not None else None]]),
+              ('Paid', ['Date', 'Kind', 'What', f'Amount{cur}', 'Paid to', 'Reference'], [[x['day'], _hpp.COST_KINDS.get(x['kind'], x['kind']), x['title'], x['amount'], x['paid_to'], x['reference']] for x in c['items']])]
+    return _hpp_send(_hpp.rows_to_xlsx(sheets), f'{p.name} HSE cost', 'xlsx')
+
+
+# ---------------------------------------------------------------- links between activities, and a schedule made in another program
+@app.route('/api/planner/projects/<int:pid>/schedule', methods=['POST'])
+@jwt_required
+@limiter.limit('30 per minute')
+def hpp_schedule(pid):
+    """link_order: link the activities of each phase in the order of the plan. move: give the later work its expected dates, with a new baseline."""
+    user, b = request.user, _hpp_body()
+    p, no = _hpp_open_site(user, pid)
+    if no:
+        return no
+    rows, wd, today = _hpp_acts(p), _hpp_wd(p), _tbt_today(user)
+    acts = [_hpp_act(a) for a in rows]
+    if b.get('do') == 'link_order':
+        new = _hpp.order_links(acts, wd)
+        if not new:
+            db.session.rollback()
+            return _hpp_bad('There is nothing to link: the open activities have links already, or run at the same time.', 409)
+        for a in rows:
+            if a.id in new:
+                a.after = json.dumps(new[a.id])
+        _hpp_log(p, user, 'schedule', f'{len(new)} activities linked in the order of the plan, inside each phase')
+    elif b.get('do') == 'move':
+        why, f = _hpp._txt(b.get('reason'), 1000), _hpp.forecast(acts, today, wd)
+        moved = [a for a in rows if a.percent < 100 and (f['acts'][a.id]['end'] != a.end.isoformat() or f['acts'][a.id]['start'] != a.start.isoformat())]
+        err = ('Give the reason for this change. It is kept in the audit trail.', 400) if len(why) < 3 else ('No later work has to move.', 409) if not moved else \
+            ('The expected dates changed since you opened this page. Look at them again.', 409) if b.get('end') and b['end'] != f['end'] else None
+        if err:
+            db.session.rollback()
+            return _hpp_bad(*err)
+        old = max(a.end for a in rows)
+        for a in moved:
+            x = f['acts'][a.id]
+            if a.percent == 0:
+                a.start = _hpp_day_arg(x['start'])
+            a.end, a.updated_by, a.updated_at = max(a.start, _hpp_day_arg(x['end'])), user.id, datetime.utcnow()
+        no_ = _hpp_baseline(p, user, why)
+        _hpp_log(p, user, 'baseline', f'Baseline {no_}: {len(moved)} activities moved to their expected dates. End of the last activity: {old.isoformat()} to {max(a.end for a in rows).isoformat()}', why)
+        _hpp_mark(p, today)
+    else:
+        db.session.rollback()
+        return _hpp_bad('Unknown request.')
+    p.updated_at = datetime.utcnow()
+    db.session.commit()
+    return _hpp_site_reply(user, p)
+
+
+def _hpp_match(rows, old, strong):
+    """{index of a file row: activity it already is}. By ID and name, then by phase and name, then by name, and by ID alone only when the program never reuses IDs."""
+    hit, used = {}, set()
+    low = (lambda t: (t or '').strip().lower())
+    for key_r, key_a in ((lambda r: (r['ext'], low(r['title'])) if r['ext'] else None, lambda a: (a.ext_id, low(a.title)) if a.ext_id else None),
+                         (lambda r: (low(r['phase']), low(r['title'])), lambda a: (low(a.phase), low(a.title))), (lambda r: low(r['title']), lambda a: low(a.title)),
+                         *([(lambda r: r['ext'], lambda a: a.ext_id)] if strong else [])):
+        have = {}
+        for a in old:
+            if a.id not in used and key_a(a):
+                have.setdefault(key_a(a), []).append(a)
+        left = {}
+        for i, r in enumerate(rows):
+            if i not in hit and key_r(r):
+                left.setdefault(key_r(r), []).append(i)
+        for k, idx in left.items():
+            if len(idx) == 1 and len(have.get(k, [])) == 1:                 # the same name twice: never a guess
+                hit[idx[0]] = have[k][0]
+                used.add(have[k][0].id)
+    return hit
+
+
+@app.route('/api/planner/projects/<int:pid>/import', methods=['POST'])
+@jwt_required
+@limiter.limit('30 per minute')
+def hpp_import(pid):
+    """Read a schedule and show what it would do (apply=0), or take it over (apply=1). The file is sent both times and never stored."""
+    user, go = request.user, request.form.get('apply') == '1'
+    p = None if _hpp_deny(user) else _hpp_project(user, pid)
+    if not p:
+        return _hpp_bad('Project not found.', 404)
+    no = _hpp_pro(user)
+    if no:
+        return no
+    f = request.files.get('file')
+    if not f or not f.filename:
+        return _hpp_bad('Choose a file.')
+    raw, o = f.read(25 * 1024 * 1024 + 1), _tbt_json(request.form.get('options'), {})
+    o = o if isinstance(o, dict) else {}
+    if len(raw) > 25 * 1024 * 1024 or not raw:
+        return _hpp_bad('This file is too large. The limit is 25 MB.' if raw else 'This file is empty.', 422)
+    try:
+        x = _hpp.read_schedule(raw, os.path.splitext(f.filename)[1].lower(), o.get('columns'), o.get('order') if o.get('order') in ('dmy', 'mdy') else None)
+    except _hpp.PlannerError as e:
+        return _hpp_bad(str(e), 422)
+    except Exception as e:
+        logger.warning(f'planner import {pid}: {type(e).__name__}')
+        return _hpp_bad('This file could not be read. Export the schedule again and upload the new copy.', 422)
+    every, phases = x['rows'], {}
+    for r in every:
+        phases[r['phase']] = phases.get(r['phase'], 0) + 1
+    skip, first, last = {str(v) for v in o.get('skip') or []} if isinstance(o.get('skip'), list) else set(), _hpp_day_arg(o.get('from')), _hpp_day_arg(o.get('to'))
+    rows = [r for r in every if r['phase'] not in skip and (not first or r['end'] >= first) and (not last or r['start'] <= last) and not (o.get('open_only') is True and r['percent'] >= 100)]
+    plan = _tbt_json(p.plan, None) or {}
+    mine = {ph['name'].strip().lower(): ph['name'] for ph in plan.get('phases') or []}
+    to = o.get('map') if isinstance(o.get('map'), dict) else {}
+    for r in rows:
+        v = to.get(r['phase'])
+        r['phase'] = mine.get(str(v).strip().lower()) if v else mine.get(r['phase'].lower(), r['phase'])
+        r['phase'] = r['phase'] or 'Imported work'
+    if go:
+        p = _hpp_locked(user, pid)
+        err = 'Project not found.' if not p else 'This project is closed. Open it again first.' if p.finished_on else 'The plan is being written. Wait until it is ready.' if p.job_status == 'working' else None
+        if err:
+            db.session.rollback()
+            return _hpp_bad(err, 409 if p else 404)
+    old = HppActivity.query.filter_by(project_id=p.id, removed=False).all() if p.started_on else []
+    hit = _hpp_match(rows, old, x['strong'])
+    found = {a.id for a in hit.values()}
+    spare = [a for a in old if a.id not in found and a.percent == 0 and not a.cancelled]
+    change = (lambda r, a: a.start != r['start'] or a.end != r['end'] or a.title != r['title'] or (o.get('percent') is not False and a.percent != r['percent']))
+    info = {'columns': x['columns'], 'guess': x['guess'], 'fields': _hpp.IMPORT_FIELDS, 'sheet': x['sheet'], 'ask_order': x['ask_order'], 'order': x['order'], 'notes': x['notes'], 'total': len(every), 'chosen': len(rows),
+            'phases': [{'name': k, 'count': n, 'plan': mine.get(k.lower())} for k, n in phases.items()], 'plan_phases': list(mine.values()), 'first': _hpp_iso(min((r['start'] for r in rows), default=None)),
+            'last': _hpp_iso(max((r['end'] for r in rows), default=None)), 'links': sum(len(r['after']) for r in rows), 'new': len(rows) - len(hit), 'changed': sum(1 for i, a in hit.items() if change(rows[i], a)),
+            'same': sum(1 for i, a in hit.items() if not change(rows[i], a)), 'not_in_file': len(old) - len(found), 'not_begun': len(spare), 'started': bool(p.started_on), 'limit': _hpp.MAX_ACTIVITIES,
+            'sample': [{'title': r['title'], 'phase': r['phase'], 'start': r['start'].isoformat(), 'end': r['end'].isoformat(), 'percent': r['percent'], 'links': len(r['after'])} for r in rows[:40]]}
+    if not go:
+        return jsonify({'success': True, 'data': info}), 200
+    wd = sorted({v for v in o.get('work_days') or [] if isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= 6}) if isinstance(o.get('work_days'), list) else []
+    why, drop = _hpp._txt(o.get('reason'), 1000), spare if o.get('drop_old') is True else []
+    err = 'Nothing is chosen from this file.' if not rows else 'Choose the order of day and month first.' if x['ask_order'] and o.get('order') not in ('dmy', 'mdy') else 'Choose at least one working day of the week.' if not p.started_on and not wd else \
+        'Give the reason for this change. It is kept in the audit trail.' if p.started_on and len(why) < 3 else \
+        f'A project can have up to {_hpp.MAX_ACTIVITIES:,} activities. Choose fewer phases or a shorter period.' if len(old) - len(drop) + len(rows) - len(hit) > _hpp.MAX_ACTIVITIES else \
+        'A date in the file is too far away.' if any(abs((d - _tbt_today(user)).days) > 5000 for r in rows for d in (r['start'], r['end'])) else None
+    if err:
+        db.session.rollback()
+        return _hpp_bad(err, 409)
+    today, begin = _tbt_today(user), not p.started_on
+    if begin:
+        p.started_on, p.work_days = min(r['start'] for r in rows), ''.join(map(str, wd))
+        for a in _hpp.plan_activities(plan, p.started_on, set(wd)):          # the activities of the plan are known, so they are not offered as new later
+            db.session.add(HppActivity(project_id=p.id, removed=True, updated_by=user.id, **a))
+    for a in drop:
+        a.removed = True
+    firms = {c.name.strip().lower(): c for c in _hpp_contractor_rows(p)}
+    holds = _hpp_holds(user, p, list(hit.values()), strict=True) if hit else {}
+    done, held, short = {}, [], 0
+    for i, r in enumerate(rows):
+        a = hit.get(i)
+        if a is None:
+            permit, check = _hpp.permit_of(plan, r['phase'], r['title'])
+            a = HppActivity(project_id=p.id, percent=0, blocked=False, removed=False, permit=permit, needs_check=check, phase=r['phase'], title=r['title'])
+            db.session.add(a)
+        a.title, a.start, a.end, a.ext_id, a.updated_by, a.updated_at = r['title'], r['start'], r['end'], r['ext'], user.id, datetime.utcnow()
+        for k in ('area', 'owner'):
+            if r.get(k):
+                setattr(a, k, r[k][:120])
+        if r.get('owner'):
+            a.owner_id = _hpp_owner_id(p, a.owner)
+        if r.get('contractor'):
+            c = firms.get(r['contractor'].strip().lower())
+            if not c and len(firms) < 60:
+                c = firms[r['contractor'].strip().lower()] = _hpp_new_contractor(p, r['contractor'][:160])
+            if c:
+                a.contractor_id = c.id
+            else:
+                short += 1
+        if o.get('percent') is not False and r['percent'] != a.percent:
+            if r['percent'] > a.percent and i in hit and (a.blocked or any(h['effect'] == 'block' and not h['released'] for h in holds.get(a.id, []))):
+                held.append(a.title)                                      # a schedule file does not lift a stop
+            else:
+                a.percent = r['percent']
+                a.done_on = min(today, a.end) if a.percent == 100 else None
+        done[r['key']] = a
+    db.session.flush()
+    if o.get('links') is not False:
+        ids = {a.id for a in done.values()}
+        for r in rows:
+            a = done[r['key']] if r['key'] in done else None
+            if a is None:
+                continue
+            keep = _tbt_json(a.after, [])
+            must = {v['id'] for v in keep if v.get('must')}
+            a.after = json.dumps([*({'id': done[k].id, 'type': kind, 'lag': lag, 'must': done[k].id in must} for k, kind, lag in r['after'] if k in done), *(v for v in keep if v['id'] not in ids)][:30])
+    db.session.flush()
+    live, notes = _hpp_acts(p), list(x['notes'])
+    if _hpp.link_order({a.id: [v['id'] for v in _tbt_json(a.after, [])] for a in live}) is None:
+        for a in done.values():
+            a.after = None
+        notes.append('Together with the links made here the links of the file go round in a circle. The links of the file were left out.')
+    if held:
+        notes.append(f'{len(held)} blocked activities kept their progress: ' + '; '.join(held[:5]))
+    if short:
+        notes.append(f'{short} activities have no subcontractor, because a project can have up to 60.')
+    no_ = _hpp_baseline(p, user, why or f'Schedule taken over from {f.filename[:100]}')
+    _hpp_log(p, user, 'start' if begin else 'baseline', (f'Project started on {p.started_on.isoformat()} from the schedule' if begin else 'Schedule taken over') + f' "{_hpp._txt(f.filename, 120)}": {info["new"]} new, {info["changed"]} changed, '
+             f'{len(drop)} taken out. Baseline {no_} recorded.', why)
+    _hpp_mark(p, today)
+    p.updated_at = datetime.utcnow()
+    db.session.commit()
+    return jsonify({'success': True, 'data': {'site': _hpp_site(user, p), 'notes': notes, 'new': info['new'], 'changed': info['changed'], 'removed': len(drop)}}), 201
 
 
 # ---------------------------------------------------------------- photos of the daily log
