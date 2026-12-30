@@ -32,6 +32,7 @@
 !vision_model.py
 !sat_engine.py
 !esrs_xbrl.py
+!hse_planner.py
 !industry_hazards.py
 !ghs_labels.py
 !sql/
