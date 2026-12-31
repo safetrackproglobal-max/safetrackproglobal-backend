@@ -30,9 +30,9 @@ def hazards(codes, groups):
     return out
 
 
-def _names(rows, n=4):
-    s = ', '.join(rows[:n])
-    return s + (f' and {len(rows) - n} more' if len(rows) > n else '')
+def _names(rows, n=4, sep=', '):
+    s = sep.join(rows[:n])
+    return s + (f'{sep.rstrip()} and {len(rows) - n} more' if len(rows) > n else '')
 
 
 def stock(chems, *kinds):
@@ -44,13 +44,13 @@ def chemical_steps(family, chems):
     out = []
     burn, water, hot = stock(chems, 'flammable', 'explosive', 'oxidising'), stock(chems, 'water'), stock(chems, 'flammable', 'heat', 'explosive')
     if family == 'fire' and burn:
-        out.append(f'Tell the fire service what is stored here: {_names(burn)}')
+        out.append(f'Tell the fire service what is stored here: {_names(burn, sep="; ")}')
     if family in ('flood', 'rain') and water:
-        out.append(f'These react with water, bring them to a dry, high place first: {_names(water)}')
+        out.append(f'These react with water, bring them to a dry, high place first: {_names(water, sep="; ")}')
     if family == 'heat' and hot:
-        out.append(f'Keep these in the shade with fresh air: {_names(hot)}')
+        out.append(f'Keep these in the shade with fresh air: {_names(hot, sep="; ")}')
     if family == 'thunder' and burn:
-        out.append(f'Stop filling and pouring: {_names(burn)}')
+        out.append(f'Stop filling and pouring: {_names(burn, sep="; ")}')
     return out
 
 
@@ -141,7 +141,7 @@ def gaps(items, works, pending, today, held=None, start=None, end=None):
     burn = stock([{**c, 'haz': (c.get('facts') or {}).get('haz') or set()} for c in chems], 'flammable', 'explosive', 'oxidising')
     hot = [w['name'] for w in now_works if w['type'] == 'hot_work']
     if burn and hot:
-        add('warn', 'clash', f'Hot work ({_names(hot)}) and stock that burns', f'{_names(burn)}. Keep at least {HOT_WORK_M} m between them (35 ft in OSHA 1910.252), or shield it')
+        add('warn', 'clash', f'Hot work ({_names(hot)}) and stock that burns', f'{_names(burn, sep="; ")}. Keep at least {HOT_WORK_M} m between them (35 ft in OSHA 1910.252), or shield it')
     for a, b, why in (('lifting', 'work_at_height', 'Nobody stays under the load'), ('lifting', 'scaffolding', 'Keep the load away from the scaffold and people off it'),
                       ('lifting', 'excavation', 'Keep the crane away from the edge of the trench'), ('hot_work', 'line_breaking', 'No sparks while a line is open'),
                       ('hot_work', 'confined_space', 'Check that smoke and gas cannot reach the space')):
