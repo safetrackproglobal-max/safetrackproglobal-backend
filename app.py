@@ -152411,7 +152411,7 @@ def pt_list():
         like = f"%{term}%"
         q = q.filter(db.or_(WorkPermit.title.ilike(like), WorkPermit.permit_number.ilike(like), WorkPermit.location.ilike(like)))
     permits = q.order_by(WorkPermit.created_at.desc()).limit(500).all()
-    return jsonify({'success': True, 'permits': [_pt_dict(p, full=False) for p in permits]}), 200
+    return jsonify({'success': True, 'permits': _pc_list([_pt_dict(p, full=False) for p in permits], permits, user.company_id)}), 200
 
 
 @app.route('/api/work-permits', methods=['POST'])
@@ -180190,7 +180190,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql', '2026-12-27_construction_doc_control.sql', '2026-12-27_enterprise_polish.sql', '2026-12-27_help_feedback.sql', '2026-12-27_esg_value_chain.sql', '2026-12-27_esg_score_basis.sql', '2026-12-28_esg_pro.sql', '2026-12-28_chemical_part5.sql', '2026-12-28_chemical_part6.sql', '2026-12-28_esg_part7.sql', '2026-12-30_hse_planner.sql', '2026-12-31_ads.sql', '2026-12-31_tenders.sql', '2026-12-31_site_watch.sql', '2026-12-31_site_brief.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql', '2026-12-27_construction_doc_control.sql', '2026-12-27_enterprise_polish.sql', '2026-12-27_help_feedback.sql', '2026-12-27_esg_value_chain.sql', '2026-12-27_esg_score_basis.sql', '2026-12-28_esg_pro.sql', '2026-12-28_chemical_part5.sql', '2026-12-28_chemical_part6.sql', '2026-12-28_esg_part7.sql', '2026-12-30_hse_planner.sql', '2026-12-31_ads.sql', '2026-12-31_tenders.sql', '2026-12-31_site_watch.sql', '2026-12-31_site_brief.sql', '2026-12-31_site_ready.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -229981,7 +229981,9 @@ def _sw_send(items):
     base = (app.config.get('FRONTEND_URL') or 'https://www.safetrackproglobal.com').rstrip('/')
     with app.app_context():
         try:
-            for uid, _em, title, text, path, urgent in items:
+            done = []
+            for uid, em, title, text, path, urgent, lang in _sl_items(items):
+                done.append((uid, em, title, text, path, urgent, lang))
                 try:
                     if create_notification(uid, title, text, type='warning' if urgent else 'info', priority='critical' if urgent else 'high', action_url=path, expires_in_hours=72) is None:
                         db.session.rollback()
@@ -229990,10 +229992,10 @@ def _sw_send(items):
                 except Exception as e:
                     db.session.rollback()
                     logger.error(f'site watch notification: {e}')
-            for _uid, em, title, text, path, _u in items:
+            for _uid, em, title, text, path, _u, lang in done:
                 if em and not em.lower().endswith(('@example.com', '@example.org', '.invalid')):      # demo people have no mailbox
                     try:
-                        send_email(to=em, subject=title, body=''.join(f'<p>{_esc(x)}</p>' for x in text.split('\n') if x) + f'<p><a href="{_esc(base + path)}">{"Open the brief" if path.startswith("/site-brief") else "Open and answer in SafeTrack Pro"}</a></p>', category='brief' if path.startswith('/site-brief') else 'danger')
+                        send_email(to=em, subject=title, body=''.join(f'<p{chr(32) + "dir=" + chr(34) + "rtl" + chr(34) if lang in RTL_LANGS and not x.startswith("English: ") else ""}>{_esc(x)}</p>' for x in text.split('\n') if x) + f'<p><a href="{_esc(base + path)}">{"Open the brief" if path.startswith("/site-brief") else "Open and answer in SafeTrack Pro"}</a></p>', category='brief' if path.startswith('/site-brief') else 'danger')
                     except Exception as e:
                         logger.error(f'site watch e-mail: {e}')
         finally:
@@ -230019,7 +230021,7 @@ class _SwPost:
 
     def add(self, ids, s, a, title, text):
         for i in ids:
-            self.box.setdefault((i, s.id), []).append((a.level == 'stop' and a.status == 'open', a.id, title, text))
+            self.box.setdefault((i, s.id), []).append((a.level == 'stop' and a.status == 'open', a.id, title, text, [s.name, *(_tbt_json(a.data, {}).get('names') or [])]))
 
     def send(self):
         users = {u.id: getattr(u, 'email', None) for u in _TbtUser.query.filter(_TbtUser.id.in_([k[0] for k in self.box] or [0])).all()}
@@ -230027,7 +230029,7 @@ class _SwPost:
         for (uid, _sid), rows in self.box.items():
             rows.sort(key=lambda x: not x[0])
             title = rows[0][2] if len(rows) == 1 else f'{rows[0][2]} (and {len(rows) - 1} more)'
-            out.append((uid, users.get(uid), title[:200], '\n'.join(r[3] for r in rows)[:900] if len(rows) == 1 else '\n'.join(f'{r[2]}. {r[3]}' for r in rows)[:900], f'/site-alert/{rows[0][1]}', any(r[0] for r in rows)))
+            out.append((uid, users.get(uid), title[:200], '\n'.join(r[3] for r in rows)[:900] if len(rows) == 1 else '\n'.join(f'{r[2]}. {r[3]}' for r in rows)[:900], f'/site-alert/{rows[0][1]}', any(r[0] for r in rows), [n for r in rows for n in r[4]]))
         self.box = {}
         if out:
             threading.Thread(target=_sw_send, args=(out,), daemon=True).start()
@@ -230076,8 +230078,8 @@ def _sw_clear(s, a, now, post, why=None):
     _sw_event(a, why or 'The danger is over')
     if not why:
         d, told = _tbt_json(a.data, {}), _tbt_json(a.told, [])
-        name = {'gas': 'gas test in order', 'permit': 'permit in order', 'data': 'the weather data is back'}.get(a.family)
-        lines = ('Before work starts again: ' + '; '.join(d['restart']) + '.') if d.get('restart') and a.family not in ('gas', 'permit') else 'No action is needed.'
+        name = {'gas': 'gas test in order', 'permit': 'permit in order', 'crew': 'the crew is in order', 'camera': 'the problem on the photo has an owner or is fixed', 'data': 'the weather data is back'}.get(a.family)
+        lines = ('Before work starts again: ' + '; '.join(d['restart']) + '.') if d.get('restart') and a.family not in ('gas', 'permit', 'crew', 'camera') else 'No action is needed.'
         post.add(told, s, a, f'All clear at {s.name}: {name or _swe.NAMES.get(a.family, a.title).lower() + " is over"}'[:200], lines)
 
 
@@ -230117,6 +230119,7 @@ def _sw_check(s, now=None):
             slow[k] = {'at': ts, 'arg': arg, 'v': got[k]}
     (fires, flood), ground = _sw_slow(s, slow, geom, own, ts), _sw_ground(s, geom)
     tz, works = _sw_zone(s), _sw_works(s, now)
+    measured = _wm_now(s, now, works)
     _st, a, b = _sw_shift(s, now)
     everyone = _sw_everyone(s, a, b)
     off = state == 'off'
@@ -230125,19 +230128,21 @@ def _sw_check(s, now=None):
     slow['fails'] = fails
     if fails >= 2 and not off and (s.weather_at is None or now - s.weather_at > timedelta(minutes=60)):
         blind = _sw_ts(s.weather_at) or 0
-    found, seen = _swe.evaluate(wx, works + everyone, ts, tz, until, own, flood, fires, ground, urgent_only=off, no_weather_since=blind)
+    found, seen = _swe.evaluate(wx, works + everyone, ts, tz, until, own, flood, fires, ground, urgent_only=off, no_weather_since=blind, measured=measured, findings=_sr_critical(s, now))
     have, post = {x.key: x for x in HppSiteAlert.query.filter(HppSiteAlert.site_id == s.id, HppSiteAlert.status.in_(SW_OPEN)).all()}, _SwPost()
     who = {(w['kind'], w['ref_id']): w['who'] for w in works}
-    if any(h['family'] in ('fire', 'flood', 'rain', 'heat', 'thunder') for h in found):
+    names = _sl_names(s, p, [x for w in works for x in (w['name'], w['title'])])
+    if any(h['family'] in ('fire', 'flood', 'rain', 'heat', 'thunder', 'ground') for h in found):
         try:
             chems = _sb_chems(s, now)
             for h in found:
-                h['todo'] = _sb.chemical_steps(h['family'], chems) + h['todo']
+                h['todo'] = _se_steps(s, h['family']) + _sb.chemical_steps(h['family'], chems) + h['todo']
+            names += [x for c in chems for x in (c['title'], c['place'])]
         except Exception as e:
             logger.warning(f'site watch chemicals {s.id}: {e}')
     for h in found:
         extra = [i for w in h['works'] if w['kind'] for i in who.get((w['kind'], w['ref_id']), [])]
-        data = json.dumps({k: h[k] for k in ('text', 'works', 'todo', 'restart', 'starts', 'value', 'limit', 'source', 'urgent')}, ensure_ascii=False)
+        data = json.dumps({**{k: h[k] for k in ('text', 'works', 'todo', 'restart', 'starts', 'value', 'limit', 'source', 'urgent')}, 'names': [n for n in dict.fromkeys(names) if n]}, ensure_ascii=False)
         x = have.get(h['key'])
         if x:
             before = _tbt_json(x.data, {})
@@ -230174,7 +230179,7 @@ def _sw_check(s, now=None):
         elif off and x.family not in _swe.URGENT:
             _sw_clear(s, x, now, post, 'The working hours of this site are over')
     s.slow, s.checked_at = json.dumps(slow), now
-    s.status = json.dumps(_sw_status(s, p, wx, works, state, a, b, fires, flood, ground, slow, now, tz, own, off), ensure_ascii=False)
+    s.status = json.dumps(_sw_status(s, p, wx, works, state, a, b, fires, flood, ground, slow, now, tz, own, off, measured), ensure_ascii=False)
     nxt = now + timedelta(minutes=SW_CHECK_MIN if state != 'off' else 60)
     if state == 'off' and a:
         nxt = min(nxt, max(now + timedelta(minutes=1), datetime.fromtimestamp(a, _sw_dtz.utc).replace(tzinfo=None) - timedelta(minutes=_swe.PRE_SHIFT_MIN)))
@@ -230184,7 +230189,7 @@ def _sw_check(s, now=None):
     return s
 
 
-def _sw_status(s, p, wx, works, state, a, b, fires, flood, ground, slow, now, tz, own, off):
+def _sw_status(s, p, wx, works, state, a, b, fires, flood, ground, slow, now, tz, own, off, measured=None):
     """What the page shows: values, next hours, and how old each source is."""
     ts, lim = _sw_ts(now), _swe.limit('wind_lifting', own, min([w['crane'] for w in works if w['crane']], default=None), s.country)
     out = {'state': state, 'shift': [a, b], 'now': None, 'hours': [], 'wind_limit': lim, 'sources': [
@@ -230196,7 +230201,7 @@ def _sw_status(s, p, wx, works, state, a, b, fires, flood, ground, slow, now, tz
     if wx:
         out['now'] = {k: wx['now'][k] for k in ('gust', 'wind', 'temp', 'feels', 'rain', 'vis', 'thunder', 'sky')}
         out['hours'] = [{'t': datetime.fromtimestamp(h['ts'], tz).strftime('%H:%M'), **{k: h[k] for k in ('ts', 'gust', 'feels', 'rain', 'chance', 'thunder')}} for h in wx['hours'] if h['ts'] + 3600 > ts][:12]
-        out['lift_until'] = _swe.wind_ok_until(wx, lim['value'], ts, ts + 12 * 3600)
+        out['lift_until'] = _swe.wind_ok_until(wx, lim['value'], ts, ts + 12 * 3600, measured)
         out['points'] = len(_swe.weather_points(_tbt_json(s.geometry, {})))
     return out
 
@@ -230290,7 +230295,7 @@ def _sw_site_dict(s, works, alerts, names):
     return {'id': s.id, 'project_id': s.project_id, 'name': s.name, 'kind': s.kind, 'kind_text': _swe.KINDS.get(s.kind, 'Other'), 'shape': s.shape, 'geometry': _tbt_json(s.geometry, {}), 'lat': s.lat, 'lon': s.lon, 'country': s.country, 'tz': str(_sw_zone(s)),
             'watch': s.watch, 'always': s.always, 'hours_from': s.hours_from, 'hours_to': s.hours_to, 'days': s.days, 'works': _tbt_json(s.works, []), 'people': _tbt_json(s.people, []), 'words': s.words or '', 'limits': _swe.limit_table(_tbt_json(s.limits, {}), s.country),
             'known_heat': len(_tbt_json(s.known_heat, [])), 'colour': colour, 'state': state, 'shift': [a, b], 'status': st, 'checked_at': _hpp_iso(s.checked_at), 'weather_at': _hpp_iso(s.weather_at), 'alerts': [_sw_alert_dict(x, names=names) for x in mine],
-            'permits': [{'kind': w['kind'], 'ref_id': w['ref_id'], 'name': w['name'], 'title': w['title'], 'type': _swe.WORKS.get(w['type'], w['type']), 'start': w['start'], 'end': w['end'], 'running': w['running'], 'how': w['how'], 'over': w['over'], 'gas': w['gas'], 'crane': w['crane'],
+            'permits': [{'kind': w['kind'], 'ref_id': w['ref_id'], 'name': w['name'], 'title': w['title'], 'type': _swe.WORKS.get(w['type'], w['type']), 'start': w['start'], 'end': w['end'], 'running': w['running'], 'how': w['how'], 'over': w['over'], 'gas': w['gas'], 'crane': w['crane'], 'crew': w.get('crew'),
                          'outside': bool(s.watch and not s.always and w['end'] and a and ((w['end'] > b and (w['start'] or a) < b) or (state == 'off' and w['running'])))} for w in works]}
 
 
@@ -230448,7 +230453,7 @@ def _sw_delete(ids):
     al = [x for (x,) in db.session.query(HppSiteAlert.id).filter(HppSiteAlert.site_id.in_(ids or [0])).all()]
     HppSiteEvent.query.filter(HppSiteEvent.alert_id.in_(al or [0])).delete(synchronize_session=False)
     HppSiteAlert.query.filter(HppSiteAlert.id.in_(al or [0])).delete(synchronize_session=False)
-    for m in (HppSiteItem, HppSiteBrief):
+    for m in (HppSiteItem, HppSiteBrief, HppSitePlace, HppSiteWind):
         m.query.filter(m.site_id.in_(ids or [0])).delete(synchronize_session=False)
     HppSite.query.filter(HppSite.id.in_(ids or [0])).delete(synchronize_session=False)
 
@@ -230579,7 +230584,9 @@ def site_alert(aid):
     names = _in_names([a.answered_by, a.restarted_by, *[x.answered_by for x in others]])
     staff = not _hpp_deny(user)
     mine = [x for x in others if staff or user.id in _tbt_json(x.told, [])]
-    return jsonify({'success': True, 'data': {**_sw_alert_dict(a, s, names, True), 'project': p.name, 'project_id': p.id, 'staff': staff, 'tz': str(_sw_zone(s)), 'lat': s.lat, 'lon': s.lon, 'others': [_sw_alert_dict(x, s, names) for x in mine]}}), 200
+    d = {**_sw_alert_dict(a, s, names, True), 'project': p.name, 'project_id': p.id, 'staff': staff, 'tz': str(_sw_zone(s)), 'lat': s.lat, 'lon': s.lon, 'others': [_sw_alert_dict(x, s, names) for x in mine]}
+    texts = [d['title'], d['text'], *(d['todo'] or []), *(d['restart'] or []), *(x for w in d['works'] or [] for x in (w['name'] if not w['kind'] else None, w['why'])), *(x['title'] for x in d['others'])]
+    return jsonify({'success': True, 'data': _sl_reply(user, d, texts, _sl_names(s, p, _tbt_json(a.data, {}).get('names') or []))}), 200
 
 
 # ---- an open alert also stands in the start gate of a permit, on Today and in the overview of all projects
@@ -230592,8 +230599,8 @@ def _og_gate(p, user):   # noqa: F811
         if not p.company_id or not HppSiteAlert.query.filter(HppSiteAlert.company_id == p.company_id, HppSiteAlert.status.in_(SW_OPEN)).first():
             return g
         hit = _sw_belongs(p.company_id, {('permit', p.id): p}).get(('permit', p.id))
-        for a in HppSiteAlert.query.filter(HppSiteAlert.site_id == hit[0], HppSiteAlert.status.in_(SW_OPEN), HppSiteAlert.family.notin_(('gas', 'permit'))).all() if hit else []:
-            if a.family == 'data':
+        for a in HppSiteAlert.query.filter(HppSiteAlert.site_id == hit[0], HppSiteAlert.status.in_(SW_OPEN), HppSiteAlert.family.notin_(('gas', 'permit', 'crew'))).all() if hit else []:
+            if a.family in ('data', 'camera'):
                 g['warnings'].append(_tbt_json(a.data, {}).get('text') or a.title)
             elif p.permit_type in _swe.APPLIES.get(a.family, ()) or (p.permit_type not in _swe.WORKS and a.family not in ('rain', 'fog', 'ground')):
                 over = a.level == 'stop' and a.decision != 'continue' and (a.family != 'wind' or _sw_wind_hits(a, p.permit_type))
@@ -230809,6 +230816,7 @@ def _sb_collect(cid, now, want=None, permits=None):
     add('inspection', fetch('inspection', Inspection.started_at >= now - timedelta(days=30), ids('inspection'), Inspection.id), text=lambda r: f'{r.site or ""} {r.title}')
     add('incident', fetch('incident', and_(Incident.location.isnot(None), or_(Incident.status.is_(None), Incident.status.notin_(('closed', 'resolved')), Incident.date_reported >= now - timedelta(days=30))), ids('incident'), Incident.id),
         text=lambda r: f'{r.location or ""} {r.title or ""}')
+    add('vision', fetch('vision', and_(VisionIssue.location.isnot(None), VisionIssue.status.in_(VX_OPEN)), ids('vision'), VisionIssue.id), text=lambda r: r.location)
     add('ready_check', fetch('ready_check', ReadyCheck.done_at >= now - timedelta(hours=24), ids('ready_check'), ReadyCheck.id), text=lambda r: r.location)
     # safety data sheets of the chemicals here
     chem, sheets = on('chemical'), {}
@@ -230885,6 +230893,8 @@ def _sb_facts(cid, put, here, sheets, today):
             return {'status': r.status or 'draft', 'expires_on': r.expires_at.date() if r.expires_at else None, 'review_on': r.next_review_date.date() if r.next_review_date else None}
         if k == 'contractor':
             return {'status': r.status, 'issues': ([f'The company is {r.status}'] if r.status != 'approved' else []) + _ct_firm_issues(r, docs.get(r.id, []), today)}
+        if k == 'vision':
+            return {'open': r.status in VX_OPEN, 'unsure': r.status == 'to_confirm', 'risk': r.risk, 'count': r.count, 'owner': bool(r.capa_id)}
         if k == 'ready_check':
             return {'stopped': r.result != 'go' and r.status != 'released'}
         cells = held.get(('u' if k == 'person' else 'w') + str(r.id), {})
@@ -230946,7 +230956,7 @@ def _sb_overview(cid, sites, works, now):
     recs = [r for v in works.values() for r in v if r['kind'] == 'permit']
     doc = dict(db.session.query(_TdPermit.id, _TdPermit.document_id).filter(_TdPermit.id.in_([r['ref_id'] for r in recs] or [0]), _TdPermit.document_id.isnot(None)).all())
     got = _sb_collect(cid, now, [s.id for s in sites], {sid: [doc[r['ref_id']] for r in v if r['kind'] == 'permit' and r['ref_id'] in doc] for sid, v in works.items()})
-    everyone, pend = _sb_sites(cid), {}
+    everyone, pend, places = _sb_sites(cid), {}, _se_places([s.id for s in sites])
     for s in sites:
         _st, a, b = _sw_shift(s, now)
         tz = _sw_zone(s)
@@ -230955,7 +230965,8 @@ def _sb_overview(cid, sites, works, now):
             pend[k] = _sb_pending(cid, everyone, a, b, tz)
         x = got.setdefault(s.id, {'items': [], 'others': 0})
         x['pending'] = pend[k].get(s.id, [])
-        x['gaps'] = _sb.gaps(x['items'], _sb_today(works.get(s.id, []), a, b), x['pending'], now.replace(tzinfo=_sw_dtz.utc).astimezone(tz).date(), _sb_held(x['items'], cid), a, b)
+        x['gaps'] = _sb.gaps(x['items'], _sb_today(works.get(s.id, []), a, b), x['pending'], now.replace(tzinfo=_sw_dtz.utc).astimezone(tz).date(), _sb_held(x['items'], cid), a, b,
+                              _se_plan(s, places.get(s.id, []), {w['type'] for w in works.get(s.id, [])})[2], f'/site-emergency/{s.id}')
     return got
 
 
@@ -230979,27 +230990,29 @@ def _sb_build(s, p, now=None):
     wx = _sw_weather(_swe.weather_points(geom), now) if a else None
     fires, flood = _sw_slow(s, slow, geom, own, ts)
     begin = max(a or ts, ts)
-    dangers = [x for x in _swe.evaluate(wx, mine + _sw_everyone(s, a, b), ts, tz, b or ts, own, flood, fires, _sw_ground(s, geom))[0] if x['family'] not in ('gas', 'permit')]
+    dangers = [x for x in _swe.evaluate(wx, mine + _sw_everyone(s, a, b), ts, tz, b or ts, own, flood, fires, _sw_ground(s, geom), measured=_wm_now(s, now, mine))[0] if x['family'] not in ('gas', 'permit', 'crew', 'camera')]
     chems = [{'title': x['title'], 'place': x['place'], 'haz': x['facts']['haz']} for x in more['items'] if x['kind'] == 'chemical']
     for x in dangers:
-        x['todo'] = _sb.chemical_steps(x['family'], chems) + x['todo']
+        x['todo'] = _se_steps(s, x['family']) + _sb.chemical_steps(x['family'], chems) + x['todo']
     lifting = any(w['type'] == 'lifting' for w in mine) or 'lifting' in _tbt_json(s.works, [])
     lim = _swe.limit('wind_lifting', own, min([w['crane'] for w in mine if w['crane']], default=None), (wx or {}).get('country') or s.country)
     lift = _sb.lifting_hours((wx or {}).get('hours'), begin, b, lim) if wx and b else None
     line = _sb.lift_line(lift, tz, lim['value'])
     title, lines = _sb.summary(s.name, mine, dangers, more['gaps'], line, wx is None, lifting)
+    plan, places, _m = _se_plan(s)
+    names = [n for n in dict.fromkeys(_sl_names(s, p, [*(v for w in (*works, *more['pending']) for v in (w['name'], w['title'])), *(v for x in more['items'] for v in (x['title'], x['place']))])) if n]
     show = (lambda ds: [{k: x[k] for k in ('key', 'family', 'level', 'title', 'text', 'works', 'todo')} for x in ds])
     hrs = [h for h in (wx or {}).get('hours') or [] if h['ts'] + 3600 > begin and h['ts'] < (b or begin)]
     vals = (lambda k: [h[k] for h in hrs if h.get(k) is not None])
     return {'site': s.name, 'site_id': s.id, 'project': p.name, 'project_id': p.id, 'tz': str(tz), 'state': state, 'shift': [a, b], 'day': datetime.fromtimestamp(a, tz).strftime('%Y-%m-%d') if a else None, 'title': title, 'lines': lines,
             'works': [{k: w[k] for k in ('kind', 'ref_id', 'name', 'title', 'start', 'end', 'running')} | {'type': _swe.WORKS.get(w['type'], w['type'])} for w in mine], 'pending': more['pending'], 'dangers': show(dangers), 'alerts': alerts,
-            'lifting': lifting, 'lift': lift, 'lift_line': line, 'limit': lim, 'gaps': more['gaps'], 'blind': wx is None, 'people_here': sum(1 for x in more['items'] if (x['facts'] or {}).get('here')) + more['others'],
+            'lifting': lifting, 'lift': lift, 'lift_line': line, 'limit': lim, 'gaps': more['gaps'], 'names': names, 'emergency': {'number': plan.get('number'), 'contacts': (plan.get('contacts') or [])[:4], 'rescue': plan.get('rescue'), 'places': [x for x in places if x['kind'] in ('assembly', 'hospital', 'clinic', 'fire_station')][:6]}, 'blind': wx is None, 'people_here': sum(1 for x in more['items'] if (x['facts'] or {}).get('here')) + more['others'],
             'weather': {'gust': max(vals('gust'), default=None), 'feels': max(vals('feels'), default=None), 'rain': round(sum(vals('rain')), 1) if vals('rain') else None, 'thunder': any(h['thunder'] for h in hrs)} if hrs else None}
 
 
 def _sb_private(d):
     """The brief for people who are not HSE staff: nothing about colleagues, contractors and incidents, also not in the summary."""
-    d['gaps'] = [g for g in d['gaps'] if g['kind'] not in ('worker', 'person', 'contractor', 'incident', 'capa')]
+    d['gaps'] = [g for g in d['gaps'] if g['kind'] not in ('worker', 'person', 'contractor', 'incident', 'capa', 'crew')]
     d['title'], d['lines'] = _sb.summary(d['site'], d['works'], d['dangers'], d['gaps'], d['lift_line'], d['blind'], d['lifting'])
     return d
 
@@ -231041,7 +231054,7 @@ def _sb_round(now=None):
             less = _sb_private({**d})
             for uid in _sw_people(s, p):
                 x = d if uid in staff else less
-                box.setdefault(uid, []).append((any(g['level'] == 'stop' for g in x['gaps']) or bool(x['dangers']), sid, x['title'], ' '.join(x['lines'])))
+                box.setdefault(uid, []).append((any(g['level'] == 'stop' for g in x['gaps']) or bool(x['dangers']), sid, x['title'], ' '.join(x['lines']), d['names']))
             db.session.commit()
             n += 1
         except Exception as e:
@@ -231053,7 +231066,7 @@ def _sb_round(now=None):
         for uid, rows in box.items():
             rows.sort(key=lambda x: not x[0])
             title = f'Morning brief. {rows[0][2]}' if len(rows) == 1 else f'Morning brief for {len(rows)} sites'
-            out.append((uid, mails.get(uid), title[:200], rows[0][3][:900] if len(rows) == 1 else '\n'.join(f'{r[2]}. {r[3]}' for r in rows)[:900], f'/site-brief/{rows[0][1]}', False))
+            out.append((uid, mails.get(uid), title[:200], rows[0][3][:900] if len(rows) == 1 else '\n'.join(f'{r[2]}. {r[3]}' for r in rows)[:900], f'/site-brief/{rows[0][1]}', False, [n for r in rows for n in r[4]]))
         threading.Thread(target=_sw_send, args=(out,), daemon=True).start()
     return n
 
@@ -231185,6 +231198,8 @@ def site_brief(sid):
             db.session.commit()
     seen = _tbt_json(row.read_by, []) if row else []
     others = [{'id': x.id, 'name': x.name} for x in HppSite.query.filter_by(project_id=p.id).order_by(HppSite.id).all() if x.id != s.id and (staff or user.id in _tbt_json(x.people, []))]
+    texts = [d['title'], d['lift_line'], *d['lines'], *(v for x in d['dangers'] for v in (x['title'], x['text'], *x['todo'], *(y['why'] for y in x['works']))), *(v for g in d['gaps'] for v in (g['title'], g['why'])), *(x['title'] for x in d['alerts']), *(w['type'] for w in d['works'])]
+    d = _sl_reply(user, d, texts, d.pop('names'))
     return jsonify({'success': True, 'data': {**d, 'staff': staff, 'sent_at': _hpp_iso(row.created_at) if row else None, 'on': bool(s.brief and s.watch), 'read_by': [{'name': x['name'], 'at': x['at']} for x in seen] if staff else [],
                                               'read': user.id in [x['id'] for x in seen], 'others': others}}), 200
 
@@ -231300,6 +231315,693 @@ def push_devices():
 def push_test():
     n = _push_send(request.user.id, 'Test alert', 'Phone alerts work on this device.', '/notifications', False)
     return jsonify({'success': True, 'data': {**_push_list(request.user), 'sent': n}}), 200
+
+
+# ============================================================================
+# CREW, EMERGENCY PLAN, CAMERA FINDINGS, MEASURED WIND, LANGUAGES (2026-12-31 part 3, engine site_ready.py): the people of a permit and their papers, where to go and whom to call in an
+# emergency, problems seen on site photos, wind readings taken by hand, and alerts in the language of the reader with the English text below.
+# ============================================================================
+import site_ready as _sr
+
+
+class PermitCrew(db.Model):
+    """A person on a permit. Rows stay when somebody leaves, so the record shows who was on the job."""
+    __tablename__ = 'permit_crew'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    permit_id = db.Column(db.Integer, db.ForeignKey('work_permits.id', ondelete='CASCADE'), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), index=True)
+    worker_id = db.Column(db.Integer, db.ForeignKey('contractor_workers.id', ondelete='SET NULL'), index=True)
+    name = db.Column(db.String(160), nullable=False)
+    role = db.Column(db.String(20), default='worker', nullable=False)
+    added_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    added_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    removed_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    removed_at = db.Column(db.DateTime)
+
+
+class HppSitePlace(db.Model):
+    """A place that matters in an emergency: assembly point, gate, hospital, fire station."""
+    __tablename__ = 'hpp_site_places'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    site_id = db.Column(db.Integer, db.ForeignKey('hpp_sites.id', ondelete='CASCADE'), nullable=False, index=True)
+    kind = db.Column(db.String(16), nullable=False)
+    name = db.Column(db.String(160), nullable=False)
+    lat = db.Column(db.Float, nullable=False)
+    lon = db.Column(db.Float, nullable=False)
+    phone = db.Column(db.String(40))
+    address = db.Column(db.String(200))
+    note = db.Column(db.String(300))
+    minutes = db.Column(db.Integer)                                        # travel time, typed by a person
+    source = db.Column(db.String(10), default='map', nullable=False)       # map | name | nearby | position | device
+    added_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+
+class HppSiteWind(db.Model):
+    """Wind that a person measured on site, in m/s."""
+    __tablename__ = 'hpp_site_winds'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    site_id = db.Column(db.Integer, db.ForeignKey('hpp_sites.id', ondelete='CASCADE'), nullable=False, index=True)
+    wind = db.Column(db.Float)
+    gust = db.Column(db.Float)
+    height_m = db.Column(db.Float)
+    place = db.Column(db.String(120))
+    instrument = db.Column(db.String(120))
+    measured_at = db.Column(db.DateTime, nullable=False, index=True)
+    by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    off = db.Column(db.Boolean, default=False, nullable=False)             # taken back as a mistake
+
+
+class AlertLanguage(db.Model):
+    """The language in which a person wants alerts. No row: the language of the app."""
+    __tablename__ = 'alert_languages'
+    __table_args__ = {'extend_existing': True}
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), primary_key=True, autoincrement=False)
+    lang = db.Column(db.String(8), nullable=False)
+
+
+HppSite.emergency = db.Column(db.Text)                                     # number, alarm, contacts, rescue, notes, checked_on, checked_by
+
+
+# ---- crew of a permit
+PC_OPEN = ('draft', 'in_approval', 'approved', 'active', 'suspended', 'rejected')
+
+
+def _pc_rows(cid, permits):
+    """{permit id: [person with level and reasons]} for the permits (WorkPermit rows) of one company."""
+    ids = [p.id for p in permits]
+    crew = PermitCrew.query.filter(PermitCrew.company_id == cid, PermitCrew.permit_id.in_(ids or [0]), PermitCrew.removed_at.is_(None)).order_by(PermitCrew.id).all() if cid and ids else []
+    out = {i: [] for i in ids}
+    if not crew:
+        return out
+    today, held, types, used = datetime.utcnow().date(), _cm_holdings(cid, datetime.utcnow().date()), {k: v[0] for k, v in _cm_types(cid, True).items()}, _cm_in_use(cid)
+    wids, uids = [c.worker_id for c in crew if c.worker_id], [c.user_id for c in crew if c.user_id]
+    workers = {w.id: w for w in ContractorWorker.query.filter(ContractorWorker.company_id == cid, ContractorWorker.id.in_(wids or [0])).all()}
+    users = {u.id: u for u in _TbtUser.query.filter(_TbtUser.company_id == cid, _TbtUser.id.in_(uids or [0])).all()}
+    fids = {w.firm_id for w in workers.values()}
+    firms = {f.id: f for f in ContractorFirm.query.filter(ContractorFirm.company_id == cid, ContractorFirm.id.in_(fids or {0})).all()}
+    docs = {}
+    for d in ContractorDoc.query.filter(ContractorDoc.company_id == cid, ContractorDoc.firm_id.in_(fids or {0})).all():
+        docs.setdefault(d.firm_id, []).append(d)
+    # the same person on another running permit whose time overlaps
+    per, busy = {p.id: p for p in permits}, {}
+    q = db.session.query(PermitCrew.user_id, PermitCrew.worker_id, WorkPermit.id, WorkPermit.permit_number, WorkPermit.start_at, WorkPermit.end_at).join(WorkPermit, WorkPermit.id == PermitCrew.permit_id).filter(
+        PermitCrew.company_id == cid, PermitCrew.removed_at.is_(None), WorkPermit.status.in_(('approved', 'active')), or_(PermitCrew.user_id.in_(uids or [0]), PermitCrew.worker_id.in_(wids or [0])))
+    for u, w, pid, num, a, b in q.limit(2000).all():
+        busy.setdefault(f'u{u}' if u else f'w{w}', []).append((pid, num, a, b))
+    for c in crew:
+        p, key = per[c.permit_id], f'u{c.user_id}' if c.user_id else f'w{c.worker_id}' if c.worker_id else None
+        w, u = workers.get(c.worker_id), users.get(c.user_id)
+        firm = firms.get(w.firm_id) if w else None
+        issues = _ct_worker_issues(w, firm, docs.get(w.firm_id, []), today) if firm else ['The account is switched off'] if u and getattr(u, 'is_active', True) is False else []
+        also = [n for i, n, a, b in busy.get(key, []) if i != p.id and (a is None or p.end_at is None or a < p.end_at) and (b is None or p.start_at is None or b > p.start_at)]
+        level, why = _sr.check_person({'known': bool(w or u), 'role': c.role, 'issues': issues, 'certs': {k: x.get('expires_on') for k, x in held.get(key, {}).items()}, 'busy': list(dict.fromkeys(also))[:3]},
+                                      types, used, today, p.end_at.date() if p.end_at and p.end_at.date() > today else None)
+        out[c.permit_id].append({'id': c.id, 'key': key, 'name': c.name, 'role': c.role, 'role_name': _sr.ROLES.get(c.role, _sr.ROLES['worker'])[0], 'firm': firm.name if firm else None, 'level': level, 'reasons': why})
+    return out
+
+
+def _pc_list(dicts, permits, cid):
+    """Adds {n, stop, warn} about the crew to the open permits of a list."""
+    try:
+        mine = [p for p in permits if cid and p.company_id == cid and p.status in PC_OPEN]
+        rows = _pc_rows(cid, mine) if mine else {}
+        for d in dicts:
+            if d['id'] in rows:
+                d['crew'] = _sr.crew_summary(rows[d['id']])
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f'permit crew list: {e}')
+    return dicts
+
+
+def _pc_people(cid, q=''):
+    """Employees and contractor workers who can be named on a permit."""
+    q, out = q.lower(), []
+    for u in _hpp_people(cid):
+        if q in u['name'].lower():
+            out.append({'key': f'u{u["id"]}', 'name': u['name'], 'sub': u['role']})
+    firms = {f.id: f.name for f in ContractorFirm.query.filter(ContractorFirm.company_id == cid).all()}
+    for w in ContractorWorker.query.filter(ContractorWorker.company_id == cid, ContractorWorker.status == 'active').order_by(ContractorWorker.name).limit(3000).all():
+        if q in f'{w.name} {firms.get(w.firm_id, "")}'.lower():
+            out.append({'key': f'w{w.id}', 'name': w.name, 'sub': ', '.join(x for x in (w.role, firms.get(w.firm_id)) if x)})
+    return out[:200]
+
+
+@app.route('/api/work-permits/<int:permit_id>/crew', methods=['GET', 'POST', 'DELETE'])
+@jwt_required
+@limiter.limit('120 per minute')
+def permit_crew_route(permit_id):
+    """The people on a permit. GET ?q=: people to add. POST {people: ['u1', 'w2'], name, role}. DELETE {id}."""
+    user = request.user
+    p = _og_permit(user, permit_id)
+    if not p:
+        return _hpp_bad('Permit not found.', 404)
+    can = _ptc_can_edit(user, p)
+    if request.method == 'GET' and 'q' in request.args:
+        return (jsonify({'success': True, 'data': _pc_people(p.company_id, _sr.text(request.args.get('q'), 80))}), 200) if can else _hpp_bad('Not found.', 404)
+    if request.method != 'GET':
+        if not can:
+            return _hpp_bad('Only the person who made the permit or a supervisor can change its crew, and not after it is closed.', 403)
+        b, now = _hpp_body(), datetime.utcnow()
+        have = PermitCrew.query.filter_by(permit_id=p.id, removed_at=None).all()
+        if request.method == 'DELETE':
+            row = next((c for c in have if c.id == b.get('id')), None)
+            if not row:
+                return _hpp_bad('This person is not on the permit.', 404)
+            row.removed_at, row.removed_by = now, user.id
+        else:
+            role = b.get('role') if b.get('role') in _sr.ROLES else 'worker'
+            keys = [k for k in dict.fromkeys(b['people'] if isinstance(b.get('people'), list) else []) if isinstance(k, str)]
+            try:
+                new = [_cn_person(p.company_id, {'person': k}) for k in keys if re.fullmatch(r'[uw]\d+', k)]
+                if len(new) != len(keys):
+                    raise ValueError('That person is not in your company.')
+                if b.get('name'):
+                    name = _sr.text(b['name'], 160)
+                    if len(name) < 2:
+                        raise ValueError('Type the full name.')
+                    new.append((name, None, None))
+            except ValueError as e:
+                return _hpp_bad(str(e))
+            if not new:
+                return _hpp_bad('Choose at least one person.')
+            if len(have) + len(new) > _sr.MAX_CREW:
+                return _hpp_bad(f'A permit can have up to {_sr.MAX_CREW} people.', 409)
+            for name, uid, wid in new:
+                old = next((c for c in have if (uid and c.user_id == uid) or (wid and c.worker_id == wid) or (not uid and not wid and not c.user_id and not c.worker_id and c.name.lower() == name.lower())), None)
+                if old and old.role == role:
+                    continue
+                if old:                                        # another role: the old line stays in the history
+                    old.removed_at, old.removed_by = now, user.id
+                db.session.add(PermitCrew(company_id=p.company_id, permit_id=p.id, user_id=uid, worker_id=wid, name=name, role=role, added_by=user.id, added_at=now))
+        db.session.commit()
+    rows = _pc_rows(p.company_id, [p])[p.id]
+    if not (can or _rc_staff(user)):                           # colleagues see who is on the job, not whose papers are missing
+        rows = [{**r, 'reasons': [] if r['level'] == 'ok' else ['Ask the holder of the permit'], 'key': None} for r in rows]
+    first = _sr.SUGGEST.get(p.permit_type, ())
+    return jsonify({'success': True, 'data': {'crew': rows, 'can_edit': can, 'roles': [{'key': k, 'label': _sr.ROLES[k][0]} for k in dict.fromkeys((*first, 'supervisor', 'worker', *_sr.ROLES))],
+                                              'suggest': first[0] if first else 'worker', 'certificates': _cm_in_use(p.company_id)}}), 200
+
+
+_og_gate_before_sr = _og_gate
+
+
+def _og_gate(p, user):   # noqa: F811
+    g = _og_gate_before_sr(p, user)
+    try:
+        if p.company_id:
+            bad, warn, ok = _sr.crew_gate(_pc_rows(p.company_id, [p])[p.id])
+            g['blockers'].extend(bad)
+            g['warnings'].extend(warn)
+            g['passed'].extend(ok)
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f'permit crew gate {p.id}: {e}')
+    g['ready'] = not g['blockers']
+    return g
+
+
+_sw_works_before_sr = _sw_works
+
+
+def _sw_works(s, now, recs=None, belongs=None):   # noqa: F811
+    """Adds what is known about the crew of each permit."""
+    works = _sw_works_before_sr(s, now, recs, belongs)
+    ids = [w['ref_id'] for w in works if w['kind'] == 'permit']
+    if ids:
+        rows = _pc_rows(s.company_id, WorkPermit.query.filter(WorkPermit.company_id == s.company_id, WorkPermit.id.in_(ids)).all())
+        for w in works:
+            if w['kind'] == 'permit':
+                w['crew'], w['crew_url'] = _sr.crew_summary(rows.get(w['ref_id'], [])), '/document-management?tab=ptw'
+    return works
+
+
+# ---- wind measured on site
+def _wm_dict(r, names):
+    return {'id': r.id, 'wind': r.wind, 'gust': r.gust, 'height_m': r.height_m, 'place': r.place, 'instrument': r.instrument, 'at': _hpp_iso(r.measured_at), 'by': names.get(r.by), 'by_id': r.by}
+
+
+def _wm_now(s, now, works=None):
+    """The wind measured here that is still fresh: the last reading by hand, or a higher one from a lift plan of this site. None when there is none."""
+    got = []
+    r = HppSiteWind.query.filter(HppSiteWind.site_id == s.id, HppSiteWind.off.is_(False), HppSiteWind.measured_at > now - timedelta(minutes=_sr.FRESH_MIN), HppSiteWind.measured_at <= now + timedelta(minutes=1)).order_by(HppSiteWind.measured_at.desc(), HppSiteWind.id.desc()).first()
+    if r:
+        got.append({'gust': r.gust, 'wind': r.wind, 'ts': _sw_ts(r.measured_at), 'height': r.height_m, 'where': r.place, 'from': 'reading'})
+    for pid in [w['ref_id'] for w in works or [] if w['kind'] == 'lift']:
+        r = LiftReading.query.filter(LiftReading.plan_id == pid, LiftReading.kind == 'wind', LiftReading.recorded_at > now - timedelta(minutes=LIFT_WIND_FRESH_MIN), LiftReading.recorded_at <= now + timedelta(minutes=1)).order_by(LiftReading.recorded_at.desc(), LiftReading.id.desc()).first()
+        if r and (r.value is not None or r.gust is not None):
+            got.append({'gust': r.gust, 'wind': r.value, 'ts': _sw_ts(r.recorded_at), 'height': None, 'where': None, 'from': 'lift'})
+    return max(got, key=lambda x: max(v for v in (x['gust'], x['wind']) if v is not None), default=None)
+
+
+def _sr_see(user, sid):
+    """(site, project, staff). For the people of the site and those who were told of an open alert here, besides the HSE staff."""
+    s = db.session.get(HppSite, sid)
+    p = db.session.get(HppProject, s.project_id) if s else None
+    if not p:
+        return None, None, False
+    if not _hpp_deny(user) and _hpp_project(user, p.id):
+        return s, p, True
+    ok = p.company_id and p.company_id == user.company_id and (user.id in _tbt_json(s.people, []) or any(user.id in _tbt_json(t, []) for (t,) in db.session.query(HppSiteAlert.told).filter(HppSiteAlert.site_id == s.id, HppSiteAlert.status.in_(SW_OPEN)).all()))
+    return (s, p, False) if ok else (None, None, False)
+
+
+@app.route('/api/site-wind/<int:sid>', methods=['GET', 'POST', 'DELETE'])
+@jwt_required
+@limiter.limit('30 per minute')
+def site_wind(sid):
+    """Wind readings taken by hand. POST {wind, gust, unit, height_m, place, instrument, minutes_ago}. DELETE {id}: it was a mistake."""
+    user = request.user
+    s, p, staff = _sr_see(user, sid)
+    if not s:
+        return _hpp_bad('Site not found.', 404)
+    now, said = datetime.utcnow(), None
+    if request.method != 'GET':
+        if p.finished_on or p.archived:
+            return _hpp_bad('This project is finished.', 409)
+        if request.method == 'POST':
+            try:
+                r = _sr.clean_wind(_hpp_body())
+            except _sr.ReadyError as e:
+                return _hpp_bad(str(e))
+            ago = r.pop('minutes_ago')
+            db.session.add(HppSiteWind(site_id=s.id, by=user.id, measured_at=now - timedelta(minutes=ago), off=False, **r))
+        else:
+            row = HppSiteWind.query.filter_by(site_id=s.id, id=_hpp_body().get('id'), off=False).first() if isinstance(_hpp_body().get('id'), int) else None
+            if not row or not (staff or row.by == user.id):
+                return _hpp_bad('Reading not found.', 404)
+            row.off = True
+        db.session.commit()
+        works = _sw_works(s, now)
+        m, lim = _wm_now(s, now, works), _swe.limit('wind_lifting', _tbt_json(s.limits, {}), min([w['crane'] for w in works if w['crane']], default=None), s.country)
+        if m and request.method == 'POST':
+            v = max(x for x in (m['gust'], m['wind']) if x is not None)
+            over = v >= lim['value']
+            said = {'level': 'stop' if over else 'ok', 'text': f'{round(v, 1):g} m/s is {"over" if over else "under"} the limit for lifting here ({lim["value"]:g} m/s, {lim["source"]}).' + (' Stop lifting.' if over else ' The wind at the height of the load counts.')}
+        if s.watch:
+            _sw_check(s, now)                                  # an alert opens at once, not at the next round
+            s = db.session.get(HppSite, sid)
+    rows = HppSiteWind.query.filter_by(site_id=s.id, off=False).order_by(HppSiteWind.measured_at.desc(), HppSiteWind.id.desc()).limit(20).all()
+    names = _in_names([r.by for r in rows])
+    n = HppSiteAlert.query.filter(HppSiteAlert.site_id == s.id, HppSiteAlert.status.in_(SW_OPEN), HppSiteAlert.family == 'wind').order_by(HppSiteAlert.id.desc()).first()
+    return jsonify({'success': True, 'data': {'rows': [{**_wm_dict(r, names), 'mine': staff or r.by == user.id} for r in rows], 'fresh_minutes': _sr.FRESH_MIN, 'said': said, 'alert_id': n.id if n else None}}), 200
+
+
+# ---- problems seen on site photos
+HPP_LINKS['vision'] = ('Photo finding', VisionIssue, lambda r: r.title + (f' ({r.count})' if (r.count or 1) > 1 else ''), lambda r: r.location,
+                       lambda r: ({'to_confirm': 'to confirm', 'action': 'being fixed'}.get(r.status, r.status), 'green' if r.status == 'fixed' else 'default' if r.status == 'dismissed' else 'red' if r.risk == 'critical' else 'orange'),
+                       VisionIssue.created_at, lambda r: f'/site-check?tab=issues&issue={r.id}')
+SB_KINDS = (*SB_KINDS[:7], 'vision', *SB_KINDS[7:])
+
+
+def _sr_critical(s, now):
+    """Critical, confirmed problems on photos of this site that nobody has as a task yet."""
+    if not s.company_id:
+        return None
+    rows = VisionIssue.query.filter(VisionIssue.company_id == s.company_id, VisionIssue.status == 'open', VisionIssue.risk == 'critical', VisionIssue.capa_id.is_(None), VisionIssue.created_at >= now - timedelta(days=7)).order_by(VisionIssue.id.desc()).limit(300).all()
+    if not rows:
+        return []
+    put = {(x.site_id, x.ref_id): x.off for x in HppSiteItem.query.filter(HppSiteItem.kind == 'vision', HppSiteItem.ref_id.in_([r.id for r in rows])).all()}
+    sites, out = _sb_sites(s.company_id), []
+    for r in rows:
+        hand = put.get((s.id, r.id))
+        hit = [x.id for x in sites if _sw_named(x, r.location)]
+        if hand is False or (hand is None and hit == [s.id]):
+            out.append({'id': r.id, 'title': r.title, 'count': r.count or 1})
+    return out[:10]
+
+
+_vx_create_issues_before_sr = _vx_create_issues
+
+
+def _vx_create_issues(v, findings):   # noqa: F811
+    """A new photo of a site is looked at by the site watch in the next minute."""
+    _vx_create_issues_before_sr(v, findings)
+    if v.company_id and v.location:
+        for s in _sb_sites(v.company_id):
+            if s.watch and _sw_named(s, v.location):
+                s.next_check_at = None
+
+
+# ---- emergency plan
+def _se_places(ids):
+    out = {}
+    for r in HppSitePlace.query.filter(HppSitePlace.site_id.in_(ids or [0])).order_by(HppSitePlace.id).all():
+        out.setdefault(r.site_id, []).append(r)
+    return out
+
+
+def _se_dict(r, geom):
+    km, side = _swe.nearest(geom, r.lat, r.lon)
+    return {**{k: getattr(r, k) for k in ('id', 'kind', 'name', 'lat', 'lon', 'phone', 'address', 'note', 'minutes', 'source')}, 'label': _sr.PLACES.get(r.kind, _sr.PLACES['other'])[0], 'here': _sr.PLACES.get(r.kind, _sr.PLACES['other'])[1], 'km': round(km, 2), 'side': side}
+
+
+def _se_plan(s, places=None, types=()):
+    """(plan, places as dicts, what is missing)."""
+    plan, geom = _tbt_json(s.emergency, {}), _tbt_json(s.geometry, {})
+    rows = [_se_dict(r, geom) for r in (places if places is not None else _se_places([s.id]).get(s.id, []))]
+    order = list(_sr.PLACES)
+    rows.sort(key=lambda x: (order.index(x['kind']) if x['kind'] in order else 99, x['km']))
+    return plan, rows, _sr.plan_missing(plan, rows, types, datetime.utcnow().date())
+
+
+def _se_steps(s, family):
+    plan, rows, _m = _se_plan(s)
+    return _sr.emergency_steps(family, plan, rows)
+
+
+def _se_suggest(s):
+    """What the first aid section already knows about a place with this name."""
+    f = next((x for x in FaSite.query.filter_by(company_id=s.company_id).limit(500).all() if _sw_named(s, x.name)), None) if s.company_id else None
+    return {'number': f.emergency_number or '', 'hospital': f.hospital_name or '', 'phone': f.hospital_phone or '', 'minutes': f.travel_minutes, 'address': f.hospital_address or ''} if f and (f.emergency_number or f.hospital_name) else None
+
+
+def _se_reply(user, s, p, staff, code=200):
+    types = {w['type'] for w in _sw_works(s, datetime.utcnow())} | set(_tbt_json(s.works, []))
+    plan, rows, missing = _se_plan(s, None, types)
+    d = {'site': s.name, 'site_id': s.id, 'project': p.name, 'project_id': p.id, 'lat': s.lat, 'lon': s.lon, 'geometry': _tbt_json(s.geometry, {}), 'shape': s.shape, 'plan': {k: plan.get(k) for k in ('number', 'alarm', 'rescue', 'notes', 'checked_on', 'checked_by')} | {'contacts': plan.get('contacts') or []},
+         'places': rows, 'missing': missing, 'staff': staff, 'kinds': [{'key': k, 'label': v[0], 'here': v[1], 'nearby': k in _sr.NEARBY} for k, v in _sr.PLACES.items()]}
+    if staff:
+        phones = {u.id: u.phone for u in _TbtUser.query.filter(_TbtUser.company_id == p.company_id).limit(1000).all()} if p.company_id else {}
+        d['people'] = [{'name': x['name'], 'job': x['role'], 'phone': phones.get(x['id']) or ''} for x in _hpp_people(p.company_id)]
+        d['suggest'] = _se_suggest(s)
+    return jsonify({'success': True, 'data': d}), code
+
+
+@app.route('/api/site-emergency/<int:sid>', methods=['GET', 'PUT'])
+@jwt_required
+@limiter.limit('60 per minute')
+def site_emergency(sid):
+    """The emergency plan. Everybody of the company can read it; the HSE staff writes it. PUT {number, alarm, contacts, rescue, notes, checked: true}."""
+    user, s = request.user, db.session.get(HppSite, sid)
+    p = db.session.get(HppProject, s.project_id) if s else None
+    staff = bool(p and not _hpp_deny(user) and _hpp_project(user, p.id))
+    if not p or not (staff or (p.company_id and p.company_id == user.company_id)):
+        return _hpp_bad('Site not found.', 404)
+    if request.method == 'PUT':
+        if not staff:
+            return _hpp_bad('Only the HSE staff can change the emergency plan.', 403)
+        b = _hpp_body()
+        try:
+            plan = _sr.clean_plan(b, _tbt_json(s.emergency, {}))
+        except _sr.ReadyError as e:
+            return _hpp_bad(str(e))
+        if b.get('checked') is True:
+            plan['checked_on'], plan['checked_by'] = datetime.utcnow().date().isoformat(), user.name
+        s.emergency = json.dumps(plan, ensure_ascii=False)
+        _hpp_log(p, user, 'site', f'Emergency plan of "{s.name}" ' + ('checked' if b.get('checked') is True else 'changed'))
+        db.session.commit()
+    return _se_reply(user, s, p, staff)
+
+
+@app.route('/api/planner/sites/<int:sid>/places', methods=['POST', 'PUT', 'DELETE'])
+@jwt_required
+@limiter.limit('60 per minute')
+def hpp_site_places(sid):
+    """A place of the emergency plan. POST and PUT {id, kind, name, lat, lon, phone, address, note, minutes, source}. DELETE {id}."""
+    user, b = request.user, _hpp_body()
+    s, p = _sw_site(user, sid)
+    if not s:
+        return _hpp_bad('Site not found.', 404)
+    row = HppSitePlace.query.filter_by(site_id=s.id, id=b.get('id')).first() if request.method != 'POST' and isinstance(b.get('id'), int) else None
+    if request.method != 'POST' and not row:
+        return _hpp_bad('Place not found.', 404)
+    if request.method == 'DELETE':
+        _hpp_log(p, user, 'site', f'"{row.name}" taken out of the emergency plan of "{s.name}"')
+        db.session.delete(row)
+        db.session.commit()
+        return _se_reply(user, s, p, True)
+    try:
+        kind = b.get('kind') if b.get('kind') in _sr.PLACES else None
+        if not kind:
+            raise _sr.ReadyError('Choose what the place is.')
+        lat, lon = _sr.number(b.get('lat'), -85, 85, 'The latitude'), _sr.number(b.get('lon'), -180, 180, 'The longitude')
+        if lat is None or lon is None:
+            raise _sr.ReadyError('Mark the place on the map or find it by its name.')
+        label, here = _sr.PLACES[kind]
+        km = _swe.distance_km(_tbt_json(s.geometry, {}), lat, lon)
+        if km > (_sr.ON_SITE_KM if here else _sr.FAR_KM):
+            raise _sr.ReadyError(f'This place is {km:.0f} km from the site. ' + (f'{label}: choose a place on the site.' if here else 'Check the position.'))
+        new = {'kind': kind, 'name': _sr.text(b.get('name'), 160) or label, 'lat': round(lat, 6), 'lon': round(lon, 6), 'phone': _sr.phone(b.get('phone')) or None, 'address': _sr.text(b.get('address'), 200) or None, 'note': _sr.text(b.get('note'), 300) or None,
+               'minutes': None if b.get('minutes') in (None, '') else int(_sr.number(b['minutes'], 0, 1440, 'The travel time in minutes')), 'source': b['source'] if b.get('source') in _sr.SOURCES else 'map'}
+    except _sr.ReadyError as e:
+        return _hpp_bad(str(e))
+    if not row:
+        if HppSitePlace.query.filter_by(site_id=s.id).count() >= 60:
+            return _hpp_bad('An emergency plan can have up to 60 places.', 409)
+        row = HppSitePlace(site_id=s.id, added_by=user.id, at=datetime.utcnow())
+        db.session.add(row)
+    for k, v in new.items():
+        setattr(row, k, v)
+    _hpp_log(p, user, 'site', f'{label} "{row.name}" in the emergency plan of "{s.name}"')
+    db.session.commit()
+    return _se_reply(user, s, p, True, 201 if request.method == 'POST' else 200)
+
+
+_se_cache, _se_lock, _se_last = {}, threading.Lock(), [0.0]
+SE_UA = {'User-Agent': 'SafetyPlatformSiteMap/1.0'}
+
+
+def _se_fetch(key, call, hours):
+    """An answer of the open map service, kept in memory; one question at a time and at most one a second, as the service asks."""
+    with _se_lock:
+        hit = _se_cache.get(key)
+        if hit and time.time() - hit[0] < hours * 3600:
+            return hit[1]
+        time.sleep(max(0.0, min(1.1, 1.1 - (time.time() - _se_last[0]))))
+        try:
+            v = call()
+        except Exception as e:
+            logger.warning(f'place search: {type(e).__name__}')
+            v = None
+        _se_last[0] = time.time()
+        if v is not None:
+            if len(_se_cache) > 500:
+                _se_cache.clear()
+            _se_cache[key] = (time.time(), v)
+        return v
+
+
+def _se_get(url, **kw):
+    r = requests.request(kw.pop('method', 'GET'), url, headers=SE_UA, timeout=kw.pop('timeout', 12), **kw)
+    r.raise_for_status()
+    return r.json()
+
+
+@app.route('/api/planner/places', methods=['GET'])
+@jwt_required
+@limiter.limit('30 per minute')
+def hpp_places():
+    """Find a place. ?q=Tema General Hospital: by name. ?near=hospital&lat=&lon=: what is around a position. Only the text or the position goes out."""
+    user = request.user
+    no = _hpp_deny(user)
+    if no:
+        return no
+    lat, lon = request.args.get('lat', type=float), request.args.get('lon', type=float)
+    if lat is None or lon is None or not (-85 <= lat <= 85 and -180 <= lon <= 180):
+        lat = lon = None
+    near, q = request.args.get('near'), _sr.text(request.args.get('q'), 120)
+    if near in _sr.NEARBY and lat is not None:
+        la, lo = round(lat, 2), round(lon, 2)                  # about 1 km: exact enough for a search, and shared in the cache
+        ask = f'[out:json][timeout:25];nwr["amenity"="{near}"](around:{_sr.NEARBY[near] * 1000},{la},{lo});out center tags 300;'
+
+        def call():
+            for url in _lift_site_urls():
+                try:
+                    return _se_get(url, method='POST', data={'data': ask}, timeout=28)['elements']
+                except Exception as e:
+                    logger.info(f'nearby places: {type(e).__name__}')
+            return None
+        got = _se_fetch(('near', near, la, lo), call, 24)
+        rows = _sr.osm_places(got, (near,), lat, lon, _swe._km)[:12] if got is not None else None
+    elif len(q) >= 3:
+        args = {'format': 'jsonv2', 'limit': 8, 'q': q, 'accept-language': 'en'}
+        if lat is not None:
+            args['viewbox'] = f'{lon - 1:.1f},{lat + 1:.1f},{lon + 1:.1f},{lat - 1:.1f}'
+        got = _se_fetch(('q', q.lower(), args.get('viewbox')), lambda: _se_get('https://nominatim.openstreetmap.org/search', params=args), 24)
+        rows = _sr.search_rows(got, lat, lon, _swe._km) if got is not None else None
+    else:
+        return _hpp_bad('Type at least 3 letters.')
+    if rows is None:
+        return _hpp_bad('The map search does not answer now. Click the place on the map or type its position.', 503)
+    return jsonify({'success': True, 'data': rows}), 200
+
+
+def _lift_site_urls():
+    import lift_site
+    return lift_site.OVERPASS_URLS
+
+
+# ---- alerts in the language of the reader
+SL_LANGS = {'fr': 'Français (French)', 'ja': '日本語 (Japanese)', **AI_LANGS}
+SL_PROMPT = {'fr': 'French', 'ja': 'Japanese', **AI_LANG_PROMPT}
+_sl_pool = None
+
+
+def _sl_lang(user):
+    """The language of the alerts of this person: 'en' or a key of SL_LANGS."""
+    row = db.session.get(AlertLanguage, user.id)
+    lang = row.lang if row else str(getattr(user, 'preferred_language', None) or 'en').lower()[:2]
+    lang = {'tl': 'fil'}.get(lang, lang)
+    return lang if lang in SL_LANGS and _ai_tr_on() else 'en'
+
+
+def _sl_work(rows, lang):
+    """One batch in the background. The answer is saved for everyone; it contains no names and no numbers."""
+    raw = call_deepseek_api(_sr.prompt(SL_PROMPT.get(lang) or re.sub(r'.*\((.+)\)$', r'\1', SL_LANGS[lang]), rows)) or ''
+    try:
+        arr = json.loads(raw[raw.find('['): raw.rfind(']') + 1])
+    except ValueError:
+        return
+    if not isinstance(arr, list) or len(arr) != len(rows):
+        return
+    with app.app_context():
+        try:
+            for a, b in zip(rows, arr):
+                n = len(_sr._MARK.findall(a))
+                if isinstance(b, str) and b.strip() and _sr.unmask(b, ['x'] * n) is not None:
+                    db.session.add(TrCache(company_id=None, lang=lang, sha=_kh_sha('alert:' + a), src=a[:20000], out=b.strip()[:20000], verified=False))
+            db.session.commit()
+        except Exception as e:
+            db.session.rollback()
+            logger.warning(f'alert translation save: {e}')
+        finally:
+            db.session.remove()
+
+
+def _sl_words(texts, names, lang, wait=20):
+    """{English text: translation}. Names and numbers are taken out first and put back by us. A text of which a part has no translation stays English."""
+    global _sl_pool
+    if lang not in SL_LANGS:
+        return {}
+    parts = {t: [(x, *_sr.mask(x, names)) for x in _sr.sentences(t)] for t in dict.fromkeys(texts) if t}
+    want = list(dict.fromkeys(m for v in parts.values() for _x, m, _k in v if _sr.needs_words(m)))
+
+    def cached():
+        shas = {_kh_sha('alert:' + m): m for m in want}
+        return {shas[r.sha]: r.out for i in range(0, len(shas), 400) for r in TrCache.query.filter(TrCache.lang == lang, TrCache.company_id.is_(None), TrCache.sha.in_(list(shas)[i:i + 400])).all()}
+    have = cached()
+    todo = [m for m in want if m not in have][:300]
+    if todo and wait and _ai_tr_on():
+        from concurrent.futures import ThreadPoolExecutor, wait as _wait
+        if _sl_pool is None:
+            _sl_pool = ThreadPoolExecutor(6, thread_name_prefix='alert-words')
+        db.session.commit()                                    # no database transaction is open while the service answers
+        _wait([_sl_pool.submit(_sl_work, todo[i:i + 20], lang) for i in range(0, len(todo), 20)], timeout=wait)
+        db.session.commit()
+        have = cached()
+    out = {}
+    for t, v in parts.items():
+        got = [_sr.unmask(have[m], k) if m in have else (x if not _sr.needs_words(m) else None) for x, m, k in v]
+        if v and all(got):
+            out[t] = ('\n' if '\n' in t else ' ').join(got)
+    return out
+
+
+def _sl_items(items):
+    """The messages of _sw_send in the language of each person. English readers first; nobody waits long for a translation."""
+    langs = {u.id: _sl_lang(u) for u in _TbtUser.query.filter(_TbtUser.id.in_({x[0] for x in items} or {0})).all()}
+    for x in items:
+        if langs.get(x[0], 'en') == 'en':
+            yield (*x[:6], None)
+    for lang in dict.fromkeys(v for v in langs.values() if v != 'en'):
+        mine = [x for x in items if langs.get(x[0]) == lang]
+        try:
+            w = _sl_words([t for x in mine for t in (x[2], *x[3].split('\n'))], [n for x in mine for n in (x[6] if len(x) > 6 else ())], lang, 12)
+        except Exception as e:
+            db.session.rollback()
+            logger.warning(f'alert words: {e}')
+            w = {}
+        for uid, em, title, text, path, urgent, *_n in mine:
+            lines = text.split('\n')
+            if title in w and all(x in w for x in lines if x):
+                yield uid, em, w[title][:200], '\n'.join(w.get(x, x) for x in lines)[:900] + f'\n\nEnglish: {title}. {text}'[:1100], path, urgent, lang
+            else:
+                yield uid, em, title, text, path, urgent, None
+
+
+def _sl_reply(user, d, texts, names):
+    """Adds the words of this page in the language of the reader. The page asks for them after it is shown."""
+    lang = _sl_lang(user)
+    out = {**d, 'lang': lang}
+    if lang != 'en' and request.args.get('words'):
+        out['words'], out['rtl'] = _sl_words([*_sr.LABELS, *texts], names, lang), lang in RTL_LANGS
+    return out
+
+
+@app.route('/api/alert-language', methods=['GET', 'PUT'])
+@jwt_required
+@limiter.limit('30 per minute')
+def alert_language():
+    """The language of alerts and morning briefs of the signed-in person. PUT {lang}: 'en', a language, or null for the language of the app."""
+    user = request.user
+    if request.method == 'PUT':
+        lang = _hpp_body().get('lang')
+        if lang is not None and lang != 'en' and lang not in SL_LANGS:
+            return _hpp_bad('Choose a language from the list.')
+        row = db.session.get(AlertLanguage, user.id)
+        if lang is None:
+            if row:
+                db.session.delete(row)
+        elif row:
+            row.lang = lang
+        else:
+            db.session.add(AlertLanguage(user_id=user.id, lang=lang))
+        db.session.commit()
+        lang = _sl_lang(user)
+        if lang != 'en':                                       # the fixed sentences are ready before the first alert
+            fixed = [*_sr.LABELS, *(x for m in (_swe.TODO, _swe.RESTART) for v in m.values() for x in v), *(x for v in _swe.WHY.values() for x in v.values())]
+            threading.Thread(target=_sl_warm, args=(fixed, lang), daemon=True).start()
+    row = db.session.get(AlertLanguage, user.id)
+    return jsonify({'success': True, 'data': {'lang': _sl_lang(user), 'own': row.lang if row else None, 'options': [{'key': 'en', 'label': 'English'}] + [{'key': k, 'label': v} for k, v in sorted(SL_LANGS.items(), key=lambda x: x[1].lower())] if _ai_tr_on() else []}}), 200
+
+
+def _sl_warm(texts, lang):
+    with app.app_context():
+        try:
+            _sl_words(texts, [], lang, 60)
+        except Exception as e:
+            db.session.rollback()
+            logger.warning(f'alert words: {e}')
+        finally:
+            db.session.remove()
+
+
+def _sl_names(s, p, more=()):
+    """Names of this site that stay as they are, in every language."""
+    return [s.name, p.name, *_se_names(s), *more]
+
+
+def _se_names(s):
+    plan = _tbt_json(s.emergency, {})
+    return [r.name for r in HppSitePlace.query.filter_by(site_id=s.id).all()] + [x for c in plan.get('contacts') or [] for x in (c['name'], c['phone'])] + ([plan['number']] if plan.get('number') else [])
+
+
+# ---- the site page shows crew, wind and emergency plan
+_sw_page_before_sr = _sw_page
+
+
+def _sw_page(user, p):   # noqa: F811
+    d, now = _sw_page_before_sr(user, p), datetime.utcnow()
+    sites = {s.id: s for s in HppSite.query.filter_by(project_id=p.id).all()}
+    places, last = _se_places(list(sites)), {}
+    for r in HppSiteWind.query.filter(HppSiteWind.site_id.in_(list(sites) or [0]), HppSiteWind.off.is_(False), HppSiteWind.measured_at > now - timedelta(minutes=_sr.FRESH_MIN)).order_by(HppSiteWind.measured_at, HppSiteWind.id).all():
+        last[r.site_id] = r
+    names = _in_names([r.by for r in last.values()])
+    for x in d['sites']:
+        s = sites.get(x['id'])
+        if not s:
+            continue
+        plan, pl, missing = _se_plan(s, places.get(s.id, []))
+        x['emergency'] = {'missing': missing, 'number': plan.get('number'), 'assembly': next((y['name'] for y in pl if y['kind'] == 'assembly'), None), 'hospital': next((y['name'] for y in pl if y['kind'] == 'hospital'), None),
+                          'places': [{k: y[k] for k in ('id', 'kind', 'label', 'name', 'lat', 'lon')} for y in pl]}
+        x['measured'] = _wm_dict(last[s.id], names) if s.id in last else None
+    return d
 
 
 # ============================================================================

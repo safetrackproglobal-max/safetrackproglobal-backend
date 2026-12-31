@@ -104,13 +104,19 @@ def item_gap(x, today):
         bad = [*(f.get('issues') or []), *(f'{n} expired' for n in f.get('expired') or [])]
         if bad:
             return ('stop' if f.get('here') and f.get('issues') else 'warn'), ('On site now. ' if f.get('here') else '') + _names(bad, 3)
+    elif k == 'vision':
+        if f.get('open'):
+            many = f' ({f["count"]} in the picture)' if (f.get('count') or 1) > 1 else ''
+            if f.get('unsure'):
+                return 'warn', 'Seen on a site photo, not confirmed yet. Look at the picture'
+            return ('stop' if f.get('risk') == 'critical' and not f.get('owner') else 'warn'), f'Seen on a site photo, {f.get("risk") or "no"} risk{many}' + ('. A fix is under way' if f.get('owner') else '. Nobody has the task yet')
     elif k == 'ready_check':
         if f.get('stopped'):
             return 'warn', 'The Ready Check said stop'
     return None
 
 
-def gaps(items, works, pending, today, held=None, start=None, end=None):
+def gaps(items, works, pending, today, held=None, start=None, end=None, plan_open=None, plan_url=None):
     """What a senior HSE officer would ask for before the shift. items: records of the site. works: open permits and lift plans.
     pending: permits for today that are not approved. held: {competence: number of people known on this site with an in-date certificate}, None when
     nobody is known on this site or the company keeps no certificates."""
@@ -124,12 +130,22 @@ def gaps(items, works, pending, today, held=None, start=None, end=None):
     for w in now_works:
         if w.get('gas'):
             add('stop' if w['running'] else 'warn', 'gas', f'{w["name"]} {w["title"]}', w['gas'] if w['running'] else 'Gas test before entry. ' + w['gas'])
+        c = w.get('crew')
+        if c and c.get('stop'):
+            add('stop', 'crew', f'Crew of {w["name"]} {w["title"]}', f'{c["stop"]} of {c["n"]} people not cleared to work: induction, certificate or company approval', w.get('crew_url'))
+        elif c and c.get('warn'):
+            add('warn', 'crew', f'Crew of {w["name"]} {w["title"]}', f'{c["warn"]} of {c["n"]} people with something to check', w.get('crew_url'))
         if w.get('over'):
             add('warn', 'permit', f'{w["name"]} {w["title"]}', 'Past its end and still open. Close it or issue a new one')
     for x in items:
         g = item_gap(x, today)
         if g:
             add(g[0], x['kind'], x['title'], g[1], x.get('url'))
+    bare = [w['name'] for w in now_works if w.get('crew') and not w['crew']['n']]
+    if bare:
+        add('warn', 'crew', f'No crew named: {_names(bare)}', 'Name the people on the permit, then their papers are checked', '/document-management?tab=ptw')
+    if plan_open:
+        add('warn', 'emergency', 'Emergency plan', plan_open[0].capitalize() + ''.join(f', {x}' for x in plan_open[1:]), plan_url)
     types = {w['type'] for w in now_works}
     if held is not None:
         for t in NEEDS:

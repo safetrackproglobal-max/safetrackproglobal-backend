@@ -36,6 +36,7 @@
 !tender_helper.py
 !site_watch.py
 !site_brief.py
+!site_ready.py
 !web_push.py
 !industry_hazards.py
 !ghs_labels.py
