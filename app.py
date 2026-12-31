@@ -7027,7 +7027,7 @@ COMPANY_ONLY_API = ('/api/og/', '/api/cn/', '/api/construction/', '/api/mining/'
                     '/api/today', '/api/capa/', '/api/audit-pack', '/api/sif/', '/api/injury-cases', '/api/inspections/', '/api/equipment/',
                     '/api/chem/', '/api/chemical/', '/api/mfg/', '/api/lab/', '/api/maritime/', '/api/wh/', '/api/hse/', '/api/work-permits',
                     '/api/permits', '/api/analytics/', '/api/contractor', '/api/voice/settings', '/api/voice/routes',
-                    '/api/voice/projects', '/api/voice/reports', '/api/voice/stats', '/api/voice/rewards', '/api/team/', '/api/sds/')
+                    '/api/voice/projects', '/api/voice/reports', '/api/voice/stats', '/api/voice/rewards', '/api/team/', '/api/sds/', '/api/tenders')
 COMPANY_REQUIRED_TEXT = ('Company account required. This tool is for registered companies. Register your company, '
                          'or contact the SafeTrack Pro team at info@safetrackproglobal.com.')
 _COMPANY_FREE_TYPES = {'super_admin', 'safetypro', 'safety_pro', 'platform_owner'}
@@ -158134,7 +158134,7 @@ def wv_platform_reports():
 # Uses the existing consent_records table (append only). Keep the versions equal to consentService.js.
 # =====================================================================================================
 _FEATURE_NOTICE_VERSION = '2026-11-24'
-_FEATURE_NOTICES = ('policy', 'ai', 'camera', 'health', 'upload', 'planner')
+_FEATURE_NOTICES = ('policy', 'ai', 'camera', 'health', 'upload', 'planner', 'tender')
 
 
 @app.route('/api/consent/feature', methods=['GET'])
@@ -180190,7 +180190,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql', '2026-12-27_construction_doc_control.sql', '2026-12-27_enterprise_polish.sql', '2026-12-27_help_feedback.sql', '2026-12-27_esg_value_chain.sql', '2026-12-27_esg_score_basis.sql', '2026-12-28_esg_pro.sql', '2026-12-28_chemical_part5.sql', '2026-12-28_chemical_part6.sql', '2026-12-28_esg_part7.sql', '2026-12-30_hse_planner.sql', '2026-12-31_ads.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql', '2026-12-27_construction_doc_control.sql', '2026-12-27_enterprise_polish.sql', '2026-12-27_help_feedback.sql', '2026-12-27_esg_value_chain.sql', '2026-12-27_esg_score_basis.sql', '2026-12-28_esg_pro.sql', '2026-12-28_chemical_part5.sql', '2026-12-28_chemical_part6.sql', '2026-12-28_esg_part7.sql', '2026-12-30_hse_planner.sql', '2026-12-31_ads.sql', '2026-12-31_tenders.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -225869,7 +225869,7 @@ def mw_send_me_route():
 # ============================================================================
 CM_KEYS = ('today', 'site_index', 'ready_check', 'risk_assessment', 'roll_call', 'site_sign_in', 'inspections', 'capa', 'site_check',
            'injury_cases', 'sif', 'first_aid', 'ehs_tools', 'lifting', 'contractors', 'competence', 'toolbox_talks', 'workplace_voice',
-           'analytics', 'ai_documents', 'project_planner', 'camera', 'reports', 'environmental', 'hospital', 'esg',
+           'analytics', 'ai_documents', 'project_planner', 'tenders', 'camera', 'reports', 'environmental', 'hospital', 'esg',
            'hse_oil_gas', 'hse_construction', 'hse_healthcare', 'hse_mining', 'hse_chemical', 'hse_aviation', 'hse_maritime', 'hse_general')
 
 
@@ -226635,12 +226635,13 @@ class _HppRun:
 
     def ai(self, mat, task, schema=None, plan=None, effort='medium'):
         """Claude first. If its service (not the request) is the problem, the platform's other model does the work."""
-        context = _hpp.project_context(mat['project'], plan, mat['files'])
+        # other tools (the tender helper) bring their own context and rules instead of a project
+        context, rules = mat.get('context') or _hpp.project_context(mat['project'], plan, mat['files']), mat.get('system') or _hpp.SYSTEM
         if _hpp_claude_on():
             self._free()
             blocks = [_hpp.file_block(f['path'], os.path.splitext(f['path'])[1].lower()) for f in mat['files'] if f['mode'] == 'native']
             try:
-                r = _hpp.claude_text(context, task, blocks, schema=schema, effort=effort, on_text=self.on_text, on_usage=self.on_usage)
+                r = _hpp.claude_text(context, task, blocks, schema=schema, effort=effort, on_text=self.on_text, on_usage=self.on_usage, system=rules)
                 return r['text']
             except _hpp.PlannerError as e:
                 logger.error(f'HSE planner: Claude request failed: {e} ({e.__cause__})'[:600])
@@ -226651,7 +226652,7 @@ class _HppRun:
         if len(context) > 320000:
             raise _hpp.PlannerError('The scope is too long for the AI in use now. Upload only the parts about the work.')
         self._free()
-        system = _hpp.SYSTEM + ('\nAnswer with one JSON object that follows this JSON schema:\n' + json.dumps(schema) if schema else '')
+        system = rules + ('\nAnswer with one JSON object that follows this JSON schema:\n' + json.dumps(schema) if schema else '')
         with app.app_context():
             who = db.session.get(User, self.uid)
             db.session.expunge(who)
@@ -226720,6 +226721,8 @@ class _HppRun:
 
     def _note(self):
         """The finished job in the audit trail; a new plan becomes a new version."""
+        if self.kind == 'tender':                             # not part of a project
+            return
         try:
             db.session.expire_all()
             row = db.session.get(_HPP_JOBS[self.kind], self.rid)
@@ -229620,6 +229623,604 @@ def docgen_file():
     meta = {'logo': _dgx_logo(raw), 'footer': 'Check, complete and approve this document before use.'}
     data = _hpp.to_xlsx(title, blocks, meta, one_sheet=True) if fmt == 'xlsx' else _hpp.to_docx(title, blocks, meta)
     return _hpp_send(data, title, fmt)
+
+
+# =====================================================================================================
+# TENDER HELPER (2026-12-31): a client's HSE questionnaire answered from the company's own records.
+#   - engine: tender_helper.py. Sources are gathered here (counts and register facts, never names of people), numbered, and given to the AI.
+#   - an answer without a valid source becomes a gap; numbers not found in the sources are flagged; a person confirms every answer.
+#   - confirmed answers and "company facts" (certificates, insurance, HSE manager ...) are reused in the next tender.
+#   - DB: tenders, tender_questions, tender_facts -> sql/2026-12-31_tenders.sql
+# =====================================================================================================
+import tender_helper as _tn
+
+TN_STATUS = ('open', 'submitted', 'won', 'lost')
+TN_FACT_HINTS = ('HSE manager or responsible person', 'ISO certificates (number, body, valid until)', 'Insurance (type, amount, valid until)', 'HSE policy (date, who signed it)',
+                 'Average number of employees for each of the last 3 years', 'Trade or safety memberships', 'Enforcement notices or prosecutions in the last 3 years')
+
+
+class Tender(db.Model):
+    __tablename__ = 'tenders'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    title = db.Column(db.String(200), nullable=False)
+    client = db.Column(db.String(200))
+    due_date = db.Column(db.Date)
+    language = db.Column(db.String(20), default='English', nullable=False)
+    status = db.Column(db.String(12), default='open', nullable=False)
+    filename = db.Column(db.String(200))
+    text = db.Column(db.Text)                                  # words of the questionnaire; the file itself is not kept
+    job = db.Column(db.String(32))
+    job_status = db.Column(db.String(12))
+    job_step = db.Column(db.String(200))
+    job_error = db.Column(db.String(500))
+    job_beat = db.Column(db.DateTime)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+
+class TenderQuestion(db.Model):
+    __tablename__ = 'tender_questions'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    tender_id = db.Column(db.Integer, db.ForeignKey('tenders.id', ondelete='CASCADE'), nullable=False, index=True)
+    position = db.Column(db.Integer, default=0, nullable=False)
+    ref = db.Column(db.String(30))
+    section = db.Column(db.String(200))
+    question = db.Column(db.Text, nullable=False)
+    kind = db.Column(db.String(12), default='text', nullable=False)
+    answer = db.Column(db.Text)
+    state = db.Column(db.String(8), default='empty', nullable=False)       # empty | gap | draft | ok
+    missing = db.Column(db.String(600))
+    warning = db.Column(db.String(600))
+    sources = db.Column(db.Text)                               # JSON: [{title, text, link}] as they were when the answer was written
+    attach = db.Column(db.Text)                                # JSON: [{title, link}]
+    confirmed_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    confirmed_at = db.Column(db.DateTime)
+
+
+class TenderFact(db.Model):
+    __tablename__ = 'tender_facts'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    title = db.Column(db.String(200), nullable=False)
+    text = db.Column(db.Text, nullable=False)
+    valid_until = db.Column(db.Date)
+    updated_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    updated_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+
+_HPP_JOBS['tender'] = Tender
+
+
+def _tn_deny(user):
+    if not user.company_id or not _rc_staff(user):
+        return _hpp_bad('Tenders are for the administrators, HSE staff and supervisors of your company.', 403)
+    return None
+
+
+def _tn_get(user, tid):
+    return Tender.query.filter_by(id=tid, company_id=user.company_id).first()
+
+
+def _tn_sources(user, tender_id=None):
+    """Every fact the answers may use: [{id, title, text, link}]. Figures and register states only: no names, no health details."""
+    cid, now = user.company_id, datetime.utcnow()
+    today = now.date()
+    out = []
+
+    def add(prefix, title, text, link=None):
+        text = _hpp._txt(text, 1200)
+        if text:
+            out.append({'id': f'{prefix}{sum(1 for x in out if x["id"][0] == prefix) + 1}', 'title': _hpp._txt(title, 200), 'text': text, 'link': link})
+
+    def safe(fn):
+        try:
+            fn()
+        except Exception as ex:
+            db.session.rollback()
+            logger.error(f'tender sources {fn.__name__}: {ex}')
+
+    def facts():
+        for f in TenderFact.query.filter_by(company_id=cid).order_by(TenderFact.id).limit(200).all():
+            if f.valid_until and f.valid_until < today:
+                continue                                       # an expired certificate must not be offered to a client
+            add('F', f.title, f.text + (f' (valid until {f.valid_until:%d %B %Y})' if f.valid_until else ''), '/tenders?tab=facts')
+
+    def company():
+        c, letter = db.session.get(Company, cid), _hpp_letterhead(cid, user.id)
+        parts = [f'{k}: {letter[v]}' for k, v in (('Name', 'name'), ('Address', 'address'), ('Phone', 'phone'), ('E-mail', 'email'), ('Website', 'website'), ('Registration number', 'reg_no')) if letter.get(v)]
+        if getattr(c, 'industry', None):
+            parts.append(f'Industry: {c.industry}')
+        add('S', 'Company details', '. '.join(parts), '/settings')
+
+    def years():
+        for y in (today.year, today.year - 1, today.year - 2):
+            end = now if y == today.year else datetime(y, 12, 31, 23, 59, 59)
+            k = _pbi_summary(user, None, None, datetime(y, 1, 1), end)['kpis']
+            hours, inc = k.get('total_man_hours') or 0, k.get('total_incidents') or 0
+            if not hours and not inc:
+                continue
+            t = [f'Hours worked on record: {hours:,.0f}' if hours else 'Hours worked are not on record', f'incidents on record of all kinds (near misses included): {inc}']
+            un = k.get('unclassified_incidents') or 0
+            if k.get('classified_incidents') and not un:
+                o = k.get('outcomes') or {}
+                t.append('by result: ' + ', '.join(f'{lab.lower()} {o.get(key, 0)}' for key, lab in KPI_OUTCOMES.items()))
+                t.append(f'days lost: {k.get("days_lost", 0)}')
+                if hours:
+                    t.append(f'TRIR {k["trir"]} per 200,000 hours, LTIFR {k["ltifr"]} per 1,000,000 hours, DART {k["dart"]} per 200,000 hours')
+            elif inc:
+                t.append(f'{un or inc} of these incidents have no injury result recorded yet, so injury figures and rates for this year cannot be given')
+            add('S', f'Safety figures {y}' + (f' (1 January to {today:%d %B})' if y == today.year else ''), '; '.join(t), '/analytics')
+
+    def registers():
+        end = datetime.combine(today + timedelta(days=1), datetime.min.time())
+        start = end - timedelta(days=366)
+        for m in _ap_modules():
+            if m.key in ('incidents', 'lab_exposures', 'mn_fatigue', 'lab_agents'):      # counted by year above, or health related
+                continue
+            try:
+                q = m.query(cid, start, end)
+                n = q.count()
+                if not n:
+                    continue
+                pairs = m.summary(q.limit(5000).all()) if m.summary else []
+            except Exception as ex:
+                db.session.rollback()
+                logger.warning(f'tender sources {m.key}: {ex}')
+                continue
+            add('S', m.label, ('Today: ' if m.snapshot else 'Last 12 months: ') + f'{n} records' + ''.join(f'; {str(a).lower()}: {b}' for a, b in pairs if b not in (None, '')), '/capa?tab=audit')
+
+    def standards():
+        for fw in DmFramework.query.filter_by(company_id=cid).limit(20).all():
+            s = _fw_summary(user, fw)
+            add('S', f'Document readiness for {fw.name}', f'{s["met"]} of {s["total"]} requirements have an approved document, {s["pending"]} are in progress, {s["gaps"]} have none. This is our own check, not a certification.',
+                '/document-management?tab=frameworks')
+
+    def plans():
+        rows = LegalObligation.query.filter(LegalObligation.company_id == cid).count()
+        if rows:
+            add('S', 'Legal register', f'{rows} legal and other requirements are kept in the register', '/legal-register')
+
+    def documents():
+        rows = _DmDoc.query.filter(_DmDoc.company_id == cid, _DmDoc.archived_at.is_(None)).order_by(_DmDoc.id.desc()).limit(600).all()
+        n = 0
+        for d in rows:
+            if _fw_doc_state(d, now) != 'ok' or getattr(d, 'is_confidential', False):
+                continue
+            n += 1
+            if n > 200:
+                break
+            add('D', d.title, f'Approved document{", version " + str(d.version) if getattr(d, "version", None) else ""}{", type " + str(d.document_type) if getattr(d, "document_type", None) else ""}'
+                f'{f", valid until {d.expires_at:%d %B %Y}" if d.expires_at else ""}. Only the title and state are known here, not the content.', f'/document-management?doc={d.id}')
+
+    def earlier():
+        seen = set()
+        q = (db.session.query(TenderQuestion, Tender).join(Tender, Tender.id == TenderQuestion.tender_id)
+             .filter(Tender.company_id == cid, TenderQuestion.state == 'ok', TenderQuestion.confirmed_at >= now - timedelta(days=365)))
+        if tender_id:
+            q = q.filter(Tender.id != tender_id)
+        for r, t in q.order_by(TenderQuestion.confirmed_at.desc()).limit(300).all():
+            key = _tn._norm(r.question)
+            if key in seen or not r.answer:
+                continue
+            seen.add(key)
+            add('A', f'Our confirmed answer of {r.confirmed_at:%d %B %Y} to "{r.question[:150]}"', r.answer, f'/tenders?id={t.id}')
+            if len(seen) >= 120:
+                break
+    for fn in (facts, company, years, registers, standards, plans, documents, earlier):
+        safe(fn)
+    return out
+
+
+def _tn_q_dict(r, names):
+    return {'id': r.id, 'ref': r.ref or '', 'section': r.section or '', 'question': r.question, 'kind': r.kind, 'answer': r.answer or '', 'state': r.state, 'missing': r.missing or '',
+            'warning': r.warning or '', 'sources': _tbt_json(r.sources, []), 'attach': _tbt_json(r.attach, []), 'confirmed_by': names.get(r.confirmed_by), 'confirmed_at': _hpp_iso(r.confirmed_at)}
+
+
+def _tn_counts(ids):
+    out = {i: {k: 0 for k in _tn.STATES} for i in ids}
+    for tid, st, n in db.session.query(TenderQuestion.tender_id, TenderQuestion.state, func.count(TenderQuestion.id)).filter(TenderQuestion.tender_id.in_(ids or [0])).group_by(TenderQuestion.tender_id, TenderQuestion.state).all():
+        out[tid][st] = n
+    return out
+
+
+def _tn_dict(t, counts, full=False):
+    d = {'id': t.id, 'title': t.title, 'client': t.client or '', 'due_date': t.due_date.isoformat() if t.due_date else None, 'language': t.language, 'status': t.status, 'filename': t.filename,
+         'counts': counts, 'total': sum(counts.values()), 'job': _hpp_job_dict(t), 'updated_at': _hpp_iso(t.updated_at)}
+    if full:
+        rows = TenderQuestion.query.filter_by(tender_id=t.id).order_by(TenderQuestion.position, TenderQuestion.id).all()
+        names = _in_names([r.confirmed_by for r in rows])
+        d['questions'] = [_tn_q_dict(r, names) for r in rows]
+    return d
+
+
+def _tn_reply(t, code=200):
+    db.session.refresh(t)
+    return jsonify({'success': True, 'data': _tn_dict(t, _tn_counts([t.id])[t.id], full=True)}), code
+
+
+def _tn_fields(t, b):
+    if 'title' in b or t.id is None:
+        t.title = _hpp._txt(b.get('title'), 200)
+        if len(t.title) < 3:
+            return 'Give the tender a name.'
+    if 'client' in b:
+        t.client = _hpp._txt(b.get('client'), 200) or None
+    if 'due_date' in b:
+        try:
+            t.due_date = datetime.strptime(str(b['due_date'])[:10], '%Y-%m-%d').date() if b['due_date'] else None
+        except ValueError:
+            return 'Enter a valid date.'
+    if b.get('language') in HPP_LANGS:
+        t.language = b['language']
+    if 'status' in b:
+        if b['status'] not in TN_STATUS:
+            return 'Choose open, submitted, won or lost.'
+        t.status = b['status']
+    t.updated_at = datetime.utcnow()
+    return None
+
+
+def _tn_put_questions(tid, rows, replace):
+    if replace:
+        TenderQuestion.query.filter_by(tender_id=tid).delete(synchronize_session=False)
+        last, have = 0, 0
+    else:
+        last = db.session.query(func.max(TenderQuestion.position)).filter(TenderQuestion.tender_id == tid).scalar() or 0
+        have = TenderQuestion.query.filter_by(tender_id=tid).count()
+    if have + len(rows) > _tn.MAX_QUESTIONS:
+        raise _hpp.PlannerError(f'A tender can have up to {_tn.MAX_QUESTIONS} questions.')
+    for i, q in enumerate(rows):
+        db.session.add(TenderQuestion(tender_id=tid, position=last + i + 1, ref=q['ref'] or None, section=q['section'] or None, question=q['question'], kind=q['kind'],
+                                      warning=None if q.get('exact', True) else 'The question was not found word for word in the file. Compare it with the original.'))
+
+
+def _tn_read_work(tid, text, files):
+    def work(run):
+        run.step('Reading the questionnaire')
+        mat = {'context': _tn.questionnaire_context(text) if text else 'The questionnaire is in the attached file.', 'system': _tn.SYSTEM, 'files': files}
+        rows = _tn.clean_questions(_hpp.parse_json(run.ai(mat, _tn.read_task(), schema=_tn.read_schema())), text)
+        _tn_put_questions(tid, rows, True)
+        db.session.commit()
+        return {'updated_at': datetime.utcnow()}
+    return work
+
+
+def _tn_answer_work(tid, was, sources, company, language, hint):
+    """was: {question id: answer when the run was asked for}. An answer changed by a person since then is left alone."""
+    ids = list(was)
+    by_id = {s['id']: s for s in sources}
+    slim = (lambda i: {k: by_id[i][k] for k in ('title', 'text', 'link')})
+
+    def work(run):
+        context = _tn.sources_context(company, sources, language, datetime.utcnow().strftime('%d %B %Y'))
+        done = 0
+        for at in range(0, len(ids), _tn.BATCH):
+            part = ids[at:at + _tn.BATCH]
+            run.step(f'Answering questions {at + 1} to {at + len(part)} of {len(ids)}')
+            rows = [{'n': r.id, 'kind': r.kind, 'section': r.section, 'question': r.question} for r in
+                    TenderQuestion.query.filter(TenderQuestion.tender_id == tid, TenderQuestion.id.in_(part)).order_by(TenderQuestion.position).all()]
+            if not rows:
+                continue
+            got = {a.get('n'): a for a in _hpp.parse_json(run.ai({'context': context, 'system': _tn.SYSTEM, 'files': []}, _tn.answer_task(rows, hint), schema=_tn.answer_schema())).get('answers') or [] if isinstance(a, dict)}
+            db.session.rollback()                              # see what people saved while the AI was writing
+            db.session.expire_all()
+            for q in rows:
+                r = db.session.get(TenderQuestion, q['n'])
+                if not r or q['n'] not in got or r.state == 'ok' or (r.answer or '') != was[q['n']]:
+                    continue
+                a = _tn.check_answer(got[q['n']], q['question'], by_id)
+                r.answer, r.state, r.missing, r.warning = a['answer'] or None, a['state'], a['missing'] or None, a['warning'] or None
+                r.sources, r.attach = _tn.dumps([slim(i) for i in a['sources']]), _tn.dumps([slim(i) for i in a['attach']])
+                done += 1
+            db.session.commit()
+        if not done:
+            raise _hpp.PlannerError('The AI answer was not complete. Please try again.')
+        return {'updated_at': datetime.utcnow()}
+    return work
+
+
+@app.route('/api/tenders', methods=['GET', 'POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def tn_list():
+    user = request.user
+    deny = _tn_deny(user)
+    if deny:
+        return deny
+    if request.method == 'GET':
+        rows = Tender.query.filter_by(company_id=user.company_id).order_by(Tender.updated_at.desc()).limit(300).all()
+        _hpp_settle(rows)
+        counts = _tn_counts([t.id for t in rows])
+        return jsonify({'success': True, 'data': {'items': [_tn_dict(t, counts[t.id]) for t in rows], 'languages': list(HPP_LANGS), 'kinds': _tn.KINDS, 'states': _tn.STATES, 'hints': list(TN_FACT_HINTS),
+                                                  'provider': _hpp_provider(), 'allowance': _hpp_allowance(user)['document'], 'pro': _hpp_pro(user) is None}}), 200
+    no = _hpp_pro(user)
+    if no:
+        return no
+    # form post: title, client, due_date, language and either pasted "text" or a "file"
+    b = request.form if request.files or request.form else _hpp_body()
+    t = Tender(company_id=user.company_id, created_by=user.id, language='English', status='open')
+    bad = _tn_fields(t, b)
+    if bad:
+        return _hpp_bad(bad)
+    f, pasted = request.files.get('file'), str(b.get('text') or '').replace('\x00', '').strip()[:_hpp.MAX_PROJECT_CHARS]
+    text, native, path = pasted, None, None
+    if f and f.filename:
+        name = _hpp._txt(os.path.basename(f.filename.replace('\\', '/')), 200) or 'file'
+        ext = os.path.splitext(name)[1].lower()
+        if ext not in _hpp.FILE_TYPES:
+            return _hpp_bad('Upload a PDF, Word (.docx), Excel (.xlsx), text file or picture. Save older .doc and .xls files in the new format first.')
+        folder = os.path.join(os.path.abspath(_dm_upload_root()), 'tenders')
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, uuid.uuid4().hex + ext)
+        f.save(path)
+        try:
+            if os.path.getsize(path) > 25 * 1024 * 1024:
+                raise _hpp.PlannerError('This file is too large. The limit is 25 MB.')
+            info = _hpp.read_file(path, ext)
+        except _hpp.PlannerError as e:
+            os.remove(path)
+            return _hpp_bad(str(e), 422)
+        t.filename, text = name, info['text']
+        native = path if info['mode'] == 'native' else None
+        if not native:
+            os.remove(path)
+    if not text and not native:
+        return _hpp_bad('Upload the questionnaire or paste its questions.')
+    t.text = text or None
+    db.session.add(t)
+    db.session.flush()
+    if pasted and not native and not t.filename and b.get('mode') != 'ai':
+        try:                                                   # one question on each line needs no AI
+            _tn_put_questions(t.id, _tn.split_lines(pasted), True)
+        except _hpp.PlannerError as e:
+            db.session.rollback()
+            return _hpp_bad(str(e), 422)
+        db.session.commit()
+        return _tn_reply(t, 201)
+    tid = t.id
+    job, no = _hpp_begin(user, 'document', t)
+    if no:
+        db.session.rollback()
+        if native:
+            os.remove(native)
+        return no
+    files = [{'filename': t.filename, 'text': '', 'mode': 'native', 'path': native}] if native else []
+    read = _tn_read_work(tid, text if not native else '', files)
+
+    def work(run):
+        try:
+            return read(run)
+        finally:
+            if native and os.path.exists(native):
+                os.remove(native)
+    _HppRun('tender', tid, job, user).start(work)
+    return _tn_reply(_tn_get(user, tid), 201)
+
+
+@app.route('/api/tenders/<int:tid>', methods=['GET', 'PUT', 'DELETE'])
+@jwt_required
+@limiter.limit('120 per minute')
+def tn_one(tid):
+    user = request.user
+    t = None if _tn_deny(user) else _tn_get(user, tid)
+    if not t:
+        return _hpp_bad('Tender not found.', 404)
+    if request.method == 'DELETE':
+        TenderQuestion.query.filter_by(tender_id=t.id).delete(synchronize_session=False)
+        db.session.delete(t)
+        db.session.commit()
+        return jsonify({'success': True}), 200
+    if request.method == 'PUT':
+        bad = _tn_fields(t, _hpp_body())
+        if bad:
+            db.session.rollback()
+            return _hpp_bad(bad)
+        db.session.commit()
+    _hpp_settle([t])
+    return _tn_reply(t)
+
+
+@app.route('/api/tenders/<int:tid>/questions', methods=['POST'])
+@jwt_required
+@limiter.limit('30 per minute')
+def tn_add_questions(tid):
+    user = request.user
+    t = None if _tn_deny(user) else _tn_get(user, tid)
+    if not t:
+        return _hpp_bad('Tender not found.', 404)
+    if t.job_status == 'working':
+        return _hpp_bad('Wait until the work on this tender is finished.', 409)
+    try:
+        _tn_put_questions(t.id, _tn.split_lines(str(_hpp_body().get('text') or '')[:60000]), False)
+    except _hpp.PlannerError as e:
+        db.session.rollback()
+        return _hpp_bad(str(e), 422)
+    t.updated_at = datetime.utcnow()
+    db.session.commit()
+    return _tn_reply(t, 201)
+
+
+@app.route('/api/tenders/questions/<int:qid>', methods=['PUT', 'DELETE'])
+@jwt_required
+@limiter.limit('120 per minute')
+def tn_question(qid):
+    user = request.user
+    r = db.session.get(TenderQuestion, qid)
+    t = None if _tn_deny(user) or not r else _tn_get(user, r.tender_id)
+    if not t:
+        return _hpp_bad('Question not found.', 404)
+    if request.method == 'DELETE':
+        db.session.delete(r)
+        db.session.commit()
+        return jsonify({'success': True}), 200
+    b = _hpp_body()
+    if 'question' in b:
+        q = _hpp._txt(b.get('question'), 1500)
+        if len(q) < 4:
+            return _hpp_bad('Write the question.')
+        if q != r.question:
+            r.question, r.warning = q, None
+            r.state = 'draft' if r.state == 'ok' else r.state
+    if b.get('kind') in _tn.KINDS:
+        r.kind = b['kind']
+    if 'answer' in b:
+        a = str(b.get('answer') or '').replace('\x00', '').strip()[:6000]
+        if a != (r.answer or ''):
+            r.answer, r.warning, r.confirmed_by, r.confirmed_at = a or None, None, None, None
+            r.state = 'draft' if a else 'empty'
+            r.missing = r.missing if not a else None
+    if 'confirmed' in b:
+        if b['confirmed']:
+            if not r.answer:
+                return _hpp_bad('Write the answer before you confirm it.')
+            r.state, r.confirmed_by, r.confirmed_at, r.warning, r.missing = 'ok', user.id, datetime.utcnow(), None, None
+        elif r.state == 'ok':
+            r.state, r.confirmed_by, r.confirmed_at = 'draft', None, None
+    t.updated_at = datetime.utcnow()
+    db.session.commit()
+    return jsonify({'success': True, 'data': _tn_q_dict(r, _in_names([r.confirmed_by])), 'counts': _tn_counts([t.id])[t.id]}), 200
+
+
+@app.route('/api/tenders/<int:tid>/answer', methods=['POST'])
+@jwt_required
+@limiter.limit('10 per minute')
+def tn_answer(tid):
+    """Answers all open questions, or only {"ids": [...]} with an optional {"hint"}. Confirmed answers are never touched."""
+    user = request.user
+    t = None if _tn_deny(user) else _tn_get(user, tid)
+    if not t:
+        return _hpp_bad('Tender not found.', 404)
+    _hpp_settle([t])
+    if t.job_status == 'working':
+        return _hpp_bad('The AI is already working on this tender.', 409)
+    b = _hpp_body()
+    q = TenderQuestion.query.filter(TenderQuestion.tender_id == t.id, TenderQuestion.state != 'ok')
+    if isinstance(b.get('ids'), list):
+        q = q.filter(TenderQuestion.id.in_([i for i in b['ids'][:_tn.MAX_QUESTIONS] if isinstance(i, int)] or [0]))
+    else:                                                      # answers a person already typed or changed stay as they are
+        q = q.filter(TenderQuestion.state.in_(('empty', 'gap')))
+    was = {r.id: r.answer or '' for r in q.order_by(TenderQuestion.position).all()}
+    if not was:
+        return _hpp_bad('There is no open question to answer.', 409)
+    sources = _tn_sources(user, t.id)
+    company = _hpp_letterhead(user.company_id, user.id).get('name') or 'the company'
+    language, hint = t.language, _hpp._txt(b.get('hint'), 600)
+    t = _tn_get(user, tid)
+    job, no = _hpp_begin(user, 'document', t)
+    if no:
+        return no
+    _HppRun('tender', tid, job, user).start(_tn_answer_work(tid, was, sources, company, language, hint))
+    return _tn_reply(_tn_get(user, tid), 202)
+
+
+@app.route('/api/tenders/sources', methods=['GET'])
+@jwt_required
+@limiter.limit('20 per minute')
+def tn_sources_route():
+    user = request.user
+    deny = _tn_deny(user)
+    if deny:
+        return deny
+    return jsonify({'success': True, 'data': _tn_sources(user)}), 200
+
+
+@app.route('/api/tenders/facts', methods=['GET', 'POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def tn_facts():
+    user = request.user
+    deny = _tn_deny(user)
+    if deny:
+        return deny
+    if request.method == 'POST':
+        if TenderFact.query.filter_by(company_id=user.company_id).count() >= 200:
+            return _hpp_bad('You can keep up to 200 company facts.', 409)
+        f = TenderFact(company_id=user.company_id)
+        bad = _tn_fact_fields(f, _hpp_body(), user)
+        if bad:
+            return _hpp_bad(bad)
+        db.session.add(f)
+        db.session.commit()
+    today = datetime.utcnow().date()
+    rows = TenderFact.query.filter_by(company_id=user.company_id).order_by(TenderFact.title).all()
+    names = _in_names([f.updated_by for f in rows])
+    return jsonify({'success': True, 'data': [{'id': f.id, 'title': f.title, 'text': f.text, 'valid_until': f.valid_until.isoformat() if f.valid_until else None,
+                                               'expired': bool(f.valid_until and f.valid_until < today), 'updated_by': names.get(f.updated_by), 'updated_at': _hpp_iso(f.updated_at)} for f in rows]}), 200
+
+
+def _tn_fact_fields(f, b, user):
+    f.title, f.text = _hpp._txt(b.get('title'), 200), str(b.get('text') or '').replace('\x00', '').strip()[:2000]
+    if len(f.title) < 2 or len(f.text) < 2:
+        return 'Fill in what the fact is about and the fact itself.'
+    try:
+        f.valid_until = datetime.strptime(str(b['valid_until'])[:10], '%Y-%m-%d').date() if b.get('valid_until') else None
+    except ValueError:
+        return 'Enter a valid date.'
+    f.updated_by, f.updated_at = user.id, datetime.utcnow()
+    return None
+
+
+@app.route('/api/tenders/facts/<int:fid>', methods=['PUT', 'DELETE'])
+@jwt_required
+@limiter.limit('60 per minute')
+def tn_fact(fid):
+    user = request.user
+    f = None if _tn_deny(user) else TenderFact.query.filter_by(id=fid, company_id=user.company_id).first()
+    if not f:
+        return _hpp_bad('Fact not found.', 404)
+    if request.method == 'DELETE':
+        db.session.delete(f)
+    else:
+        bad = _tn_fact_fields(f, _hpp_body(), user)
+        if bad:
+            db.session.rollback()
+            return _hpp_bad(bad)
+    db.session.commit()
+    return jsonify({'success': True}), 200
+
+
+@app.route('/api/tenders/<int:tid>/file', methods=['GET'])
+@jwt_required
+@limiter.limit('20 per minute')
+def tn_file(tid):
+    """?fmt=docx|pdf|xlsx. The client copy has no sources; ?internal=1 (Excel) adds state, gaps and sources for your own check."""
+    user = request.user
+    t = None if _tn_deny(user) else _tn_get(user, tid)
+    if not t:
+        return _hpp_bad('Tender not found.', 404)
+    fmt = request.args.get('fmt')
+    if fmt not in ('docx', 'pdf', 'xlsx'):
+        return _hpp_bad('Choose Word, PDF or Excel.')
+    rows, attach = [], []
+    for r in TenderQuestion.query.filter_by(tender_id=t.id).order_by(TenderQuestion.position, TenderQuestion.id).all():
+        rows.append({'ref': r.ref or '', 'section': r.section or '', 'question': r.question, 'answer': r.answer or '', 'state': r.state, 'missing': r.missing or '', 'warning': r.warning or '',
+                     'source_titles': [s['title'] for s in _tbt_json(r.sources, [])]})
+        attach += [a['title'] for a in _tbt_json(r.attach, []) if a['title'] not in attach]
+    if not rows:
+        return _hpp_bad('There are no questions in this tender yet.', 409)
+    unchecked = sum(1 for r in rows if r['state'] != 'ok')
+    title = f'{t.title}: HSE questionnaire'
+    if fmt == 'xlsx':
+        return _hpp_send(_hpp.rows_to_xlsx(_tn.to_sheets(rows, attach, request.args.get('internal') == '1')), title, 'xlsx')
+    letter = _hpp_letterhead(t.company_id, user.id)
+    letter.pop('doc_prefix', None)
+    if letter.get('reg_no'):
+        letter['reg_no'] = f'Reg. no. {letter["reg_no"]}'
+    meta = {'company': letter, 'logo': _hpp_logo(t.company_id), 'project': t.title, 'rtl': t.language in ('Arabic', 'Urdu'),
+            'rows': [['Tender', t.title, 'Client', t.client or ''], ['Prepared by', letter.get('name') or '', 'Date', datetime.utcnow().strftime('%d %b %Y')]],
+            'footer': f'DRAFT: {unchecked} of {len(rows)} answers are not confirmed yet.' if unchecked else t.title}
+    blocks = _tn.to_blocks(rows, attach)
+    if fmt == 'docx':
+        return _hpp_send(_hpp.to_docx(title, blocks, meta), title, 'docx')
+    line = ' | '.join(letter[k] for k in ('address', 'phone', 'email', 'website', 'reg_no') if letter.get(k))
+    table = '<table>' + ''.join('<tr>' + ''.join(f'<{"th" if i % 2 == 0 else "td"}>{_dl_html.escape(c) or "&#160;"}</{"th" if i % 2 == 0 else "td"}>' for i, c in enumerate(row)) + '</tr>' for row in meta['rows']) + '</table>'
+    return _hpp_send(_doclib_pdf(title, (f'<p>{_dl_html.escape(line)}</p>' if line else '') + table + _hpp.to_html(blocks), letter.get('name') or '', t.title, meta['logo'], meta['footer']), title, 'pdf')
+
 
 
 if __name__ == '__main__':

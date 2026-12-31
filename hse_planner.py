@@ -400,7 +400,7 @@ def usage_cost(model, usage):
                   + g('cache_read_input_tokens') * price[2] + g('output_tokens') * price[1]) / 1_000_000, 5)
 
 
-def claude_text(context, task, blocks=(), schema=None, max_tokens=48000, effort='medium', on_text=None, on_usage=None):
+def claude_text(context, task, blocks=(), schema=None, max_tokens=48000, effort='medium', on_text=None, on_usage=None, system=None):
     """One request. Returns {'text', 'model', 'tokens', 'cost'}; raises PlannerError with a message for the user.
 
     on_usage(model, tokens, cost) is called for every answered request, also an unusable one: it was still billed."""
@@ -414,7 +414,7 @@ def claude_text(context, task, blocks=(), schema=None, max_tokens=48000, effort=
     for attempt in range(2):
         try:
             # If the main model declines a request, the API itself retries it on another Claude model (server-side fallbacks).
-            with client.beta.messages.stream(model=model_name(), max_tokens=max_tokens, system=SYSTEM, messages=[{'role': 'user', 'content': content}],
+            with client.beta.messages.stream(model=model_name(), max_tokens=max_tokens, system=system or SYSTEM, messages=[{'role': 'user', 'content': content}],
                                              output_config=config, betas=['server-side-fallback-2026-07-01'], fallbacks='default') as stream:
                 size = 0
                 for piece in stream.text_stream:

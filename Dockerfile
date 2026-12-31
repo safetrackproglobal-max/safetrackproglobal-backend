@@ -65,6 +65,7 @@ COPY ghs_labels.py .
 COPY sat_engine.py .
 COPY esrs_xbrl.py .
 COPY hse_planner.py .
+COPY tender_helper.py .
 COPY sql/ ./sql/
 COPY detector/ ./detector/
 

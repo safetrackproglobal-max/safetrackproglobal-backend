@@ -33,6 +33,7 @@
 !sat_engine.py
 !esrs_xbrl.py
 !hse_planner.py
+!tender_helper.py
 !industry_hazards.py
 !ghs_labels.py
 !sql/
