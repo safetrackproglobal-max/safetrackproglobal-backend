@@ -158211,6 +158211,7 @@ _HARDEN_RULES = (
     ('POST', 'exact', '/api/public/doc-pdf', 5, 86400),
     ('POST', 'exact', '/api/doc-library/pdf', 40, 3600),
     ('POST', 'exact', '/api/contact', 5, 600),
+    ('POST', 'exact', '/api/public/demo-request', 5, 600),
     ('POST', 'exact', '/api/consent/feature', 40, 600),
     ('POST', 'exact', '/api/auth/resend-verification', 3, 600),
     ('POST', 'exact', '/api/resend-verification', 3, 600),
@@ -177516,9 +177517,13 @@ def lift_one_route(pid):
         lnames = _lift_names([l.user_id for l in logs])
         out['log'] = [{'kind': l.kind, 'text': l.text, 'by': lnames.get(l.user_id), 'at': _lift_iso(l.created_at)} for l in logs]
         out['checklist_items'] = _lift_checklist(p)
+        solo = not getattr(user, 'company_id', None)       # a person without a company approves their own non-critical plans (same rule as /approve)
+        own_critical = p.category == 'critical' and p.created_by == user.id
+        if p.status == 'submitted' and own_critical and (solo or _rc_staff(user)):
+            out['approve_hint'] = ('This is a critical lift, so someone other than the planner must approve it.'
+                                   + (' Register your company to add a second person who can approve.' if solo else ' Ask another supervisor or administrator.'))
         out['permissions'] = {
-            'edit': _lift_can_edit(user, p), 'approve': p.status == 'submitted' and _rc_staff(user)
-            and not (p.category == 'critical' and p.created_by == user.id),
+            'edit': _lift_can_edit(user, p), 'approve': p.status == 'submitted' and (solo or _rc_staff(user)) and not own_critical,
             'run': p.status in ('approved', 'in_progress') and _lift_can_run(user, p),
             'delete': p.status == 'draft' and (p.created_by == user.id or _rc_staff(user)),
             'cancel': p.status in LIFT_OPEN and (p.created_by == user.id or _rc_staff(user)),
@@ -180185,7 +180190,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql', '2026-12-27_construction_doc_control.sql', '2026-12-27_enterprise_polish.sql', '2026-12-27_help_feedback.sql', '2026-12-27_esg_value_chain.sql', '2026-12-27_esg_score_basis.sql', '2026-12-28_esg_pro.sql', '2026-12-28_chemical_part5.sql', '2026-12-28_chemical_part6.sql', '2026-12-28_esg_part7.sql', '2026-12-30_hse_planner.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql', '2026-12-27_construction_doc_control.sql', '2026-12-27_enterprise_polish.sql', '2026-12-27_help_feedback.sql', '2026-12-27_esg_value_chain.sql', '2026-12-27_esg_score_basis.sql', '2026-12-28_esg_pro.sql', '2026-12-28_chemical_part5.sql', '2026-12-28_chemical_part6.sql', '2026-12-28_esg_part7.sql', '2026-12-30_hse_planner.sql', '2026-12-31_ads.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -203693,7 +203698,10 @@ PI_TZ_COUNTRY = {'Africa/Accra': 'Ghana', 'Africa/Lagos': 'Nigeria', 'Africa/Nai
                  'America/Argentina/Buenos_Aires': 'Argentina'}
 PI_EVENTS = {'pv': 'Page view', 'signup_view': 'Opened sign-up', 'signup_start': 'Started typing', 'signup_submit': 'Submitted sign-up',
              'signup_error': 'Sign-up error shown', 'verify_view': 'Opened email check', 'plan_view': 'Opened plan choice', 'payment_view': 'Opened payment',
-             'company_setup_view': 'Opened company set-up', 'login_view': 'Opened login', 'login_error': 'Login error shown'}
+             'company_setup_view': 'Opened company set-up', 'login_view': 'Opened login', 'login_error': 'Login error shown',
+             'cta_click': 'Pressed the main button', 'demo_view': 'Saw the demo form', 'demo_request': 'Sent a demo request',
+             'signup_done': 'Account created', 'signup_confirmed': 'Email confirmed'}
+PI_SERVER_EVENTS = {'demo_request', 'signup_done', 'signup_confirmed'}   # recorded by the server only, never accepted from a browser
 PI_BOT_RE = re.compile(r'bot|crawl|spider|slurp|headless|lighthouse|preview|python|curl|wget|httpclient|monitor|pingdom|uptime|facebookexternalhit|embedly', re.I)
 PI_DISPOSABLE = {'mailinator.com', 'guerrillamail.com', '10minutemail.com', 'tempmail.com', 'temp-mail.org', 'yopmail.com', 'trashmail.com', 'getnada.com',
                  'sharklasers.com', 'dispostable.com', 'maildrop.cc', 'throwawaymail.com', 'fakeinbox.com', 'mintemail.com', 'emailondeck.com'}
@@ -203759,7 +203767,37 @@ class PvEvent(db.Model):
     device = db.Column(db.String(8))
     utm_source = db.Column(db.String(60))
     utm_campaign = db.Column(db.String(60))
+    utm_medium = db.Column(db.String(30))
+    utm_content = db.Column(db.String(60))      # ad group / ad
+    utm_term = db.Column(db.String(80))         # keyword the ad was bought for
     detail = db.Column(db.String(80))
+
+
+class DemoRequest(db.Model):
+    """Somebody asked for a demo on a public page. Saved first, e-mailed second, so a mail problem never loses a lead."""
+    __tablename__ = 'demo_requests'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+    name = db.Column(db.String(100), nullable=False)
+    email = db.Column(db.String(254), nullable=False, index=True)
+    company = db.Column(db.String(200))
+    phone = db.Column(db.String(30))
+    country = db.Column(db.String(60))
+    industry = db.Column(db.String(60))
+    team_size = db.Column(db.String(20))
+    topic = db.Column(db.String(60))
+    message = db.Column(db.String(2000))
+    page = db.Column(db.String(200))
+    utm_source = db.Column(db.String(60))
+    utm_campaign = db.Column(db.String(60))
+    utm_content = db.Column(db.String(60))
+    utm_term = db.Column(db.String(80))
+    mailed = db.Column(db.Boolean, nullable=False, default=False)
+    status = db.Column(db.String(12), nullable=False, default='new', index=True)     # new | contacted | closed
+    note = db.Column(db.String(1000))
+    handled_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'), nullable=True)
+    handled_at = db.Column(db.DateTime)
 
 
 class SecIpBlock(db.Model):
@@ -203995,6 +204033,8 @@ def pi_track_route():
     if not isinstance(d, dict):
         return ('', 204)
     ev = d.get('e') if d.get('e') in PI_EVENTS else 'pv'
+    if ev in PI_SERVER_EVENTS:
+        return ('', 204)
     now = datetime.utcnow()
     ip = _sec_ip()
     uid = _pi_optional_user()
@@ -204013,7 +204053,9 @@ def pi_track_route():
     row = PvEvent(day=now.date(), at=now, visitor=_pi_visitor(ip, ua, now.date().isoformat()), user_id=uid, ev=ev, path=_pi_path(d.get('p')),
                   ref=ref or None, country=_pi_country(d.get('tz')), lang=str(d.get('l') or '')[:12] or None,
                   device='mobile' if 0 < w < 768 else ('tablet' if 768 <= w < 1100 else ('desktop' if w else None)),
-                  utm_source=_rc_text(d.get('us'), 60) or None, utm_campaign=_rc_text(d.get('uc'), 60) or None, detail=_rc_text(d.get('x'), 80) or None)
+                  utm_source=_rc_text(d.get('us'), 60) or None, utm_campaign=_rc_text(d.get('uc'), 60) or None,
+                  utm_medium=_rc_text(d.get('um'), 30) or None, utm_content=_rc_text(d.get('ut'), 60) or None, utm_term=_rc_text(d.get('uk'), 80) or None,
+                  detail=_rc_text(d.get('x'), 80) or None)
     try:
         db.session.add(row)
         db.session.commit()
@@ -204481,9 +204523,181 @@ def pi_revoke_route(uid):
     return jsonify({'success': True, 'message': f'{u.email} signed out everywhere'}), 200
 
 
+# ---------------------------------------------------------------------------- 6. ads: which ad brings sign-ups and demo requests
+# An ad link carries utm_source / utm_campaign / utm_content / utm_term. The visitor code (one-way, new every day) joins the ad
+# click to the sign-up steps and demo request of the SAME DAY. Nothing is stored on the device and no account is linked to an ad.
+DEMO_KEEP_DAYS = 730
+DEMO_STATUSES = ('new', 'contacted', 'closed')
+DEMO_TOPICS = {'lift-planning': 'Lift planning', 'hse-document-control': 'HSE document control', 'environmental-management': 'Environmental management',
+               'permit-to-work': 'Permit to work', 'general': 'General demo'}
+_PI_SIGNUP_PATHS = {'/api/auth/register': ('signup_done',), '/api/register': ('signup_done',), '/api/admin/register': ('signup_done',),
+                    '/api/auth/oauth/complete-signup': ('signup_done', 'signup_confirmed'),
+                    '/api/auth/verify': ('signup_confirmed',), '/api/verify': ('signup_confirmed',)}
+
+
+def _pi_not_tracked():
+    ua = request.headers.get('User-Agent') or ''
+    return request.headers.get('DNT') == '1' or request.headers.get('Sec-GPC') == '1' or not ua or bool(PI_BOT_RE.search(ua))
+
+
+def _pi_server_event(ev, path, detail=None):
+    """An anonymous step the server itself has seen (no account id is stored with it)."""
+    if _pi_not_tracked():
+        return
+    now = datetime.utcnow()
+    db.session.add(PvEvent(day=now.date(), at=now, visitor=_pi_visitor(_sec_ip(), request.headers.get('User-Agent') or '', now.date().isoformat()),
+                           ev=ev, path=path, detail=detail))
+    db.session.commit()
+
+
+@app.after_request
+def _pi_signup_steps(resp):
+    if request.method == 'POST' and request.path in _PI_SIGNUP_PATHS and resp.status_code in (200, 201):
+        try:
+            if (resp.get_json(silent=True) or {}).get('success') is not False:
+                for ev in _PI_SIGNUP_PATHS[request.path]:
+                    _pi_server_event(ev, '/signup')
+        except Exception:  # noqa  (counting must never break a sign-up)
+            db.session.rollback()
+    return resp
+
+
+def _demo_dict(r, names=None):
+    return {'id': r.id, 'at': _in_iso(r.created_at), 'name': r.name, 'email': r.email, 'company': r.company, 'phone': r.phone, 'country': r.country,
+            'industry': r.industry, 'team_size': r.team_size, 'topic': DEMO_TOPICS.get(r.topic, r.topic), 'message': r.message, 'page': r.page,
+            'utm_source': r.utm_source, 'utm_campaign': r.utm_campaign, 'utm_content': r.utm_content, 'utm_term': r.utm_term, 'mailed': bool(r.mailed),
+            'status': r.status, 'note': r.note, 'handled_by': (names or {}).get(r.handled_by), 'handled_at': _in_iso(r.handled_at)}
+
+
+@app.route('/api/public/demo-request', methods=['POST'])
+def demo_request_route():
+    b = _in_body()
+    ok_text = 'Thank you. We have your request and will reply by e-mail within 24 hours.'
+    if str(b.get('website') or '').strip():              # honeypot: people never see this field
+        return jsonify({'success': True, 'message': ok_text}), 200
+    name, email = _rc_text(b.get('name'), 100), str(b.get('email') or '').strip().lower()
+    company, phone = _rc_text(b.get('company'), 200), _rc_text(b.get('phone'), 30)
+    errors = {}
+    if len(name) < 2:
+        errors['name'] = 'Enter your name.'
+    if len(email) > 254 or not _contact_valid_email(email):
+        errors['email'] = 'Enter a valid e-mail address.'
+    if phone and not re.match(r'^[+\d\s()\-]{7,30}$', phone):
+        errors['phone'] = 'Enter a valid phone number, or leave it empty.'
+    if errors:
+        return jsonify({'success': False, 'error': ' '.join(errors.values()), 'fields': errors}), 400
+    topic = b.get('topic') if b.get('topic') in DEMO_TOPICS else 'general'
+    # the same person pressing the button twice is one request
+    if DemoRequest.query.filter(DemoRequest.email == email, DemoRequest.topic == topic, DemoRequest.created_at >= datetime.utcnow() - timedelta(minutes=30)).first():
+        return jsonify({'success': True, 'message': ok_text}), 200
+    msg = re.sub(r'<[^>]*>', '', str(b.get('message') or '')).strip()[:2000]
+    r = DemoRequest(name=name, email=email, company=company or None, phone=phone or None, country=_rc_text(b.get('country'), 60) or None,
+                    industry=_rc_text(b.get('industry'), 60) or None, team_size=_rc_text(b.get('team_size'), 20) or None, topic=topic, message=msg or None,
+                    page=_pi_path(b.get('page')), utm_source=_rc_text(b.get('us'), 60) or None, utm_campaign=_rc_text(b.get('uc'), 60) or None,
+                    utm_content=_rc_text(b.get('ut'), 60) or None, utm_term=_rc_text(b.get('uk'), 80) or None, created_at=datetime.utcnow())
+    db.session.add(r)
+    db.session.commit()
+    rid = r.id
+    try:
+        _pi_server_event('demo_request', r.page, topic)
+    except Exception:  # noqa
+        db.session.rollback()
+    e = lambda v: _dm_html.escape(str(v or ''))
+    rows = [('Topic', DEMO_TOPICS[topic]), ('Name', name), ('E-mail', email), ('Company', company), ('Phone', phone), ('Country', r.country), ('Industry', r.industry),
+            ('Team size', r.team_size), ('Message', msg), ('Page', r.page), ('Ad campaign', r.utm_campaign), ('Keyword', r.utm_term)]
+    try:
+        sent = send_email(to=current_app.config.get('CONTACT_RECIPIENT', 'info@safetrackproglobal.com'),
+                          subject=f"Demo request: {DEMO_TOPICS[topic]}" + (f" ({_contact_clean_header(company, 80)})" if company else ''),
+                          body='<p>New demo request from the website.</p><table>' + ''.join(f'<tr><td style="padding:4px 12px 4px 0;color:#666">{k}</td><td>{e(v)}</td></tr>'
+                                                                                               for k, v in rows if v) + '</table><p>Mark it as contacted in Command Center, Visitors &amp; sign-ups, Demo requests.</p>')
+        r = db.session.get(DemoRequest, rid)
+        r.mailed = bool(sent)
+        db.session.commit()
+        # The receipt repeats nothing the visitor typed, so the form cannot be used to send text to other people.
+        send_email(to=email, subject='We have your demo request', body='<p>Hello,</p><p>Thank you for asking for a demo of SafeTrack Pro. We will reply to this address within 24 hours.</p>'
+                   '<p>If you did not ask for this, you can ignore this e-mail.</p><p>SafeTrack Pro Global, info@safetrackproglobal.com</p>')
+    except Exception as x:  # noqa
+        db.session.rollback()
+        logger.error('demo request %s saved but e-mail failed: %s', rid, x)
+    return jsonify({'success': True, 'message': ok_text}), 201
+
+
+@app.route('/api/admin/insights/demo-requests', methods=['GET'])
+@jwt_required
+def pi_demo_list_route():
+    if not _pi_platform():
+        return jsonify({'success': False, 'error': 'Access denied'}), 403
+    rows = DemoRequest.query.order_by(DemoRequest.created_at.desc()).limit(500).all()
+    names = _in_names([r.handled_by for r in rows])
+    return jsonify({'success': True, 'data': {'items': [_demo_dict(r, names) for r in rows], 'new': sum(1 for r in rows if r.status == 'new')}}), 200
+
+
+@app.route('/api/admin/insights/demo-requests/<int:rid>', methods=['PUT', 'DELETE'])
+@jwt_required
+def pi_demo_one_route(rid):
+    if not _pi_platform():
+        return jsonify({'success': False, 'error': 'Access denied'}), 403
+    r = db.session.get(DemoRequest, rid)
+    if not r:
+        return jsonify({'success': False, 'error': 'Request not found.'}), 404
+    if request.method == 'DELETE':
+        db.session.delete(r)
+        db.session.commit()
+        return jsonify({'success': True}), 200
+    b = _in_body()
+    if 'status' in b:
+        if b['status'] not in DEMO_STATUSES:
+            return jsonify({'success': False, 'error': 'Choose new, contacted or closed.'}), 400
+        r.status, r.handled_by, r.handled_at = b['status'], request.user.id, datetime.utcnow()
+    if 'note' in b:
+        r.note = _rc_text(b.get('note'), 1000) or None
+    db.session.commit()
+    return jsonify({'success': True, 'data': _demo_dict(r, _in_names([r.handled_by]))}), 200
+
+
+_PI_AD_STEPS = (('visitors', None), ('clicked', 'cta_click'), ('signup_view', 'signup_view'), ('signup_submit', 'signup_submit'), ('accounts', 'signup_done'),
+                ('confirmed', 'signup_confirmed'), ('demos', 'demo_request'))
+
+
+@app.route('/api/admin/insights/ads', methods=['GET'])
+@jwt_required
+def pi_ads_route():
+    """Per campaign / ad group / keyword / country / device: visitors, sign-up steps, accounts and demo requests."""
+    if not _pi_platform():
+        return jsonify({'success': False, 'error': 'Access denied'}), 403
+    days = _pi_days()
+    since = datetime.utcnow().date() - timedelta(days=days - 1)
+    Q = PvEvent
+    first = {}          # visitor code (already different every day) -> the ad that brought them first that day
+    for r in db.session.query(Q.visitor, Q.utm_source, Q.utm_medium, Q.utm_campaign, Q.utm_content, Q.utm_term, Q.country, Q.device, Q.path)\
+            .filter(Q.day >= since, Q.utm_source.isnot(None)).order_by(Q.at, Q.id).yield_per(2000):
+        first.setdefault(r[0], r)
+    steps = {}
+    tagged = db.session.query(Q.visitor).filter(Q.day >= since, Q.utm_source.isnot(None)).distinct()
+    for v, ev in db.session.query(Q.visitor, Q.ev).filter(Q.day >= since, Q.visitor.in_(tagged)).distinct().yield_per(2000):
+        steps.setdefault(v, set()).add(ev)
+
+    def group(keyf, n=50):
+        out = {}
+        for v, r in first.items():
+            k = keyf(r)
+            row = out.setdefault(k, dict({'key': ' / '.join(str(x or '(none)') for x in k)}, **{name: 0 for name, _ in _PI_AD_STEPS}))
+            for name, ev in _PI_AD_STEPS:
+                if ev is None or ev in steps.get(v, ()):
+                    row[name] += 1
+        return sorted(out.values(), key=lambda x: (-x['accounts'] - x['demos'], -x['visitors'], x['key']))[:n]
+    totals = {name: sum(1 for v in first if ev is None or ev in steps.get(v, ())) for name, ev in _PI_AD_STEPS}
+    return jsonify({'success': True, 'data': {
+        'totals': totals, 'campaigns': group(lambda r: (r[1], r[3])), 'groups': group(lambda r: (r[3], r[4])), 'keywords': group(lambda r: (r[3], r[5]), 100),
+        'countries': group(lambda r: (r[6],), 30), 'devices': group(lambda r: (r[7],), 5), 'landing': group(lambda r: (r[8],), 20),
+        'note': 'Counted without cookies: an ad click and a sign-up are joined only when they happen on the same day from the same device and network. '
+                'People who click today and sign up later, or who send Do Not Track, are not in this table, so the real result is a little higher.'}}), 200
+
+
 def _pi_cleanup():
     try:
         PvEvent.query.filter(PvEvent.day < datetime.utcnow().date() - timedelta(days=PI_KEEP_DAYS)).delete(synchronize_session=False)
+        DemoRequest.query.filter(DemoRequest.created_at < datetime.utcnow() - timedelta(days=DEMO_KEEP_DAYS)).delete(synchronize_session=False)
         db.session.commit()
     except Exception:  # noqa
         db.session.rollback()
