@@ -231863,18 +231863,17 @@ def _sl_work(rows, lang):
     with app.app_context():
         try:
             for a, b in zip(rows, arr):
-                n = len(_sr._MARK.findall(a))
-                if isinstance(b, str) and b.strip() and _sr.unmask(b, ['x'] * n) is not None:
-                    db.session.add(TrCache(company_id=None, lang=lang, sha=_kh_sha('alert:' + a), src=a[:20000], out=b.strip()[:20000], verified=False))
-            db.session.commit()
-        except Exception as e:
-            db.session.rollback()
-            logger.warning(f'alert translation save: {e}')
+                if isinstance(b, str) and b.strip() and _sr.unmask(b, ['x'] * len(_sr._MARK.findall(a))) is not None:
+                    try:                                       # one by one: a sentence that another request saved meanwhile does not lose the rest
+                        db.session.add(TrCache(company_id=None, lang=lang, sha=_kh_sha('alert:' + a), src=a[:20000], out=b.strip()[:20000], verified=False))
+                        db.session.commit()
+                    except Exception:
+                        db.session.rollback()
         finally:
             db.session.remove()
 
 
-def _sl_words(texts, names, lang, wait=20):
+def _sl_words(texts, names, lang, wait=20, warm=False):
     """{English text: translation}. Names and numbers are taken out first and put back by us. A text of which a part has no translation stays English."""
     global _sl_pool
     if lang not in SL_LANGS:
@@ -231889,10 +231888,10 @@ def _sl_words(texts, names, lang, wait=20):
     todo = [m for m in want if m not in have][:300]
     if todo and wait and _ai_tr_on():
         from concurrent.futures import ThreadPoolExecutor, wait as _wait
-        if _sl_pool is None:
-            _sl_pool = ThreadPoolExecutor(6, thread_name_prefix='alert-words')
+        if _sl_pool is None:                                   # the fixed sentences have their own queue: they never hold up an alert
+            _sl_pool = {False: ThreadPoolExecutor(8, thread_name_prefix='alert-words'), True: ThreadPoolExecutor(3, thread_name_prefix='alert-warm')}
         db.session.commit()                                    # no database transaction is open while the service answers
-        _wait([_sl_pool.submit(_sl_work, todo[i:i + 20], lang) for i in range(0, len(todo), 20)], timeout=wait)
+        _wait([_sl_pool[warm].submit(_sl_work, todo[i:i + 6], lang) for i in range(0, len(todo), 6)], timeout=wait)
         db.session.commit()
         have = cached()
     out = {}
@@ -231912,7 +231911,7 @@ def _sl_items(items):
     for lang in dict.fromkeys(v for v in langs.values() if v != 'en'):
         mine = [x for x in items if langs.get(x[0]) == lang]
         try:
-            w = _sl_words([t for x in mine for t in (x[2], *x[3].split('\n'))], [n for x in mine for n in (x[6] if len(x) > 6 else ())], lang, 12)
+            w = _sl_words([t for x in mine for t in (x[2], *x[3].split('\n'))], [n for x in mine for n in (x[6] if len(x) > 6 else ())], lang, 25)
         except Exception as e:
             db.session.rollback()
             logger.warning(f'alert words: {e}')
@@ -231930,7 +231929,9 @@ def _sl_reply(user, d, texts, names):
     lang = _sl_lang(user)
     out = {**d, 'lang': lang}
     if lang != 'en' and request.args.get('words'):
-        out['words'], out['rtl'] = _sl_words([*_sr.LABELS, *texts], names, lang), lang in RTL_LANGS
+        want = [t for t in (*texts, *_sr.LABELS) if t]           # what is dangerous first, then the labels
+        out['words'], out['rtl'] = _sl_words(want, names, lang), lang in RTL_LANGS
+        out['more'] = any(t not in out['words'] for t in want)   # still being translated: the page asks again
     return out
 
 
@@ -231964,7 +231965,7 @@ def alert_language():
 def _sl_warm(texts, lang):
     with app.app_context():
         try:
-            _sl_words(texts, [], lang, 60)
+            _sl_words(texts, [], lang, 60, warm=True)
         except Exception as e:
             db.session.rollback()
             logger.warning(f'alert words: {e}')
