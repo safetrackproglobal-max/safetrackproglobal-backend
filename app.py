@@ -226951,6 +226951,119 @@ def hpp_projects():
     return jsonify({'success': True, 'data': _hpp_dict(p, full=True)}), 201
 
 
+# ---- all projects together, for the manager
+def _hpp_prep_late(p, plan, today):
+    """Preparations of the plan with a due date in the past that nobody ticked as done."""
+    ticks, prep = _tbt_json(p.progress, {}), _tbt_json(p.prep, {})
+    ids = {r['id'] for k in ('documents', 'permits', 'training', 'subcontractors', 'welfare') for r in (plan or {}).get(k) or []}
+    late = [i for i in ids if not ticks.get(i) and (prep.get(i) or {}).get('due') and prep[i]['due'] < today.isoformat()]
+    if late:                                                   # a reviewed document with the same title counts as done
+        reviewed = {str(t).lower() for (t,) in db.session.query(HppDoc.title).filter(HppDoc.project_id == p.id, HppDoc.reviewed_by.isnot(None)).all()}
+        late = [i for i in late if not any(r['id'] == i and str(r.get('title') or '').lower() in reviewed for r in (plan or {}).get('documents') or [])]
+    return len(late)
+
+
+def _hpp_overview(user):
+    today = _tbt_today(user)
+    rows = _hpp_q(user).filter(HppProject.archived.is_(False), HppProject.finished_on.is_(None)).order_by(HppProject.name, HppProject.id).limit(300).all()
+    ids = [p.id for p in rows if p.started_on] or [0]
+    acts, logs, costs = {}, {}, {}
+    for a in HppActivity.query.filter(HppActivity.project_id.in_(ids), HppActivity.removed.is_(False), HppActivity.cancelled.is_(False)).order_by(HppActivity.start, HppActivity.id).all():
+        acts.setdefault(a.project_id, []).append(_hpp_act(a))
+    for d in HppDay.query.filter(HppDay.project_id.in_(ids), HppDay.logged_at.isnot(None)).order_by(HppDay.day).all():
+        logs.setdefault(d.project_id, []).append(d)
+    for pid, amount in db.session.query(HppCost.project_id, func.sum(HppCost.amount)).filter(HppCost.project_id.in_(ids)).group_by(HppCost.project_id).all():
+        costs[pid] = float(amount or 0)
+    running, waiting, attention, coming = [], [], [], []
+
+    def flag(p, level, kind, text, tab=None):
+        attention.append({'project_id': p.id, 'project': p.name, 'level': level, 'kind': kind, 'text': text, 'link': f'/project-planner?id={p.id}{tab or ""}'})
+
+    many = (lambda n, one, more=None: f'{n:,} {one if n == 1 else more or one + "s"}')
+    for p in rows:
+        plan = _tbt_json(p.plan, None)
+        base = {'id': p.id, 'name': p.name, 'client': p.client, 'location': p.location}
+        prep_late = _hpp_prep_late(p, plan, today)
+        if not p.started_on:
+            state = 'draft' if not plan else 'ready' if p.plan_reviewed_at else 'review'
+            waiting.append({**base, 'state': state, 'start': _hpp_iso(p.start_date), 'end': _hpp_iso(p.end_date), 'days_to_start': (p.start_date - today).days if p.start_date else None, 'prep_late': prep_late})
+            if p.start_date and state != 'ready' and (p.start_date - today).days <= 14:
+                when = f'The start date was {p.start_date:%d %B %Y}' if p.start_date < today else f'It should start on {p.start_date:%d %B %Y}'
+                flag(p, 'warn', 'start', f'{when}, but {"there is no plan yet" if state == "draft" else "the plan is not reviewed yet"}')
+            if prep_late:
+                flag(p, 'warn', 'prep', f'{many(prep_late, "preparation")} past the due date')
+            continue
+        mine, wd, days = acts.get(p.id, []), _hpp_wd(p), logs.get(p.id, [])
+        st, end = _hpp.schedule_state(mine, today, wd), max([a['end'] for a in mine], default=None) or p.end_date
+        high = len(_hpp.high_risks(plan, mine, today))
+        first = max(p.started_on, min([a['start'] for a in mine], default=p.started_on), today - timedelta(days=14))
+        due = [d for d in _hpp.work_dates(first, today - timedelta(days=1), wd)] if first < today else []
+        have = {d.day for d in days}
+        no_log = [d for d in due if d not in have]
+        total = {k: (sum(getattr(d, k) for d in days if getattr(d, k) is not None) if any(getattr(d, k) is not None for d in days) else None) for k in ('hours', 'lost_time', 'medical', 'first_aid', 'near_misses')}
+        stopped = [a for a in mine if a['blocked'] and a['percent'] < 100]
+        budget = _tbt_json(p.budget, {})
+        planned_cost = round(sum(budget.values()), 2) if budget else None
+        spent = round(costs.get(p.id, 0.0), 2)
+        last = days[-1] if days else None
+        running.append({**base, 'started': _hpp_iso(p.started_on), 'start': _hpp_iso(min([a['start'] for a in mine], default=p.started_on)), 'end': _hpp_iso(end), 'days_to_go': (end - today).days if end else None,
+                        'actual': _hpp.actual_percent(mine, wd), 'planned': _hpp.planned_percent(mine, today, wd), 'days_behind': st['days_behind'], 'late': len(st['late']), 'blocked': len(stopped), 'high_risks': high,
+                        'workers': last.workers if last else None, 'last_log': _hpp_iso(last.day) if last else None, 'missing_logs': len(no_log), 'log_days': len(due), **total,
+                        'budget': planned_cost, 'spent': spent if spent or planned_cost is not None else None, 'currency': p.currency, 'prep_late': prep_late})
+        for a in stopped[:5]:
+            since = f' for {many((today - a["blocked_on"]).days, "day")}' if a['blocked_on'] and a['blocked_on'] < today else ''
+            flag(p, 'stop', 'blocked', f'Stopped{since}: {a["title"]}. {a["block_reason"] or "No reason given"}', '&tab=site&show=blocked')
+        if len(stopped) > 5:
+            flag(p, 'stop', 'blocked', f'{len(stopped) - 5} more activities are stopped', '&tab=site&show=blocked')
+        hurt = [(d.day, (d.lost_time or 0) + (d.medical or 0)) for d in days if d.day >= today - timedelta(days=30) and ((d.lost_time or 0) + (d.medical or 0))]
+        if hurt:
+            flag(p, 'stop', 'injury', f'{many(sum(n for _d, n in hurt), "injury", "injuries")} with medical treatment or lost time in the last 30 days', '&tab=site')
+        if end and end < today:
+            flag(p, 'warn', 'end', f'The planned end was {end:%d %B %Y}', '&tab=site')
+        if st['late']:
+            flag(p, 'warn', 'late', f'{many(len(st["late"]), "late activity", "late activities")}' + (f', the project is {many(st["days_behind"], "working day")} behind' if st['days_behind'] else ''), '&tab=site&show=late')
+        elif st['days_behind'] >= 3:
+            flag(p, 'warn', 'late', f'{many(st["days_behind"], "working day")} behind the plan', '&tab=site')
+        if len(no_log) >= 2:
+            flag(p, 'warn', 'log', f'No daily log for {len(no_log)} of the last {many(len(due), "working day")}', '&tab=site')
+        if planned_cost is not None and spent > planned_cost:
+            flag(p, 'warn', 'cost', f'HSE cost is over the budget: {spent:,.0f} of {planned_cost:,.0f} {p.currency or ""}'.strip(), '&tab=site')
+        if prep_late:
+            flag(p, 'warn', 'prep', f'{many(prep_late, "preparation")} past the due date')
+        for a in mine:
+            if a['percent'] < 100 and today <= a['start'] <= today + timedelta(days=14) and (a['permit'] or a['needs_check'] or a['blocked']):
+                coming.append({'project_id': p.id, 'project': p.name, 'title': a['title'], 'start': _hpp_iso(a['start']), 'permit': a['permit'], 'needs_check': a['needs_check'], 'area': a['area'], 'owner': a['owner'],
+                               'people': a['people'], 'blocked': a['blocked']})
+    attention.sort(key=lambda x: x['level'] != 'stop')
+    coming.sort(key=lambda x: (x['start'], x['project']))
+    add = (lambda k: sum(x[k] for x in running if x[k] is not None) if any(x[k] is not None for x in running) else None)
+    return {'today': today.isoformat(), 'running': running, 'waiting': sorted(waiting, key=lambda x: x['start'] or '9999'), 'attention': attention, 'coming': coming[:60], 'coming_total': len(coming),
+            'totals': {'running': len(running), 'waiting': len(waiting), **{k: add(k) for k in ('workers', 'hours', 'blocked', 'late', 'lost_time', 'medical', 'near_misses', 'missing_logs')}}}
+
+
+@app.route('/api/planner/overview', methods=['GET'])
+@jwt_required
+@limiter.limit('60 per minute')
+def hpp_overview():
+    """All open projects on one page; ?fmt=xlsx for the same as a file."""
+    user = request.user
+    deny = _hpp_deny(user)
+    if deny:
+        return deny
+    o = _hpp_overview(user)
+    if request.args.get('fmt') != 'xlsx':
+        return jsonify({'success': True, 'data': o}), 200
+    head = {'name': 'Project', 'client': 'Client', 'location': 'Site', 'actual': 'Done %', 'planned': 'Planned %', 'days_behind': 'Working days behind', 'late': 'Late activities', 'blocked': 'Stopped', 'high_risks': 'High risks now',
+            'end': 'Planned end', 'workers': 'Workers (last log)', 'last_log': 'Last log', 'missing_logs': 'Days without a log (last 14 days)', 'hours': 'Hours worked', 'lost_time': 'Lost time injuries', 'medical': 'Medical treatment',
+            'first_aid': 'First aid', 'near_misses': 'Near misses', 'budget': 'HSE budget', 'spent': 'HSE cost', 'currency': 'Currency', 'prep_late': 'Preparations overdue'}
+    blank = (lambda v: '' if v is None else v)
+    sheets = [('Running projects', list(head.values()), [[blank(r[k]) for k in head] for r in o['running']]),
+              ('Needs attention', ['Project', 'Urgent', 'What'], [[x['project'], 'Yes' if x['level'] == 'stop' else '', x['text']] for x in o['attention']]),
+              ('Next 14 days', ['Project', 'Activity', 'Start', 'Area', 'Permit', 'Ready Check', 'Responsible'], [[x['project'], x['title'], x['start'], blank(x['area']), blank(x['permit']), 'Yes' if x['needs_check'] else '', blank(x['owner'])] for x in o['coming']]),
+              ('Not started', ['Project', 'Client', 'Planned start', 'State'], [[x['name'], blank(x['client']), blank(x['start']), {'draft': 'No plan yet', 'review': 'Plan to review', 'ready': 'Ready to start'}[x['state']]] for x in o['waiting']])]
+    return _hpp_send(_hpp.rows_to_xlsx(sheets), f'All projects {o["today"]}', 'xlsx')
+
+
 @app.route('/api/planner/projects/<int:pid>', methods=['GET', 'PUT', 'DELETE'])
 @jwt_required
 @limiter.limit('120 per minute')
