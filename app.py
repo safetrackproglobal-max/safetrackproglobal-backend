@@ -41158,7 +41158,7 @@ def _email_route(recipient, subject, category):
             return 'send'
         if p.email_notifications is False:
             return 'off'
-        if (p.notification_frequency or 'realtime') in ('hourly', 'daily', 'weekly'):
+        if (p.notification_frequency or 'realtime') in ('hourly', 'daily', 'weekly') and category != 'danger':     # a live danger alert is useless in tomorrow's digest
             return ('queue', u)
         return 'send'
     except Exception as e:          # never lose an e-mail because the check itself failed
@@ -180190,7 +180190,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql', '2026-12-27_construction_doc_control.sql', '2026-12-27_enterprise_polish.sql', '2026-12-27_help_feedback.sql', '2026-12-27_esg_value_chain.sql', '2026-12-27_esg_score_basis.sql', '2026-12-28_esg_pro.sql', '2026-12-28_chemical_part5.sql', '2026-12-28_chemical_part6.sql', '2026-12-28_esg_part7.sql', '2026-12-30_hse_planner.sql', '2026-12-31_ads.sql', '2026-12-31_tenders.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql', '2026-12-27_construction_doc_control.sql', '2026-12-27_enterprise_polish.sql', '2026-12-27_help_feedback.sql', '2026-12-27_esg_value_chain.sql', '2026-12-27_esg_score_basis.sql', '2026-12-28_esg_pro.sql', '2026-12-28_chemical_part5.sql', '2026-12-28_chemical_part6.sql', '2026-12-28_esg_part7.sql', '2026-12-30_hse_planner.sql', '2026-12-31_ads.sql', '2026-12-31_tenders.sql', '2026-12-31_site_watch.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -226224,6 +226224,7 @@ class HppLink(db.Model):
     kind = db.Column(db.String(20), nullable=False)
     ref_id = db.Column(db.Integer, nullable=False)
     activity_id = db.Column(db.Integer, db.ForeignKey('hpp_activities.id', ondelete='SET NULL'))
+    site_id = db.Column(db.Integer, db.ForeignKey('hpp_sites.id', ondelete='SET NULL'), index=True)
     added_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
     at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
 
@@ -227093,6 +227094,7 @@ def hpp_project(pid):
         _sec_record('planner_project_deleted', 'info', f'HSE planner project "{p.name}" deleted with its record', user_id=user.id)
         for m in (HppPhoto, HppShare, HppVersion, HppAudit, HppLink, HppDay, HppProgress, HppCost, HppContractorDay, HppActivity, HppContractor, HppMessage, HppDoc, HppFile):
             m.query.filter_by(project_id=p.id).delete()
+        _sw_delete([x for (x,) in db.session.query(HppSite.id).filter_by(project_id=p.id).all()])
         db.session.delete(p)
         db.session.commit()
         shutil.rmtree(_hpp_dir(pid), ignore_errors=True)
@@ -229695,6 +229697,935 @@ def _td_build(user, tz_min=0):   # noqa: F811
         db.session.rollback()
         logger.warning(f'today board projects: {e}')
     return d
+
+
+# ============================================================================
+# PROJECT SITES + LIVE SITE WATCH (2026-12-31, engine site_watch.py): the places of a project on the map, watched in their working hours. Weather every 15 minutes, up to 3 hours ahead,
+# satellite fires, flood outlook, ground alerts and gas tests, compared with the permits and lift plans of the site. An alert is answered by a person or goes to the next one after 15 minutes.
+# Nothing is stopped automatically: the alert suggests, a person decides.
+# ============================================================================
+import site_watch as _swe
+from datetime import timezone as _sw_dtz
+from sqlalchemy.exc import IntegrityError as _SwIntegrityError
+SW_CHECK_MIN, SW_ANSWER_MIN, SW_MAX_SITES, SW_MAX_WATCHED = 15, 15, 60, 150
+SW_OPEN = ('open', 'acting')
+SW_DECISIONS = {'acting': 'is acting on it', 'stopped': 'stopped the work', 'continue': 'lets the work go on'}
+
+
+class HppSite(db.Model):
+    """One place of a project: a station, a plant, a pipeline section."""
+    __tablename__ = 'hpp_sites'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    project_id = db.Column(db.Integer, db.ForeignKey('hpp_projects.id', ondelete='CASCADE'), nullable=False, index=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), index=True)
+    name = db.Column(db.String(120), nullable=False)
+    kind = db.Column(db.String(20), default='other', nullable=False)
+    shape = db.Column(db.String(8), default='point', nullable=False)
+    geometry = db.Column(db.Text, nullable=False)
+    lat = db.Column(db.Float, nullable=False)
+    lon = db.Column(db.Float, nullable=False)
+    country = db.Column(db.String(80))
+    tz = db.Column(db.String(60))
+    watch = db.Column(db.Boolean, default=True, nullable=False)
+    always = db.Column(db.Boolean, default=False, nullable=False)          # day and night
+    hours_from = db.Column(db.String(5), default='07:00', nullable=False)
+    hours_to = db.Column(db.String(5), default='17:00', nullable=False)
+    days = db.Column(db.String(7), default='01234', nullable=False)        # Monday = 0
+    works = db.Column(db.Text)                                             # usual work, watched even without a permit
+    limits = db.Column(db.Text)                                            # own limits; missing = automatic
+    people = db.Column(db.Text)                                            # user ids in the order in which they are told
+    words = db.Column(db.String(300))                                      # other names of this place on permits
+    status = db.Column(db.Text)                                            # last result for the page
+    slow = db.Column(db.Text)                                              # fires and flood outlook with their time, checked less often
+    known_heat = db.Column(db.Text)                                        # flares and kilns: [[lat, lon]]
+    weather_at = db.Column(db.DateTime)                                    # last weather that could be used
+    checked_at = db.Column(db.DateTime)
+    next_check_at = db.Column(db.DateTime, index=True)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+
+class HppSiteAlert(db.Model):
+    __tablename__ = 'hpp_site_alerts'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    site_id = db.Column(db.Integer, db.ForeignKey('hpp_sites.id', ondelete='CASCADE'), nullable=False, index=True)
+    project_id = db.Column(db.Integer, db.ForeignKey('hpp_projects.id', ondelete='CASCADE'), nullable=False, index=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), index=True)
+    key = db.Column(db.String(60), nullable=False)
+    open_key = db.Column(db.String(80), unique=True)                       # site:key while open, so two servers cannot open the same alert twice
+    family = db.Column(db.String(12), nullable=False)
+    level = db.Column(db.String(6), nullable=False)                        # stop | warn
+    title = db.Column(db.String(200), nullable=False)
+    data = db.Column(db.Text, nullable=False)                              # text, works, todo, restart, value, limit, source, urgent
+    status = db.Column(db.String(8), default='open', nullable=False)       # open | acting | cleared
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    seen_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    told = db.Column(db.Text)
+    step = db.Column(db.Integer, default=0, nullable=False)
+    next_step_at = db.Column(db.DateTime, index=True)
+    decision = db.Column(db.String(10))
+    answered_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    answered_at = db.Column(db.DateTime)
+    note = db.Column(db.String(500))
+    cleared_at = db.Column(db.DateTime)
+    restarted_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    restarted_at = db.Column(db.DateTime)
+
+
+class HppSiteEvent(db.Model):
+    """What happened with an alert, line by line. Rows are only added."""
+    __tablename__ = 'hpp_site_events'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    alert_id = db.Column(db.Integer, db.ForeignKey('hpp_site_alerts.id', ondelete='CASCADE'), nullable=False, index=True)
+    at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    user_name = db.Column(db.String(120))
+    what = db.Column(db.String(600), nullable=False)
+
+
+def _sw_zone(s):
+    from zoneinfo import ZoneInfo
+    for z in (s.tz,):
+        try:
+            if z:
+                return ZoneInfo(z)
+        except Exception:
+            pass
+    return _dm_company_tz(s.company_id) or ZoneInfo('UTC')
+
+
+def _sw_ts(d):
+    return d.replace(tzinfo=_sw_dtz.utc).timestamp() if d else None
+
+
+def _sw_shift(s, now):
+    """(state, start, end as timestamps, start in site time)."""
+    tz = _sw_zone(s)
+    st, a, b = _swe.shift(now.replace(tzinfo=_sw_dtz.utc).astimezone(tz).replace(tzinfo=None), s.hours_from, s.hours_to, s.days, s.always)
+    return st, a.replace(tzinfo=tz).timestamp() if a else None, b.replace(tzinfo=tz).timestamp() if b else None
+
+
+# ---- permits and lift plans of a site
+def _sw_names(s):
+    return [w for w in {re.sub(r'\s+', ' ', x).strip().lower() for x in [s.name, *(s.words or '').split(',')]} if len(w) >= 2]
+
+
+def _sw_named(s, text):
+    t = re.sub(r'\s+', ' ', text or '').lower()
+    return any(re.search(rf'(?<!\w){re.escape(w)}(?!\w)', t) for w in _sw_names(s))
+
+
+def _sw_records(cid, now):
+    """Open permits and lift plans of the company that matter now or in the next day: {(kind, id): row}."""
+    if not cid:
+        return {}
+    near = now + timedelta(hours=40)                           # times are typed in site time, so leave room for the time zone
+    out = {('permit', r.id): r for r in _TdPermit.query.filter(_TdPermit.company_id == cid, _TdPermit.status.in_(('approved', 'active')), or_(_TdPermit.start_at.is_(None), _TdPermit.start_at <= near),
+                                                             or_(_TdPermit.status == 'active', _TdPermit.end_at.is_(None), _TdPermit.end_at >= now - timedelta(hours=16))).order_by(_TdPermit.id.desc()).limit(1000).all()}
+    out.update({('lift', r.id): r for r in LiftPlan.query.filter(LiftPlan.company_id == cid, LiftPlan.status.in_(('approved', 'in_progress')), or_(LiftPlan.planned_start.is_(None), LiftPlan.planned_start <= near),
+                                                               or_(LiftPlan.status == 'in_progress', LiftPlan.planned_start.is_(None), LiftPlan.planned_start >= now - timedelta(days=2))).order_by(LiftPlan.id.desc()).limit(1000).all()})
+    return out
+
+
+def _sw_belongs(cid, recs, sites=None):
+    """{(kind, id): (site id, how)}: linked by a person, else the only site whose name stands on the record. Two sites with the name on it: nobody guesses."""
+    if not recs:
+        return {}
+    sites = sites if sites is not None else HppSite.query.join(HppProject, HppProject.id == HppSite.project_id).filter(HppSite.company_id == cid, HppProject.archived.is_(False), HppProject.finished_on.is_(None)).all()
+    per, known, out = {}, {s.id for s in sites}, {}
+    for s in sites:
+        per.setdefault(s.project_id, []).append(s.id)
+    links = HppLink.query.filter(HppLink.project_id.in_(list(per) or [0]), HppLink.kind.in_(('permit', 'lift'))).all()
+    inproj = {}
+    for x in links:
+        k = (x.kind, x.ref_id)
+        if x.site_id in known:
+            out[k] = (x.site_id, 'linked')
+        else:
+            inproj.setdefault(k, set()).add(x.project_id)
+    for k, r in recs.items():
+        if k in out:
+            continue
+        text = ' '.join(filter(None, [r.location, r.title])) if k[0] == 'permit' else ' '.join(filter(None, [r.site, r.title]))
+        hit = [s for s in sites if _sw_named(s, text) and (k not in inproj or s.project_id in inproj[k])]
+        if len(hit) == 1:
+            out[k] = (hit[0].id, 'name')
+        elif not hit and len(inproj.get(k, ())) == 1:
+            only = per[next(iter(inproj[k]))]
+            if len(only) == 1:
+                out[k] = (only[0], 'project')
+    return {k: v for k, v in out.items() if k in recs}
+
+
+def _sw_gas_problem(p, now):
+    """What is wrong with the gas test of this permit, or None. The same rules as the start gate."""
+    last = OgGasTest.query.filter(OgGasTest.permit_id == p.id).order_by(OgGasTest.tested_at.desc()).first()
+    if not last:
+        rows = [v for v in (_og_form_gas_ok(r) for r in _pt_data(p).get('gas_tests') or [] if isinstance(r, dict)) if v is not None]
+        return 'No gas test is recorded for this permit.' if not rows else 'The last gas test written on the permit is outside the limits.' if rows[-1] is False else 'The gas test on the permit form has no time. Record a fresh test in the gas log.'
+    if last.result != 'pass':
+        return f'The last gas test failed ({"; ".join(str(x) for x in _tbt_json(last.reasons, []))[:200] or "outside the limits"}).'
+    age = int((now - last.tested_at).total_seconds() // 60)
+    return f'The last passing gas test is {age} minutes old. After {OG_GAS_MAX_AGE_MIN} minutes it must be repeated.' if age > OG_GAS_MAX_AGE_MIN else None
+
+
+def _sw_works(s, now, recs=None, belongs=None):
+    """The work of this site for the engine, with times as timestamps. Permit and lift times are typed in site time."""
+    recs = recs if recs is not None else _sw_records(s.company_id, now)
+    belongs = belongs if belongs is not None else _sw_belongs(s.company_id, recs)
+    tz, gas, out, now_ts = _sw_zone(s), _og_gas_types(), [], _sw_ts(now)
+    ts = (lambda d: d.replace(tzinfo=tz).timestamp() if d else None)
+    for k, (sid, how) in belongs.items():
+        if sid != s.id:
+            continue
+        r = recs[k]
+        if k[0] == 'permit':
+            a, b, run = ts(r.start_at), ts(r.end_at), r.status == 'active'
+            if not run and b and b <= now_ts:
+                continue
+            out.append({'kind': 'permit', 'ref_id': r.id, 'name': r.permit_number, 'title': r.title, 'type': r.permit_type if r.permit_type in _swe.WORKS else 'general', 'start': a if not run else min(a, now_ts) if a else None, 'end': b, 'running': run,
+                        'over': bool(run and b and b + 600 < now_ts), 'gas': _sw_gas_problem(r, now) if r.permit_type in gas else None, 'how': how, 'who': [r.created_by], 'crane': None})
+        else:
+            a, run = ts(r.planned_start), r.status == 'in_progress'
+            b = ts(r.planned_end) or (a + 4 * 3600 if a else None)
+            if not run and b and b <= now_ts:
+                continue
+            out.append({'kind': 'lift', 'ref_id': r.id, 'name': r.ref, 'title': r.title, 'type': 'lifting', 'start': a if not run else None, 'end': b, 'running': run, 'over': False, 'gas': None, 'how': how, 'who': [r.supervisor_id, r.created_by],
+                        'crane': _tbt_json(r.result, {}).get('wind_limit_ms')})
+    out.sort(key=lambda x: (not x['running'], x['start'] or 0))
+    return out
+
+
+# ---- data of a site
+_sw_wx_cache, _sw_wx_lock = {}, threading.Lock()
+
+
+def _sw_weather(points, now):
+    """Weather of every point, shared for 10 minutes. Only the position is sent. None when one point is missing: half a route watched is not a watched route."""
+    got = []
+    for lat, lon in points:
+        k = f'{lat:.2f},{lon:.2f}'
+        with _sw_wx_lock:
+            hit = _sw_wx_cache.get(k)
+        if not hit or time.time() - hit[0] > 600:
+            w = _swe.read_weather(_ws_fetch_raw(k))
+            if not w:
+                return None
+            hit = (time.time(), w)
+            with _sw_wx_lock:
+                if len(_sw_wx_cache) > 2000:
+                    _sw_wx_cache.clear()
+                _sw_wx_cache[k] = hit
+        got.append(hit[1])
+    w = _swe.worst(got)
+    return w if w and _sw_ts(now) - w['at'] <= _swe.STALE_MIN * 60 else None
+
+
+def _sw_fires(geom, km, tz_now):
+    """Heat seen by the satellites in the last 24 hours, or None when the service did not answer."""
+    if not os.environ.get('FIRMS_MAP_KEY'):
+        return None
+    try:
+        rows = _sat.firms_fires(_swe.box(geom, km), 2)
+    except _sat.SatError as e:
+        logger.info(f'site watch fires: {e}')
+        return None
+    out = []
+    for f in rows:
+        try:
+            ts = datetime.strptime(f'{f["date"]} {f["time"]}', '%Y-%m-%d %H%M').replace(tzinfo=_sw_dtz.utc).timestamp()
+        except (ValueError, KeyError):
+            continue
+        d, side = _swe.nearest(geom, f['lat'], f['lon'])
+        if tz_now - ts <= 86400 and d <= km and str(f.get('confidence') or '').lower() not in ('l', 'low'):
+            out.append({'km': round(d, 2), 'dir': side, 'ts': int(ts), 'lat': f['lat'], 'lon': f['lon']})
+    return sorted(out, key=lambda x: x['km'])[:50]
+
+
+def _sw_flood(lat, lon, alert_mm):
+    """Rain and river outlook of the flood planning for this position, or None when the service did not answer."""
+    try:
+        fc = _sat.om_rain_forecast(lat, lon)
+        river = None
+        try:
+            river = _sat.om_river(lat, lon)
+        except _sat.SatError:
+            pass
+        a = _sat.flood_assess(fc['windows'], 'construction', rain_alert_mm=alert_mm, river=river)
+        return {'level': a['level'], 'reasons': a['reasons'][:3], 'mm24': fc['windows']['24h']['rain_mm']}
+    except Exception as e:
+        logger.info(f'site watch flood: {e}')
+        return None
+
+
+def _sw_ground(s, geom):
+    """Open ground and tailings alerts of the company's satellite sites within 2 km."""
+    if not s.company_id:
+        return None
+    out = []
+    near = [x for x in SatSite.query.filter(SatSite.company_id == s.company_id, SatSite.active.is_(True)).limit(200).all() if _swe.distance_km(geom, x.centroid_lat, x.centroid_lon) <= 2]
+    if not near:
+        return None
+    for a in SatAlert.query.filter(SatAlert.site_id.in_([x.id for x in near]), SatAlert.status == 'open', SatAlert.kind.in_(('ground_movement', 'seepage', 'tsf_pond'))).order_by(SatAlert.id.desc()).limit(5).all():
+        out.append({'id': a.id, 'title': a.title, 'red': a.level == 'red'})
+    return out
+
+
+# ---- telling people
+def _sw_send(items):
+    """items: [(user id, e-mail, title, text, path, urgent)]. In the app for everyone, and an e-mail."""
+    from html import escape as _esc
+    base = (app.config.get('FRONTEND_URL') or 'https://www.safetrackproglobal.com').rstrip('/')
+    with app.app_context():
+        try:
+            for uid, _em, title, text, path, urgent in items:
+                try:
+                    if create_notification(uid, title, text, type='warning' if urgent else 'info', priority='critical' if urgent else 'high', action_url=path, expires_in_hours=72) is None:
+                        db.session.rollback()
+                except Exception as e:
+                    db.session.rollback()
+                    logger.error(f'site watch notification: {e}')
+            for _uid, em, title, text, path, _u in items:
+                if em and not em.lower().endswith(('@example.com', '@example.org', '.invalid')):      # demo people have no mailbox
+                    try:
+                        send_email(to=em, subject=title, body=''.join(f'<p>{_esc(x)}</p>' for x in text.split('\n') if x) + f'<p><a href="{_esc(base + path)}">Open and answer in SafeTrack Pro</a></p>', category='danger')
+                    except Exception as e:
+                        logger.error(f'site watch e-mail: {e}')
+        finally:
+            db.session.remove()
+
+
+def _sw_people(s, p):
+    """User ids in the order in which they are told: the chosen people, else the creator of the project."""
+    ids = [i for i in _tbt_json(s.people, []) if isinstance(i, int)] or [p.user_id]
+    ok = {u.id for u in _TbtUser.query.filter(_TbtUser.id.in_(ids)).all() if getattr(u, 'is_active', True) is not False and (not s.company_id or u.company_id == s.company_id)}
+    return [i for i in ids if i in ok]
+
+
+def _sw_event(a, what, who=None):
+    db.session.add(HppSiteEvent(alert_id=a.id, user_name=who, what=what[:600]))
+
+
+class _SwPost:
+    """Collects the messages of one check, so that a person gets one message for several alerts."""
+
+    def __init__(self):
+        self.box = {}
+
+    def add(self, ids, s, a, title, text):
+        for i in ids:
+            self.box.setdefault((i, s.id), []).append((a.level == 'stop' and a.status == 'open', a.id, title, text))
+
+    def send(self):
+        users = {u.id: getattr(u, 'email', None) for u in _TbtUser.query.filter(_TbtUser.id.in_([k[0] for k in self.box] or [0])).all()}
+        out = []
+        for (uid, _sid), rows in self.box.items():
+            rows.sort(key=lambda x: not x[0])
+            title = rows[0][2] if len(rows) == 1 else f'{rows[0][2]} (and {len(rows) - 1} more)'
+            out.append((uid, users.get(uid), title[:200], '\n'.join(r[3] for r in rows)[:900] if len(rows) == 1 else '\n'.join(f'{r[2]}. {r[3]}' for r in rows)[:900], f'/site-alert/{rows[0][1]}', any(r[0] for r in rows)))
+        self.box = {}
+        if out:
+            threading.Thread(target=_sw_send, args=(out,), daemon=True).start()
+
+
+def _sw_tell(post, s, p, a, now, extra=()):
+    """Tell the people of the present step and set the time of the next one."""
+    order, told, d = _sw_people(s, p), _tbt_json(a.told, []), _tbt_json(a.data, {})
+    staff = [u.id for u in _rc_staff_users(s.company_id)]
+    if a.step < len(order):
+        ids, last = [order[a.step]], False
+    else:
+        ids, last = [i for i in staff if i not in told], True
+    ids += [i for i in extra if i and i not in ids and i not in told]
+    ok = {u.id: u.name for u in _TbtUser.query.filter(_TbtUser.id.in_(ids or [0])).all() if getattr(u, 'is_active', True) is not False and u.company_id == p.company_id}
+    ids = [i for i in ids if i in ok]
+    if ids:
+        title, text = _swe.message({**d, 'title': a.title, 'level': a.level}, s.name)
+        post.add(ids, s, a, title, text)
+        _sw_event(a, 'Told: ' + ', '.join(ok[i] or 'user' for i in ids)[:500])
+    elif last and a.step:
+        _sw_event(a, 'Everyone on the list was told and nobody has answered yet.')
+    a.told, a.next_step_at = json.dumps(sorted(set(told) | set(ids))), None if last and not ids else now + timedelta(minutes=SW_ANSWER_MIN)
+
+
+# ---- the check itself
+def _sw_clear(s, a, now, post, why=None):
+    a.status, a.open_key, a.cleared_at, a.next_step_at = 'cleared', None, now, None
+    _sw_event(a, why or 'The danger is over')
+    if not why:
+        d, told = _tbt_json(a.data, {}), _tbt_json(a.told, [])
+        name = {'gas': 'gas test in order', 'permit': 'permit in order', 'data': 'the weather data is back'}.get(a.family)
+        lines = ('Before work starts again: ' + '; '.join(d['restart']) + '.') if d.get('restart') and a.family not in ('gas', 'permit') else 'No action is needed.'
+        post.add(told, s, a, f'All clear at {s.name}: {name or _swe.NAMES.get(a.family, a.title).lower() + " is over"}'[:200], lines)
+
+
+def _sw_check(s, now=None):
+    """One check of one site: get the data, compare, open, change and clear alerts. Returns the status."""
+    now = now or datetime.utcnow()
+    p = db.session.get(HppProject, s.project_id)
+    geom, own, slow = _tbt_json(s.geometry, {}), _tbt_json(s.limits, {}), _tbt_json(s.slow, {})
+    km, mm, ts = _swe.limit('fire_km', own)['value'], _swe.limit('flood_mm', own)['value'], _sw_ts(now)
+    state, _a, _b = _sw_shift(s, now)
+    due = (lambda k, mins, arg: (slow.get(k) or {}).get('arg') != arg or ts - slow[k]['at'] >= mins * 60)
+    jobs, lat, lon, pts = {}, s.lat, s.lon, _swe.weather_points(geom)
+    db.session.commit()                                        # no database transaction is open while the services answer
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(3) as pool:
+        if state != 'off' or not s.tz:
+            jobs['wx'] = pool.submit(_sw_weather, pts, now)
+        if due('fire', 60, [km, geom]):
+            jobs['fire'] = pool.submit(_sw_fires, geom, km, ts)
+        if due('flood', 180, [mm, lat, lon]):
+            jobs['flood'] = pool.submit(_sw_flood, lat, lon, mm)
+        got = {}
+        for k, j in jobs.items():
+            try:
+                got[k] = j.result()
+            except Exception as e:
+                logger.warning(f'site watch {s.id} {k}: {e}')
+                got[k] = None
+    wx = got.get('wx')
+    if wx:
+        if wx['tz'] and wx['tz'] != s.tz:
+            s.tz = str(wx['tz'])[:60]
+        s.country, s.weather_at = (wx['country'] or s.country or '')[:80] or None, now
+        state, _a, _b = _sw_shift(s, now)
+    for k, arg in (('fire', [km, geom]), ('flood', [mm, lat, lon])):
+        if got.get(k) is not None:
+            slow[k] = {'at': ts, 'arg': arg, 'v': got[k]}
+    fresh = (lambda k, h: slow[k]['v'] if k in slow and slow[k].get('arg') == (([km, geom]) if k == 'fire' else [mm, lat, lon]) and ts - slow[k]['at'] <= h * 3600 else None)
+    fires, flood, ground = fresh('fire', 6), fresh('flood', 12), _sw_ground(s, geom)
+    known = _tbt_json(s.known_heat, [])
+    if fires is not None:
+        fires = [f for f in fires if ts - f['ts'] <= 86400 and not any(_swe._km(f['lat'], f['lon'], x[0], x[1]) <= 1 for x in known)]
+    tz, works = _sw_zone(s), _sw_works(s, now)
+    _st, a, b = _sw_shift(s, now)
+    everyone = [{'kind': None, 'ref_id': None, 'name': 'Everyone on site', 'type': t, 'start': a, 'end': b, 'running': False} for t in dict.fromkeys(['general', *_tbt_json(s.works, [])])]
+    everyone = [{**w, 'name': w['name'] if w['type'] == 'general' else f'{_swe.WORKS[w["type"]]} (usual work here)'} for w in everyone] if a else []
+    off = state == 'off'
+    until = max(ts, a or ts) + _swe.AHEAD_H * 3600 if state == 'before' else ts + _swe.AHEAD_H * 3600
+    blind, fails = None, 0 if wx else slow.get('fails', 0) + ('wx' in jobs)
+    slow['fails'] = fails
+    if fails >= 2 and not off and (s.weather_at is None or now - s.weather_at > timedelta(minutes=60)):
+        blind = _sw_ts(s.weather_at) or 0
+    found, seen = _swe.evaluate(wx, works + everyone, ts, tz, until, own, flood, fires, ground, urgent_only=off, no_weather_since=blind)
+    have, post = {x.key: x for x in HppSiteAlert.query.filter(HppSiteAlert.site_id == s.id, HppSiteAlert.status.in_(SW_OPEN)).all()}, _SwPost()
+    who = {(w['kind'], w['ref_id']): w['who'] for w in works}
+    for h in found:
+        extra = [i for w in h['works'] if w['kind'] for i in who.get((w['kind'], w['ref_id']), [])]
+        data = json.dumps({k: h[k] for k in ('text', 'works', 'todo', 'restart', 'starts', 'value', 'limit', 'source', 'urgent')}, ensure_ascii=False)
+        x = have.get(h['key'])
+        if x:
+            before = _tbt_json(x.data, {})
+            new = {(w['kind'], w['ref_id']) for w in h['works'] if w['kind']} - {(w['kind'], w['ref_id']) for w in before.get('works') or []}
+            worse = h['level'] == 'stop' and x.level == 'warn'
+            x.title, x.data, x.seen_at = h['title'], data, now
+            x.level = 'stop' if 'stop' in (h['level'], x.level) else 'warn'           # an alert does not get milder while it is open
+            if worse or new:
+                _sw_event(x, 'Now urgent: ' + h['text'] if worse else 'More work is affected: ' + ', '.join(w['name'] for w in h['works'] if (w['kind'], w['ref_id']) in new))
+                if worse and x.status == 'acting' and x.decision != 'stopped':
+                    x.status = 'open'
+                x.step = 0 if worse else x.step
+                if x.status == 'open' or new:
+                    keep = x.next_step_at
+                    _sw_tell(post, s, p, x, now, extra)
+                    x.next_step_at = x.next_step_at if x.status == 'open' and worse else keep
+        else:
+            try:
+                with db.session.begin_nested():
+                    x = HppSiteAlert(site_id=s.id, project_id=s.project_id, company_id=s.company_id, key=h['key'], open_key=f'{s.id}:{h["key"]}', family=h['family'], level=h['level'], title=h['title'], data=data, status='open', created_at=now, seen_at=now, step=0)
+                    db.session.add(x)
+                    db.session.flush()
+            except _SwIntegrityError:
+                continue                                       # another server opened it at the same moment
+            _sw_event(x, f'{"Urgent" if x.level == "stop" else "Early warning"}: {h["text"]}')
+            _sw_tell(post, s, p, x, now, extra)
+    keys = {h['key'] for h in found}
+    for k, x in have.items():
+        if k in keys:
+            continue
+        if x.family in seen:
+            if x.family not in (*_swe.WEATHER, 'flood') or now - x.seen_at >= timedelta(minutes=_swe.CLEAR_MIN):
+                _sw_clear(s, x, now, post)
+        elif off and x.family not in _swe.URGENT:
+            _sw_clear(s, x, now, post, 'The working hours of this site are over')
+    s.slow, s.checked_at = json.dumps(slow), now
+    s.status = json.dumps(_sw_status(s, p, wx, works, state, a, b, fires, flood, ground, slow, now, tz, own, off), ensure_ascii=False)
+    nxt = now + timedelta(minutes=SW_CHECK_MIN if state != 'off' else 60)
+    if state == 'off' and a:
+        nxt = min(nxt, max(now + timedelta(minutes=1), datetime.fromtimestamp(a, _sw_dtz.utc).replace(tzinfo=None) - timedelta(minutes=_swe.PRE_SHIFT_MIN)))
+    s.next_check_at = nxt
+    db.session.commit()
+    post.send()
+    return s
+
+
+def _sw_status(s, p, wx, works, state, a, b, fires, flood, ground, slow, now, tz, own, off):
+    """What the page shows: values, next hours, and how old each source is."""
+    ts, lim = _sw_ts(now), _swe.limit('wind_lifting', own, min([w['crane'] for w in works if w['crane']], default=None), s.country)
+    out = {'state': state, 'shift': [a, b], 'now': None, 'hours': [], 'wind_limit': lim, 'sources': [
+        {'key': 'weather', 'label': 'Weather', 'ok': bool(wx), 'at': wx['at'] if wx else _sw_ts(s.weather_at), 'note': 'Every 15 minutes in the working hours'},
+        {'key': 'fire', 'label': 'Fire', 'ok': fires is not None, 'at': slow.get('fire', {}).get('at'), 'note': 'NASA satellites, a few passes a day'},
+        {'key': 'flood', 'label': 'Flood', 'ok': flood is not None, 'at': slow.get('flood', {}).get('at'), 'note': 'Rain and river forecast'}], 'flood': (flood or {}).get('level'), 'fires': len(fires) if fires is not None else None}
+    if ground is not None:
+        out['sources'].append({'key': 'ground', 'label': 'Ground and tailings', 'ok': True, 'at': None, 'note': 'Satellite radar, every 6 to 12 days'})
+    if wx:
+        out['now'] = {k: wx['now'][k] for k in ('gust', 'wind', 'temp', 'feels', 'rain', 'vis', 'thunder', 'sky')}
+        out['hours'] = [{'t': datetime.fromtimestamp(h['ts'], tz).strftime('%H:%M'), **{k: h[k] for k in ('ts', 'gust', 'feels', 'rain', 'chance', 'thunder')}} for h in wx['hours'] if h['ts'] + 3600 > ts][:12]
+        out['lift_until'] = _swe.wind_ok_until(wx, lim['value'], ts, ts + 12 * 3600)
+        out['points'] = len(_swe.weather_points(_tbt_json(s.geometry, {})))
+    return out
+
+
+# ---- the watcher
+def _sw_escalate(now=None):
+    """Alerts that nobody answered in 15 minutes go to the next person."""
+    now, n = now or datetime.utcnow(), 0
+    for (aid, at) in db.session.query(HppSiteAlert.id, HppSiteAlert.next_step_at).filter(HppSiteAlert.status == 'open', HppSiteAlert.next_step_at <= now).limit(200).all():
+        got = HppSiteAlert.query.filter(HppSiteAlert.id == aid, HppSiteAlert.status == 'open', HppSiteAlert.next_step_at == at).update({'next_step_at': now + timedelta(minutes=SW_ANSWER_MIN), 'step': HppSiteAlert.step + 1}, synchronize_session=False)
+        db.session.commit()
+        if not got:
+            continue
+        x = db.session.get(HppSiteAlert, aid)
+        s, p, post = db.session.get(HppSite, x.site_id), db.session.get(HppProject, x.project_id), _SwPost()
+        if not s.watch or (_sw_shift(s, now)[0] == 'off' and x.family not in _swe.URGENT):
+            continue
+        _sw_event(x, f'No answer for {SW_ANSWER_MIN} minutes')
+        _sw_tell(post, s, p, x, now)
+        db.session.commit()
+        post.send()
+        n += 1
+    return n
+
+
+def _sw_round(now=None):
+    """Every site that is due. The time of the next check is set first, so two servers do not check the same site."""
+    now, n = now or datetime.utcnow(), 0
+    for a in HppSiteAlert.query.join(HppProject, HppProject.id == HppSiteAlert.project_id).filter(HppSiteAlert.status.in_(SW_OPEN), or_(HppProject.archived.is_(True), HppProject.finished_on.isnot(None))).limit(200).all():
+        _sw_clear(None, a, now, None, 'The project is finished or archived')
+    db.session.commit()
+    q = (db.session.query(HppSite.id, HppSite.next_check_at).join(HppProject, HppProject.id == HppSite.project_id)
+         .filter(HppSite.watch.is_(True), HppProject.archived.is_(False), HppProject.finished_on.is_(None), or_(HppSite.next_check_at.is_(None), HppSite.next_check_at <= now)).order_by(HppSite.next_check_at.asc().nullsfirst()))
+    for sid, at in q.limit(300).all():
+        w = HppSite.query.filter(HppSite.id == sid, HppSite.next_check_at.is_(None) if at is None else HppSite.next_check_at == at)
+        got = w.update({'next_check_at': now + timedelta(minutes=SW_CHECK_MIN)}, synchronize_session=False)
+        db.session.commit()
+        if not got:
+            continue
+        try:
+            _sw_check(db.session.get(HppSite, sid), now)
+            n += 1
+        except Exception as e:
+            db.session.rollback()
+            logger.error(f'site watch {sid}: {e}')
+    return n
+
+
+def _sw_loop():
+    time.sleep(200)
+    while True:
+        for job in (_sw_round, _sw_escalate):
+            try:
+                with app.app_context():
+                    try:
+                        job()
+                    finally:
+                        db.session.remove()
+            except Exception as e:
+                logger.error(f'site watch loop: {e}')
+        time.sleep(60)
+
+
+if os.environ.get('READY_CHECK_WATCHER', '1') == '1':
+    threading.Thread(target=_sw_loop, name='site-watch', daemon=True).start()
+
+
+# ---- routes
+def _sw_alert_dict(a, s=None, names=None, events=False):
+    d = _tbt_json(a.data, {})
+    out = {'id': a.id, 'site_id': a.site_id, 'key': a.key, 'family': a.family, 'level': a.level, 'title': a.title, 'status': a.status, 'decision': a.decision, 'note': a.note, 'created_at': _hpp_iso(a.created_at), 'answered_at': _hpp_iso(a.answered_at),
+           'cleared_at': _hpp_iso(a.cleared_at), 'restarted_at': _hpp_iso(a.restarted_at), 'next_step_at': _hpp_iso(a.next_step_at), 'answered_by': (names or {}).get(a.answered_by), 'restarted_by': (names or {}).get(a.restarted_by),
+           **{k: d.get(k) for k in ('text', 'works', 'todo', 'restart', 'starts', 'value', 'limit', 'source')}}
+    if s:
+        out['site'] = s.name
+    if events:
+        out['events'] = [{'at': _hpp_iso(e.at), 'by': e.user_name, 'what': e.what} for e in HppSiteEvent.query.filter_by(alert_id=a.id).order_by(HppSiteEvent.id).all()]
+    return out
+
+
+def _sw_site_dict(s, works, alerts, names):
+    st = _tbt_json(s.status, None)
+    now = datetime.utcnow()
+    state, a, b = _sw_shift(s, now)
+    mine = [x for x in alerts if x.site_id == s.id]
+    old = s.watch and (s.checked_at is None or now - s.checked_at > timedelta(minutes=90))
+    blind = state != 'off' and (s.weather_at is None or now - s.weather_at > timedelta(minutes=60))
+    if st and (old or blind):                                   # old values must not look like the wind of now
+        st = {**st, 'now': None, 'hours': [], 'sources': [{**x, 'ok': x['ok'] and x['key'] != 'weather'} for x in st['sources']]}
+    colour = 'off' if not s.watch else 'stop' if any(x.level == 'stop' for x in mine) else 'blind' if old or blind else 'warn' if mine else 'rest' if state == 'off' else 'ok'
+    return {'id': s.id, 'project_id': s.project_id, 'name': s.name, 'kind': s.kind, 'kind_text': _swe.KINDS.get(s.kind, 'Other'), 'shape': s.shape, 'geometry': _tbt_json(s.geometry, {}), 'lat': s.lat, 'lon': s.lon, 'country': s.country, 'tz': str(_sw_zone(s)),
+            'watch': s.watch, 'always': s.always, 'hours_from': s.hours_from, 'hours_to': s.hours_to, 'days': s.days, 'works': _tbt_json(s.works, []), 'people': _tbt_json(s.people, []), 'words': s.words or '', 'limits': _swe.limit_table(_tbt_json(s.limits, {}), s.country),
+            'known_heat': len(_tbt_json(s.known_heat, [])), 'colour': colour, 'state': state, 'shift': [a, b], 'status': st, 'checked_at': _hpp_iso(s.checked_at), 'weather_at': _hpp_iso(s.weather_at), 'alerts': [_sw_alert_dict(x, names=names) for x in mine],
+            'permits': [{'kind': w['kind'], 'ref_id': w['ref_id'], 'name': w['name'], 'title': w['title'], 'type': _swe.WORKS.get(w['type'], w['type']), 'start': w['start'], 'end': w['end'], 'running': w['running'], 'how': w['how'], 'over': w['over'], 'gas': w['gas'], 'crane': w['crane'],
+                         'outside': bool(s.watch and not s.always and w['end'] and a and ((w['end'] > b and (w['start'] or a) < b) or (state == 'off' and w['running'])))} for w in works]}
+
+
+def _sw_page(user, p):
+    now = datetime.utcnow()
+    sites = HppSite.query.filter_by(project_id=p.id).order_by(HppSite.id).all()
+    recs = _sw_records(p.company_id, now)
+    belongs = _sw_belongs(p.company_id, recs) if not p.finished_on and not p.archived else {}
+    alerts = HppSiteAlert.query.filter(HppSiteAlert.project_id == p.id, HppSiteAlert.status.in_(SW_OPEN)).order_by(HppSiteAlert.level, HppSiteAlert.id.desc()).all()
+    names = _in_names([a.answered_by for a in alerts])
+    words = [(s, _ptc_words(s.name, s.words)) for s in sites]
+    wide, loose = _ptc_words(p.name, p.location, p.client), []
+    mine = {(x.kind, x.ref_id) for x in HppLink.query.filter_by(project_id=p.id).all()}
+    for k, r in recs.items():
+        if k in belongs:
+            continue
+        text = f'{r.title} {(r.location if k[0] == "permit" else r.site) or ""}'
+        w = _ptc_words(text)
+        guess = max(words, key=lambda x: len(x[1] & w), default=None)
+        guess = guess[0].id if guess and guess[1] & w else None
+        loose.append({'kind': k[0], 'ref_id': k[1], 'name': r.permit_number if k[0] == 'permit' else r.ref, 'title': r.title, 'place': (r.location if k[0] == 'permit' else r.site) or '', 'type': _swe.WORKS.get(r.permit_type, r.permit_type) if k[0] == 'permit' else 'Lifting',
+                      'site_id': guess, 'likely': bool(guess or k in mine or wide & w)})
+    loose.sort(key=lambda x: not x['likely'])
+    return {'sites': [_sw_site_dict(s, _sw_works(s, now, recs, belongs), alerts, names) for s in sites], 'loose': loose[:30], 'finished': bool(p.finished_on or p.archived),
+            'suggest': {'days': p.work_days or '01234', 'hours_from': '07:00', 'hours_to': '17:00', 'people': [p.user_id], 'limits': _swe.limit_table({}, p.country)}, 'kinds': [{'key': k, 'label': v} for k, v in _swe.KINDS.items()],
+            'work_types': [{'key': k, 'label': v} for k, v in _swe.WORKS.items() if k != 'general'], 'people': _hpp_people(p.company_id) or [{'id': user.id, 'name': user.name, 'role': ''}], 'company': bool(p.company_id)}
+
+
+def _sw_fields(s, b, p):
+    if 'name' in b or not s.name:
+        s.name = _hpp._txt(b.get('name'), 120)
+        if len(s.name) < 2:
+            raise _swe.SiteError('Give the site a name, for example A4 station.')
+    if 'geometry' in b or not s.geometry:
+        g, s.shape = _swe.clean_geometry(b.get('geometry'))
+        raw = json.dumps(g)
+        if raw != s.geometry:
+            s.geometry, (s.lat, s.lon) = raw, _swe.centre(g)
+            s.weather_at = s.status = s.slow = s.tz = s.country = None              # another place: nothing known yet
+    if 'kind' in b:
+        s.kind = b['kind'] if b['kind'] in _swe.KINDS else 'other'
+    for k in ('watch', 'always'):
+        if k in b:
+            setattr(s, k, b[k] is True)
+    for k in ('hours_from', 'hours_to'):
+        if k in b:
+            setattr(s, k, _swe.clean_time(b[k]))
+    if 'days' in b:
+        s.days = ''.join(sorted({c for c in str(b['days'] or '') if c in '0123456'}))
+        if not s.days:
+            raise _swe.SiteError('Choose at least one working day.')
+    if 'works' in b:
+        s.works = json.dumps([k for k in _swe.WORKS if k != 'general' and k in (b['works'] if isinstance(b['works'], list) else [])])
+    if 'limits' in b:
+        s.limits = json.dumps(_swe.clean_limits(b['limits']))
+    if 'words' in b:
+        w = [_hpp._txt(x, 60) for x in str(b['words'] or '').split(',')]
+        if any(0 < len(x) < 2 for x in w):
+            raise _swe.SiteError('Other names need at least 2 letters or digits.')
+        s.words = ', '.join(x for x in w if x)[:300] or None
+    if 'people' in b:
+        ids = list(dict.fromkeys(i for i in (b['people'] if isinstance(b['people'], list) else []) if isinstance(i, int) and not isinstance(i, bool)))[:10]
+        ok = {x['id'] for x in _hpp_people(p.company_id)} if p.company_id else {p.user_id}
+        if any(i not in ok for i in ids):
+            raise _swe.SiteError('Choose people of your company.')
+        s.people = json.dumps(ids)
+    if 'known_heat' in b and b['known_heat'] == []:
+        s.known_heat = None
+
+
+def _sw_reply(user, p, code=200, **more):
+    return jsonify({'success': True, 'data': {**_sw_page(user, p), **more}}), code
+
+
+@app.route('/api/planner/projects/<int:pid>/sites', methods=['GET', 'POST'])
+@jwt_required
+@limiter.limit('120 per minute')
+def hpp_sites(pid):
+    user = request.user
+    p = None if _hpp_deny(user) else _hpp_project(user, pid)
+    if not p:
+        return _hpp_bad('Project not found.', 404)
+    if request.method == 'GET':
+        return _sw_reply(user, p)
+    no = _hpp_pro(user)
+    if no:
+        return no
+    if p.finished_on or p.archived:
+        return _hpp_bad('This project is finished.', 409)
+    if HppSite.query.filter_by(project_id=p.id).count() >= SW_MAX_SITES:
+        return _hpp_bad(f'A project can have up to {SW_MAX_SITES} sites.', 409)
+    s = HppSite(project_id=p.id, company_id=p.company_id, days=p.work_days or '01234', hours_from='07:00', hours_to='17:00', watch=True, always=False, kind='other', created_by=user.id)
+    try:
+        _sw_fields(s, _hpp_body(), p)
+    except _swe.SiteError as e:
+        return _hpp_bad(str(e))
+    if s.watch and _hpp_watched(p) >= SW_MAX_WATCHED:
+        s.watch = False
+    db.session.add(s)
+    db.session.flush()
+    _hpp_log(p, user, 'site', f'Site "{s.name}" added')
+    db.session.commit()
+    return _sw_reply(user, p, 201, new_id=s.id)
+
+
+def _hpp_watched(p):
+    q = HppSite.query.filter(HppSite.watch.is_(True))
+    return (q.filter(HppSite.company_id == p.company_id) if p.company_id else q.filter(HppSite.project_id == p.id)).count()
+
+
+def _sw_site(user, sid):
+    s = None if _hpp_deny(user) else db.session.get(HppSite, sid)
+    p = _hpp_project(user, s.project_id) if s else None
+    return (s, p) if p else (None, None)
+
+
+@app.route('/api/planner/sites/<int:sid>', methods=['PUT', 'DELETE'])
+@jwt_required
+@limiter.limit('60 per minute')
+def hpp_site_one(sid):
+    user = request.user
+    s, p = _sw_site(user, sid)
+    if not s:
+        return _hpp_bad('Site not found.', 404)
+    if request.method == 'DELETE':
+        _hpp_log(p, user, 'site', f'Site "{s.name}" deleted with its alerts')
+        HppLink.query.filter_by(site_id=s.id).update({'site_id': None}, synchronize_session=False)
+        _sw_delete([s.id])
+        db.session.commit()
+        return _sw_reply(user, p)
+    was_on, b = s.watch, _hpp_body()
+    if b.get('watch') is True and not was_on:
+        no = _hpp_pro(user)
+        if no:
+            return no
+        if _hpp_watched(p) >= SW_MAX_WATCHED:
+            return _hpp_bad(f'Up to {SW_MAX_WATCHED} sites can be watched at the same time. Switch one off first.', 409)
+    try:
+        _sw_fields(s, b, p)
+    except _swe.SiteError as e:
+        db.session.rollback()
+        return _hpp_bad(str(e))
+    said = [n for n, k in (('name', 'name'), ('place on the map', 'geometry'), ('hours', 'hours_from'), ('limits', 'limits'), ('people', 'people'), ('usual work', 'works')) if k in b]
+    _hpp_log(p, user, 'site', f'Site "{s.name}": ' + (f'live watch switched {"on" if s.watch else "off"}' if s.watch != was_on else f'{", ".join(said) or "details"} saved'))
+    if not s.watch and was_on:
+        post = _SwPost()
+        for a in HppSiteAlert.query.filter(HppSiteAlert.site_id == s.id, HppSiteAlert.status.in_(SW_OPEN)).all():
+            _sw_clear(s, a, datetime.utcnow(), post, f'Live watch was switched off by {user.name}')
+    s.next_check_at = None
+    db.session.commit()
+    return _sw_reply(user, p)
+
+
+def _sw_delete(ids):
+    al = [x for (x,) in db.session.query(HppSiteAlert.id).filter(HppSiteAlert.site_id.in_(ids or [0])).all()]
+    HppSiteEvent.query.filter(HppSiteEvent.alert_id.in_(al or [0])).delete(synchronize_session=False)
+    HppSiteAlert.query.filter(HppSiteAlert.id.in_(al or [0])).delete(synchronize_session=False)
+    HppSite.query.filter(HppSite.id.in_(ids or [0])).delete(synchronize_session=False)
+
+
+@app.route('/api/planner/sites/<int:sid>/check', methods=['POST'])
+@jwt_required
+@limiter.limit('10 per minute')
+def hpp_site_check(sid):
+    """Check now, for a new site or on request."""
+    user = request.user
+    s, p = _sw_site(user, sid)
+    if not s:
+        return _hpp_bad('Site not found.', 404)
+    if not s.watch or p.finished_on or p.archived:
+        return _hpp_bad('Live watch is off for this site.', 409)
+    _sw_check(s)
+    return _sw_reply(user, p)
+
+
+@app.route('/api/planner/sites/<int:sid>/link', methods=['POST', 'DELETE'])
+@jwt_required
+@limiter.limit('120 per minute')
+def hpp_site_link(sid):
+    """Put a permit or lift plan on a site, or take it off."""
+    user, b = request.user, _hpp_body()
+    s, p = _sw_site(user, sid)
+    kind, ref = b.get('kind'), b.get('ref_id')
+    if not s or not p.company_id or kind not in ('permit', 'lift') or not isinstance(ref, int):
+        return _hpp_bad('Not found.', 404)
+    m = HPP_LINKS[kind][1]
+    rec = m.query.filter(m.company_id == p.company_id, m.id == ref).first()
+    if not rec:
+        return _hpp_bad('Not found.', 404)
+    name = _hpp_link_dict(kind, rec)['title']
+    row = HppLink.query.filter_by(project_id=p.id, kind=kind, ref_id=ref).first()
+    if request.method == 'DELETE':
+        if row and row.site_id == s.id:
+            row.site_id = None
+            _hpp_log(p, user, 'link', f'"{name}" taken off the site "{s.name}"')
+    else:
+        for x in HppLink.query.join(HppSite, HppSite.id == HppLink.site_id).filter(HppSite.company_id == p.company_id, HppLink.kind == kind, HppLink.ref_id == ref, HppLink.project_id != p.id).all():
+            x.site_id = None                                   # one record belongs to one site
+        if not row:
+            row = HppLink(project_id=p.id, kind=kind, ref_id=ref, added_by=user.id)
+            db.session.add(row)
+        row.site_id = s.id
+        _hpp_log(p, user, 'link', f'"{name}" put on the site "{s.name}"')
+    s.next_check_at = None                                     # the watcher looks at it in the next minute
+    db.session.commit()
+    return _sw_reply(user, p)
+
+
+@app.route('/api/planner/projects/<int:pid>/site-alerts', methods=['GET'])
+@jwt_required
+@limiter.limit('60 per minute')
+def hpp_site_history(pid):
+    """Past alerts with every step, 50 at a time."""
+    user = request.user
+    p = None if _hpp_deny(user) else _hpp_project(user, pid)
+    if not p:
+        return _hpp_bad('Project not found.', 404)
+    q = HppSiteAlert.query.filter(HppSiteAlert.project_id == p.id, HppSiteAlert.status == 'cleared')
+    if request.args.get('before', type=int):
+        q = q.filter(HppSiteAlert.id < request.args.get('before', type=int))
+    rows = q.order_by(HppSiteAlert.id.desc()).limit(51).all()
+    sites, names = {s.id: s for s in HppSite.query.filter_by(project_id=p.id).all()}, _in_names([i for a in rows for i in (a.answered_by, a.restarted_by)])
+    return jsonify({'success': True, 'data': {'rows': [_sw_alert_dict(a, sites.get(a.site_id), names, True) for a in rows[:50]], 'more': len(rows) > 50}}), 200
+
+
+@app.route('/api/site-alerts/<int:aid>', methods=['GET', 'POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def site_alert(aid):
+    """One alert, for the people who were told and the HSE staff. POST: answer, or confirm the restart checks."""
+    user = request.user
+    a = db.session.get(HppSiteAlert, aid) if request.method == 'GET' else HppSiteAlert.query.filter_by(id=aid).with_for_update().first()
+    p = db.session.get(HppProject, a.project_id) if a else None
+    ok = p and ((p.company_id and p.company_id == user.company_id and (user.id in _tbt_json(a.told, []) or not _hpp_deny(user))) or (not p.company_id and p.user_id == user.id))
+    if not ok:
+        db.session.rollback()
+        return _hpp_bad('Alert not found.', 404)
+    s = db.session.get(HppSite, a.site_id)
+    if request.method == 'POST':
+        b, now, who = _hpp_body(), datetime.utcnow(), _hpp_who(user)[1]
+        act, note = b.get('action'), _hpp._txt(b.get('note'), 500)
+        err = None
+        if act in SW_DECISIONS:
+            if a.status == 'cleared':
+                err = 'This alert is already over.'
+            elif act == 'continue' and len(note) < 10:
+                err = 'Say in a few words why the work can go on safely.'
+            else:
+                a.status, a.decision, a.answered_by, a.answered_at, a.note, a.next_step_at = 'acting', act, user.id, now, note or a.note, None
+                _sw_event(a, SW_DECISIONS[act] + (f': {note}' if note else ''), who)
+                if act != 'acting':
+                    _hpp_log(p, user, 'alert', f'{s.name}: {a.title}. Decision: {SW_DECISIONS[act]}', note)
+        elif act == 'known_heat':
+            f = (_tbt_json(s.slow, {}).get('fire') or {}).get('v') or []
+            if a.family != 'fire' or a.status == 'cleared' or _hpp_deny(user) or not f:
+                err = 'This is only for a fire alert, by the HSE staff.'
+            else:
+                known = _tbt_json(s.known_heat, [])
+                new = [[x['lat'], x['lon']] for x in f if not any(_swe._km(x['lat'], x['lon'], y[0], y[1]) <= 1 for y in known)]
+                n = min(f, key=lambda x: x['km'] if [x['lat'], x['lon']] in new else 1e9)
+                s.known_heat = json.dumps((known + [[n['lat'], n['lon']]])[-30:])
+                s.next_check_at, a.answered_by, a.answered_at = None, user.id, now
+                _sw_event(a, 'says the nearest heat is a known flare or furnace. Heat within 1 km of it is not reported again.', who)
+                _hpp_log(p, user, 'alert', f'{s.name}: known heat source saved at {n["lat"]:.4f}, {n["lon"]:.4f}')
+                rest = [x for x in f if _swe._km(x['lat'], x['lon'], n['lat'], n['lon']) > 1 and not any(_swe._km(x['lat'], x['lon'], y[0], y[1]) <= 1 for y in known)]
+                if not rest:
+                    _sw_clear(s, a, now, _SwPost(), 'No other heat is near the site')
+        elif act == 'restart':
+            if a.status != 'cleared' or a.restarted_at:
+                err = 'The danger is not over yet.' if a.status != 'cleared' else 'The restart is already confirmed.'
+            elif b.get('confirm') is not True:
+                err = 'Confirm that the restart checks are done.'
+            else:
+                a.restarted_by, a.restarted_at = user.id, now
+                _sw_event(a, 'did the restart checks and lets the work start again' + (f': {note}' if note else ''), who)
+                _hpp_log(p, user, 'alert', f'{s.name}: restart after "{a.title}" confirmed', note)
+        else:
+            err = 'Choose an answer.'
+        if err:
+            db.session.rollback()
+            return _hpp_bad(err, 409 if a.status == 'cleared' else 400)
+        db.session.commit()
+    others = HppSiteAlert.query.filter(HppSiteAlert.site_id == s.id, HppSiteAlert.status.in_(SW_OPEN), HppSiteAlert.id != a.id).order_by(HppSiteAlert.id.desc()).all()
+    names = _in_names([a.answered_by, a.restarted_by, *[x.answered_by for x in others]])
+    staff = not _hpp_deny(user)
+    mine = [x for x in others if staff or user.id in _tbt_json(x.told, [])]
+    return jsonify({'success': True, 'data': {**_sw_alert_dict(a, s, names, True), 'project': p.name, 'project_id': p.id, 'staff': staff, 'tz': str(_sw_zone(s)), 'lat': s.lat, 'lon': s.lon, 'others': [_sw_alert_dict(x, s, names) for x in mine]}}), 200
+
+
+# ---- an open alert also stands in the start gate of a permit, on Today and in the overview of all projects
+_og_gate_before_sw = _og_gate
+
+
+def _og_gate(p, user):   # noqa: F811
+    g = _og_gate_before_sw(p, user)
+    try:
+        if not p.company_id or not HppSiteAlert.query.filter(HppSiteAlert.company_id == p.company_id, HppSiteAlert.status.in_(SW_OPEN)).first():
+            return g
+        hit = _sw_belongs(p.company_id, {('permit', p.id): p}).get(('permit', p.id))
+        for a in HppSiteAlert.query.filter(HppSiteAlert.site_id == hit[0], HppSiteAlert.status.in_(SW_OPEN), HppSiteAlert.family.notin_(('gas', 'permit'))).all() if hit else []:
+            if a.family == 'data':
+                g['warnings'].append(_tbt_json(a.data, {}).get('text') or a.title)
+            elif p.permit_type in _swe.APPLIES.get(a.family, ()) or (p.permit_type not in _swe.WORKS and a.family not in ('rain', 'fog', 'ground')):
+                over = a.level == 'stop' and a.decision != 'continue' and (a.family != 'wind' or _sw_wind_hits(a, p.permit_type))
+                g['blockers' if over else 'warnings'].append(f'Live site watch: {a.title}. {_tbt_json(a.data, {}).get("text") or ""}'[:500] + (' Wait for the all clear, or answer the alert with your reason.' if over else ''))
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f'site watch gate {p.id}: {e}')
+    g['ready'] = not g['blockers']
+    return g
+
+
+def _sw_wind_hits(a, ptype):
+    """A wind alert that only concerns lifting does not hold the permit of a painter."""
+    d = _tbt_json(a.data, {})
+    if any(w['type'] == ptype for w in d.get('works') or []):
+        return True
+    lim = _swe.limit(_swe._wind_key(ptype), _tbt_json(db.session.get(HppSite, a.site_id).limits, {}))['value']
+    return d.get('value') is not None and d['value'] >= lim
+
+
+_td_build_before_sw = _td_build
+
+
+def _td_build(user, tz_min=0):   # noqa: F811
+    d = _td_build_before_sw(user, tz_min)
+    cid = getattr(user, 'company_id', None)
+    if not cid:
+        return d
+    try:
+        rows = db.session.query(HppSiteAlert, HppSite.name).join(HppSite, HppSite.id == HppSiteAlert.site_id).filter(HppSiteAlert.company_id == cid, HppSiteAlert.status.in_(SW_OPEN)).order_by(HppSiteAlert.id.desc()).limit(30).all()
+        for a, name in rows:
+            red = a.level == 'stop' and a.status == 'open'
+            d['act_now' if a.status == 'open' else 'work'].append({'level': 'red' if red else 'amber', 'title': f'{name}: {a.title}'[:200], 'kind': 'site_alert', 'url': f'/site-alert/{a.id}', 'at': _in_iso(a.created_at),
+                                                                  'sub': ('' if a.status == 'open' else 'Somebody is acting on it. ') + str(_tbt_json(a.data, {}).get('text') or '')[:250]})
+        if rows:
+            order, lists = {'red': 0, 'amber': 1, 'green': 2, 'info': 3}, (d['act_now'], d['work'], d['people'], d['site'])
+            for lst in lists[:2]:
+                lst.sort(key=lambda x: (order.get(x['level'], 9), x['at'] or ''))
+            d['headline'] = {'red': sum(1 for lst in lists for x in lst if x['level'] == 'red'), 'amber': sum(1 for lst in lists for x in lst if x['level'] == 'amber')}
+    except Exception as e:
+        db.session.rollback()
+        logger.warning(f'today board site alerts: {e}')
+    return d
+
+
+_hpp_overview_before_sw = _hpp_overview
+
+
+def _hpp_overview(user):   # noqa: F811
+    o = _hpp_overview_before_sw(user)
+    names = {p.id: p.name for p in _hpp_q(user).filter(HppProject.archived.is_(False), HppProject.finished_on.is_(None)).limit(300).all()}
+    new = [{'project_id': a.project_id, 'project': names[a.project_id], 'level': 'stop' if a.level == 'stop' and a.status == 'open' else 'warn', 'kind': 'live', 'text': f'{site}: {a.title}' + (' (somebody is acting on it)' if a.status == 'acting' else ''),
+            'link': f'/site-alert/{a.id}'} for a, site in db.session.query(HppSiteAlert, HppSite.name).join(HppSite, HppSite.id == HppSiteAlert.site_id)
+           .filter(HppSiteAlert.project_id.in_(list(names) or [0]), HppSiteAlert.status.in_(SW_OPEN)).order_by(HppSiteAlert.id.desc()).limit(100).all()]
+    o['attention'] = sorted(new + o['attention'], key=lambda x: x['level'] != 'stop')
+    return o
 
 
 # ============================================================================

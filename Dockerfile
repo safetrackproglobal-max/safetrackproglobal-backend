@@ -66,6 +66,7 @@ COPY sat_engine.py .
 COPY esrs_xbrl.py .
 COPY hse_planner.py .
 COPY tender_helper.py .
+COPY site_watch.py .
 COPY sql/ ./sql/
 COPY detector/ ./detector/
 
