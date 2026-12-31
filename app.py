@@ -226560,7 +226560,7 @@ def _hpp_dict(p, full=False):
 
 
 # ---------------------------------------------------------------- AI jobs
-def _hpp_begin(user, kind, row):
+def _hpp_begin(user, kind, row, ready=None):
     """Count the job against the monthly limit and mark the row as working. Returns (job id, None) or (None, reply)."""
     no = _hpp_pro(user)
     if no:
@@ -226577,7 +226577,7 @@ def _hpp_begin(user, kind, row):
         word = {'plan': 'project plans', 'document': 'documents', 'ask': 'questions'}[kind]
         return None, (jsonify({'success': False, 'limit_reached': True, 'error': f'You have used all {a[kind]["limit"]} planner {word} of this month on the {a["plan"]} plan. '
                                'The count starts again on the first day of next month, or choose a larger plan.'}), 402)
-    if not _hpp_provider()['ready']:
+    if not (_hpp_provider()['ready'] if ready is None else ready):
         db.session.rollback()
         return None, _hpp_bad('The planner AI is not set up yet. Please contact support.', 503)
     job = uuid.uuid4().hex
@@ -226637,7 +226637,7 @@ class _HppRun:
         """Claude first. If its service (not the request) is the problem, the platform's other model does the work."""
         # other tools (the tender helper) bring their own context and rules instead of a project
         context, rules = mat.get('context') or _hpp.project_context(mat['project'], plan, mat['files']), mat.get('system') or _hpp.SYSTEM
-        if _hpp_claude_on():
+        if _hpp_claude_on() and not mat.get('deepseek'):
             self._free()
             blocks = [_hpp.file_block(f['path'], os.path.splitext(f['path'])[1].lower()) for f in mat['files'] if f['mode'] == 'native']
             try:
@@ -229696,6 +229696,40 @@ class TenderFact(db.Model):
 _HPP_JOBS['tender'] = Tender
 
 
+def _tn_provider():
+    """The tender helper always uses DeepSeek (owner's decision, 2026-12-31). It reads text only, so scans go through OCR on this server."""
+    return {'name': 'DeepSeek (Tencent Cloud)', 'ready': bool(os.environ.get('DEEPSEEK_API_KEY'))}
+
+
+def _tn_ocr(path):
+    """Words of a scanned PDF or a picture, read on this server."""
+    from PIL import Image as Pic                               # the plain name is reused by other libraries in this file
+    out = []
+    try:
+        if path.lower().endswith('.pdf'):
+            import pymupdf
+            d = pymupdf.open(path)
+            try:
+                for pg in d:
+                    zoom = min(200 / 72, 3000 / max(pg.rect.width, pg.rect.height, 1))
+                    px = pg.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), colorspace=pymupdf.csGRAY, alpha=False)
+                    out.append(pytesseract.image_to_string(Pic.frombytes('L', (px.width, px.height), px.samples), timeout=60))
+            finally:
+                d.close()
+        else:
+            with Pic.open(path) as im:
+                im = im.convert('L')
+                im.thumbnail((3500, 3500))
+                out.append(pytesseract.image_to_string(im, timeout=60))
+    except Exception as e:
+        logger.error(f'tender OCR: {e}'[:300])
+        raise _hpp.PlannerError('The words in this scan could not be read. Upload a PDF or Word file with real text, or paste the questions.')
+    text = '\n\n'.join(t.strip() for t in out if t.strip())
+    if len(text) < 30:
+        raise _hpp.PlannerError('No readable words were found in this scan. Upload a clearer copy, or paste the questions.')
+    return text
+
+
 def _tn_deny(user):
     if not user.company_id or not _rc_staff(user):
         return _hpp_bad('Tenders are for the administrators, HSE staff and supervisors of your company.', 403)
@@ -229879,14 +229913,21 @@ def _tn_put_questions(tid, rows, replace):
                                       warning=None if q.get('exact', True) else 'The question was not found word for word in the file. Compare it with the original.'))
 
 
-def _tn_read_work(tid, text, files):
+def _tn_read_work(tid, text, scan=None):
     def work(run):
-        run.step('Reading the questionnaire')
-        mat = {'context': _tn.questionnaire_context(text) if text else 'The questionnaire is in the attached file.', 'system': _tn.SYSTEM, 'files': files}
-        rows = _tn.clean_questions(_hpp.parse_json(run.ai(mat, _tn.read_task(), schema=_tn.read_schema())), text)
-        _tn_put_questions(tid, rows, True)
+        words, vals = text, {}
+        if scan:
+            run.step('Reading the scan')
+            words = _tn_ocr(scan)
+            vals['text'] = words
+        parts, found = _tn.split_text(words), []
+        for i, part in enumerate(parts):
+            run.step('Reading the questionnaire' + (f', part {i + 1} of {len(parts)}' if len(parts) > 1 else ''))
+            mat = {'context': _tn.questionnaire_context(part), 'system': _tn.SYSTEM, 'files': [], 'deepseek': True}
+            found += _tn.items(_hpp.parse_json(run.ai(mat, _tn.read_task(), schema=_tn.read_schema())), 'questions')
+        _tn_put_questions(tid, _tn.clean_questions({'questions': found}, words), True)
         db.session.commit()
-        return {'updated_at': datetime.utcnow()}
+        return {**vals, 'updated_at': datetime.utcnow()}
     return work
 
 
@@ -229906,7 +229947,8 @@ def _tn_answer_work(tid, was, sources, company, language, hint):
                     TenderQuestion.query.filter(TenderQuestion.tender_id == tid, TenderQuestion.id.in_(part)).order_by(TenderQuestion.position).all()]
             if not rows:
                 continue
-            got = {a.get('n'): a for a in _hpp.parse_json(run.ai({'context': context, 'system': _tn.SYSTEM, 'files': []}, _tn.answer_task(rows, hint), schema=_tn.answer_schema())).get('answers') or [] if isinstance(a, dict)}
+            raw = _hpp.parse_json(run.ai({'context': context, 'system': _tn.SYSTEM, 'files': [], 'deepseek': True}, _tn.answer_task(rows, hint), schema=_tn.answer_schema()))
+            got = {_tn.number(a.get('n')): a for a in _tn.items(raw, 'answers')}
             db.session.rollback()                              # see what people saved while the AI was writing
             db.session.expire_all()
             for q in rows:
@@ -229937,7 +229979,7 @@ def tn_list():
         _hpp_settle(rows)
         counts = _tn_counts([t.id for t in rows])
         return jsonify({'success': True, 'data': {'items': [_tn_dict(t, counts[t.id]) for t in rows], 'languages': list(HPP_LANGS), 'kinds': _tn.KINDS, 'states': _tn.STATES, 'hints': list(TN_FACT_HINTS),
-                                                  'provider': _hpp_provider(), 'allowance': _hpp_allowance(user)['document'], 'pro': _hpp_pro(user) is None}}), 200
+                                                  'provider': _tn_provider(), 'allowance': _hpp_allowance(user)['document'], 'pro': _hpp_pro(user) is None}}), 200
     no = _hpp_pro(user)
     if no:
         return no
@@ -229965,8 +230007,8 @@ def tn_list():
         except _hpp.PlannerError as e:
             os.remove(path)
             return _hpp_bad(str(e), 422)
-        t.filename, text = name, info['text']
-        native = path if info['mode'] == 'native' else None
+        native = path if info['mode'] == 'native' and len(info['text']) < 200 else None      # a form with few words still has its real text
+        t.filename, text = f'{name[:180]} (scan)' if native else name, '' if native else info['text']
         if not native:
             os.remove(path)
     if not text and not native:
@@ -229983,14 +230025,13 @@ def tn_list():
         db.session.commit()
         return _tn_reply(t, 201)
     tid = t.id
-    job, no = _hpp_begin(user, 'document', t)
+    job, no = _hpp_begin(user, 'document', t, _tn_provider()['ready'])
     if no:
         db.session.rollback()
         if native:
             os.remove(native)
         return no
-    files = [{'filename': t.filename, 'text': '', 'mode': 'native', 'path': native}] if native else []
-    read = _tn_read_work(tid, text if not native else '', files)
+    read = _tn_read_work(tid, text, native)
 
     def work(run):
         try:
@@ -230111,7 +230152,7 @@ def tn_answer(tid):
     company = _hpp_letterhead(user.company_id, user.id).get('name') or 'the company'
     language, hint = t.language, _hpp._txt(b.get('hint'), 600)
     t = _tn_get(user, tid)
-    job, no = _hpp_begin(user, 'document', t)
+    job, no = _hpp_begin(user, 'document', t, _tn_provider()['ready'])
     if no:
         return no
     _HppRun('tender', tid, job, user).start(_tn_answer_work(tid, was, sources, company, language, hint))

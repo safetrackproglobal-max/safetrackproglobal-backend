@@ -51,6 +51,41 @@ def _norm(s):
     return re.sub(r'[\W_]+', ' ', str(s or '').lower()).strip()
 
 
+def split_text(text, size=12000):
+    """Parts of a long questionnaire, cut between lines: one reply of the AI must stay short enough to be complete."""
+    if len(text) > 150000:
+        raise PlannerError('This file is too long for a questionnaire. Upload only the pages with the questions.')
+    parts, now = [], ''
+    for ln in text.splitlines(keepends=True):
+        while len(ln) > size:
+            ln, rest = ln[:size], ln[size:]
+            parts += [now] if now else []
+            parts.append(ln)
+            now, ln = '', rest
+        if len(now) + len(ln) > size:
+            parts.append(now)
+            now = ''
+        now += ln
+    return [x for x in [*parts, now] if x.strip()]
+
+
+def items(raw, key):
+    """The list in an AI reply; some models leave out the outer object."""
+    rows = raw.get(key) if isinstance(raw, dict) else raw
+    return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+
+
+def number(v):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _ids(v):
+    return [x.strip('[]. ') for x in (re.split(r'[,;\s]+', v) if isinstance(v, str) else [str(i) for i in v] if isinstance(v, list) else []) if x.strip('[]. ')]
+
+
 def clean_questions(data, source_text=''):
     rows, seen, src = [], set(), _norm(source_text)
     for q in (data or {}).get('questions') or []:
@@ -134,8 +169,8 @@ def _show(x):
 
 def check_answer(raw, question, sources):
     """AI answer -> stored answer. `sources` is {id: source}."""
-    known = list(dict.fromkeys(str(i).strip('[] ') for i in raw.get('sources') or [] if str(i).strip('[] ') in sources))
-    attach = list(dict.fromkeys(str(i).strip('[] ') for i in raw.get('attach') or [] if str(i).strip('[] ') in sources and str(i).strip('[] ').startswith('D')))
+    known = list(dict.fromkeys(i for i in _ids(raw.get('sources')) if i in sources))
+    attach = list(dict.fromkeys(i for i in _ids(raw.get('attach')) if i in sources and i.startswith('D')))
     answer = re.sub(r'\s*\[(?:[A-Z]\d+(?:\s*,\s*)?)+\]', '', str(raw.get('answer') or '')).strip()[:6000]
     missing = _txt(raw.get('missing'), 600)
     if not answer or not known:
