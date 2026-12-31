@@ -67,6 +67,8 @@ COPY esrs_xbrl.py .
 COPY hse_planner.py .
 COPY tender_helper.py .
 COPY site_watch.py .
+COPY site_brief.py .
+COPY web_push.py .
 COPY sql/ ./sql/
 COPY detector/ ./detector/
 

@@ -35,6 +35,8 @@
 !hse_planner.py
 !tender_helper.py
 !site_watch.py
+!site_brief.py
+!web_push.py
 !industry_hazards.py
 !ghs_labels.py
 !sql/
