@@ -73,6 +73,9 @@ COPY site_brief.py .
 COPY site_ready.py .
 COPY site_week.py .
 COPY site_work.py .
+COPY site_ahead.py .
+COPY site_score.py .
+COPY project_templates.py .
 COPY connectors.py .
 COPY registers.py .
 COPY lawwatch.py .

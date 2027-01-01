@@ -41,6 +41,9 @@
 !site_ready.py
 !site_week.py
 !site_work.py
+!site_ahead.py
+!site_score.py
+!project_templates.py
 !connectors.py
 !registers.py
 !lawwatch.py
