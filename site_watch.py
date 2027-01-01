@@ -62,6 +62,7 @@ TODO = {'wind': ['Measure the wind on site, at the height of the work', 'Put loa
         'midday': ['Move people out of the sun for these hours', 'Plan the heavy work before or after'],
         'gas': ['Nobody enters before a passing test', 'Test at the top, middle and bottom, and record it in the gas log', 'Keep testing while people are inside'],
         'permit': ['Check that everyone has left and the place is safe', 'Close the permit, or issue a new one if the work goes on'],
+        'plan': ['Do not start, or stop, until the permit is approved', 'Make the permit, or link the one you have to the activity', 'If the work is not going on today, change its dates or block it in the project'],
         'crew': ['Open the crew of the permit and see who is not in order', 'These people wait until their induction, certificate or company approval is right', 'Name another person if the work must go on'],
         'camera': ['Look at the place and make it safe now', 'Give the fix to one person, with a date', 'Take a photo after the fix to close it'],
         'data': ['Watch the weather yourself and measure the wind on site', 'Do not count on alerts from here until the data is back']}
@@ -72,9 +73,9 @@ RESTART = {'wind': ['Wind measured on site is under the limit', 'Cranes, scaffol
            'fog': ['Operator and signaller see the load all the way'],
            'flood': ['Water is out and access is safe', 'Trenches, scaffolds and electrical equipment inspected', 'Gas test repeated before entry'],
            'fire': ['Someone has looked and it is out or far away', 'Air on site is clear', 'Gas test repeated before entry'],
-           'ground': ['Written release by a competent person'], 'midday': ['The banned hours are over'], 'gas': ['A passing test is recorded'], 'permit': ['The permit is closed or renewed'], 'crew': [], 'camera': [], 'data': []}
+           'ground': ['Written release by a competent person'], 'midday': ['The banned hours are over'], 'gas': ['A passing test is recorded'], 'permit': ['The permit is closed or renewed'], 'crew': [], 'camera': [], 'plan': [], 'data': []}
 NAMES = {'wind': 'High wind', 'thunder': 'Thunderstorm', 'heat': 'High heat', 'rain': 'Heavy rain', 'fog': 'Fog', 'flood': 'Flood risk', 'fire': 'Fire nearby', 'ground': 'Ground movement', 'midday': 'Midday work ban',
-         'gas': 'Gas test', 'permit': 'Permit out of date', 'crew': 'Crew not in order', 'camera': 'Danger on a photo', 'data': 'No weather data'}
+         'gas': 'Gas test', 'permit': 'Permit out of date', 'crew': 'Crew not in order', 'camera': 'Danger on a photo', 'plan': 'Planned work without a permit', 'data': 'No weather data'}
 APPLIES = {'wind': tuple(WORKS), 'thunder': tuple(WORKS), 'heat': tuple(WORKS), 'midday': tuple(WORKS), 'rain': ('excavation', 'scaffolding', 'work_at_height', 'confined_space', 'electrical'), 'fog': ('lifting',), 'flood': tuple(WORKS),
            'fire': tuple(WORKS), 'ground': ('excavation', 'lifting', 'confined_space', 'scaffolding', 'general')}
 URGENT = ('flood', 'fire', 'ground')             # told at any hour
@@ -349,10 +350,11 @@ def _n(v):
     return f'{round(v, 1):g}'
 
 
-def evaluate(wx, works, now, tz, until=None, own=None, flood=None, fires=None, ground=None, urgent_only=False, no_weather_since=None, measured=None, findings=None):
+def evaluate(wx, works, now, tz, until=None, own=None, flood=None, fires=None, ground=None, urgent_only=False, no_weather_since=None, measured=None, findings=None, unpermitted=None):
     """now: UTC timestamp. works: [{'kind': 'permit'|'lift'|None, 'ref_id', 'name', 'type', 'start', 'end' (timestamps or None), 'crane', 'running', 'gas', 'over'}].
     fires: [{'km', 'dir', 'ts'}] or None when not checked. ground: [{'id', 'title', 'red'}] or None. flood: {'level', 'reasons', 'mm24'} or None.
     measured: {'gust', 'wind', 'ts', 'height'} read on site and still fresh, or None. The higher of measured and reported wind counts. findings: [{'id', 'title', 'count'}] critical problems on photos of this site, or None.
+    unpermitted: planned work of this shift that needs a permit and has no approved one, [{'id', 'title', 'need', 'text', 'percent'}], or None when that is not checked.
     Returns (alerts, families that were checked)."""
     until = until or now + AHEAD_H * 3600
     out, seen = [], set()
@@ -466,7 +468,11 @@ def evaluate(wx, works, now, tz, until=None, own=None, flood=None, fires=None, g
              'The weather service has not answered for this site yet. Wind, storm, heat and rain are NOT watched right now.', [(w, '') for w in works if w.get('kind')], level='warn', title='This site is not watched: no weather data')
 
     if not urgent_only:
-        seen |= {'gas', 'permit', 'crew'} | ({'camera'} if findings is not None else set())
+        seen |= {'gas', 'permit', 'crew'} | ({'camera'} if findings is not None else set()) | ({'plan'} if unpermitted is not None else set())
+        if unpermitted:
+            import site_work                                   # it reads the work types of this file, so it cannot be imported at the top
+            title, text = site_work.alert_text(unpermitted)
+            push('plan', 'plan', None, text, [({'kind': 'activity', 'ref_id': x['id'], 'name': x['title'], 'type': 'general'}, f'needs: {x["need"]}; {x["text"]}') for x in unpermitted], level='warn', title=title)
         for f in findings or []:
             push(f'camera:{f["id"]}', 'camera', None, f'A site photo shows: {f["title"]}{" (" + str(f["count"]) + " times)" if (f.get("count") or 1) > 1 else ""}. It is rated critical and nobody has it as a task yet.', [], level='stop', title=f'Danger on a photo: {f["title"]}')
         for w in works:
@@ -512,7 +518,7 @@ def message(a, site):
     names = [f'{w["name"]} ({w["why"]})' if w['why'] else w['name'] for w in a['works'] if w['kind']][:4]
     more = len([w for w in a['works'] if w['kind']]) - len(names)
     who = ' Affected: ' + '; '.join(names) + (f'; and {more} more' if more > 0 else '') + '.' if names else ''
-    advice = {'stop': ' We suggest to stop the affected work now. You decide on site.', 'warn': ' Get ready now.'}[a['level']]
+    advice = ' ' if a.get('family') == 'plan' else {'stop': ' We suggest to stop the affected work now. You decide on site.', 'warn': ' Get ready now.'}[a['level']]
     return f'{site}: {a["title"]}'[:200], (a['text'] + who + advice + (' First: ' + a['todo'][0] + '.' if a['todo'] else ''))[:900]
 
 

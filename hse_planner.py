@@ -1282,7 +1282,7 @@ def _md_table(head, rows):
     return '\n'.join(['| ' + ' | '.join(head) + ' |', '|' + ' --- |' * len(head), *['| ' + ' | '.join(cell(c) for c in r) + ' |' for r in rows]])
 
 
-def report_brief(kind, first, last, acts, days, talks, figures, links, phases, firms=()):
+def report_brief(kind, first, last, acts, days, talks, figures, links, phases, firms=(), sites=(), site_days=()):
     """What the AI gets for a weekly or monthly report. Kept with the document, so a second try or a change uses the same facts."""
     f = (lambda d: d.strftime('%d %b %Y'))
     span = 7 if kind == 'weekly_progress' else 31
@@ -1304,11 +1304,15 @@ def report_brief(kind, first, last, acts, days, talks, figures, links, phases, f
         out += ['', f'{name}:', _md_table(head, [row(a) for a in rows[:40]]) if rows else 'None.']
     notes = [d for d in days if first <= d['day'] <= last]
     out += ['', 'Daily log:', _md_table(['Day', 'Weather', 'Work done', 'Problems'], [[f(d['day']), d.get('weather'), d.get('work_done'), d.get('problems')] for d in notes]) if notes else 'No daily logs.']
+    if site_days:
+        out += ['', 'Log of each site:', _md_table(['Day', 'Site', 'Work done', 'Problems'], [[f(d['day']), d['site'], d.get('work_done'), d.get('problems')] for d in site_days[:200]])]
     given = [t for t in talks if first <= t['date'] <= last]
     out += ['', 'Toolbox talks:', _md_table(['Day', 'Talk', 'Given', 'People'], [[f(t['date']), t['title'], 'Yes' if t['given'] else 'Not recorded as given', t['people'] if t['given'] else ''] for t in given]) if given else 'None.']
     out += ['', 'Records of other SafeTrack modules linked to this project (state today):', _md_table(['Type', 'Record', 'State', 'Date'], [[x['label'], x['title'], x['state'], x['date'] or ''] for x in links[:60]]) if links else 'None linked.']
     if firms:
         out += ['', 'Subcontractors, state today:', *[f'- {x}' for x in firms[:60]]]
+    if sites:
+        out += ['', 'Sites of the project, state today. Say for each site how the work goes:', *[f'- {x}' for x in sites[:60]]]
     nxt = [p for p in phases if p['first'] <= last + timedelta(days=span) and p['last'] > last]
     out += ['', 'Hold points of the phases ahead:', *([f"- {p['name']}: {h}" for p in nxt for h in p['hold_points']] or ['None.']), '</project_material>']
     return '\n'.join(out)[:60000]

@@ -180190,7 +180190,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql', '2026-12-27_construction_doc_control.sql', '2026-12-27_enterprise_polish.sql', '2026-12-27_help_feedback.sql', '2026-12-27_esg_value_chain.sql', '2026-12-27_esg_score_basis.sql', '2026-12-28_esg_pro.sql', '2026-12-28_chemical_part5.sql', '2026-12-28_chemical_part6.sql', '2026-12-28_esg_part7.sql', '2026-12-30_hse_planner.sql', '2026-12-31_ads.sql', '2026-12-31_tenders.sql', '2026-12-31_site_watch.sql', '2026-12-31_site_brief.sql', '2026-12-31_site_ready.sql', '2027-01-01_site_week.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql', '2026-12-27_construction_doc_control.sql', '2026-12-27_enterprise_polish.sql', '2026-12-27_help_feedback.sql', '2026-12-27_esg_value_chain.sql', '2026-12-27_esg_score_basis.sql', '2026-12-28_esg_pro.sql', '2026-12-28_chemical_part5.sql', '2026-12-28_chemical_part6.sql', '2026-12-28_esg_part7.sql', '2026-12-30_hse_planner.sql', '2026-12-31_ads.sql', '2026-12-31_tenders.sql', '2026-12-31_site_watch.sql', '2026-12-31_site_brief.sql', '2026-12-31_site_ready.sql', '2027-01-01_site_week.sql', '2027-01-02_site_work.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -226136,6 +226136,7 @@ class HppCost(db.Model):
     amount = db.Column(db.Numeric(14, 2), nullable=False)
     paid_to = db.Column(db.String(160))
     reference = db.Column(db.String(120))
+    site_id = db.Column(db.Integer, db.ForeignKey('hpp_sites.id', ondelete='SET NULL'), index=True)
     created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
 
@@ -226168,6 +226169,7 @@ class HppActivity(db.Model):
     owner = db.Column(db.String(120))
     after = db.Column(db.Text)                                             # what it waits for: [{id, type FS|SS|FF, lag, must}]
     contractor_id = db.Column(db.Integer, db.ForeignKey('hpp_contractors.id', ondelete='SET NULL'))
+    site_id = db.Column(db.Integer, db.ForeignKey('hpp_sites.id', ondelete='SET NULL'), index=True)
     ext_id = db.Column(db.String(80))                                      # its ID in the schedule program it came from
     note = db.Column(db.String(1000))
     done_on = db.Column(db.Date)
@@ -226290,6 +226292,7 @@ class HppPhoto(db.Model):
     stored = db.Column(db.String(60), nullable=False)
     caption = db.Column(db.String(300))
     client_id = db.Column(db.String(64))                                   # given by the phone, so a photo sent twice is kept once
+    site_id = db.Column(db.Integer, db.ForeignKey('hpp_sites.id', ondelete='SET NULL'), index=True)
     created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
 
@@ -227092,7 +227095,7 @@ def hpp_project(pid):
         if p.started_on and p.company_id and not _acct_is_company_admin(user):
             return _hpp_bad('This project has a site record. Only an administrator of your company can delete it. You can finish or archive it.', 403)
         _sec_record('planner_project_deleted', 'info', f'HSE planner project "{p.name}" deleted with its record', user_id=user.id)
-        for m in (HppPhoto, HppShare, HppVersion, HppAudit, HppLink, HppDay, HppProgress, HppCost, HppContractorDay, HppActivity, HppContractor, HppMessage, HppDoc, HppFile):
+        for m in (HppSiteDay, HppPhoto, HppShare, HppVersion, HppAudit, HppLink, HppDay, HppProgress, HppCost, HppContractorDay, HppActivity, HppContractor, HppMessage, HppDoc, HppFile):
             m.query.filter_by(project_id=p.id).delete()
         _sw_delete([x for (x,) in db.session.query(HppSite.id).filter_by(project_id=p.id).all()])
         db.session.delete(p)
@@ -227807,7 +227810,7 @@ def _hpp_acts(p, cancelled=False):
 
 def _hpp_act(a):
     return {**{k: getattr(a, k) for k in ('id', 'phase', 'title', 'start', 'end', 'percent', 'blocked', 'owner', 'note', 'done_on', 'blocked_on', 'block_reason', 'permit', 'needs_check', 'area', 'people',
-                                          'supervisors', 'equipment', 'cancelled', 'cancel_reason', 'contractor_id', 'ext_id')}, 'after': _tbt_json(a.after, None) or []}
+                                          'supervisors', 'equipment', 'cancelled', 'cancel_reason', 'contractor_id', 'site_id', 'ext_id')}, 'after': _tbt_json(a.after, None) or []}
 
 
 # ---- what stands in the way of an activity: weather, ground, tailings, fire, permits that cannot start
@@ -227853,7 +227856,7 @@ def _hpp_holds(user, p, acts, place=None, permits=None, strict=False):
     if site and site.company_id != p.company_id:
         site = None
     today = datetime.utcnow().date()
-    signals, gates = {}, {}
+    signals, gates, put = {}, {}, _sv_permit_sites(p) if permits else {}
     for pm, _a in permits[:20]:
         if pm.status == 'suspended':
             gates[pm.id] = f'Permit {pm.permit_number} is suspended.'
@@ -227886,7 +227889,7 @@ def _hpp_holds(user, p, acts, place=None, permits=None, strict=False):
                     rows.append({'key': f'sat:{x["id"]}', 'kind': 'ground' if ground else x['kind'], 'effect': 'block' if x['effect'] == 'block' or (ground and a.percent == 0) else 'warn',
                                  'text': f'{x["title"]} ({site.name}). ' + ('A geotechnical review is needed before this work starts.' if ground and a.percent == 0 else x['todo'])})
         for pm, aid in permits:
-            if aid == a.id or (aid is None and pm.permit_type in kinds):
+            if aid == a.id or (aid is None and pm.permit_type in kinds and not (a.site_id and put.get(pm.id, a.site_id) != a.site_id)):
                 if pm.id in gates and a.start <= today:             # work that starts later still has time to get its permit
                     rows.append({'key': f'permit:{pm.id}:{pm.status}', 'kind': 'permit', 'effect': 'block', 'text': gates[pm.id]})
         if rows:
@@ -228030,15 +228033,18 @@ def _hpp_site(user, p):
     links, place, permits = _hpp_link_rows(p), _hpp_place(p), _hpp_permits(p)
     holds = _hpp_holds(user, p, rows, place, permits) if not p.finished_on else {}
     checks = [(x, aid) for x, aid in _hpp_checks(p, datetime.combine(today, datetime.min.time()) - timedelta(hours=14)) if x.done_at.date() >= today - timedelta(days=1)] if not p.finished_on else []
-    extra = {a.id: a for a in rows}
+    extra, put = {a.id: a for a in rows}, _sv_permit_sites(p) if permits else {}
+    sites = HppSite.query.filter_by(project_id=p.id).order_by(HppSite.id).all()
+    told = _sv_told(p, permits) if sites and not p.finished_on else {}
 
     def iso(a):
         row, types = extra[a['id']], _hpp.work_types(a['title'], a['permit'])
-        mine = [pm for pm, aid in permits if aid == a['id'] or (aid is None and pm.permit_type in types)]
+        mine = [pm for pm, aid in permits if aid == a['id'] or (aid is None and pm.permit_type in types and not (a['site_id'] and put.get(pm.id, a['site_id']) != a['site_id']))]
         chk = next((x for x, aid in checks if aid == a['id'] or (aid is None and _hpp.fits(a['title'], x.task_name))), None)
         geo, rel = _tbt_json(row.geo, None), _tbt_json(row.release, None)
         return {**a, **{k: _hpp_iso(a[k]) for k in ('start', 'end', 'done_on', 'blocked_on')}, 'types': sorted(types), 'expected': ahead['acts'].get(a['id']), 'holds': holds.get(a['id'], []), 'needs': _hpp.activity_needs(plan, a),
                 'permits': [{'id': pm.id, 'number': pm.permit_number, 'state': _hpp_permit_state(pm)[0], 'colour': _hpp_permit_state(pm)[1]} for pm in mine],
+                'alert': told.get(a['id']), 'site_guess': None if a['site_id'] or a['percent'] >= 100 else _sv_guess(sites, a),
                 'check': {'result': chk.result, 'at': _hpp_iso(chk.done_at), 'by': chk.worker_name} if chk else None,
                 'geo': {k: geo.get(k) for k in ('name', 'qualification', 'note', 'at')} if geo else None, 'release': {k: rel.get(k) for k in ('by', 'reason', 'at')} if rel else None}
 
@@ -228055,7 +228061,8 @@ def _hpp_site(user, p):
     ahead, actual = _hpp.forecast(acts, today, wd), _hpp.actual_percent(acts, wd)
     firms = ContractorFirm.query.filter_by(company_id=p.company_id).order_by(ContractorFirm.name).limit(500).all() if p.company_id else []
     return {'started_on': _hpp_iso(p.started_on), 'finished_on': _hpp_iso(p.finished_on), 'work_days': sorted(wd), 'today': today.isoformat(), 'activities': [iso(a) for a in every],
-            'photos': [{'id': x.id, 'day': _hpp_iso(x.day), 'caption': x.caption, 'by': names.get(x.created_by)} for v in photos.values() for x in v], 'photo_days': sorted(_hpp_iso(d) for d in photos if d not in known),
+            **_sv_split(p, sites, acts, today, wd, photos),
+            'photos': [{'id': x.id, 'day': _hpp_iso(x.day), 'caption': x.caption, 'site_id': x.site_id, 'by': names.get(x.created_by)} for v in photos.values() for x in v], 'photo_days': sorted(_hpp_iso(d) for d in photos if d not in known),
             'schedule': _hpp.schedule_state(acts, today, wd), 'high_risks': _hpp.high_risks(plan, acts, today), 'clashes': _hpp.clashes(acts, today, today + timedelta(days=14)),
             'weather': {'place': place['name'], 'key': place['key'], 'days': place['days'], 'stale': place['stale'], 'link': place['link']} if place else None,
             'objectives': _hpp_objective_rows(p, today, flat, tl), 'closing': _hpp_closing(p), 'baselines': [{k: x.get(k) for k in ('no', 'at', 'by', 'reason')} | {'activities': len(x['acts'])} for x in base],
@@ -228175,6 +228182,8 @@ def _hpp_act_fields(p, a, b, user, today):
             setattr(a, k, None if b[k] in (None, '') else _hpp._int(b[k], 0, 100000, 0))
     if 'owner' in b:
         a.owner_id = _hpp_owner_id(p, a.owner)
+    if 'site_id' in b:
+        a.site_id = _sv_site_id(p, b['site_id'])
     if 'contractor_id' in b:
         c = HppContractor.query.filter_by(id=b['contractor_id'], project_id=p.id).first() if isinstance(b['contractor_id'], int) and not isinstance(b['contractor_id'], bool) else None
         if b['contractor_id'] and not c:
@@ -228236,7 +228245,7 @@ def hpp_activity(pid, aid=None):
     if p.finished_on:
         db.session.rollback()
         return _hpp_bad('This project is closed. Open it again first.', 409)
-    b, tell = _hpp_body(), False
+    b, tell, spots = _hpp_body(), False, {a.site_id} if aid else set()
     if request.method == 'DELETE':
         a.removed = True
         _hpp_log(p, user, 'activity', f'Activity "{a.title}" removed from the work list')
@@ -228252,7 +228261,11 @@ def hpp_activity(pid, aid=None):
         if not aid:
             _hpp_log(p, user, 'activity', f'Activity "{a.title}" added, {a.start.isoformat()} to {a.end.isoformat()}', b.get('reason'))
         else:
-            diff = [k for k in now if k not in ('id', 'done_on', 'blocked_on', 'after') and (now[k] or None) != (was[k] or None)]
+            diff = [k for k in now if k not in ('id', 'done_on', 'blocked_on', 'after', 'site_id') and (now[k] or None) != (was[k] or None)]
+            if now['site_id'] != was['site_id']:
+                _hpp_log(p, user, 'activity', f'Activity "{a.title}": ' + _sv_site_words(a.site_id))
+            if not set(diff) - {'percent', 'note', 'owner', 'people', 'supervisors', 'equipment'} and now['site_id'] == was['site_id'] and now['percent'] < 100:
+                spots = set()                                  # nothing that the live watch looks at
             if now['after'] != was['after']:
                 names = {i: t for i, t in db.session.query(HppActivity.id, HppActivity.title).filter(HppActivity.project_id == p.id, HppActivity.id.in_([v['id'] for v in now['after']])).all()}
                 _hpp_log(p, user, 'schedule', f'Activity "{a.title}": ' + ('; '.join(f'{_hpp.LINK_TYPES[v["type"]]} "{names.get(v["id"], "")}"' + (f', {v["lag"]} working days later' if v['lag'] else '') + (' (hard stop)' if v['must'] else '') for v in now['after']) or 'waits for no other activity now'))
@@ -228263,6 +228276,7 @@ def hpp_activity(pid, aid=None):
             tell = now['blocked'] and not was['blocked']
     p.updated_at = datetime.utcnow()
     _hpp_mark(p, today)
+    _sv_wake({*spots, a.site_id} if spots or not aid or request.method == 'DELETE' else {a.site_id} - {was.get('site_id')})
     to = a.owner_id or p.user_id
     title, text, url = f'Work blocked: {a.title}', f'{p.name}. {a.block_reason or ""}', f'/project-planner?id={p.id}&tab=site&show=blocked'
     db.session.commit()
@@ -228466,13 +228480,13 @@ def hpp_report(pid):
     days, tl = _hpp_days(p, last)
     history = {h.day: h.percent for h in HppProgress.query.filter_by(project_id=p.id).all()}
     figures = _hpp.report_figures(acts, days, tl, history, first, last, wd)
-    figures += _hpp_end_rows(acts, today, wd) + _sk_report(p, first, last)
+    figures += _hpp_end_rows(acts, today, wd) + _sv_report(p, first, last) + _sk_report(p, first, last)
     phases = []
     for ph in (_tbt_json(p.plan, None) or {}).get('phases') or []:
         mine = [a for a in acts if a['phase'] == ph['name']]
         if mine:
             phases.append({'name': ph['name'], 'first': min(a['start'] for a in mine), 'last': max(a['end'] for a in mine), 'hold_points': ph.get('hold_points') or []})
-    brief = _hpp.report_brief(kind, first, last, acts, days, tl, figures, _hpp_link_rows(p), phases, _hpp_firm_lines(p, acts, today))
+    brief = _hpp.report_brief(kind, first, last, acts, days, tl, figures, _hpp_link_rows(p), phases, _hpp_firm_lines(p, acts, today), _sv_lines(p, acts, today), _sv_told_by_sites(p, first, last))
     title = f'{_hpp.REPORT_KINDS[kind]}, {first.day} {first:%b %Y} to {last.day} {last:%b %Y}'
     d = HppDoc(project_id=p.id, kind=kind, fmt=fmt, title=title, instructions=brief, version=0, created_by=user.id)
     db.session.add(d)
@@ -228527,6 +228541,7 @@ def hpp_links(pid):
     elif row:
         if 'activity_id' in b and row.activity_id != aid:
             row.activity_id = aid
+            _sv_wake({a.site_id for a in [db.session.get(HppActivity, aid)] if aid and a})
             _hpp_log(p, user, 'link', f'{name} ' + (f'linked to the activity "{db.session.get(HppActivity, aid).title}"' if aid else 'linked to the whole project'))
     else:
         if not rec:
@@ -228534,6 +228549,7 @@ def hpp_links(pid):
         if HppLink.query.filter_by(project_id=p.id).count() >= 500:
             return _hpp_bad('A project can have up to 500 linked records.', 409)
         db.session.add(HppLink(project_id=p.id, kind=kind, ref_id=ref, activity_id=aid, added_by=user.id))
+        _sv_wake({a.site_id for a in [db.session.get(HppActivity, aid)] if aid and a})
         _hpp_log(p, user, 'link', f'{name} linked')
     db.session.commit()
     return _hpp_site_reply(user, p)
@@ -228563,11 +228579,11 @@ def hpp_site_xlsx(pid):
         return _hpp_bad('Project not found.', 404)
     x = _hpp_site(user, p)
     yes = (lambda v: 'Yes' if v else 'No')
-    codes, firm = {}, {c['id']: c['name'] for c in x['contractors']}
+    codes, firm, spot = {}, {c['id']: c['name'] for c in x['contractors']}, {v['id']: v['name'] for v in x['sites']}
     for a in x['activities']:
         codes[a['id']] = a['ext_id'] if a['ext_id'] and a['ext_id'] not in codes.values() else f'ST{a["id"]}'
     acts = [[codes[a['id']], a['phase'], a['title'], a['start'], a['end'], a['percent'], 'Cancelled' if a['cancelled'] else 'Blocked' if a['blocked'] else 'Done' if a['percent'] == 100 else 'Open', a['blocked_on'], a['block_reason'] or a['cancel_reason'],
-             _hpp.links_text(a['after'], codes), firm.get(a['contractor_id']), a['owner'], a['area'], a['permit'], ', '.join(f'{pm["number"]} ({pm["state"]})' for pm in a['permits']), yes(a['needs_check']), a['people'], a['supervisors'], a['equipment'], a['done_on'], a['note']] for a in x['activities']]
+             _hpp.links_text(a['after'], codes), firm.get(a['contractor_id']), a['owner'], spot.get(a['site_id']), a['area'], a['permit'], ', '.join(f'{pm["number"]} ({pm["state"]})' for pm in a['permits']), yes(a['needs_check']), a['people'], a['supervisors'], a['equipment'], a['done_on'], a['note']] for a in x['activities']]
     permits = [r for r, _a in _hpp_permits(p)]
     checks, links = {}, {}
     for c, _a in _hpp_checks(p, datetime.combine(p.started_on, datetime.min.time())):
@@ -228593,10 +228609,11 @@ def hpp_site_xlsx(pid):
                        [f'{v["label"]}: {v["title"]}' for v in links.get(day, [])], d.get('logged_by')])
     sheets = [('Site record', ['Date', 'Activities of the day', 'Supervisor', 'Workers', 'Hours', 'Permits running', 'Permits closed since', 'Incidents linked', 'Near misses', *[c['label'] for c in x['counts'] if c['key'] != 'near_misses'], 'Weather',
                                'Ready Checks', 'Work done', 'Problems', 'Toolbox talk', 'People at the talk', 'Photos', 'Linked records of the day', 'Logged by'], record),
-              ('Activities', ['ID', 'Phase', 'Activity', 'Planned start', 'Planned end', 'Done %', 'State', 'Blocked since', 'Reason', 'Starts after', 'Subcontractor', 'Owner', 'Area', 'Permit needed', 'Permits linked', 'Ready Check needed', 'People', 'Supervisors', 'Equipment', 'Finished on', 'Note'], acts),
+              ('Activities', ['ID', 'Phase', 'Activity', 'Planned start', 'Planned end', 'Done %', 'State', 'Blocked since', 'Reason', 'Starts after', 'Subcontractor', 'Owner', 'Site', 'Area', 'Permit needed', 'Permits linked', 'Ready Check needed', 'People', 'Supervisors', 'Equipment', 'Finished on', 'Note'], acts),
               ('Subcontractors', ['Subcontractor', 'Trade', 'Activities', 'Finished', 'Planned %', 'Done %', 'Late', 'Blocked', 'Preparations done', 'Days with a log', 'Working days', 'Hours'],
                [[c['name'], c['trade'], c['activities'], c['finished'], c['planned'], c['actual'], len(c['late']), c['blocked'], f'{c["checks_done"]} of {c["checks"]}', c['log_days'], c['work_days'],
                  c['hours'] if c['hours'] is not None else 'Not recorded'] for c in x['contractors']]),
+              *_sv_sheets(x),
               ('Progress', ['Date', 'Planned %', 'Actual %'], [[c['d'], c['planned'], c['actual']] for c in x['curve']]),
               ('Targets', ['Measure', 'Target', 'Result', 'Basis'], [[o['label'], o['target'], o['value'] if o['value'] is not None else 'Not recorded', o['basis']] for o in x['objectives']]),
               ('Linked records', ['Type', 'Record', 'State', 'Date'], [[v['label'], v['title'], v['state'], v['date']] for v in x['links']]),
@@ -229148,7 +229165,7 @@ def _hpp_costs(p, actual):
     rows = HppCost.query.filter_by(project_id=p.id).order_by(HppCost.day.desc(), HppCost.id.desc()).all()
     plan = _tbt_json(p.plan, None)
     t = _hpp.ppe_totals(plan.get('ppe'), _hpp_weeks(p, plan), p.spare_percent) if plan else None
-    items = [{'id': x.id, 'day': x.day, 'kind': x.kind, 'title': x.title, 'amount': float(x.amount), 'paid_to': x.paid_to, 'reference': x.reference} for x in rows]
+    items = [{'id': x.id, 'day': x.day, 'kind': x.kind, 'title': x.title, 'amount': float(x.amount), 'paid_to': x.paid_to, 'reference': x.reference, 'site_id': x.site_id} for x in rows]
     return {**_hpp.cost_summary(_tbt_json(p.budget, {}), items, t['cost'] if t and t['unpriced'] < len(t['rows']) else None, actual), 'currency': p.currency, 'items': [{**x, 'day': _hpp_iso(x['day'])} for x in items]}
 
 
@@ -229214,9 +229231,14 @@ def hpp_cost(pid, xid=None):
             amount = None
         err = 'Say what was paid for.' if len(title) < 2 else 'Choose the kind of cost.' if b.get('kind') not in _hpp.COST_KINDS else 'The amount is not valid.' if not amount else \
             'The date is not valid.' if not day or day > _tbt_today(user) or (_tbt_today(user) - day).days > 5000 else None
+        try:
+            spot = _sv_site_id(p, b['site_id']) if 'site_id' in b else x.site_id
+        except ValueError as e:
+            err = err or str(e)
         if err:
             db.session.rollback()
             return _hpp_bad(err)
+        x.site_id = spot
         x.day, x.kind, x.title, x.amount, x.paid_to, x.reference = day, b['kind'], title, amount, _hpp._txt(b.get('paid_to'), 160) or None, _hpp._txt(b.get('reference'), 120) or None
         db.session.add(x)
         _hpp_log(p, user, 'cost', (f'Cost changed from {was} to ' if was else 'Cost added: ') + f'{title}, {amount} on {day.isoformat()}')
@@ -229234,9 +229256,10 @@ def hpp_cost_xlsx(pid):
     if not p or not p.started_on:
         return _hpp_bad('Project not found.', 404)
     c, cur = _hpp_costs(p, None), f' ({p.currency})' if p.currency else ''
+    spot = dict(db.session.query(HppSite.id, HppSite.name).filter(HppSite.project_id == p.id).all())
     sheets = [('HSE cost', ['Kind', f'Planned{cur}', f'Spent{cur}', f'Left{cur}'], [[r['label'], r['planned'] if r['planned'] is not None else 'Not planned', r['spent'], r['left']] for r in c['rows']]
                + [['Total', c['planned'] if c['planned'] is not None else 'Not planned', c['spent'], round(c['planned'] - c['spent'], 2) if c['planned'] is not None else None]]),
-              ('Paid', ['Date', 'Kind', 'What', f'Amount{cur}', 'Paid to', 'Reference'], [[x['day'], _hpp.COST_KINDS.get(x['kind'], x['kind']), x['title'], x['amount'], x['paid_to'], x['reference']] for x in c['items']])]
+              ('Paid', ['Date', 'Kind', 'What', f'Amount{cur}', 'Paid to', 'Reference', 'Site'], [[x['day'], _hpp.COST_KINDS.get(x['kind'], x['kind']), x['title'], x['amount'], x['paid_to'], x['reference'], spot.get(x['site_id'])] for x in c['items']])]
     return _hpp_send(_hpp.rows_to_xlsx(sheets), f'{p.name} HSE cost', 'xlsx')
 
 
@@ -229464,6 +229487,10 @@ def hpp_photo_add(pid, day):
     raw = f.read(12 * 1024 * 1024 + 1) if f else b''
     err = 'Choose a photo.' if not raw else 'The photo is larger than 12 MB.' if len(raw) > 12 * 1024 * 1024 else f'Up to {HPP_DAY_PHOTOS} photos a day.' if q.filter_by(day=on).count() >= HPP_DAY_PHOTOS else \
         f'A project can have up to {HPP_MAX_PHOTOS} photos.' if q.count() >= HPP_MAX_PHOTOS else None
+    try:
+        spot = _sv_site_id(p, request.form.get('site_id'))
+    except ValueError:
+        spot = None                                            # the site was deleted while the photo waited on the phone: the photo is kept
     if not err:
         try:
             from PIL import Image as _PILImage, ImageOps as _PILOps
@@ -229483,7 +229510,7 @@ def hpp_photo_add(pid, day):
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, name), 'wb') as fh:
         fh.write(buf.getvalue())
-    db.session.add(HppPhoto(project_id=p.id, day=on, stored=name, caption=_hpp._txt(request.form.get('caption'), 300) or None, client_id=cid, created_by=user.id))
+    db.session.add(HppPhoto(project_id=p.id, day=on, stored=name, caption=_hpp._txt(request.form.get('caption'), 300) or None, client_id=cid, site_id=spot, created_by=user.id))
     p.updated_at = datetime.utcnow()
     _hpp_log(p, user, 'photo', f'Photo added to the log of {on.isoformat()}')
     db.session.commit()
@@ -229730,6 +229757,7 @@ class HppSite(db.Model):
     watch = db.Column(db.Boolean, default=True, nullable=False)
     brief = db.Column(db.Boolean, default=True, nullable=False)            # morning brief before the shift
     weekly = db.Column(db.Boolean, default=True, nullable=False)           # look back on Monday
+    plan_watch = db.Column(db.Boolean, default=True, nullable=False)       # the activities of the project are watched too, and a missing permit is told
     always = db.Column(db.Boolean, default=False, nullable=False)          # day and night
     hours_from = db.Column(db.String(5), default='07:00', nullable=False)
     hours_to = db.Column(db.String(5), default='17:00', nullable=False)
@@ -229840,11 +229868,13 @@ def _sw_belongs(cid, recs, sites=None):
     for s in sites:
         per.setdefault(s.project_id, []).append(s.id)
     links = HppLink.query.filter(HppLink.project_id.in_(list(per) or [0]), HppLink.kind.in_(('permit', 'lift'))).all()
-    inproj = {}
+    inproj, of = {}, dict(db.session.query(HppActivity.id, HppActivity.site_id).filter(HppActivity.id.in_([x.activity_id for x in links if x.activity_id] or [0]), HppActivity.site_id.isnot(None)).all())
     for x in links:
         k = (x.kind, x.ref_id)
         if x.site_id in known:
             out[k] = (x.site_id, 'linked')
+        elif of.get(x.activity_id) in known:
+            out.setdefault(k, (of[x.activity_id], 'activity'))
         else:
             inproj.setdefault(k, set()).add(x.project_id)
     for k, r in recs.items():
@@ -230048,7 +230078,7 @@ def _sw_tell(post, s, p, a, now, extra=()):
     ok = {u.id: u.name for u in _TbtUser.query.filter(_TbtUser.id.in_(ids or [0])).all() if getattr(u, 'is_active', True) is not False and u.company_id == p.company_id}
     ids = [i for i in ids if i in ok]
     if ids:
-        title, text = _swe.message({**d, 'title': a.title, 'level': a.level}, s.name)
+        title, text = _swe.message({**d, 'title': a.title, 'level': a.level, 'family': a.family}, s.name)
         post.add(ids, s, a, title, text)
         _sw_event(a, 'Told: ' + ', '.join(ok[i] or 'user' for i in ids)[:500])
     elif last and a.step:
@@ -230079,8 +230109,8 @@ def _sw_clear(s, a, now, post, why=None):
     _sw_event(a, why or 'The danger is over')
     if not why:
         d, told = _tbt_json(a.data, {}), _tbt_json(a.told, [])
-        name = {'gas': 'gas test in order', 'permit': 'permit in order', 'crew': 'the crew is in order', 'camera': 'the problem on the photo has an owner or is fixed', 'data': 'the weather data is back'}.get(a.family)
-        lines = ('Before work starts again: ' + '; '.join(d['restart']) + '.') if d.get('restart') and a.family not in ('gas', 'permit', 'crew', 'camera') else 'No action is needed.'
+        name = {'plan': 'the planned work has its permits, or is not going on', 'gas': 'gas test in order', 'permit': 'permit in order', 'crew': 'the crew is in order', 'camera': 'the problem on the photo has an owner or is fixed', 'data': 'the weather data is back'}.get(a.family)
+        lines = ('Before work starts again: ' + '; '.join(d['restart']) + '.') if d.get('restart') and a.family not in ('gas', 'permit', 'crew', 'camera', 'plan') else 'No action is needed.'
         post.add(told, s, a, f'All clear at {s.name}: {name or _swe.NAMES.get(a.family, a.title).lower() + " is over"}'[:200], lines)
 
 
@@ -230129,10 +230159,10 @@ def _sw_check(s, now=None):
     slow['fails'] = fails
     if fails >= 2 and not off and (s.weather_at is None or now - s.weather_at > timedelta(minutes=60)):
         blind = _sw_ts(s.weather_at) or 0
-    found, seen = _swe.evaluate(wx, works + everyone, ts, tz, until, own, flood, fires, ground, urgent_only=off, no_weather_since=blind, measured=measured, findings=_sr_critical(s, now))
+    found, seen = _swe.evaluate(wx, works + everyone, ts, tz, until, own, flood, fires, ground, urgent_only=off, no_weather_since=blind, measured=measured, findings=_sr_critical(s, now), unpermitted=_sv_missing(s, now) if state != 'off' else None)
     have, post = {x.key: x for x in HppSiteAlert.query.filter(HppSiteAlert.site_id == s.id, HppSiteAlert.status.in_(SW_OPEN)).all()}, _SwPost()
     who = {(w['kind'], w['ref_id']): w['who'] for w in works}
-    names = _sl_names(s, p, [x for w in works for x in (w['name'], w['title'])])
+    names = _sl_names(s, p, [x for w in works for x in (w['name'], w['title'])] + [w['name'] for h in found if h['family'] == 'plan' for w in h['works']])
     if any(h['family'] in ('fire', 'flood', 'rain', 'heat', 'thunder', 'ground') for h in found):
         try:
             chems = _sb_chems(s, now)
@@ -230338,7 +230368,7 @@ def _sw_fields(s, b, p):
             s.weather_at = s.status = s.slow = s.tz = s.country = None              # another place: nothing known yet
     if 'kind' in b:
         s.kind = b['kind'] if b['kind'] in _swe.KINDS else 'other'
-    for k in ('watch', 'always', 'brief', 'weekly'):
+    for k in ('watch', 'always', 'brief', 'weekly', 'plan_watch'):
         if k in b:
             setattr(s, k, b[k] is True)
     for k in ('hours_from', 'hours_to'):
@@ -230454,8 +230484,10 @@ def _sw_delete(ids):
     al = [x for (x,) in db.session.query(HppSiteAlert.id).filter(HppSiteAlert.site_id.in_(ids or [0])).all()]
     HppSiteEvent.query.filter(HppSiteEvent.alert_id.in_(al or [0])).delete(synchronize_session=False)
     HppSiteAlert.query.filter(HppSiteAlert.id.in_(al or [0])).delete(synchronize_session=False)
-    for m in (HppSiteItem, HppSiteBrief, HppSitePlace, HppSiteWind, HppSiteWeek):
+    for m in (HppSiteItem, HppSiteBrief, HppSitePlace, HppSiteWind, HppSiteWeek, HppSiteDay):
         m.query.filter(m.site_id.in_(ids or [0])).delete(synchronize_session=False)
+    for m in (HppActivity, HppPhoto, HppCost):
+        m.query.filter(m.site_id.in_(ids or [0])).update({'site_id': None}, synchronize_session=False)
     HppSite.query.filter(HppSite.id.in_(ids or [0])).delete(synchronize_session=False)
 
 
@@ -230600,7 +230632,7 @@ def _og_gate(p, user):   # noqa: F811
         if not p.company_id or not HppSiteAlert.query.filter(HppSiteAlert.company_id == p.company_id, HppSiteAlert.status.in_(SW_OPEN)).first():
             return g
         hit = _sw_belongs(p.company_id, {('permit', p.id): p}).get(('permit', p.id))
-        for a in HppSiteAlert.query.filter(HppSiteAlert.site_id == hit[0], HppSiteAlert.status.in_(SW_OPEN), HppSiteAlert.family.notin_(('gas', 'permit', 'crew'))).all() if hit else []:
+        for a in HppSiteAlert.query.filter(HppSiteAlert.site_id == hit[0], HppSiteAlert.status.in_(SW_OPEN), HppSiteAlert.family.notin_(('gas', 'permit', 'crew', 'plan'))).all() if hit else []:
             if a.family in ('data', 'camera'):
                 g['warnings'].append(_tbt_json(a.data, {}).get('text') or a.title)
             elif p.permit_type in _swe.APPLIES.get(a.family, ()) or (p.permit_type not in _swe.WORKS and a.family not in ('rain', 'fog', 'ground')):
@@ -230967,7 +230999,7 @@ def _sb_overview(cid, sites, works, now):
         x = got.setdefault(s.id, {'items': [], 'others': 0})
         x['pending'] = pend[k].get(s.id, [])
         x['gaps'] = _sb.gaps(x['items'], _sb_today(works.get(s.id, []), a, b), x['pending'], now.replace(tzinfo=_sw_dtz.utc).astimezone(tz).date(), _sb_held(x['items'], cid), a, b,
-                              _se_plan(s, places.get(s.id, []), {w['type'] for w in works.get(s.id, [])})[2], f'/site-emergency/{s.id}')
+                              _se_plan(s, places.get(s.id, []), {w['type'] for w in works.get(s.id, [])})[2], f'/site-emergency/{s.id}', _sv_gaps(s, now))
     return got
 
 
@@ -230991,7 +231023,7 @@ def _sb_build(s, p, now=None):
     wx = _sw_weather(_swe.weather_points(geom), now) if a else None
     fires, flood = _sw_slow(s, slow, geom, own, ts)
     begin = max(a or ts, ts)
-    dangers = [x for x in _swe.evaluate(wx, mine + _sw_everyone(s, a, b), ts, tz, b or ts, own, flood, fires, _sw_ground(s, geom), measured=_wm_now(s, now, mine))[0] if x['family'] not in ('gas', 'permit', 'crew', 'camera')]
+    dangers = [x for x in _swe.evaluate(wx, mine + _sw_everyone(s, a, b), ts, tz, b or ts, own, flood, fires, _sw_ground(s, geom), measured=_wm_now(s, now, mine))[0] if x['family'] not in ('gas', 'permit', 'crew', 'camera', 'plan')]
     chems = [{'title': x['title'], 'place': x['place'], 'haz': x['facts']['haz']} for x in more['items'] if x['kind'] == 'chemical']
     for x in dangers:
         x['todo'] = _se_steps(s, x['family']) + _sb.chemical_steps(x['family'], chems) + x['todo']
@@ -231006,7 +231038,7 @@ def _sb_build(s, p, now=None):
     hrs = [h for h in (wx or {}).get('hours') or [] if h['ts'] + 3600 > begin and h['ts'] < (b or begin)]
     vals = (lambda k: [h[k] for h in hrs if h.get(k) is not None])
     return {'site': s.name, 'site_id': s.id, 'project': p.name, 'project_id': p.id, 'tz': str(tz), 'state': state, 'shift': [a, b], 'day': datetime.fromtimestamp(a, tz).strftime('%Y-%m-%d') if a else None, 'title': title, 'lines': lines,
-            'works': [{k: w[k] for k in ('kind', 'ref_id', 'name', 'title', 'start', 'end', 'running')} | {'type': _swe.WORKS.get(w['type'], w['type'])} for w in mine], 'pending': more['pending'], 'dangers': show(dangers), 'alerts': alerts,
+            'works': [{k: w[k] for k in ('kind', 'ref_id', 'name', 'title', 'start', 'end', 'running')} | {'type': _swe.WORKS.get(w['type'], w['type'])} for w in _sv_merge(mine)], 'pending': more['pending'], 'dangers': show(dangers), 'alerts': alerts,
             'lifting': lifting, 'lift': lift, 'lift_line': line, 'limit': lim, 'gaps': more['gaps'], 'names': names, 'emergency': {'number': plan.get('number'), 'contacts': (plan.get('contacts') or [])[:4], 'rescue': plan.get('rescue'), 'places': [x for x in places if x['kind'] in ('assembly', 'hospital', 'clinic', 'fire_station')][:6]}, 'blind': wx is None, 'people_here': sum(1 for x in more['items'] if (x['facts'] or {}).get('here')) + more['others'],
             'weather': {'gust': max(vals('gust'), default=None), 'feels': max(vals('feels'), default=None), 'rain': round(sum(vals('rain')), 1) if vals('rain') else None, 'thunder': any(h['thunder'] for h in hrs)} if hrs else None}
 
@@ -232066,7 +232098,7 @@ def _sk_build(s, week, now):
         if t is not None:
             t[fam] = t.get(fam, 0) + 1
     briefs = [{'day': b.day, 'gaps': _tbt_json(b.data, {}).get('gaps') or [], 'read': bool(_tbt_json(b.read_by, []))} for b in HppSiteBrief.query.filter(HppSiteBrief.site_id == s.id, HppSiteBrief.day >= week, HppSiteBrief.day < week + timedelta(days=7), HppSiteBrief.data.isnot(None)).order_by(HppSiteBrief.day).all()]
-    return _sk.build(s.name, week, tz, _sk_alerts(rows), briefs, totals, _sw_ts(now), carried)
+    return {**_sk.build(s.name, week, tz, _sk_alerts(rows), briefs, totals, _sw_ts(now), carried), 'work': _sv_week(s, week)}
 
 
 def _sk_report(p, first, last):
@@ -232270,6 +232302,352 @@ def _sw_page(user, p):   # noqa: F811
     for x in d['sites']:
         x['weekly'] = bool(on.get(x['id'], True))
     return d
+
+
+# ============================================================================
+# WORK OF A SITE (2027-01-02, rules in site_work.py): activities, photos and costs of a project can belong to a site, and each site has its own part of the daily log.
+# The live watch and the morning brief look at the planned activities too, and say when planned work needs a permit and has none.
+# ============================================================================
+import site_work as _sv
+
+
+class HppSiteDay(db.Model):
+    """The part of one site in the daily log. The project log counts everybody, so the two are never added up."""
+    __tablename__ = 'hpp_site_days'
+    __table_args__ = (db.UniqueConstraint('site_id', 'day', name='uq_hpp_site_days'), {'extend_existing': True})
+    id = db.Column(db.Integer, primary_key=True)
+    project_id = db.Column(db.Integer, db.ForeignKey('hpp_projects.id', ondelete='CASCADE'), nullable=False, index=True)
+    site_id = db.Column(db.Integer, db.ForeignKey('hpp_sites.id', ondelete='CASCADE'), nullable=False, index=True)
+    day = db.Column(db.Date, nullable=False)
+    workers = db.Column(db.Integer)
+    hours = db.Column(db.Float)
+    work_done = db.Column(db.Text)
+    problems = db.Column(db.Text)
+    logged_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    logged_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+
+def _sv_site_id(p, v):
+    """The id of a site of this project, or None for the whole project. Raises ValueError."""
+    if v in (None, '', 0, '0'):
+        return None
+    try:
+        v = int(v) if not isinstance(v, (bool, float)) else 0
+    except (TypeError, ValueError):
+        v = 0
+    if not v or v > 2147483647 or not HppSite.query.filter_by(id=v, project_id=p.id).first():
+        raise ValueError('That site is not in this project.')
+    return v
+
+
+def _sv_site_words(sid):
+    s = db.session.get(HppSite, sid) if sid else None
+    return f'put on the site "{s.name}"' if s else 'taken off its site'
+
+
+def _sv_wake(ids):
+    """The live watch looks at these sites in the next minute."""
+    ids = [i for i in ids if i]
+    if ids:
+        HppSite.query.filter(HppSite.id.in_(ids)).update({'next_check_at': None}, synchronize_session=False)
+
+
+def _sv_permit_sites(p):
+    return dict(db.session.query(HppLink.ref_id, HppLink.site_id).filter(HppLink.project_id == p.id, HppLink.kind == 'permit', HppLink.site_id.isnot(None)).all())
+
+
+def _sv_guess(sites, a):
+    by = {s.id: s for s in sites}
+    return _sv.guess(list(by), lambda i: _sw_named(by[i], f'{a["title"]} {a["area"] or ""}'))
+
+
+def _sv_told(p, permits):
+    """{activity id: the worst open alert of its site that names it or its permit}."""
+    of, out = {pm.id: aid for pm, aid in permits if aid}, {}
+    for a in HppSiteAlert.query.filter(HppSiteAlert.project_id == p.id, HppSiteAlert.status.in_(SW_OPEN)).order_by(HppSiteAlert.level, HppSiteAlert.id.desc()).all():
+        for w in _tbt_json(a.data, {}).get('works') or []:
+            aid = w['ref_id'] if w.get('kind') == 'activity' else of.get(w.get('ref_id')) if w.get('kind') == 'permit' else None
+            if aid:
+                out.setdefault(aid, {'id': a.id, 'title': a.title, 'level': a.level})
+    return out
+
+
+def _sv_split(p, sites, acts, today, wd, photos):
+    """The sites of a project with their figures, and their daily logs."""
+    if not sites:
+        return {'sites': [], 'site_days': [], 'no_site': None}
+    rows = HppSiteDay.query.filter_by(project_id=p.id).order_by(HppSiteDay.day.desc(), HppSiteDay.site_id).all()
+    names, pics, paid = _in_names([r.logged_by for r in rows[:600]]), {}, {}
+    for v in photos.values():
+        for x in v:
+            pics[x.site_id] = pics.get(x.site_id, 0) + 1
+    for sid, amount in db.session.query(HppCost.site_id, func.sum(HppCost.amount)).filter(HppCost.project_id == p.id).group_by(HppCost.site_id).all():
+        paid[sid] = round(float(amount or 0), 2)
+    firms = {c.id: c.name for c in _hpp_contractor_rows(p)}
+    got = _sv.split([{'id': s.id, 'name': s.name} for s in sites], acts, today, wd, [{'site_id': r.site_id, 'day': r.day, 'workers': r.workers, 'hours': r.hours} for r in rows], pics, paid, firms)
+    return {'sites': got[:-1], 'no_site': got[-1], 'site_days': [{**{k: getattr(r, k) for k in ('site_id', 'workers', 'hours', 'work_done', 'problems')}, 'day': _hpp_iso(r.day), 'logged_at': _hpp_iso(r.logged_at), 'logged_by': names.get(r.logged_by)} for r in rows[:600]]}
+
+
+def _sv_sheets(x):
+    """Sheets of the Excel site record."""
+    if not x['sites']:
+        return []
+    name = {s['id']: s['name'] for s in x['sites']}
+    rows = [*x['sites'], {**x['no_site'], 'name': 'Not on a site'}]
+    return [('Sites', ['Site', 'Activities', 'Finished', 'Planned %', 'Done %', 'Late', 'Blocked', 'Days with a log', 'Hours', 'Photos', 'Subcontractors'],
+             [[r['name'], r['activities'], r['finished'], r['planned'], r['actual'], r['late'], r['blocked'], r['log_days'], r['hours'] if r['hours'] is not None else 'Not recorded', r['photos'], ', '.join(r['firms'])] for r in rows]),
+            ('Site logs', ['Date', 'Site', 'Workers', 'Hours', 'Work done', 'Problems', 'Logged by'], [[d['day'], name.get(d['site_id']), d['workers'], d['hours'], d['work_done'], d['problems'], d['logged_by']] for d in sorted(x['site_days'], key=lambda d: d['day'])])]
+
+
+def _sv_lines(p, acts, today):
+    sites = HppSite.query.filter_by(project_id=p.id).order_by(HppSite.id).all()
+    return _sv.lines(_sv.split([{'id': s.id, 'name': s.name} for s in sites], acts, today, _hpp_wd(p))) if sites else []
+
+
+def _sv_told_by_sites(p, first, last):
+    """What the sites wrote in their own logs in a period, for the report."""
+    rows = db.session.query(HppSiteDay, HppSite.name).join(HppSite, HppSite.id == HppSiteDay.site_id).filter(HppSiteDay.project_id == p.id, HppSiteDay.day >= first, HppSiteDay.day <= last).order_by(HppSiteDay.day, HppSiteDay.site_id).all()
+    return [{'day': r.day, 'site': name, 'work_done': r.work_done, 'problems': r.problems} for r, name in rows if r.work_done or r.problems]
+
+
+def _sv_report(p, first, last):
+    sites = HppSite.query.filter_by(project_id=p.id).order_by(HppSite.id).all()
+    return _sv.report_rows([{'id': s.id, 'name': s.name} for s in sites], [{'site_id': r.site_id, 'day': r.day, 'hours': r.hours} for r in HppSiteDay.query.filter_by(project_id=p.id).all()], first, last) if sites else []
+
+
+def _sv_week(s, week):
+    """The work of this site in one week, or None when nothing of the project is put on it."""
+    acts = [{**_hpp_act(a)} for a in HppActivity.query.filter_by(project_id=s.project_id, site_id=s.id, removed=False).filter(HppActivity.cancelled.is_(False)).all()]
+    last = week + timedelta(days=6)
+    log = [{'day': r.day, 'workers': r.workers, 'hours': r.hours, 'problems': r.problems} for r in HppSiteDay.query.filter(HppSiteDay.site_id == s.id, HppSiteDay.day >= week, HppSiteDay.day <= last).order_by(HppSiteDay.day).all()]
+    if not acts and not log:
+        return None
+    wd = _hpp_wd(db.session.get(HppProject, s.project_id))
+    return {**_sv.week(acts, log, week, last), 'activities': len(acts), 'actual': _hpp.actual_percent(acts, wd), 'planned': _hpp.planned_percent(acts, _sk_today(s, datetime.utcnow()), wd)}
+
+
+# ---- the planned work for the live watch and the morning brief
+def _sv_plan(s, now):
+    """(activities of this shift, of the next days, permits of this site, start, end, day), or None when the plan is not watched here."""
+    if not s.plan_watch:
+        return None
+    _st, a, b = _sw_shift(s, now)
+    p = db.session.get(HppProject, s.project_id) if a else None
+    if not p or not p.started_on or p.finished_on or p.archived:
+        return None
+    tz = _sw_zone(s)
+    day = datetime.fromtimestamp(max(a, _sw_ts(now)), tz).date()
+    rows = HppActivity.query.filter(HppActivity.project_id == s.project_id, HppActivity.site_id == s.id, HppActivity.removed.is_(False), HppActivity.cancelled.is_(False), HppActivity.blocked.is_(False), HppActivity.percent < 100,
+                                    HppActivity.start <= day + timedelta(days=_sv.SOON_DAYS)).order_by(HppActivity.start, HppActivity.id).limit(500).all()
+    today, soon = _sv.due([{**_hpp_act(r), 'owner_id': r.owner_id} for r in rows], day)
+    return today, soon, _sv_permits(s, a, b, tz) if today or soon else [], a, b, day
+
+
+def _sv_permits(s, a, b, tz):
+    """Permits and lift plans, of every state, that are on this site or belong to the project without a site, around this shift."""
+    if not s.company_id:
+        return []
+    lo, hi = datetime.fromtimestamp(a, tz).replace(tzinfo=None), datetime.fromtimestamp(b, tz).replace(tzinfo=None) + timedelta(days=_sv.SOON_DAYS + 1)
+    known = (*_sv.GOOD, *_sv.WAIT)
+    recs = {('permit', r.id): r for r in _TdPermit.query.filter(_TdPermit.company_id == s.company_id, _TdPermit.status.in_(known), or_(_TdPermit.start_at.is_(None), _TdPermit.start_at < hi),
+                                                              or_(_TdPermit.status == 'active', _TdPermit.end_at.is_(None), _TdPermit.end_at > lo)).order_by(_TdPermit.id.desc()).limit(1000).all()}
+    recs.update({('lift', r.id): r for r in LiftPlan.query.filter(LiftPlan.company_id == s.company_id, LiftPlan.status.in_(known), LiftPlan.planned_start < hi, or_(LiftPlan.status == 'in_progress', LiftPlan.planned_end > lo, and_(LiftPlan.planned_end.is_(None), LiftPlan.planned_start >= lo - timedelta(hours=12)))).order_by(LiftPlan.id.desc()).limit(1000).all()})
+    here = _sw_belongs(s.company_id, recs)
+    links = {(x.kind, x.ref_id): (x.activity_id, x.site_id) for x in HppLink.query.filter(HppLink.project_id == s.project_id, HppLink.kind.in_(('permit', 'lift'))).all()}
+    ts = (lambda d: d.replace(tzinfo=tz).timestamp() if d else None)
+    out = []
+    for k, r in recs.items():
+        aid, put = links.get(k, (None, None))
+        if here.get(k, (None,))[0] == s.id or (k in links and k not in here and not put):
+            out.append({'name': r.permit_number if k[0] == 'permit' else r.ref, 'type': r.permit_type if k[0] == 'permit' else 'lifting', 'activity_id': aid, 'status': r.status,
+                        'start': ts(r.start_at if k[0] == 'permit' else r.planned_start), 'end': ts(r.end_at if k[0] == 'permit' else r.planned_end)})
+    return out
+
+
+def _sv_missing(s, now):
+    """Planned work of this shift without a valid permit, or None when the plan is not watched. A person without a company has no permit module."""
+    got = _sv_plan(s, now) if s.company_id else None
+    return _sv.missing(got[0], got[2], got[3], got[4], _sw_ts(now)) if got else None
+
+
+def _sv_gaps(s, now):
+    got = _sv_plan(s, now) if s.company_id else None
+    return _sv.brief_gaps(got[0], got[1], got[2], got[3], got[4], got[5]) if got else []
+
+
+def _sv_merge(works):
+    """One line for an activity with two kinds of work."""
+    out = []
+    for w in works:
+        old = next((x for x in out if w['kind'] == 'activity' and (x['kind'], x['ref_id']) == (w['kind'], w['ref_id'])), None)
+        if old:
+            old['type'] = f'{_swe.WORKS.get(old["type"], old["type"])}, {_swe.WORKS.get(w["type"], w["type"]).lower()}'
+        else:
+            out.append({**w})
+    return out
+
+
+_sw_works_before_sv = _sw_works
+
+
+def _sw_works(s, now, recs=None, belongs=None):   # noqa: F811
+    """Adds the planned activities of this site. Work that has its own permit or lift plan is not listed twice."""
+    works = _sw_works_before_sv(s, now, recs, belongs)
+    try:
+        got = _sv_plan(s, now)
+        if got and got[0]:
+            works = works + _sv.works(got[0], [x for x in got[2] if x['status'] in _sv.GOOD and (x['start'] is None or x['start'] < got[4]) and (x['end'] is None or x['end'] > got[3] or x['status'] == 'active')], got[3], got[4])
+    except Exception as e:
+        db.session.rollback()
+        logger.error(f'planned work of site {s.id}: {e}')
+    return works
+
+
+_sw_page_before_sv = _sw_page
+
+
+def _sw_page(user, p):   # noqa: F811
+    d = _sw_page_before_sv(user, p)
+    sites = HppSite.query.filter_by(project_id=p.id).order_by(HppSite.id).all()
+    acts = [_hpp_act(a) for a in _hpp_acts(p)] if p.started_on and sites else []
+    rows = {r['id']: r for r in _sv.split([{'id': s.id, 'name': s.name} for s in sites], acts, _tbt_today(user), _hpp_wd(p))} if acts else {}
+    on = {s.id: s.plan_watch for s in sites}
+    for x in d['sites']:
+        both = x['permits']
+        x['permits'] = [w for w in both if w['kind'] != 'activity']
+        x['planned'] = [{'id': w['ref_id'], 'title': w['name'], 'type': w['type']} for w in _sv_merge([w for w in both if w['kind'] == 'activity'])]
+        x['plan_watch'], r = bool(on.get(x['id'], True)), rows.get(x['id'])
+        x['work'] = {k: r[k] for k in ('activities', 'finished', 'actual', 'planned', 'late', 'blocked')} if r and r['activities'] else None
+    d['no_site'] = rows[None]['activities'] if rows else 0
+    return d
+
+
+@app.route('/api/planner/projects/<int:pid>/live', methods=['GET'])
+@jwt_required
+@limiter.limit('120 per minute')
+def hpp_live(pid):
+    """The sites of a project now, short: for the phone of a supervisor."""
+    user = request.user
+    p = None if _hpp_deny(user) else _hpp_project(user, pid)
+    if not p:
+        return _hpp_bad('Project not found.', 404)
+    sites = HppSite.query.filter_by(project_id=p.id).order_by(HppSite.id).all() if not p.finished_on and not p.archived else []
+    alerts = HppSiteAlert.query.filter(HppSiteAlert.project_id == p.id, HppSiteAlert.status.in_(SW_OPEN)).order_by(HppSiteAlert.level, HppSiteAlert.id.desc()).all() if sites else []
+    names, out = _in_names([a.answered_by for a in alerts]), []
+    for s in sites:
+        x = _sw_site_dict(s, [], alerts, names)
+        st = x['status'] or {}
+        out.append({**{k: x[k] for k in ('id', 'name', 'tz', 'colour', 'state', 'shift', 'watch', 'alerts', 'checked_at')}, 'now': st.get('now'), 'lift_until': st.get('lift_until'), 'wind_limit': (st.get('wind_limit') or {}).get('value')})
+    return jsonify({'success': True, 'data': {'sites': out}}), 200
+
+
+@app.route('/api/planner/projects/<int:pid>/activities/site', methods=['POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def hpp_activities_site(pid):
+    """Put several activities on a site: {ids, site_id}, or each on the site whose name it carries: {suggested: true}."""
+    user, b = request.user, _hpp_body()
+    p, no = _hpp_open_site(user, pid)
+    if no:
+        return no
+    rows = {a.id: a for a in _hpp_acts(p, cancelled=True)}
+    if b.get('suggested') is True:
+        sites = HppSite.query.filter_by(project_id=p.id).all()
+        to = {a.id: _sv_guess(sites, {'title': a.title, 'area': a.area}) for a in rows.values() if not a.site_id and not a.cancelled and a.percent < 100}
+        to = {k: v for k, v in to.items() if v}
+    else:
+        ids = b.get('ids') if isinstance(b.get('ids'), list) else []
+        try:
+            sid = _sv_site_id(p, b.get('site_id'))
+        except ValueError as e:
+            db.session.rollback()
+            return _hpp_bad(str(e))
+        to = {i: sid for i in ids if isinstance(i, int) and not isinstance(i, bool) and i in rows}
+    if not to:
+        db.session.rollback()
+        return _hpp_bad('Choose the activities first.')
+    wake, moved = set(), {}
+    for i, sid in to.items():
+        a = rows[i]
+        if a.site_id != sid:
+            wake |= {a.site_id, sid}
+            a.site_id, a.updated_by, a.updated_at = sid, user.id, datetime.utcnow()
+            moved.setdefault(sid, []).append(a.title)
+    for sid, titles in moved.items():
+        _hpp_log(p, user, 'activity', f'{len(titles)} {"activity" if len(titles) == 1 else "activities"} {_sv_site_words(sid)}: ' + '; '.join(titles))
+    _sv_wake(wake)
+    p.updated_at = datetime.utcnow()
+    db.session.commit()
+    return _hpp_site_reply(user, p)
+
+
+@app.route('/api/planner/projects/<int:pid>/sites/<int:sid>/days/<day>', methods=['PUT'])
+@jwt_required
+@limiter.limit('60 per minute')
+def hpp_site_day(pid, sid, day):
+    """The part of one site in the daily log. An empty field means "not recorded"."""
+    user, b, on = request.user, _hpp_body(), _hpp_day_arg(day)
+    p, no = _hpp_open_site(user, pid)
+    if no:
+        return no
+    s, today = HppSite.query.filter_by(id=sid, project_id=p.id).first(), _tbt_today(user)
+    if not s or not on or on > today or (today - on).days > 3650:
+        db.session.rollback()
+        return _hpp_bad('Site not found.', 404) if not s else _hpp_bad('A daily log can only be written for today or an earlier day.')
+    d = HppSiteDay.query.filter_by(site_id=s.id, day=on).first()
+    if d and 'base' in b and b.get('force') is not True and b.get('base') != _hpp_iso(d.logged_at):
+        who = _in_names([d.logged_by]).get(d.logged_by, 'Someone')
+        db.session.rollback()
+        return jsonify({'success': False, 'conflict': True, 'error': f'{who} saved a log for this day after you opened it. Reload to see it, or save yours over it.'}), 409
+    vals = {}
+    try:
+        for k, hi in (('workers', 100000), ('hours', 2000000)):
+            v = b.get(k)
+            v = None if v in (None, '') else float(v)
+            if v is not None and (not 0 <= v <= hi or (k == 'workers' and v != int(v))):
+                raise ValueError
+            vals[k] = int(v) if v is not None and k == 'workers' else v
+    except (TypeError, ValueError):
+        db.session.rollback()
+        return _hpp_bad('A number in the log is not valid.')
+    for k in ('work_done', 'problems'):
+        vals[k] = str(b.get(k) or '').replace('\x00', '').strip()[:4000] or None
+    if d is None and all(v is None for v in vals.values()):
+        db.session.rollback()
+        return _hpp_bad('Fill in at least one field.')
+    first = d is None
+    if first:
+        d = HppSiteDay(project_id=p.id, site_id=s.id, day=on)
+        db.session.add(d)
+    diff = [k for k, v in vals.items() if getattr(d, k) != v]
+    for k, v in vals.items():
+        setattr(d, k, v)
+    d.logged_at, d.logged_by, p.updated_at = datetime.utcnow(), user.id, datetime.utcnow()
+    if first or diff:
+        _hpp_log(p, user, 'log', f'Daily log of the site "{s.name}" for {on.isoformat()} ' + ('written' if first else 'changed: ' + ', '.join(k.replace('_', ' ') for k in diff)))
+    db.session.commit()
+    return _hpp_site_reply(user, p)
+
+
+@app.route('/api/planner/photos/<int:fid>/site', methods=['PUT'])
+@jwt_required
+@limiter.limit('60 per minute')
+def hpp_photo_site(fid):
+    """Put a photo on a site, or take it off."""
+    user = request.user
+    x = db.session.get(HppPhoto, fid)
+    p = _hpp_project(user, x.project_id) if x and not _hpp_deny(user) else None
+    if not p:
+        return _hpp_bad('Photo not found.', 404)
+    if p.finished_on:
+        return _hpp_bad('This project is closed. Its photos are kept.', 409)
+    try:
+        x.site_id = _sv_site_id(p, _hpp_body().get('site_id'))
+    except ValueError as e:
+        return _hpp_bad(str(e))
+    _hpp_log(p, user, 'photo', f'Photo of the log of {x.day.isoformat()} {_sv_site_words(x.site_id)}')
+    db.session.commit()
+    return _hpp_site_reply(user, p)
 
 
 # ============================================================================

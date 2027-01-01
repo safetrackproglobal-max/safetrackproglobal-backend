@@ -28,6 +28,7 @@ AGAIN = {'wind': ('Plan lifts and work at height for the hours with less wind', 
          'midday': ('Plan outdoor work outside the banned midday hours', 'Work was planned in the banned hours more than once.'),
          'gas': ('Name one person who does and records the gas test before each entry', 'The gas test was missing, old or failed more than once.'),
          'permit': ('Name one person who closes or renews permits at the end of each shift', 'Permits ran past their end more than once.'),
+         'plan': ('Ask for the permit when the activity is planned, not on the day itself', 'Work that needs a permit was planned without one more than once.'),
          'crew': ('Check the papers of the crew before the permit is approved', 'People without papers in order were on a permit more than once.'),
          'camera': ('Walk the site and find out why the same dangers come back on photos', 'Photos showed serious danger more than once.'),
          'data': ('Keep a wind meter on site and agree who watches the weather', 'The weather data was missing more than once.')}

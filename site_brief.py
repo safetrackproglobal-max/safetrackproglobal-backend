@@ -116,16 +116,18 @@ def item_gap(x, today):
     return None
 
 
-def gaps(items, works, pending, today, held=None, start=None, end=None, plan_open=None, plan_url=None):
+def gaps(items, works, pending, today, held=None, start=None, end=None, plan_open=None, plan_url=None, planned=None):
     """What a senior HSE officer would ask for before the shift. items: records of the site. works: open permits and lift plans.
     pending: permits for today that are not approved. held: {competence: number of people known on this site with an in-date certificate}, None when
-    nobody is known on this site or the company keeps no certificates."""
+    nobody is known on this site or the company keeps no certificates. planned: activities of the project here without a permit, [{level, title, why}]."""
     out = []
 
     def add(level, kind, title, why, url=None):
         out.append({'level': level, 'kind': kind, 'title': title, 'why': why, 'url': url})
     for p in pending:
         add('stop', 'permit', f'{p["name"]} {p["title"]}', f'Planned for today and not approved yet ({p["state"]})', p.get('url'))
+    for x in planned or []:
+        add(x['level'], 'permit', x['title'], x['why'], '/document-management?tab=ptw')
     now_works = [w for w in works if w.get('today', True)]
     for w in now_works:
         if w.get('gas'):
@@ -161,7 +163,8 @@ def gaps(items, works, pending, today, held=None, start=None, end=None, plan_ope
     for a, b, why in (('lifting', 'work_at_height', 'Nobody stays under the load'), ('lifting', 'scaffolding', 'Keep the load away from the scaffold and people off it'),
                       ('lifting', 'excavation', 'Keep the crane away from the edge of the trench'), ('hot_work', 'line_breaking', 'No sparks while a line is open'),
                       ('hot_work', 'confined_space', 'Check that smoke and gas cannot reach the space')):
-        pair = next(((x, y) for x in now_works if x['type'] == a for y in now_works if y['type'] == b and _overlap(x, y)), None)
+        real = [w for w in now_works if w.get('kind') != 'activity']             # a planned activity has a day, no hours: the project itself shows those clashes
+        pair = next(((x, y) for x in real if x['type'] == a for y in real if y['type'] == b and _overlap(x, y)), None)
         if pair:
             add('warn', 'clash', f'{pair[0]["name"]} ({sw.WORKS[a].lower()}) and {pair[1]["name"]} ({sw.WORKS[b].lower()}) at the same time', why)
     out.sort(key=lambda x: x['level'] != 'stop')
@@ -207,8 +210,8 @@ def lift_line(lift, tz, lim):
 def summary(name, works, dangers, missing, lift_text, blind, lifting):
     """(title, lines) of the message. Short: a phone shows about 120 characters of it."""
     urgent = [m for m in missing if m['level'] == 'stop']
-    n = len(works)
-    head = f'{n} job{"s" if n != 1 else ""} today' if n else 'no permit or lift plan today'
+    n = len({(w.get('kind'), w.get('ref_id') or i) for i, w in enumerate(works)})
+    head = f'{n} job{"s" if n != 1 else ""} today' if n else 'no permit, lift plan or planned work today'
     fix = f', {len(urgent)} to fix before the start' if urgent else f', {len(missing)} to put right' if missing else ''
     lines = []
     if urgent:
