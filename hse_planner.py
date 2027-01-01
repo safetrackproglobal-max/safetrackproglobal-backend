@@ -1766,7 +1766,7 @@ def schedule_state(acts, today, work_days):
                 hi = mid
             else:
                 lo = mid
-        days = len(work_dates(hi, today, work_days))
+        days = len(work_dates(hi, today - timedelta(days=1), work_days)) if hi < today else 0    # today is not over, so it is not lost yet
     return {'late': late, 'days_behind': days}
 
 
