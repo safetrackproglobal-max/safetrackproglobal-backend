@@ -180190,7 +180190,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql', '2026-12-27_construction_doc_control.sql', '2026-12-27_enterprise_polish.sql', '2026-12-27_help_feedback.sql', '2026-12-27_esg_value_chain.sql', '2026-12-27_esg_score_basis.sql', '2026-12-28_esg_pro.sql', '2026-12-28_chemical_part5.sql', '2026-12-28_chemical_part6.sql', '2026-12-28_esg_part7.sql', '2026-12-30_hse_planner.sql', '2026-12-31_ads.sql', '2026-12-31_tenders.sql', '2026-12-31_site_watch.sql', '2026-12-31_site_brief.sql', '2026-12-31_site_ready.sql', '2027-01-01_site_week.sql', '2027-01-02_site_work.sql', '2027-01-03_connections.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql', '2026-12-27_construction_doc_control.sql', '2026-12-27_enterprise_polish.sql', '2026-12-27_help_feedback.sql', '2026-12-27_esg_value_chain.sql', '2026-12-27_esg_score_basis.sql', '2026-12-28_esg_pro.sql', '2026-12-28_chemical_part5.sql', '2026-12-28_chemical_part6.sql', '2026-12-28_esg_part7.sql', '2026-12-30_hse_planner.sql', '2026-12-31_ads.sql', '2026-12-31_tenders.sql', '2026-12-31_site_watch.sql', '2026-12-31_site_brief.sql', '2026-12-31_site_ready.sql', '2027-01-01_site_week.sql', '2027-01-02_site_work.sql', '2027-01-03_connections.sql', '2027-01-04_registers.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -234344,6 +234344,771 @@ def cx_order_route():
     names = {c.id: c.name for c in CompanyConnection.query.filter_by(company_id=u.company_id, kind='work').all()}
     return jsonify({'success': True, 'data': [{'system': names.get(i.connection_id), 'number': i.remote_id, 'state': i.remote_state or {'pending': 'waiting to be sent', 'sending': 'being sent', 'sent': 'sent', 'failed': 'not sent', 'done': 'done'}.get(i.state),
                                               'done': i.state == 'done', 'at': _in_iso(i.created_at)} for i in q.order_by(CompanyConnectionItem.id.desc()).limit(5).all()]}), 200
+
+
+# =====================================================================================================
+# REGISTERS WITH BUILT-IN CHECKS (2027-01-03): maritime (vessels, ballast water, port state control, loading and stability,
+# passage plans, charts, hours of rest), aviation (pilot currency, tool control), PPE stock and issue, equipment recalls,
+# hand hygiene, scheduled reports. Engine: registers.py. Table: op_records (sql/2027-01-04_registers.sql).
+# Everyone in the company can look and add; "staff" registers, and changes to other people's records, are for supervisors, managers
+# and admins. Registers about a person (rest, pilot log, PPE given) show a worker only their own records.
+# =====================================================================================================
+import registers as _rg
+
+RG_CAP = 20000
+RG_LINK = {'vessel': '/hse-management/industry/maritime?tab=vessels', 'ballast': '/hse-management/industry/maritime?tab=ballast', 'psc': '/hse-management/industry/maritime?tab=psc', 'cargo': '/hse-management/industry/maritime?tab=cargo',
+           'passage': '/hse-management/industry/maritime?tab=passage', 'chart': '/hse-management/industry/maritime?tab=charts', 'rest': '/hse-management/industry/maritime?tab=rest', 'flight': '/hse-management/industry/aviation?tab=pilots',
+           'tool': '/hse-management/industry/aviation?tab=tools-control', 'ppe': '/hse-management/industry/general?tab=ppe', 'issue': '/hse-management/industry/general?tab=ppe', 'recall': '/inspections?tab=recalls',
+           'hygiene': '/hse-management/industry/healthcare?tab=hand-hygiene', 'infection': '/hse-management/industry/healthcare?tab=infections', 'outbreak': '/hse-management/industry/healthcare?tab=infections', 'report': '/settings/reports'}
+RG_WATCH = ('vessel', 'psc', 'chart', 'tool', 'ppe', 'issue', 'recall', 'outbreak')
+
+CM_CATALOGUE.update({
+    'stcw_basic': ('STCW basic safety training', 'Maritime (STCW)'), 'stcw_coc': ('STCW certificate of competency', 'Maritime (STCW)'), 'stcw_medical': ('Seafarer medical certificate', 'Maritime (STCW)'),
+    'stcw_gmdss': ('GMDSS radio operator', 'Maritime (STCW)'), 'stcw_ecdis': ('ECDIS training', 'Maritime (STCW)'), 'stcw_survival': ('Survival craft and rescue boats', 'Maritime (STCW)'),
+    'stcw_fire': ('Advanced fire fighting', 'Maritime (STCW)'), 'stcw_medcare': ('Medical first aid or medical care', 'Maritime (STCW)'), 'stcw_security': ('Ship security training', 'Maritime (STCW)'), 'stcw_tanker': ('Tanker cargo operations', 'Maritime (STCW)'),
+    'av_licence': ('Pilot licence', 'Aviation'), 'av_medical': ('Pilot medical certificate', 'Aviation'), 'av_type': ('Type or class rating', 'Aviation'), 'av_ir': ('Instrument rating', 'Aviation'), 'av_check': ('Operator proficiency check (simulator)', 'Aviation'),
+    'av_line': ('Line check', 'Aviation'), 'av_crm': ('Crew resource management', 'Aviation'), 'av_dg': ('Dangerous goods (aviation)', 'Aviation'), 'av_engineer': ('Aircraft maintenance licence', 'Aviation'), 'av_hf': ('Human factors in maintenance', 'Aviation'), 'av_airside': ('Airside driving permit', 'Aviation'),
+})
+IN_LIBRARY.update({
+    'psc_ready': _in_lib('Port State Control preparation', 'Maritime', 'Before each port. Goes through what inspectors look at first.', [
+        ('Papers', [('All certificates are on board and in date', 'c'), ('Crew certificates, medicals and minimum safe manning are in order', 'c'), 'Hours of rest records are complete and signed', 'Oil, garbage and ballast water record books are up to date and signed', 'Deficiencies of the last inspection are closed, with proof']),
+        ('Safety equipment', [('Lifeboats and rescue boat: engines start, release gear in order', 'c'), ('Fire pumps and emergency fire pump give pressure', 'c'), 'Fire doors and dampers close and are free', 'Fire-fighter outfits and breathing sets are complete and charged', 'Emergency generator starts and takes the load', 'Lifejackets and immersion suits are in good condition']),
+        ('Bridge', [('Charts and publications are corrected to the last notice', 'c'), 'Passage plan is berth to berth and signed', 'Navigation lights, radar, ECDIS, AIS and GMDSS radio work']),
+        ('Engine room and pollution', [('Oily water separator and its alarm work', 'c'), 'No oil leaks; bilges are clean', 'Ballast water treatment system works', 'Quick-closing valves work']),
+        ('People', ['Crew can show their emergency duties', 'Accommodation, galley and toilets are clean', 'Enclosed space entry and lifeboat drills were held on time', ('Notes', 't')]),
+    ]),
+    'safety_net': _in_lib('Safety net check', 'Construction', 'After the net is put up, every week, and after something fell into it.', [
+        ('Net', [('Net has a label with its standard and test date, in date', 'c'), ('No cuts, burns or broken meshes', 'c'), 'No material lies in the net']),
+        ('Fixing', [('Net is fixed at every point the supplier asks for', 'c'), 'It hangs as close as possible under the work', ('The space under the net is free, so a person cannot hit something', 'c'), 'No gaps between the net and the building or between two nets']),
+        ('Rescue', ['There is a way to get a person out of the net', ('Notes', 't')]),
+    ]),
+    'guardrail': _in_lib('Guardrail and edge protection check', 'Construction', 'Before work starts at the edge, and every week.', [
+        ('Edge', [('All open edges where a person can fall have protection', 'c'), ('Top rail, middle rail and toe board are in place', 'c'), ('Posts are fixed and do not move when pushed', 'c'), 'No rail is missing, bent or taken away for materials', 'Holes in the floor are covered, fixed and marked', ('Notes', 't')]),
+    ]),
+    'ramp': _in_lib('Ramp and ground handling check', 'Aviation', 'During a turnaround.', [
+        ('Stand', [('Stand is free of debris and equipment before the aircraft arrives', 'c'), ('Chocks and cones are in place', 'c'), 'Equipment waits behind the line until the lights are off']),
+        ('Vehicles', [('A guide is used when driving back near the aircraft', 'c'), 'Vehicles keep walking speed near the aircraft', 'Drivers have an airside permit', 'Ground equipment is in good condition and braked']),
+        ('People', ['High-visibility clothing and ear protection are worn', 'Nobody walks under a wing or near an engine that runs', ('Fuelling zone is kept clear, fire extinguisher is ready', 'c')]),
+        ('Loading', ['Loads are fixed and dangerous goods are where the plan says', ('Damage to the aircraft was looked for and reported', 'c'), ('Notes', 't')]),
+    ]),
+    'hangar': _in_lib('Aircraft maintenance area check', 'Aviation', 'Every shift in the hangar or on the line.', [
+        ('Aircraft', [('Aircraft is earthed, chocked and its warning tags are on', 'c'), ('Landing gear, flaps and controls are locked before people work near them', 'c'), 'Docking and stands have rails and brakes']),
+        ('Work', [('Each open task is written down and handed over', 'c'), ('Safety-critical tasks have a second, independent check', 'c'), 'The newest manual pages are used', 'Removed parts are labelled']),
+        ('Tools and parts', [('All tools are signed in at the end of the shift', 'c'), 'Calibrated tools are in date', 'No loose parts or rags are left in the aircraft', ('Notes', 't')]),
+    ]),
+})
+
+
+class OpRecord(db.Model):
+    __tablename__ = 'op_records'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    register = db.Column(db.String(16), nullable=False)
+    title = db.Column(db.String(200), nullable=False)
+    day = db.Column(db.Date)
+    data = db.Column(db.Text, nullable=False)
+    told = db.Column(db.String(8))                                         # last level people were told about
+    version = db.Column(db.Integer, nullable=False, default=1)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    updated_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+def _rg_bad(text, code=400):
+    return jsonify({'success': False, 'error': text}), code
+
+
+def _rg_rows(cid, reg, limit=RG_CAP):
+    return OpRecord.query.filter_by(company_id=cid, register=reg).order_by(OpRecord.day.desc().nullslast(), OpRecord.id.desc()).limit(limit).all()
+
+
+def _rg_data(r):
+    return _tbt_json(r.data, {}) or {}
+
+
+def _rg_ctx(cid, reg, rows=None):
+    now = datetime.utcnow()
+    ctx = {'today': now.date(), 'now': now, 'vessels': {}, 'rows': rows or [], 'equipment': []}
+    if _rg.REG[reg]['group'] == 'maritime':
+        ctx['vessels'] = {r.title.lower(): _rg_data(r) for r in _rg_rows(cid, 'vessel', 500)}
+    if reg == 'recall':
+        ctx['equipment'] = [{'id': e.id, 'tag': e.tag_no, 'name': e.name, 'make': e.make, 'model': e.model, 'serial': e.serial_no, 'location': e.location, 'status': e.status}
+                            for e in EquipmentItem.query.filter(EquipmentItem.company_id == cid, EquipmentItem.status != 'retired').limit(5000).all()]
+    return ctx
+
+
+def _rg_own(u, r, d):
+    return r.created_by == u.id or str(d.get('person') or '').strip().lower() == str(u.name or '').strip().lower() != ''
+
+
+def _rg_dict(r, ctx, u, staff, names=None):
+    d = _rg_data(r)
+    try:
+        c = _rg.check(r.register, d, ctx)
+    except Exception as e:                     # one old or odd record never closes the whole list
+        logger.error(f'register {r.register} {r.id}: {e}')
+        c = {'level': 'soon', 'label': 'Cannot be checked', 'lines': ['Open it and save it again.'], 'due': None, 'more': {}}
+    return {'id': r.id, 'title': r.title, 'data': d, 'version': r.version, 'level': c['level'], 'label': c['label'], 'lines': c['lines'], 'due': c['due'].isoformat() if c['due'] else None, 'more': c['more'],
+            'can_edit': staff or (r.created_by == u.id and not _rg.REG[r.register].get('staff')), 'by': (names or {}).get(r.created_by), 'at': _in_iso(r.created_at)}
+
+
+def _rg_guard(reg, write=False):
+    u = request.user
+    deny = None if getattr(u, 'company_id', None) else _rg_bad('Registers are for company accounts.', 403)
+    if deny is None and reg not in _rg.REG:
+        deny = _rg_bad('This register does not exist.', 404)
+    if deny is not None:
+        return None, None, deny
+    staff = bool(_rc_staff(u))
+    if not staff and ((write and _rg.REG[reg].get('staff')) or reg == 'report'):
+        return None, None, _rg_bad('Only supervisors, managers and admins can do this.', 403)
+    return u, staff, None
+
+
+def _rg_people(cid):
+    rows = [x[0] for x in db.session.query(User.name).filter(User.company_id == cid, User.is_active.is_(True)).order_by(User.name).limit(2000).all() if x[0]]
+    rows += [x[0] for x in db.session.query(ContractorWorker.name).filter(ContractorWorker.company_id == cid, ContractorWorker.status == 'active').limit(2000).all()]
+    return list(dict.fromkeys(rows))
+
+
+@app.route('/api/registers/<reg>', methods=['GET', 'POST'])
+@jwt_required
+@limiter.limit('120 per minute')
+def rg_list_route(reg):
+    u, staff, err = _rg_guard(reg, request.method == 'POST')
+    if err:
+        return err
+    cid, spec = u.company_id, _rg.REG[reg]
+    if request.method == 'POST':
+        return _rg_save(u, staff, reg, None)
+    rows = _rg_rows(cid, reg)
+    if spec.get('ref') == 'people' and not staff:
+        rows = [r for r in rows if _rg_own(u, r, _rg_data(r))]
+    datas = [_rg_data(r) for r in rows]
+    ctx = _rg_ctx(cid, reg, datas)
+    names = dict(db.session.query(User.id, User.name).filter(User.id.in_({r.created_by for r in rows[:500] if r.created_by})).all()) if rows else {}
+    out = [_rg_dict(r, ctx, u, staff, names) for r in rows[:500]]
+    refs = {}
+    if spec['group'] == 'maritime':
+        refs['vessels'] = sorted((d.get('name') for d in ctx['vessels'].values() if d.get('name')), key=str.lower)
+    if any(f['type'] == 'person' for f in spec['fields']):
+        refs['people'] = _rg_people(cid) if staff else [u.name]
+    if reg == 'issue':
+        refs['ppe'] = [{'id': r.id, 'label': f'{r.title}{" " + d["size"] if d.get("size") else ""}', 'stock': d.get('stock') or 0} for r in _rg_rows(cid, 'ppe', 2000) for d in (_rg_data(r),)]
+        lab = {x['id']: x['label'] for x in refs['ppe']}
+        for x in out:
+            x['item'] = lab.get(x['data'].get('item')) or x['data'].get('item_name')
+    if spec.get('capa') and staff:
+        refs['owners'] = [{'id': i, 'name': n} for i, n in db.session.query(User.id, User.name).filter(User.company_id == cid, User.is_active.is_(True)).order_by(User.name).limit(1000).all()]
+    return jsonify({'success': True, 'spec': {**{k: v for k, v in spec.items() if k != 'ref'}, 'key': reg}, 'data': out, 'total': len(rows), 'summary': _rg.summary(reg, datas, ctx), 'refs': refs, 'staff': staff,
+                    'can_add': staff or not spec.get('staff'), 'codes': _rg.PSC_CODES if reg == 'psc' else None}), 200
+
+
+def _rg_lock(rid, cid):
+    """The row, locked until the commit, so two people cannot take the last item."""
+    q = OpRecord.query.filter_by(id=rid, company_id=cid)
+    return q.with_for_update().first() if db.engine.dialect.name != 'sqlite' else q.first()
+
+
+def _rg_put(r, d, u=None):
+    r.data, r.version, r.updated_at = json.dumps(d, ensure_ascii=False), (r.version or 0) + 1, datetime.utcnow()
+    if u is not None:
+        r.updated_by = u.id
+
+
+def _rg_save(u, staff, reg, r):
+    spec, b = _rg.REG[reg], _in_body()
+    now = datetime.utcnow()
+    old = _rg_data(r) if r is not None else {}
+    if r is not None and isinstance(b.get('version'), int) and b['version'] != r.version:
+        return _rg_bad('Someone changed this record after you opened it. Close it, look at the new version and try again.', 409)
+    try:
+        d = _rg.clean(spec['fields'], b.get('data'))
+        _rg.extra_checks(reg, d, now.date())
+    except _rg.RegError as e:
+        return _rg_bad(str(e))
+    keep = {'tool': ('out', 'missing', 'log'), 'issue': ('back', 'item_name'), 'recall': ('closed',), 'report': ('last',), 'ppe': ('log',)}.get(reg, ())
+    d.update({k: old[k] for k in keep if k in old})
+    if reg == 'psc':                                   # actions already made stay with their line
+        made = {i['what']: i['capa'] for i in old.get('items') or [] if i.get('capa')}
+        for i in d.get('items') or []:
+            if i['what'] in made:
+                i['capa'] = made[i['what']]
+    if reg in ('vessel', 'tool', 'ppe', 'chart'):        # one record per ship, tool, item and size, chart
+        key = {'vessel': ('name',), 'tool': ('number',), 'ppe': ('name', 'size'), 'chart': ('vessel', 'number')}[reg]
+        same = (lambda x: tuple(str(x.get(k) or '').strip().lower() for k in key))
+        if any(same(_rg_data(x)) == same(d) for x in _rg_rows(u.company_id, reg) if r is None or x.id != r.id):
+            return _rg_bad(f'This {spec["one"]} is already in the list.', 409)
+    if spec.get('ref') == 'people' and not staff and str(d.get('person') or '').strip().lower() != str(u.name or '').strip().lower():
+        return _rg_bad('You can write only your own records. Ask your supervisor for the others.', 403)
+    if reg == 'issue':
+        if not staff:
+            return _rg_bad('Only supervisors, managers and admins give out PPE.', 403)
+        item = _rg_lock(d['item'], u.company_id)
+        if item is None or item.register != 'ppe':
+            return _rg_bad('Choose an item from the stock.')
+        x = _rg_data(item)
+        before = old.get('qty', 0) if old.get('item') == d['item'] else 0
+        if old and old.get('item') != d['item']:
+            return _rg_bad('The item cannot be changed. Hand this one back and give out the other.')
+        need = d['qty'] - before
+        if old.get('back') and need:
+            return _rg_bad('This was handed back already.')
+        if need > (x.get('stock') or 0):
+            db.session.rollback()
+            return _rg_bad(f'Only {x.get("stock") or 0} left of {item.title}.', 409)
+        if need:
+            x['stock'] = (x.get('stock') or 0) - need
+            _rg_put(item, x, u)
+        d['item_name'] = f'{item.title}{" " + x["size"] if x.get("size") else ""}'
+        if not d.get('replace') and x.get('life'):
+            g = _rg.day_of(d['day'])
+            m = g.month - 1 + x['life']
+            d['replace'] = date(g.year + m // 12, m % 12 + 1, min(g.day, 28)).isoformat()
+    new = r is None
+    if new:
+        if OpRecord.query.filter_by(company_id=u.company_id, register=reg).count() >= RG_CAP:
+            return _rg_bad('This register is full.')
+        r = OpRecord(company_id=u.company_id, register=reg, created_by=u.id, created_at=now, version=0)
+        db.session.add(r)
+    r.title = str(d.get(spec['title']) or spec['one'])[:200]
+    r.day = _rg.day_of(d.get(spec['when'])) if spec.get('when') else None
+    r.told = None if new else r.told
+    _rg_put(r, d, u)
+    db.session.commit()
+    if reg == 'report':
+        log_admin_action(u.id, f'Scheduled report "{r.title}" goes to {", ".join(d["to"])}', resource_type='report', resource_id=r.id)
+    ctx = _rg_ctx(u.company_id, reg, [_rg_data(x) for x in _rg_rows(u.company_id, reg)] if reg == 'rest' else [])
+    return jsonify({'success': True, 'data': _rg_dict(r, ctx, u, staff)}), 201 if new else 200
+
+
+@app.route('/api/registers/<reg>/<int:rid>', methods=['PUT', 'DELETE'])
+@jwt_required
+@limiter.limit('120 per minute')
+def rg_one_route(reg, rid):
+    u, staff, err = _rg_guard(reg, True)
+    if err:
+        return err
+    r = OpRecord.query.filter_by(id=rid, company_id=u.company_id, register=reg).first()
+    if r is None or (not staff and not _rg_own(u, r, _rg_data(r)) and _rg.REG[reg].get('ref') == 'people'):
+        return _rg_bad('This record was not found.', 404)
+    if not staff and r.created_by != u.id:
+        return _rg_bad('Only supervisors, managers and admins can change records of other people.', 403)
+    if request.method == 'PUT':
+        return _rg_save(u, staff, reg, r)
+    d = _rg_data(r)
+    if reg == 'vessel' and any(str(_rg_data(x).get('vessel') or '').lower() == r.title.lower() for k in ('ballast', 'psc', 'cargo', 'passage', 'chart', 'rest') for x in _rg_rows(u.company_id, k)):
+        return _rg_bad('This ship has records. They would lose their ship, so it cannot be removed.', 409)
+    if reg == 'ppe' and any(_rg_data(x).get('item') == r.id and not _rg_data(x).get('back') for x in _rg_rows(u.company_id, 'issue')):
+        return _rg_bad('People still have this item. Take it back first.', 409)
+    if reg == 'tool' and (d.get('out') or d.get('missing')):
+        return _rg_bad('This tool is not in its place. Sign it in first.', 409)
+    if reg == 'issue' and not d.get('back'):                 # written by mistake: back into the stock
+        item = _rg_lock(d.get('item'), u.company_id)
+        if item is not None:
+            x = _rg_data(item)
+            x['stock'] = (x.get('stock') or 0) + (d.get('qty') or 0)
+            _rg_put(item, x, u)
+    db.session.delete(r)
+    db.session.commit()
+    _au_write(u.company_id, u, action=f'Deleted: {_rg.REG[reg]["one"]} {r.title}'[:300], area='Registers', item=str(rid))
+    return jsonify({'success': True}), 200
+
+
+@app.route('/api/registers/<reg>/<int:rid>/<act>', methods=['POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def rg_act_route(reg, rid, act):
+    """tool: out / in / missing / found. ppe: add. issue: back. recall: stop / close. psc: capa. report: send."""
+    u, staff, err = _rg_guard(reg, reg != 'tool')
+    if err:
+        return err
+    if not staff and reg != 'tool':
+        return _rg_bad('Only supervisors, managers and admins can do this.', 403)
+    r, b, now = _rg_lock(rid, u.company_id), _in_body(), datetime.utcnow()
+    if r is None or r.register != reg:
+        return _rg_bad('This record was not found.', 404)
+    d, at = _rg_data(r), now.replace(microsecond=0).isoformat()
+    txt = (lambda k, n=200: _rc_text(b.get(k), n))
+    extra = {}
+    if reg == 'tool' and act in ('out', 'in', 'missing', 'found'):
+        if act == 'out':
+            if d.get('missing') or d.get('out'):
+                return _rg_bad('This tool is not in its place.', 409)
+            if _rg.check('tool', d, _rg_ctx(u.company_id, 'tool'))['level'] == 'stop':
+                return _rg_bad('The calibration has ended. This tool cannot be given out.', 409)
+            if len(txt('who')) < 2 or len(txt('job')) < 2:
+                return _rg_bad('Fill in who takes it and for which aircraft or job.')
+            d['out'] = {'who': txt('who', 120), 'job': txt('job', 120), 'at': at}
+        elif act == 'in':
+            if not d.get('out'):
+                return _rg_bad('This tool is in its place already.', 409)
+            d.pop('out')
+        elif act == 'missing':
+            if d.get('missing'):
+                return _rg_bad('It was reported already.', 409)
+            o = d.pop('out', None) or {}
+            d['missing'] = {'at': at, 'by': u.name, 'job': txt('job', 120) or o.get('job'), 'who': o.get('who')}
+        else:
+            if not staff:
+                return _rg_bad('A supervisor closes the search for a missing tool.', 403)
+            if not d.get('missing'):
+                return _rg_bad('This tool is not missing.', 409)
+            if len(txt('note', 500)) < 5:
+                return _rg_bad('Write where it was found.')
+            d.pop('missing')
+        d['log'] = ([{'at': at, 'by': u.name, 'what': act, 'who': txt('who', 120) or None, 'job': txt('job', 120) or None, 'note': txt('note', 500) or None}] + (d.get('log') or []))[:100]
+    elif reg == 'ppe' and act == 'add':
+        try:
+            n = int(b.get('qty'))
+        except (TypeError, ValueError):
+            n = 0
+        if not n or abs(n) > 100000 or (d.get('stock') or 0) + n < 0:
+            return _rg_bad('Type how many came in. Use a minus sign to take some off, but not more than there are.')
+        d['stock'] = (d.get('stock') or 0) + n
+        d['log'] = ([{'at': at, 'by': u.name, 'what': f'{n:+d}', 'note': txt('note') or None}] + (d.get('log') or []))[:100]
+    elif reg == 'issue' and act == 'back':
+        if d.get('back'):
+            return _rg_bad('This was handed back already.', 409)
+        d['back'] = now.date().isoformat()
+        if b.get('good') is True:
+            item = _rg_lock(d.get('item'), u.company_id)
+            if item is not None:
+                x = _rg_data(item)
+                x['stock'] = (x.get('stock') or 0) + d['qty']
+                _rg_put(item, x, u)
+    elif reg == 'recall' and act == 'stop':
+        hit = {e['id'] for e in _rg.matches(d, _rg_ctx(u.company_id, 'recall')['equipment'])}
+        ids = [i for i in (b.get('ids') or []) if isinstance(i, int) and i in hit][:500] if isinstance(b.get('ids'), list) else []
+        if not ids:
+            return _rg_bad('Choose at least one machine.')
+        for e in EquipmentItem.query.filter(EquipmentItem.company_id == u.company_id, EquipmentItem.id.in_(ids), EquipmentItem.status == 'in_service').all():
+            e.status, e.status_reason = 'out_of_service', f'Recall: {r.title}'[:500]
+        extra['stopped'] = len(ids)
+    elif reg == 'recall' and act == 'close':
+        if len(txt('note', 500)) < 5:
+            return _rg_bad('Write what was done.')
+        d['closed'] = {'at': at, 'by': u.name, 'note': txt('note', 500)}
+    elif reg == 'psc' and act == 'capa':
+        try:
+            owner = _in_user_in_company(u.company_id, b.get('owner_id'))
+        except ValueError:
+            owner = None
+        if not owner:
+            return _rg_bad('Choose who puts it right.')
+        made = 0
+        for i in d.get('items') or []:
+            if not i.get('fixed') and not i.get('capa'):
+                due = _rg.psc_due(i, d) or now.date() + timedelta(days=30)
+                ca, _d = _capa_new(u, f'{d["vessel"]}: {i["what"]}', owner, max(due, now.date()), 'critical' if i['code'] == '30' else 'high' if i['code'] in ('15', '17') else 'medium', 'audit',
+                                   problem=f'Port State Control in {d["port"]} on {d["day"]}. {i["what"]}. Action code {_rg.PSC_CODES[i["code"]]}.', source_key=f'psc:{r.id}'[:160])
+                i['capa'], made = ca.id, made + 1
+        if not made:
+            return _rg_bad('Every open deficiency has an action already.', 409)
+        extra['made'] = made
+    elif reg == 'report' and act == 'send':
+        _rg_send_report(r, d, now.date(), only=[u.email])
+        return jsonify({'success': True, 'to': u.email}), 200
+    else:
+        return _rg_bad('This cannot be done here.', 404)
+    _rg_put(r, d, u)
+    db.session.commit()
+    if reg == 'tool' and act == 'missing':
+        m = d['missing']
+        _in_notify([(x.id, x.email) for x in _rc_staff_users(u.company_id)], f'Tool missing: {d["number"]} {d["name"]}'[:200], f'Do not release the aircraft until it is found. Last job: {m.get("job") or "not known"}. Last with: {m.get("who") or "not known"}. Reported by {u.name}.',
+                   f'{RG_LINK["tool"]}&open={r.id}', 'critical', True)
+    return jsonify({'success': True, 'data': _rg_dict(r, _rg_ctx(u.company_id, reg), u, staff), **extra}), 200
+
+
+# ---- scheduled reports
+def _rg_figures(cid, parts, a, b):
+    """[(heading, [(name, this period, period before or None)], note)] from the records of the company."""
+    span = b - a
+    t = (lambda x: datetime.combine(x, datetime.min.time()))
+    A0, B0, P0, now = t(a), t(b), t(a - span), datetime.utcnow()
+    two = (lambda q, col: (q.filter(col >= A0, col < B0).count(), q.filter(col >= P0, col < A0).count()))
+    out = []
+    if 'incidents' in parts:
+        q = Incident.query.filter(Incident.company_id == cid)
+        rows = [('Incidents reported', *two(q, Incident.date_reported))]
+        for k, n in (('near', 'Near misses'), ('injur', 'Injuries'), ('environment', 'Environmental')):
+            rows.append((n, *two(q.filter(Incident.incident_type.ilike(f'%{k}%')), Incident.date_reported)))
+        out.append(('Incidents', rows, None))
+    if 'actions' in parts:
+        q = CorrectiveAction.query.filter(CorrectiveAction.company_id == cid)
+        open_ = q.filter(db.or_(CorrectiveAction.status.is_(None), ~CorrectiveAction.status.in_(MW_DONE)))
+        out.append(('Corrective actions', [('New', *two(q, CorrectiveAction.created_at)), ('Finished', *two(q, CorrectiveAction.completion_date)), ('Open today', open_.count(), None), ('Overdue today', open_.filter(CorrectiveAction.due_date < now).count(), None)], None))
+    if 'inspections' in parts:
+        q = Inspection.query.filter(Inspection.company_id == cid, Inspection.status == 'completed')
+        out.append(('Inspections', [('Finished', *two(q, Inspection.completed_at)), ('With a failed item', *two(q.filter(Inspection.failed_count > 0), Inspection.completed_at)), ('With a critical failure', *two(q.filter(Inspection.critical_failed > 0), Inspection.completed_at))], None))
+    if 'permits' in parts:
+        q = WorkPermit.query.filter(WorkPermit.company_id == cid)
+        out.append(('Work permits', [('Started', *two(q, WorkPermit.activated_at)), ('Closed', *two(q, WorkPermit.closed_at)), ('Open after their end time today', q.filter(WorkPermit.status.in_(('active', 'suspended')), WorkPermit.end_at < now).count(), None)], None))
+    if 'training' in parts:
+        q = CmRecord.query.filter(CmRecord.company_id == cid, CmRecord.archived.is_(False), CmRecord.expires_on.isnot(None))
+        out.append(('Training and certificates', [('Certificates that have ended', q.filter(CmRecord.expires_on < now.date()).count(), None), ('Ending in the next 30 days', q.filter(CmRecord.expires_on >= now.date(), CmRecord.expires_on <= now.date() + timedelta(days=30)).count(), None)], None))
+    if 'equipment' in parts:
+        q = EquipmentItem.query.filter(EquipmentItem.company_id == cid, EquipmentItem.status != 'retired')
+        out.append(('Equipment', [('In the register', q.count(), None), ('Out of service', q.filter(EquipmentItem.status == 'out_of_service').count(), None), ('Inspection overdue', q.filter(EquipmentItem.next_due < now.date()).count(), None), ('Certificate ended', q.filter(EquipmentItem.cert_due < now.date()).count(), None)], None))
+    if 'people' in parts:
+        q = SiteVisit.query.filter(SiteVisit.company_id == cid)
+        out.append(('People on site', [('Sign-ins', *two(q, SiteVisit.signed_in_at)), ('Contractors', *two(q.filter(SiteVisit.kind == 'contractor'), SiteVisit.signed_in_at)), ('Visitors', *two(q.filter(SiteVisit.kind == 'visitor'), SiteVisit.signed_in_at))], None))
+    if 'talks' in parts:
+        q = ToolboxTalk.query.filter(ToolboxTalk.company_id == cid, ToolboxTalk.status == 'delivered')
+        n = (lambda x, y: q.filter(ToolboxTalk.talk_date >= x, ToolboxTalk.talk_date < y).count())
+        out.append(('Toolbox talks', [('Talks held', n(a, b), n(a - span, a))], None))
+    return out
+
+
+def _rg_report_pdf(r, d, today):
+    a, b = _rg.period(d['every'], today)
+    esc, comp = _dl_html.escape, db.session.get(Company, r.company_id)
+    name = comp.name if comp else ''
+    html_ = f'<p><b>Period:</b> {a:%d %b %Y} to {b - timedelta(days=1):%d %b %Y}. Figures marked "today" are of {today:%d %b %Y}.</p>'
+    for head, rows, _n in _rg_figures(r.company_id, d['parts'], a, b):
+        html_ += f'<h2>{esc(head)}</h2><table><tr><th>What</th><th>This period</th><th>Period before</th></tr>' + ''.join(f'<tr><td>{esc(n)}</td><td>{x:,}</td><td>{"-" if y is None else f"{y:,}"}</td></tr>' for n, x, y in rows) + '</table>'
+    html_ += '<p>Counted from the records in SafeTrack Pro. Things that were not recorded are not in this report.</p>'
+    return _doclib_pdf(r.title, html_, name, '', _hpp_logo(r.company_id), f'{name}: {r.title}'), f'{a:%d %b} to {b - timedelta(days=1):%d %b %Y}', name
+
+
+def _rg_send_report(r, d, today, only=None):
+    import tempfile as _tf
+    pdf, when_, name = _rg_report_pdf(r, d, today)
+    folder = _tf.mkdtemp()
+    path = os.path.join(folder, (re.sub(r'[^A-Za-z0-9]+', '-', r.title).strip('-')[:60] or 'report') + '.pdf')
+    try:
+        with open(path, 'wb') as f:
+            f.write(pdf)
+        for to in only or d['to']:
+            if to.endswith(('@example.com', '@example.org')):       # demo addresses have no mailbox
+                continue
+            send_email(to=to, subject=f'{r.title}: {when_}'[:150], body=f'<p>Hello,</p><p>Here is the report "{_dl_html.escape(r.title)}" of {_dl_html.escape(name)} for {when_}. It is attached as a PDF.</p><p>It was made by SafeTrack Pro. To stop it, ask the person in {_dl_html.escape(name)} who sends you this report.</p>', attachments=[path])
+    finally:
+        try:
+            os.remove(path)
+            os.rmdir(folder)
+        except OSError:
+            pass
+
+
+# ---- once an hour: tell people about what got worse, and send the reports of today
+def rg_round(now=None):
+    now = now or datetime.utcnow()
+    today, n = now.date(), {'told': 0, 'sent': 0}
+    for (cid,) in db.session.query(OpRecord.company_id).filter(OpRecord.register.in_(RG_WATCH)).distinct().all():
+        try:
+            worse = {}
+            for reg in RG_WATCH:
+                rows = _rg_rows(cid, reg)
+                if not rows:
+                    continue
+                ctx = _rg_ctx(cid, reg)
+                ctx['today'], ctx['now'] = today, now
+                for r in rows:
+                    lv = _rg.check(reg, _rg_data(r), ctx)['level']
+                    if lv == (r.told or 'ok'):
+                        continue
+                    if _rg.RANK[lv] > _rg.RANK.get(r.told or 'ok', 0) and lv in ('late', 'stop', 'soon'):
+                        worse.setdefault(reg, []).append((lv, r.title))
+                    r.told = lv
+            db.session.commit()
+            for reg, xs in worse.items():
+                top = max((x[0] for x in xs), key=_rg.RANK.get)
+                _in_notify([(x.id, None) for x in _rc_staff_users(cid)], f'{_rg.REG[reg]["label"]}: {len(xs)} {"needs" if len(xs) == 1 else "need"} attention', ', '.join(dict.fromkeys(x[1] for x in xs))[:400], RG_LINK[reg], 'medium' if top == 'soon' else 'high')
+                n['told'] += 1
+        except Exception as e:
+            db.session.rollback()
+            logger.error(f'registers of company {cid}: {e}')
+    if now.hour >= 5:
+        for r in OpRecord.query.filter_by(register='report').all():
+            d = _rg_data(r)
+            if not d.get('on') or not _rg.is_send_day(d['every'], today) or str(d.get('last') or '')[:10] == today.isoformat():
+                continue
+            v = r.version
+            d['last'] = today.isoformat()
+            got = OpRecord.query.filter_by(id=r.id, version=v).update({'data': json.dumps(d, ensure_ascii=False), 'version': v + 1}, synchronize_session=False)
+            db.session.commit()
+            if got != 1:                       # another worker sends it
+                continue
+            try:
+                _rg_send_report(db.session.get(OpRecord, r.id), d, today)
+                n['sent'] += 1
+            except Exception as e:
+                db.session.rollback()
+                logger.error(f'scheduled report {r.id}: {e}')
+    return n
+
+
+def _rg_loop():
+    time.sleep(420)
+    while True:
+        try:
+            with app.app_context():
+                try:
+                    rg_round()
+                finally:
+                    db.session.remove()
+        except Exception as e:
+            logger.error(f'registers loop: {e}')
+        time.sleep(3600)
+
+
+# ---------------------------------------------------------------- law updates and the compliance calendar (engine: lawwatch.py)
+import lawwatch as _lw
+
+
+class LawUpdate(db.Model):
+    """Public texts, the same for every company."""
+    __tablename__ = 'law_updates'
+    __table_args__ = (db.UniqueConstraint('source', 'ext_id', name='uq_law_updates_source_ext'), {'extend_existing': True})
+    id = db.Column(db.Integer, primary_key=True)
+    source = db.Column(db.String(12), nullable=False)
+    ext_id = db.Column(db.String(60), nullable=False)
+    title = db.Column(db.String(400), nullable=False)
+    kind = db.Column(db.String(10), nullable=False, default='final')
+    reference = db.Column(db.String(120))
+    summary = db.Column(db.Text)
+    url = db.Column(db.String(500), nullable=False)
+    topics = db.Column(db.String(120), nullable=False, default='')
+    published = db.Column(db.Date, nullable=False, index=True)
+    effective = db.Column(db.Date)
+    comment_by = db.Column(db.Date)
+    found_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class LawWatch(db.Model):
+    __tablename__ = 'law_watch'
+    __table_args__ = {'extend_existing': True}
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), primary_key=True)
+    prefs = db.Column(db.Text, nullable=False, default='{}')
+    told_id = db.Column(db.Integer, nullable=False, default=0)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class LawMark(db.Model):
+    __tablename__ = 'law_marks'
+    __table_args__ = {'extend_existing': True}
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), primary_key=True)
+    update_id = db.Column(db.Integer, db.ForeignKey('law_updates.id', ondelete='CASCADE'), primary_key=True)
+    applies = db.Column(db.Boolean, nullable=False)
+    obligation_id = db.Column(db.Integer)
+    by_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+_LW_STATE = {}          # source -> {'at': last good read, 'error': text, 'try': last try}
+_LW_LOCK = threading.Lock()
+
+
+def _lw_dict(u):
+    return {'id': u.id, 'source': u.source, 'source_name': _lw.SOURCES.get(u.source, (u.source,))[0], 'title': u.title, 'kind': u.kind, 'reference': u.reference, 'summary': u.summary, 'url': u.url, 'topics': [t for t in (u.topics or '').split(',') if t],
+            'published': u.published.isoformat(), 'effective': u.effective.isoformat() if u.effective else None, 'comment_by': u.comment_by.isoformat() if u.comment_by else None}
+
+
+def _lw_prefs(w):
+    p = _tbt_json(w.prefs, {}) if w else {}
+    return {'sources': [s for s in p.get('sources') or [] if s in _lw.SOURCES], 'topics': [t for t in p.get('topics') or [] if t in _lw.TOPICS], 'words': [str(x) for x in p.get('words') or []][:20]}
+
+
+def lw_read(source, now=None, every_h=12):
+    """Read one source if the last read is old. Returns how many new texts came in."""
+    now = now or datetime.utcnow()
+    with _LW_LOCK:
+        st = _LW_STATE.setdefault(source, {})
+        if (st.get('at') and now - st['at'] < timedelta(hours=every_h)) or (st.get('try') and now - st['try'] < timedelta(hours=1)):
+            return 0
+        st['try'] = now
+    have = db.session.query(db.func.max(LawUpdate.published)).filter_by(source=source).scalar()
+    since = max(now.date() - timedelta(days=120), have - timedelta(days=21)) if have else now.date() - timedelta(days=120)
+    db.session.commit()                              # no open transaction while we wait for the other side
+    try:
+        got = _lw.fetch(source, since)
+    except Exception as e:
+        st['error'] = str(e)[:200] if isinstance(e, _lw.LawError) else 'the answer could not be read'
+        logger.warning(f'law updates {source}: {e}')
+        return 0
+    known = {x for (x,) in db.session.query(LawUpdate.ext_id).filter(LawUpdate.source == source, LawUpdate.ext_id.in_([g['ext_id'] for g in got] or ['-'])).all()}
+    n = 0
+    for g in sorted(got, key=lambda x: x['published']):
+        if g['ext_id'] in known:
+            continue
+        try:
+            with db.session.begin_nested():
+                db.session.add(LawUpdate(**{**g, 'topics': ','.join(g['topics'])[:120]}))
+            n += 1
+        except IntegrityError:                       # another worker was first
+            pass
+    db.session.commit()
+    st.update(at=now, error=None)
+    return n
+
+
+def lw_round(now=None):
+    """Read the sources that companies follow, then tell each company once about what is new for it."""
+    now = now or datetime.utcnow()
+    watch = [(w.company_id, _lw_prefs(w)) for w in LawWatch.query.all()]
+    for s in sorted({s for _, p in watch for s in p['sources']}):
+        lw_read(s, now)
+    told = 0
+    for cid, p in watch:
+        w = db.session.get(LawWatch, cid)
+        new = LawUpdate.query.filter(LawUpdate.id > w.told_id, LawUpdate.source.in_(p['sources'] or ['-'])).order_by(LawUpdate.id).all()
+        if not new:
+            continue
+        old, last = w.told_id, new[-1].id
+        fit = [x for x in map(_lw_dict, new) if _lw.wanted(x, p)]
+        got = LawWatch.query.filter_by(company_id=cid, told_id=old).update({'told_id': last}, synchronize_session=False)
+        db.session.commit()
+        if got != 1 or not fit:
+            continue
+        try:
+            _in_notify([(x.id, None) for x in _rc_staff_users(cid)], f'{len(fit)} new legal text{"" if len(fit) == 1 else "s"} to look at', '; '.join(x['title'][:120] for x in fit[:3])[:400], '/ehs-tools?tab=legal-register&view=updates', 'medium')
+            told += 1
+        except Exception as e:
+            db.session.rollback()
+            logger.error(f'law updates for company {cid}: {e}')
+    return told
+
+
+def _lw_loop():
+    time.sleep(600)
+    while True:
+        try:
+            with app.app_context():
+                try:
+                    lw_round()
+                finally:
+                    db.session.remove()
+        except Exception as e:
+            logger.error(f'law updates loop: {e}')
+        time.sleep(3600)
+
+
+def _lw_first(cid, sources):
+    """After a company chose its sources: read them now, without telling about the old ones."""
+    with app.app_context():
+        try:
+            for s in sources:
+                lw_read(s)
+            top = db.session.query(db.func.max(LawUpdate.id)).scalar() or 0
+            LawWatch.query.filter_by(company_id=cid).update({'told_id': top}, synchronize_session=False)
+            db.session.commit()
+        except Exception as e:
+            db.session.rollback()
+            logger.error(f'law updates first read: {e}')
+        finally:
+            db.session.remove()
+
+
+@app.route('/api/legal/updates', methods=['GET', 'PUT'])
+@jwt_required
+def legal_updates_route():
+    u, err = _gx_user(staff=request.method == 'PUT')
+    if err:
+        return err
+    cid = u.company_id
+    w = db.session.get(LawWatch, cid)
+    if request.method == 'PUT':
+        b = request.get_json(silent=True) or {}
+        if not isinstance(b, dict) or any(not isinstance(b.get(k) or [], list) for k in ('sources', 'topics', 'words')):
+            return jsonify({'error': 'Choose from the lists.'}), 400
+        src, top = [s for s in _lw.SOURCES if s in (b.get('sources') or [])], [t for t in _lw.TOPICS if t in (b.get('topics') or [])]
+        words = list(dict.fromkeys(_rc_text(x, 40).strip() for x in (b.get('words') or [])[:20] if len(_rc_text(x, 40).strip()) >= 3))
+        if src and not top and not words:
+            return jsonify({'error': 'Choose at least one subject, or write a word to look for.'}), 400
+        before = set(_lw_prefs(w)['sources'])
+        if not w:
+            w = LawWatch(company_id=cid, told_id=db.session.query(db.func.max(LawUpdate.id)).scalar() or 0)
+            db.session.add(w)
+        w.prefs, w.updated_at = json.dumps({'sources': src, 'topics': top, 'words': words}), datetime.utcnow()
+        db.session.commit()
+        new = [s for s in src if s not in before]
+        if new and os.environ.get('LAW_WATCH') != '0':
+            threading.Thread(target=_lw_first, args=(cid, new), daemon=True).start()
+        return jsonify({'success': True, 'prefs': _lw_prefs(w), 'reading': bool(new)})
+    p = _lw_prefs(w)
+    marks = {m.update_id: m for m in LawMark.query.filter_by(company_id=cid).all()}
+    rows = LawUpdate.query.filter(LawUpdate.source.in_(p['sources'] or ['-']), LawUpdate.published >= datetime.utcnow().date() - timedelta(days=400)).order_by(LawUpdate.published.desc(), LawUpdate.id.desc()).limit(1500).all()
+    data = []
+    for x in map(_lw_dict, rows):
+        m = marks.get(x['id'])
+        if m or _lw.wanted(x, p):
+            data.append({**x, 'mark': {'applies': m.applies, 'obligation_id': m.obligation_id} if m else None})
+    st = {s: {'read': (_LW_STATE.get(s) or {}).get('at').isoformat() if (_LW_STATE.get(s) or {}).get('at') else None, 'error': (_LW_STATE.get(s) or {}).get('error')} for s in p['sources']}
+    return jsonify({'success': True, 'data': data[:300], 'total': len(data), 'prefs': p, 'state': st, 'sources': {k: {'name': v[0], 'country': v[1]} for k, v in _lw.SOURCES.items()}, 'topics': {k: v[0] for k, v in _lw.TOPICS.items()},
+                    'country': getattr(db.session.get(Company, cid), 'country', None), 'can_manage': _gx_user(staff=True)[1] is None})
+
+
+@app.route('/api/legal/updates/<int:uid>/mark', methods=['POST'])
+@jwt_required
+def legal_update_mark_route(uid):
+    u, err = _gx_user(staff=True)
+    if err:
+        return err
+    x = db.session.get(LawUpdate, uid)
+    b = request.get_json(silent=True) or {}
+    if not x or not isinstance(b.get('applies'), bool):
+        return jsonify({'error': 'This text was not found.' if not x else 'Say if it applies to you.'}), 404 if not x else 400
+    m = db.session.get(LawMark, (u.company_id, uid))
+    oid = m.obligation_id if m else None
+    if oid and not LegalObligation.query.filter_by(id=oid, company_id=u.company_id).first():
+        oid = None
+    if b['applies'] and not oid:
+        t = _lw_dict(x)
+        o = LegalObligation(company_id=u.company_id, title=x.title[:200], reference=x.reference, jurisdiction=_lw.SOURCES[x.source][1], created_by=u.id, library_key=f'law:{x.id}'[:40],
+                            category='chemicals' if 'chemicals' in t['topics'] else 'environment' if 'environment' in t['topics'] else 'fire' if 'fire' in t['topics'] else 'safety',
+                            requirement=((x.summary or 'Read the official text and write here what it requires of you.') + f'\nOfficial text: {x.url}' + (f'\nIn force from {x.effective:%d %b %Y}.' if x.effective else '') + ('\nThis is a proposal. It is not law yet.' if x.kind == 'proposed' else ''))[:4000])
+        db.session.add(o)
+        db.session.flush()
+        oid = o.id
+    if not m:
+        m = LawMark(company_id=u.company_id, update_id=uid)
+        db.session.add(m)
+    m.applies, m.obligation_id, m.by_id, m.at = b['applies'], oid, u.id, datetime.utcnow()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return jsonify({'error': 'Someone else marked it just now. Load the page again.'}), 409
+    return jsonify({'success': True, 'obligation_id': oid})
+
+
+@app.route('/api/legal/calendar', methods=['GET'])
+@jwt_required
+def legal_calendar_route():
+    u, err = _gx_user()
+    if err:
+        return err
+    cid, today = u.company_id, datetime.utcnow().date()
+    end, names, out = today + timedelta(days=366), _lg_names(cid), []
+    obs = LegalObligation.query.filter(LegalObligation.company_id == cid, LegalObligation.status != 'not_applicable').all()
+    for o in obs:
+        if o.next_due and o.next_due <= end:
+            out.append({'date': o.next_due.isoformat(), 'kind': 'evaluation', 'title': f'Evaluate: {o.title}', 'text': ', '.join(x for x in (o.reference, names.get(o.owner_id)) if x)})
+    p = _lw_prefs(db.session.get(LawWatch, cid))
+    if any(s.startswith('us_') for s in p['sources']) or any((o.jurisdiction or '').strip().lower() in ('usa', 'us', 'united states') for o in obs):
+        out += _lw.filings(today)
+    no = {m.update_id for m in LawMark.query.filter_by(company_id=cid, applies=False).all()}
+    for x in LawUpdate.query.filter(LawUpdate.source.in_(p['sources'] or ['-']), db.or_(LawUpdate.effective.between(today, end), LawUpdate.comment_by.between(today, end))).limit(600).all():
+        d = _lw_dict(x)
+        if x.id in no or not _lw.wanted(d, p):
+            continue
+        for key, kind, t in (('effective', 'force', 'In force'), ('comment_by', 'comment', 'Last day for comments')):
+            if d[key] and today.isoformat() <= d[key] <= end.isoformat():
+                out.append({'date': d[key], 'kind': kind, 'title': f'{t}: {x.title}', 'text': ', '.join(v for v in (d['source_name'], x.reference) if v), 'url': x.url})
+    out.sort(key=lambda x: (x['date'], x['title']))
+    for x in out:
+        x['days'] = (date.fromisoformat(x['date']) - today).days
+    return jsonify({'success': True, 'data': out[:500], 'today': today.isoformat()})
+
+
+
+if os.environ.get('READY_CHECK_WATCHER', '1') == '1':
+    threading.Thread(target=_rg_loop, name='registers', daemon=True).start()
+    if os.environ.get('LAW_WATCH', '1') == '1':
+        threading.Thread(target=_lw_loop, name='law-updates', daemon=True).start()
 
 
 if __name__ == '__main__':

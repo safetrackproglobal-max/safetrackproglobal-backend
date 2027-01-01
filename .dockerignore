@@ -40,6 +40,8 @@
 !site_week.py
 !site_work.py
 !connectors.py
+!registers.py
+!lawwatch.py
 !web_push.py
 !industry_hazards.py
 !ghs_labels.py
