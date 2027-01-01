@@ -370,3 +370,69 @@ AI_SYSTEM = ("You write short weather safety briefings for supervisors of outdoo
              "sentences, no emojis. Return JSON: {\"briefing\": string (at most 110 words, what matters today and why), "
              "\"toolbox_points\": [3 to 5 short sentences a supervisor can read out], \"supervisor_actions\": [3 to 6 short "
              "imperative actions, most important first], \"watch_for\": [2 to 4 warning signs or triggers to stop work]}")
+
+
+# ---- one town, one day: what the forecast of the rest of today means for site work (public home page)
+def pick_town(found, rest=''):
+    """The best match of the place search. rest = what was typed after the comma (country, region), if anything."""
+    rows = [r for r in found or [] if isinstance(r, dict) and _f(r.get('latitude')) is not None and _f(r.get('longitude')) is not None]
+    want = (rest or '').strip().lower()
+    if want:
+        for r in rows:
+            if any(want in str(r.get(k) or '').lower() for k in ('country', 'admin1', 'admin2')) or want == str(r.get('country_code') or '').lower():
+                return r
+        return None
+    return rows[0] if rows else None
+
+
+def town_check(fc, now_utc):
+    """Open-Meteo hourly answer (m/s, C, mm) -> wind, heat or cold, rain. Covers the hours left today; after 17:00 it covers tomorrow."""
+    from datetime import datetime, timedelta
+    h = (fc or {}).get('hourly') or {}
+    times = h.get('time') or []
+    here = now_utc + timedelta(seconds=int(_f(fc.get('utc_offset_seconds'), 0)))
+    day, first = here.date(), here.hour
+    when = 'today'
+    if first >= 17:
+        day, first, when = day + timedelta(days=1), 6, 'tomorrow'
+    pick = [i for i, t in enumerate(times) if t[:10] == day.isoformat() and first <= int(t[11:13]) <= 19]
+    col = lambda k: [(i, _f((h.get(k) or [])[i])) for i in pick if i < len(h.get(k) or []) and _f((h.get(k) or [])[i]) is not None]
+    gust, temp, hum, rain, code = col('wind_gusts_10m') or col('wind_speed_10m'), col('temperature_2m'), dict(col('relative_humidity_2m')), col('precipitation'), col('weather_code')
+    if not gust or not temp or not rain:
+        return None
+    clock = lambda i: times[i][11:16]
+    rows = []
+    gi, g = max(gust, key=lambda x: x[1])
+    if g >= 12.5:
+        lv, d = 'stop', f'Above the limit of many cranes and lifting platforms. Strongest around {clock(gi)}. Move the lift to a calmer hour.'
+    elif g >= 9.8:
+        lv, d = 'watch', f'Near the limit of many cranes. Strongest around {clock(gi)}. Measure the wind at the crane.'
+    else:
+        lv, d = 'ok', 'Below the limit of most cranes. Check the limit of yours.'
+    rows.append({'key': 'wind', 'label': 'Wind gusts', 'value': f'{g:.0f} m/s', 'level': lv, 'advice': d})
+    felt = [(i, heat_index_c(t, hum.get(i, 50)) if t >= 26.7 else t) for i, t in temp]
+    hi_i, hi = max(felt, key=lambda x: x[1])
+    lo_i, lo = min(temp, key=lambda x: x[1])
+    band = heat_level(hi)
+    if band in ('high', 'extreme'):
+        lv, d = 'stop', f'Dangerous heat, worst around {clock(hi_i)}. Move heavy work to the early morning. Water, shade and long breaks.'
+    elif band == 'moderate':
+        lv, d = 'watch', f'Hot, worst around {clock(hi_i)}. Plan extra breaks, water and shade.'
+    elif lo <= 0:
+        lv, d = 'watch', 'Frost. Watch for ice on ladders, scaffolds and walkways.'
+    else:
+        lv, d = 'ok', 'No heat warning. Keep water close to the work.'
+    rows.append({'key': 'heat', 'label': 'Cold' if lo <= 0 and band == 'low' else 'Heat', 'value': f'{lo:.0f} °C' if lo <= 0 and band == 'low' else f'feels like {hi:.0f} °C',
+                 'level': lv, 'advice': d})
+    mm = sum(x for _, x in rain)
+    storm = next((i for i, c in code if c in (95, 96, 99)), None)
+    if storm is not None:
+        lv, d = 'stop', f'Thunderstorms possible from {clock(storm)}. Stop lifting and work at height when you hear thunder.'
+    elif mm >= 20:
+        lv, d = 'stop', 'Heavy rain. Check trenches, slopes and drains before anyone goes in.'
+    elif mm >= 2:
+        lv, d = 'watch', 'Wet ladders, decks and ground. Check the trenches after the rain.'
+    else:
+        lv, d = 'ok', 'Little or no rain expected.'
+    rows.append({'key': 'rain', 'label': 'Rain', 'value': f'{mm:.0f} mm' if mm >= 1 or mm == 0 else 'under 1 mm', 'level': lv, 'advice': d})
+    return {'when': when, 'date': day.isoformat(), 'from': clock(pick[0]), 'to': clock(pick[-1]), 'rows': rows}

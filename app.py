@@ -158528,6 +158528,12 @@ class _DLClean(_DLParser):
         return ''.join(self.out).replace('\x00FILL\x00', '&#160;' * 12 + '<br/>&#160;')
 
 
+def _story_pdf(html, css, archive=None, margin=40):
+    """HTML -> A4 pages, checked for lost table rows."""
+    from pdf_edit_engine import story_pdf
+    return story_pdf(html, css, archive, margin)
+
+
 def _doclib_pdf(title, body_html, company, project, logo, footer):
     import io as _io
     import pymupdf as _mu
@@ -163272,18 +163278,8 @@ def _in_pdf(ins):
            'h2 { color: #0b3d91; font-size: 11.5pt; } table { border-collapse: collapse; width: 100%; } '
            'td, th { border: 1px solid #d0d7e2; padding: 3px; text-align: left; vertical-align: top; } th { background: #eef3fb; } .cap { color: #555; font-size: 8.5pt; margin-bottom: 2px; }')
     archive = _fz.Archive(folder) if os.path.isdir(folder) else None
-    story = _fz.Story(html=''.join(h), user_css=css, archive=archive)
-    buf = io.BytesIO()
-    writer = _fz.DocumentWriter(buf)
-    box = _fz.paper_rect('a4')
-    more = True
-    while more:
-        dev = writer.begin_page(box)
-        more, _ = story.place(box + (40, 40, -40, -40))
-        story.draw(dev)
-        writer.end_page()
-    writer.close()
-    return buf.getvalue()
+    pdf_ = _story_pdf(''.join(h), css, archive)
+    return pdf_
 
 
 @app.route('/api/inspections/<int:iid>/pdf', methods=['GET'])
@@ -164629,18 +164625,8 @@ def _cs_summary_pdf(it, sub, user, country):
     css = ('* { font-family: sans-serif; } body { font-size: 9.5pt; } h1 { color: #0b3d91; font-size: 15pt; } h2 { color: #0b3d91; font-size: 11.5pt; margin-top: 8px; } '
            'table { border-collapse: collapse; width: 100%; } td, th { border: 1px solid #d0d7e2; padding: 3px; text-align: left; } th { background: #eef3fb; width: 16%; } '
            '.warn { background: #fff4e5; border: 1px solid #f0b46c; padding: 4px; } .src { color: #666; font-size: 8pt; } .small { color: #555; font-size: 8.5pt; }')
-    story = _fz.Story(html=''.join(h), user_css=css)
-    buf = io.BytesIO()
-    writer = _fz.DocumentWriter(buf)
-    box = _fz.paper_rect('a4')
-    more = True
-    while more:
-        dev = writer.begin_page(box)
-        more, _ = story.place(box + (40, 40, -40, -40))
-        story.draw(dev)
-        writer.end_page()
-    writer.close()
-    return buf.getvalue()
+    pdf_ = _story_pdf(''.join(h), css)
+    return pdf_
 
 
 @app.route('/api/chem/items/<int:iid>/summary.pdf', methods=['GET'])
@@ -167695,17 +167681,8 @@ def _vi_pdf(v, user):
                  'This report supports, and does not replace, an inspection by a competent person.</p>')
     html_ = '<html><body style="font-family:sans-serif;font-size:10pt">' + ''.join(parts) + '</body></html>'
     css = 'h1{font-size:18pt;margin:0} h2{font-size:13pt;margin-top:14px;border-bottom:1px solid #ccc} h3{font-size:11pt;margin:10px 0 2px} table{border-collapse:collapse} td,th{border:1px solid #ccc;padding:3px 8px;text-align:left} p{margin:3px 0}'
-    story = _fz.Story(html=html_, user_css=css, archive=arch)
-    buf = io.BytesIO()
-    w = _fz.DocumentWriter(buf)
-    more = True
-    while more:
-        dev = w.begin_page(_fz.paper_rect('a4'))
-        more, _ = story.place(_fz.paper_rect('a4') + (40, 40, -40, -40))
-        story.draw(dev)
-        w.end_page()
-    w.close()
-    return buf.getvalue()
+    pdf_ = _story_pdf(html_, css, arch)
+    return pdf_
 
 
 @app.route('/api/safety-vision/reports/<int:rid>/pdf', methods=['GET'])
@@ -168312,19 +168289,10 @@ def _vx_readiness_pdf(user, location=None):
     css = ('h1{font-size:18pt;margin:0} h2{font-size:13pt;margin-top:14px;border-bottom:1px solid #ccc} h3{font-size:11pt;margin:10px 0 2px} '
            'table{border-collapse:collapse} td,th{border:1px solid #ccc;padding:3px 8px;text-align:left;vertical-align:top} p{margin:3px 0} '
            'table.iss{width:100%;margin-top:6px} table.iss td{border:none;border-top:1px solid #ddd} td.pic{width:205px}')
-    story = _fz.Story(html=html_, user_css=css, archive=_fz.Archive(tmp))
-    buf = io.BytesIO()
-    w = _fz.DocumentWriter(buf)
-    more = True
-    while more:
-        dev = w.begin_page(_fz.paper_rect('a4'))
-        more, _ = story.place(_fz.paper_rect('a4') + (40, 40, -40, -40))
-        story.draw(dev)
-        w.end_page()
-    w.close()
+    pdf_ = _story_pdf(html_, css, _fz.Archive(tmp))
     import shutil as _sh
     _sh.rmtree(tmp, ignore_errors=True)
-    return buf.getvalue()
+    return pdf_
 
 
 @app.route('/api/safety-vision/readiness/pdf', methods=['GET'])
@@ -169160,17 +169128,8 @@ def mf_procedure_pdf(pid):
              + '</table><h2>Steps</h2><ol>' + ''.join(f'<li>{esc(s)}</li>' for s in _mf_steps(p)) + '</ol>'
              + (f'<p>Notes: {esc(p.notes)}</p>' if p.notes else '') + '<p style="font-size:8pt">OSHA 1910.147 control of hazardous energy.</p>')
     css = 'h1{font-size:17pt;margin:0} h2{font-size:12pt;margin:10px 0 4px} table{border-collapse:collapse;font-size:8.5pt} td,th{border:1px solid #999;padding:3px 5px} li{margin:3px 0}'
-    story = _fz.Story(html='<body style="font-family:sans-serif;font-size:10pt">' + html_ + '</body>', user_css=css)
-    buf = io.BytesIO()
-    w = _fz.DocumentWriter(buf)
-    more = True
-    while more:
-        dev = w.begin_page(_fz.paper_rect('a4'))
-        more, _ = story.place(_fz.paper_rect('a4') + (36, 36, -36, -36))
-        story.draw(dev)
-        w.end_page()
-    w.close()
-    resp = send_file(io.BytesIO(buf.getvalue()), mimetype='application/pdf', as_attachment=True,
+    pdf_ = _story_pdf('<body style="font-family:sans-serif;font-size:10pt">' + html_ + '</body>', css, margin=36)
+    resp = send_file(io.BytesIO(pdf_), mimetype='application/pdf', as_attachment=True,
                      download_name=re.sub(r'[^A-Za-z0-9_-]+', '_', p.machine)[:50] + '_lockout.pdf')
     resp.headers['Cache-Control'] = 'private, no-store'
     return resp
@@ -172957,38 +172916,88 @@ def _ap_collect(user, keys, start, end, limit, mask=False):
     return out
 
 
+def _blocks_pdf(blocks, css, margins=(30, 30, -30, -36)):
+    """Pages from blocks that are never split by the layout engine: MuPDF loses table rows at page breaks.
+    A block is a piece of HTML, or (piece of HTML, head cells, rows of cells): the rows go on over the pages and the head is repeated."""
+    import fitz as _fz
+    buf, page = io.BytesIO(), _fz.paper_rect('a4')
+    writer, area = _fz.DocumentWriter(buf), page + margins
+    st = {'dev': None, 'y': area.y0}
+
+    def turn():
+        if st['dev'] is not None:
+            writer.end_page()
+        st['dev'], st['y'] = writer.begin_page(page), area.y0
+
+    def put(html, force=False):
+        """True when it fits in what is left of the page (it is drawn then)."""
+        story = _fz.Story(html=html, user_css=css)
+        more, used = story.place(_fz.Rect(area.x0, st['y'], area.x1, area.y1))
+        if (more or used[3] > area.y1 + 1) and not force:
+            return False
+        story.draw(st['dev'])
+        st['y'] = min(area.y1, max(st['y'], used[3]))
+        return True
+
+    def fits(html):
+        more, used = _fz.Story(html=html, user_css=css).place(_fz.Rect(area.x0, st['y'], area.x1, area.y1))
+        return not more and used[3] <= area.y1 + 1
+
+    turn()
+    for b in blocks:
+        lead, head, rows = b if isinstance(b, tuple) else (b, None, [])
+        make = lambda part: lead + '<table><tr>' + ''.join(f'<th>{c}</th>' for c in head) + '</tr>' + ''.join('<tr>' + ''.join(f'<td>{c}</td>' for c in x) + '</tr>' for x in part) + '</table>'
+        if not head:
+            if not put(lead):
+                turn()
+                put(lead, True)
+            continue
+        while rows:
+            lo, hi = 0, min(len(rows), 90)
+            if st['y'] < area.y1 - 40:
+                while lo < hi:                                     # the most rows that fit in what is left of this page
+                    mid = (lo + hi + 1) // 2
+                    lo, hi = (mid, hi) if fits(make(rows[:mid])) else (lo, mid - 1)
+            if not lo:
+                if st['y'] > area.y0 + 1:
+                    turn()
+                    continue
+                lo = 1                                             # one row taller than a page
+            put(make(rows[:lo]), True)
+            rows, lead = rows[lo:], ''
+            if rows:
+                turn()
+    writer.end_page()
+    writer.close()
+    return _fz.open(stream=buf.getvalue(), filetype='pdf')
+
+
 def _ap_pdf(user, sections, s, e, gaps):
     import fitz as _fz
     from html import escape as _e
     comp = db.session.get(_TbtCompany, user.company_id)
     now = datetime.utcnow()
-    h = [f'<h1>Audit pack</h1><p class="big">{_e(getattr(comp, "name", "") or "")}</p>',
-         f'<p>Period: {s.strftime("%d %b %Y")} to {e.strftime("%d %b %Y")}<br/>Prepared by {_e(getattr(user, "name", None) or user.email)} on {now:%d %b %Y %H:%M} UTC</p>',
+    h = [f'<h1>Audit pack</h1><p class="big">{_e(getattr(comp, "name", "") or "")}</p>'
+         f'<p>Period: {s.strftime("%d %b %Y")} to {e.strftime("%d %b %Y")}<br/>Prepared by {_e(getattr(user, "name", None) or user.email)} on {now:%d %b %Y %H:%M} UTC</p>'
          '<p class="note">Every figure in this pack is counted from the records kept in SafeTrack Pro for this company. '
          'Registers marked "current state" show how things stand today, not during the period.</p>',
-         '<h2>Contents</h2><table><tr><th>Section</th><th>Records</th></tr>']
-    for sec in sections:
-        h.append(f'<tr><td>{_e(sec["m"].group)}: {_e(sec["m"].label)}</td><td>{sec["total"]}</td></tr>')
-    h.append('</table>')
-    if gaps is not None:
-        h.append('<h2>Readiness: open points an auditor will ask about</h2>')
+         ('<h2>Contents</h2>', ['Section', 'Records'], [[f'{_e(sec["m"].group)}: {_e(sec["m"].label)}', str(sec['total'])] for sec in sections])]
     if gaps:
-        h.append('<table><tr><th>Count</th><th>Open point</th></tr>' + ''.join(f'<tr><td class="bad">{g["count"]}</td><td>{_e(g["text"])}</td></tr>' for g in gaps) + '</table>')
+        h.append(('<h2>Readiness: open points an auditor will ask about</h2>', ['Count', 'Open point'], [[f'<b class="bad">{g["count"]}</b>', _e(g['text'])] for g in gaps]))
     elif gaps is not None:
-        h.append('<p>No open points found in the records.</p>')
+        h.append('<h2>Readiness: open points an auditor will ask about</h2><p>No open points found in the records.</p>')
     for sec in sections:
         m = sec['m']
-        h.append(f'<h2 class="sec">{_e(m.group)}: {_e(m.label)}</h2>')
+        lead = f'<h2 class="sec">{_e(m.group)}: {_e(m.label)}</h2>'
         if sec.get('error'):
-            h.append('<p class="bad">This section could not be read.</p>')
+            h.append(lead + '<p class="bad">This section could not be read.</p>')
             continue
         if sec['summary']:
-            h.append('<p>' + ' &nbsp;|&nbsp; '.join(f'{_e(k)}: <b>{v}</b>' for k, v in sec['summary']) + '</p>')
+            lead += '<p>' + ' &nbsp;|&nbsp; '.join(f'{_e(k)}: <b>{v}</b>' for k, v in sec['summary']) + '</p>'
         if not sec['rows']:
-            h.append('<p>No records.</p>')
+            h.append(lead + '<p>No records.</p>')
             continue
-        h.append('<table><tr>' + ''.join(f'<th>{_e(c)}</th>' for c in sec['cols']) + '</tr>' +
-                 ''.join('<tr>' + ''.join(f'<td>{_e(str(v))}</td>' for v in row) + '</tr>' for row in sec['rows']) + '</table>')
+        h.append((lead, [_e(c) for c in sec['cols']], [[_e(str(v)) for v in row] for row in sec['rows']]))
         if sec['cut']:
             h.append(f'<p class="note">Showing the latest {len(sec["rows"])} of {sec["total"]}. The CSV export has all of them.</p>')
     h.append('<p class="note">Generated by SafeTrack Pro. Times are UTC.</p>')
@@ -172996,18 +173005,7 @@ def _ap_pdf(user, sections, s, e, gaps):
            '.big { font-size: 13pt; font-weight: bold; } h2 { color: #0b3d91; font-size: 11pt; margin-top: 14px; } '
            'table { border-collapse: collapse; width: 100%; } td, th { border: 1px solid #d0d7e2; padding: 2px 3px; text-align: left; vertical-align: top; } '
            'th { background: #eef3fb; } .note { color: #666; font-size: 7.5pt; } .bad { color: #b00000; font-weight: bold; }')
-    story = _fz.Story(html=''.join(h), user_css=css)
-    buf = io.BytesIO()
-    writer = _fz.DocumentWriter(buf)
-    box = _fz.paper_rect('a4')      # portrait: MuPDF 1.26 Story drops content after a page break on landscape pages
-    more = True
-    while more:
-        dev = writer.begin_page(box)
-        more, _ = story.place(box + (30, 30, -30, -36))
-        story.draw(dev)
-        writer.end_page()
-    writer.close()
-    doc = _fz.open(stream=buf.getvalue(), filetype='pdf')
+    doc = _blocks_pdf(h, css)
     text = re.sub(r'\s+', ' ', ''.join(pg.get_text(flags=_fz.TEXTFLAGS_TEXT & ~_fz.TEXT_PRESERVE_LIGATURES) for pg in doc))
     lost = [sec['m'].label for sec in sections if re.sub(r'\s+', ' ', sec['m'].label) not in text]
     if lost:
@@ -178093,18 +178091,8 @@ def _lift_pdf(p):
     css = ('* { font-family: sans-serif; } body { font-size: 9pt; } h1 { color: #0b3d91; font-size: 15pt; } '
            'h2 { color: #0b3d91; font-size: 11pt; margin-top: 10px; } table { border-collapse: collapse; width: 100%; } '
            'td, th { border: 1px solid #d0d7e2; padding: 3px; text-align: left; vertical-align: top; } th { background: #eef3fb; }')
-    story = _fz.Story(html=''.join(h), user_css=css)
-    buf = io.BytesIO()
-    writer = _fz.DocumentWriter(buf)
-    box = _fz.paper_rect('a4')
-    more = True
-    while more:
-        dev = writer.begin_page(box)
-        more, _ = story.place(box + (36, 36, -36, -36))
-        story.draw(dev)
-        writer.end_page()
-    writer.close()
-    doc = _fz.open('pdf', buf.getvalue())
+    pdf_ = _story_pdf(''.join(h), css, margin=36)
+    doc = _fz.open('pdf', pdf_)
     if (res.get('diagram') or {}).get('prims'):
         _lift_draw_elevation(doc, f'{p.ref} - {p.title} - rigging diagram (side view)', res['diagram'])
     if drawing.get('shapes'):
@@ -178574,18 +178562,8 @@ def _lift_story_pdf(html, css=None):
                   'h2 { color: #0b3d91; font-size: 11pt; margin-top: 10px; } table { border-collapse: collapse; width: 100%; } '
                   'td, th { border: 1px solid #c9d3e0; padding: 4px; text-align: left; vertical-align: top; } th { background: #eef3fb; } '
                   '.blank { height: 22px; } .small { color: #666; font-size: 8pt; }')
-    story = _fz.Story(html=html, user_css=css)
-    buf = io.BytesIO()
-    writer = _fz.DocumentWriter(buf)
-    box = _fz.paper_rect('a4')
-    more = True
-    while more:
-        dev = writer.begin_page(box)
-        more, _ = story.place(box + (36, 36, -36, -36))
-        story.draw(dev)
-        writer.end_page()
-    writer.close()
-    return _fz.open('pdf', buf.getvalue())
+    pdf_ = _story_pdf(html, css, margin=36)
+    return _fz.open('pdf', pdf_)
 
 
 _LD_FILL = {'body': (0.98, 0.78, 0.25), 'cab': (0.75, 0.86, 0.95), 'wheel': (0.2, 0.2, 0.22), 'track': (0.3, 0.3, 0.32),
@@ -195328,19 +195306,7 @@ def cn_diary_pdf_route(did):
       {'<h3>Addenda (after signing)</h3>' + ''.join(f"<p><b>{esc(a['at'])} UTC, {esc(a['by'])}:</b> {para(a['text'])}<br/><span style='color:#888;font-size:10px'>hash {esc(a['hash'])}</span></p>" for a in x['addenda']) if x['addenda'] else ''}
       </body></html>"""
     try:
-        import io as _io2
-        story = fitz.Story(html=html_, archive=arch, user_css='body { font-family: sans-serif; font-size: 10pt; } td, th { border: 1px solid #ccc; padding: 3px; }')
-        buf = _io2.BytesIO()
-        wr = fitz.DocumentWriter(buf)
-        box = fitz.paper_rect('a4')
-        more = True
-        while more:
-            dev = wr.begin_page(box)
-            more, _f = story.place(box + (36, 36, -36, -36))
-            story.draw(dev)
-            wr.end_page()
-        wr.close()
-        pdf = buf.getvalue()
+        pdf = _story_pdf(html_, 'body { font-family: sans-serif; font-size: 10pt; } td, th { border: 1px solid #ccc; padding: 3px; }', arch, margin=36)
     except Exception as e:
         logger.error(f'diary pdf: {e}')
         return jsonify({'success': False, 'error': 'Could not create the PDF.'}), 500
@@ -210304,6 +210270,62 @@ def st_public_route():
     st_beat()
     resp = jsonify({'success': True, **st_summary()})
     resp.headers['Cache-Control'] = 'public, max-age=30'
+    return resp
+
+
+# ---- PUBLIC WORK WEATHER: a visitor types a town on the home page and sees what today's forecast means for site work.
+# No account, nothing stored about the visitor: only the town name goes to the forecast service.
+_pw_cache, _pw_calls, _pw_lock = {}, [], threading.Lock()
+PW_HOURLY_CAP = 400                                            # questions to the forecast service in one hour, for all visitors together
+
+
+def _pw_ask(key, seconds, call):
+    """One answer of the forecast service, kept in memory. None when the hourly limit is reached and nothing is kept."""
+    now = time.time()
+    with _pw_lock:
+        hit = _pw_cache.get(key)
+        if hit and now - hit[0] < seconds:
+            return hit[1]
+        _pw_calls[:] = [t for t in _pw_calls if now - t < 3600]
+        if len(_pw_calls) >= PW_HOURLY_CAP:
+            return None
+        _pw_calls.append(now)
+    v = call()
+    with _pw_lock:
+        if len(_pw_cache) > 800:
+            _pw_cache.clear()
+        _pw_cache[key] = (now, v)
+    return v
+
+
+@app.route('/api/public/site-weather', methods=['GET'])
+@limiter.limit('15 per minute; 120 per day')
+def pw_site_weather():
+    q = ' '.join(str(request.args.get('q') or '').split())[:80]
+    if len(q) < 2 or not any(c.isalpha() for c in q) or any(c in q for c in '<>{}|\\'):
+        return jsonify({'success': False, 'error': 'Type the name of a town.'}), 400
+    busy = jsonify({'success': False, 'error': 'The forecast service does not answer now. Try again in a few minutes.'}), 503
+    name, _, rest = q.partition(',')
+    try:
+        found = _pw_ask(('g', name.strip().lower()), 86400, lambda: _sat._om('geocoding-api.open-meteo.com', '/v1/search',
+                        {'name': name.strip(), 'count': 10, 'language': 'en', 'format': 'json'}).get('results') or [])
+        if found is None:
+            return busy
+        place = _ws.pick_town(found, rest)
+        if not place:
+            return jsonify({'success': False, 'error': f'We did not find "{q}". Check the spelling, or type a larger town nearby.'}), 404
+        la, lo = round(place['latitude'], 2), round(place['longitude'], 2)
+        fc = _pw_ask(('f', la, lo), 1800, lambda: _sat._om('api.open-meteo.com', '/v1/forecast', {
+            'latitude': la, 'longitude': lo, 'timezone': 'auto', 'forecast_days': 2, 'wind_speed_unit': 'ms',
+            'hourly': 'temperature_2m,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,precipitation,weather_code'}))
+        out = _ws.town_check(fc, datetime.utcnow()) if fc else None
+    except _sat.SatError as e:
+        logger.warning(f'public work weather: {str(e)[:120]}')
+        return busy
+    if not out:
+        return busy
+    resp = jsonify({'success': True, 'place': ', '.join(x for x in (place.get('name'), place.get('country')) if x), **out})
+    resp.headers['Cache-Control'] = 'public, max-age=600'
     return resp
 
 
@@ -225695,18 +225717,8 @@ def _esgs_pdf(html):
     import fitz
     css = ('body { font-family: sans-serif; font-size: 8.5pt; } h3 { margin: 6px 0 2px 0; } '
            'table { border-collapse: collapse; width: 100%; } td { border: 0; border-bottom: 0.5px solid #ddd; padding: 1.5px 3px; }')
-    story = fitz.Story(html=html, user_css=css)
-    buf = io.BytesIO()
-    writer = fitz.DocumentWriter(buf)
-    box = fitz.paper_rect('a4')
-    more = True
-    while more:
-        dev = writer.begin_page(box)
-        more, _ = story.place(box + (28, 26, -28, -26))
-        story.draw(dev)
-        writer.end_page()
-    writer.close()
-    return buf.getvalue()
+    pdf_ = _story_pdf(html, css, margin=28)
+    return pdf_
 
 
 @app.route('/api/esg/starter/report.pdf', methods=['GET'])

@@ -712,24 +712,46 @@ def pages_hash(pdf_bytes):
     return hashlib.sha256(pdf_bytes).hexdigest()
 
 
+def story_pdf(html, css, archive=None, margin=40):
+    """HTML -> A4 pages. MuPDF can lose table rows that meet a page edge, so the letters on the pages are counted against the
+    letters in the text; when some are missing the same text is laid out again with a slightly different page height."""
+    import html as _h
+    import io
+    import logging
+    import re
+    letters = lambda t: sum(1 for c in t if c.isalpha())
+    want = letters(_h.unescape(re.sub(r'<style.*?</style>|<title.*?</title>|<[^>]+>', ' ', html, flags=re.S | re.I)))
+    box, best = fitz.paper_rect('a4'), None
+    for extra in (0, 9, 18, 5, 27, 14, 36, 48, 60):
+        story = fitz.Story(html=html, user_css=css, archive=archive)
+        buf = io.BytesIO()
+        writer = fitz.DocumentWriter(buf)
+        more, pages = True, 0
+        while more and pages < 400:
+            dev = writer.begin_page(box)
+            more, _ = story.place(box + (margin, margin, -margin, -margin - extra))
+            story.draw(dev)
+            writer.end_page()
+            pages += 1
+        writer.close()
+        raw = buf.getvalue()
+        doc = fitz.open('pdf', raw)
+        got = letters(''.join(pg.get_text(flags=fitz.TEXTFLAGS_TEXT & ~fitz.TEXT_PRESERVE_LIGATURES, clip=pg.rect) for pg in doc))
+        doc.close()
+        if best is None or got > best[0]:
+            best = (got, raw)
+        if got >= want:
+            break
+    if best[0] < want * 0.98:
+        logging.getLogger(__name__).warning(f'pdf layout: {want - best[0]} of {want} letters are not on the pages')
+    return best[1]
+
+
 def html_to_pdf(html, title=None):
     """Render editor HTML (documents created in the rich-text editor) to an A4 PDF."""
-    import io
     story_html = (f'<h1>{title}</h1>' if title else '') + (html or '')
-    story = fitz.Story(html=story_html, user_css='body { font-family: sans-serif; font-size: 11pt; } '
-                                                 'table { border-collapse: collapse; } td, th { border: 1px solid #999; padding: 3px; }')
-    buf = io.BytesIO()
-    writer = fitz.DocumentWriter(buf)
-    mediabox = fitz.paper_rect('a4')
-    where = mediabox + (50, 50, -50, -50)
-    more = True
-    while more:
-        dev = writer.begin_page(mediabox)
-        more, _ = story.place(where)
-        story.draw(dev)
-        writer.end_page()
-    writer.close()
-    return buf.getvalue()
+    return story_pdf(story_html, 'body { font-family: sans-serif; font-size: 11pt; } '
+                                 'table { border-collapse: collapse; } td, th { border: 1px solid #999; padding: 3px; }', margin=50)
 
 
 def image_to_pdf(image_bytes):
