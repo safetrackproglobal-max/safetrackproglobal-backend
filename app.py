@@ -91815,6 +91815,7 @@ def submit_exam_for_grading():
         # Store session
         exam_sessions[session_id] = session
         app.exam_sessions = exam_sessions
+        _exam_keep(session)
         
         print(f"✅ KNOWLEDGE CSP GRADING: Graded exam for session {session_id}")
         print(f"   - Score: {grading_result.get('grading_result', {}).get('percentage', 0)}%")
@@ -91826,6 +91827,7 @@ def submit_exam_for_grading():
             'current_step': 'results',
             'grading_result': grading_result.get('grading_result', {}),
             'certificate_eligible': grading_result.get('certificate_eligible', False),
+            'certificate_paid': _exam_cert_paid(request.user),
             'professional_analysis': grading_result.get('professional_analysis', {}),
             'credential': grading_result.get('credential', {}),
             'next_action': 'view_results',
@@ -91939,10 +91941,10 @@ def generate_exam_certificate():
         if not grading_result:
             return jsonify({'success': False, 'error': 'Grading results not found'}), 404
         
-        # The practice exam is free with an account; the certificate needs a paid plan
-        if not _exam_paid(request.user):
+        # The practice exam is free with an account; the certificate needs a paid plan (the trial does not count)
+        if not _exam_cert_paid(request.user):
             return jsonify({'success': False, 'code': 'UPGRADE_REQUIRED', 'score': grading_result.get('percentage', 0),
-                            'error': 'Upgrade to any paid plan to download the certificate of completion.'}), 402
+                            'error': 'The certificate comes with a paid plan. The 14-day trial does not include it. Your result is saved for 180 days, so you can get the certificate after you choose a plan.'}), 402
 
         # Check if exam was passed
         if not grading_result.get('passed', False):
@@ -92083,6 +92085,7 @@ def generate_exam_certificate():
             db.session.commit()
             print(f"✅ New certificate saved: {certificate_id}")
         session['certificate_id'] = certificate_id
+        _exam_keep(session)
         
         return jsonify({
             'success': True,
@@ -92831,8 +92834,8 @@ def exam_transcript_pdf():
     if not data:
         return jsonify({'success': False, 'code': 'TRANSCRIPT_NOT_FOUND',
                         'error': 'This exam result is no longer open on our server. Take the exam again to get a transcript.'}), 404
-    if not _exam_paid(request.user):
-        return jsonify({'success': False, 'code': 'UPGRADE_REQUIRED', 'error': 'Your result is free. Choose any paid plan to download the transcript.'}), 402
+    if not _exam_cert_paid(request.user):
+        return jsonify({'success': False, 'code': 'UPGRADE_REQUIRED', 'error': 'The transcript comes with a paid plan. The 14-day trial does not include it. Your result is saved for 180 days.'}), 402
     try:
         from weasyprint import HTML
         pdf = HTML(string=_exam_transcript_html(data)).write_pdf()
@@ -158474,6 +158477,59 @@ def _exam_paid(user):
     return (resolve_effective_plan(user) or {}).get('plan', 'free') not in ('free', '', None)
 
 
+def _exam_cert_paid(user):
+    """Certificate and transcript belong to a plan that is paid for (own subscription or the company's). The 14 trial days do not count, also when both run at the same time."""
+    if getattr(request, 'is_system_team', False):
+        return True
+    row = db.session.query(User.subscription_plan, User.subscription_status, User.subscription_ends_at, User.company_id).filter(User.id == user.id).first()
+    if not row:
+        return False
+    if PLAN_HIERARCHY.get(resolve_plan_name(row[0]), 0) > 0 and _subscription_is_current(row[1], row[2]):
+        return True
+    company = db.session.get(Company, row[3]) if row[3] else None
+    return bool(company and PLAN_HIERARCHY.get(resolve_plan_name(company.plan), 0) > 0 and check_company_plan_status(company)[0] == 'complete')
+
+
+EXAM_KEEP_DAYS = 180
+
+
+class ExamKept(db.Model):
+    """A graded practice exam, kept so that the certificate can still be made after the plan is paid (sql/2027-01-06_exam_kept.sql)."""
+    __tablename__ = 'exam_kept'
+    session_id = db.Column(db.String(100), primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='CASCADE'), nullable=False, index=True)
+    score = db.Column(db.Float)
+    passed = db.Column(db.Boolean, nullable=False, default=False)
+    certificate_id = db.Column(db.String(100))
+    data = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+
+
+def _exam_keep(session):
+    """Save a graded exam. A failure here never hides the result from the user."""
+    try:
+        g = session.get('grading_result') or {}
+        row = db.session.get(ExamKept, str(session['session_id'])[:100])
+        if not row:
+            row = ExamKept(session_id=str(session['session_id'])[:100], user_id=session['user_id'], created_at=datetime.utcnow())
+            db.session.add(row)
+        row.score, row.passed, row.certificate_id, row.data = g.get('percentage'), bool(g.get('passed')), session.get('certificate_id'), json.dumps(session, default=str)
+        ExamKept.query.filter(ExamKept.created_at < datetime.utcnow() - timedelta(days=EXAM_KEEP_DAYS)).delete(synchronize_session=False)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        logger.exception('graded exam not kept')
+
+
+@app.route('/api/ai/exam/flow/my-results', methods=['GET'])
+@jwt_required
+@limiter.limit('60 per minute')
+def exam_my_results():
+    """The caller's graded exams of the last 180 days, and whether the plan includes the certificate."""
+    rows = ExamKept.query.filter(ExamKept.user_id == request.user.id, ExamKept.created_at >= datetime.utcnow() - timedelta(days=EXAM_KEEP_DAYS)).order_by(ExamKept.created_at.desc()).limit(10).all()
+    return jsonify({'success': True, 'data': {'paid': _exam_cert_paid(request.user), 'results': [{'session_id': x.session_id, 'at': x.created_at.isoformat() + 'Z', 'score': round(x.score or 0), 'passed': x.passed, 'certificate_id': x.certificate_id} for x in rows]}}), 200
+
+
 def _exam_quota_error(user):
     """Free accounts: one full practice exam per 24 hours (each one costs an AI call)."""
     if _exam_paid(user):
@@ -158492,9 +158548,12 @@ def _exam_quota_error(user):
 def _exam_session_for(session_id):
     """The exam session, only for the account that started it."""
     sess = exam_sessions.get(session_id) if isinstance(session_id, str) else None
+    uid = getattr(getattr(request, 'user', None), 'id', None)
+    if not sess and uid is not None and isinstance(session_id, str) and 0 < len(session_id) <= 100:
+        row = ExamKept.query.filter_by(session_id=session_id, user_id=uid).first()      # graded before a restart
+        sess = json.loads(row.data) if row else None
     if not sess:
         return None
-    uid = getattr(getattr(request, 'user', None), 'id', None)
     return sess if uid is not None and str(sess.get('user_id')) == str(uid) else None
 
 
@@ -180332,7 +180391,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql', '2026-12-27_construction_doc_control.sql', '2026-12-27_enterprise_polish.sql', '2026-12-27_help_feedback.sql', '2026-12-27_esg_value_chain.sql', '2026-12-27_esg_score_basis.sql', '2026-12-28_esg_pro.sql', '2026-12-28_chemical_part5.sql', '2026-12-28_chemical_part6.sql', '2026-12-28_esg_part7.sql', '2026-12-30_hse_planner.sql', '2026-12-31_ads.sql', '2026-12-31_tenders.sql', '2026-12-31_site_watch.sql', '2026-12-31_site_brief.sql', '2026-12-31_site_ready.sql', '2027-01-01_site_week.sql', '2027-01-02_site_work.sql', '2027-01-03_connections.sql', '2027-01-04_registers.sql', '2027-01-05_site_ideas.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql', '2026-12-27_construction_doc_control.sql', '2026-12-27_enterprise_polish.sql', '2026-12-27_help_feedback.sql', '2026-12-27_esg_value_chain.sql', '2026-12-27_esg_score_basis.sql', '2026-12-28_esg_pro.sql', '2026-12-28_chemical_part5.sql', '2026-12-28_chemical_part6.sql', '2026-12-28_esg_part7.sql', '2026-12-30_hse_planner.sql', '2026-12-31_ads.sql', '2026-12-31_tenders.sql', '2026-12-31_site_watch.sql', '2026-12-31_site_brief.sql', '2026-12-31_site_ready.sql', '2027-01-01_site_week.sql', '2027-01-02_site_work.sql', '2027-01-03_connections.sql', '2027-01-04_registers.sql', '2027-01-05_site_ideas.sql', '2027-01-06_exam_kept.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
