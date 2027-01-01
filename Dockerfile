@@ -65,6 +65,8 @@ COPY ghs_labels.py .
 COPY sat_engine.py .
 COPY esrs_xbrl.py .
 COPY hse_planner.py .
+COPY project_import.py .
+COPY doc_links.py .
 COPY tender_helper.py .
 COPY site_watch.py .
 COPY site_brief.py .

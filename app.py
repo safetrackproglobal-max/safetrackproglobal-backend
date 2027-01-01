@@ -19705,7 +19705,9 @@ def get_incident(incident_id):
                 'error': 'User not found'
             }), 401
         
-        incident = Incident.query.get_or_404(incident_id)
+        incident = Incident.query.get(incident_id)
+        if incident is None:
+            return jsonify({'error': 'Incident not found'}), 404
         
         # Check access permissions
         # 🔒 Tenant isolation: staff roles only see incidents from their own company
@@ -46854,6 +46856,17 @@ def compliance_automation():
                 setting.auto_reporting_enabled = bool(data['auto_reporting_enabled'])
             if 'ai_review_enabled' in data:
                 setting.ai_review_enabled = bool(data['ai_review_enabled'])
+            if isinstance(data.get('rules'), dict):            # deadline warnings; dm_expiry_due() sends them once a day
+                b, c = data['rules'], CompanyConnection.query.filter_by(company_id=cid, kind='envrule').first()
+                days = sorted({d for d in (b.get('days') if isinstance(b.get('days'), list) else []) if d in DM_EXPIRY_DAYS}, reverse=True)
+                if b.get('active') is True and not days:
+                    return jsonify({'success': False, 'error': 'Choose at least one moment.'}), 400
+                if c is None:
+                    c = CompanyConnection(company_id=cid, kind='envrule', name='Environmental deadlines', created_by=user.id, config='{}')
+                    db.session.add(c)
+                c.config, c.active = json.dumps({'days': days or [30, 7, 1], 'admins': b.get('admins') is True, 'email': b.get('email') is True}), b.get('active') is True
+                c.next_run_at = datetime.utcnow() if c.active else None
+                _DL_EVENT.set()
             if isinstance(data.get('alert_thresholds'), dict):
                 setting.alert_thresholds = json.dumps({str(k)[:40]: v for k, v in list(data['alert_thresholds'].items())[:30]
                                                        if isinstance(v, (int, float, str, bool))})
@@ -46869,7 +46882,10 @@ def compliance_automation():
         upcoming = sorted([r for r in open_reports if r.next_submission and r.next_submission <= now + timedelta(days=30)],
                           key=lambda r: r.next_submission)
         setting = ComplianceAutomationSettings.query.filter_by(company_id=cid).first() if cid else None
+        rule = CompanyConnection.query.filter_by(company_id=cid, kind='envrule').first() if cid else None
+        rconf = _cx_conf(rule) if rule else {}
         return jsonify({'success': True, 'automation': {
+            'rules': {'active': bool(rule and rule.active), 'days': rconf.get('days') or [30, 7, 1], 'admins': rconf.get('admins', True), 'email': rconf.get('email', True), 'choices': list(DM_EXPIRY_DAYS)},
             'overall_compliance': round(sum(scores) / len(scores)) if scores else None,
             'air_quality_compliance': live['air'].get('compliance_pct'),
             'water_quality_compliance': live['water'].get('compliance_pct'),
@@ -136431,7 +136447,7 @@ def dm_get_document_retention(document_id):
 
         is_super_admin = check_super_admin()
         if not is_super_admin:
-            if document.company_id and user.company_id and document.company_id != user.company_id:
+            if not _dm_mine(document, user):
                 if document.user_id != user.id:
                     return jsonify({'success': False, 'error': 'Access denied'}), 403
 
@@ -136463,7 +136479,7 @@ def dm_set_document_retention(document_id):
             user_plan = (resolve_effective_plan(user).get('plan') or 'free').lower()
             if user_plan not in ['pro', 'business', 'enterprise', 'custom']:
                 return jsonify({'success': False, 'error': 'Plan does not include retention', 'code': 'FEATURE_NOT_AVAILABLE'}), 403
-            if document.company_id and user.company_id and document.company_id != user.company_id:
+            if not _dm_mine(document, user):
                 if document.user_id != user.id:
                     return jsonify({'success': False, 'error': 'Access denied'}), 403
 
@@ -136621,7 +136637,7 @@ def dm_create_legal_hold():
             doc = Document.query.get(doc_id)
             if not doc:
                 continue
-            if not is_super_admin and doc.company_id and user.company_id and doc.company_id != user.company_id:
+            if not is_super_admin and not _dm_mine(doc, user):
                 if doc.user_id != user.id:
                     continue
             valid_ids.append(doc_id)
@@ -136695,7 +136711,7 @@ def dm_release_legal_hold(hold_id):
             return jsonify({'success': False, 'error': 'Legal hold not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and hold.company_id and user.company_id and hold.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(hold, user):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
 
         data = request.get_json() or {}
@@ -136784,7 +136800,7 @@ def dm_dispose_document(document_id):
             user_plan = (resolve_effective_plan(user).get('plan') or 'free').lower()
             if user_plan not in ['pro', 'business', 'enterprise', 'custom']:
                 return jsonify({'success': False, 'error': 'Plan does not include disposal', 'code': 'FEATURE_NOT_AVAILABLE'}), 403
-            if document.company_id and user.company_id and document.company_id != user.company_id:
+            if not _dm_mine(document, user):
                 if document.user_id != user.id:
                     return jsonify({'success': False, 'error': 'Access denied'}), 403
 
@@ -136872,7 +136888,7 @@ def dm_extend_retention(document_id):
             return jsonify({'success': False, 'error': 'Document not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and document.company_id and user.company_id and document.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(document, user):
             if document.user_id != user.id:
                 return jsonify({'success': False, 'error': 'Access denied'}), 403
 
@@ -136917,7 +136933,7 @@ def dm_get_watermark_settings(document_id):
             return jsonify({'success': False, 'error': 'Document not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and document.company_id and user.company_id and document.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(document, user):
             if document.user_id != user.id:
                 return jsonify({'success': False, 'error': 'Access denied'}), 403
 
@@ -136949,7 +136965,7 @@ def dm_save_watermark_settings(document_id):
             user_plan = (resolve_effective_plan(user).get('plan') or 'free').lower()
             if user_plan not in ['pro', 'business', 'enterprise', 'custom']:
                 return jsonify({'success': False, 'error': 'Plan does not include watermarking', 'code': 'FEATURE_NOT_AVAILABLE'}), 403
-            if document.company_id and user.company_id and document.company_id != user.company_id:
+            if not _dm_mine(document, user):
                 if document.user_id != user.id:
                     return jsonify({'success': False, 'error': 'Access denied'}), 403
 
@@ -136997,7 +137013,7 @@ def dm_remove_watermark(document_id):
             return jsonify({'success': False, 'error': 'Watermark not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and wm.company_id and user.company_id and wm.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(wm, user):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
 
         db.session.delete(wm)
@@ -137187,7 +137203,7 @@ def dm_get_workflow(workflow_id):
             return jsonify({'success': False, 'error': 'Workflow not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and wf.company_id and user.company_id and wf.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(wf, user):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
 
         return jsonify({'success': True, 'workflow': wf.to_dict()})
@@ -137253,7 +137269,7 @@ def dm_update_workflow(workflow_id):
             return jsonify({'success': False, 'error': 'Workflow not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and wf.company_id and user.company_id and wf.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(wf, user):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
 
         data = request.get_json() or {}
@@ -137291,7 +137307,7 @@ def dm_delete_workflow(workflow_id):
             return jsonify({'success': False, 'error': 'Workflow not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and wf.company_id and user.company_id and wf.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(wf, user):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
 
         db.session.delete(wf)
@@ -137318,7 +137334,7 @@ def dm_trigger_workflow(workflow_id):
             return jsonify({'success': False, 'error': 'Workflow not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and wf.company_id and user.company_id and wf.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(wf, user):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
 
         data = request.get_json() or {}
@@ -137327,7 +137343,7 @@ def dm_trigger_workflow(workflow_id):
             return jsonify({'success': False, 'error': 'document_id required', 'code': 'VALIDATION_ERROR'}), 400
 
         document = Document.query.get(document_id)
-        if not document:
+        if not document or not (is_super_admin or document.user_id == user.id or (user.company_id and document.company_id == user.company_id)):
             return jsonify({'success': False, 'error': 'Document not found'}), 404
 
         nodes = json.loads(wf.nodes) if isinstance(wf.nodes, str) else (wf.nodes or [])
@@ -137527,7 +137543,7 @@ def dm_delete_compliance_report(report_id):
             return jsonify({'success': False, 'error': 'Report not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and report.company_id and user.company_id and report.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(report, user):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
 
         db.session.delete(report)
@@ -137620,7 +137636,7 @@ def dm_get_bundle(bundle_id):
             return jsonify({'success': False, 'error': 'Bundle not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and bundle.company_id and user.company_id and bundle.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(bundle, user):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
 
         return jsonify({'success': True, 'bundle': bundle.to_dict()})
@@ -137644,7 +137660,7 @@ def dm_get_bundle_documents(bundle_id):
             return jsonify({'success': False, 'error': 'Bundle not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and bundle.company_id and user.company_id and bundle.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(bundle, user):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
 
         items = BundleDocument.query.filter_by(bundle_id=bundle_id).order_by(BundleDocument.position).all()
@@ -137711,7 +137727,7 @@ def dm_update_bundle(bundle_id):
             return jsonify({'success': False, 'error': 'Bundle not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and bundle.company_id and user.company_id and bundle.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(bundle, user):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
         if bundle.is_locked and not is_super_admin:
             return jsonify({'success': False, 'error': 'Bundle is locked', 'code': 'BUNDLE_LOCKED'}), 409
@@ -137749,7 +137765,7 @@ def dm_delete_bundle(bundle_id):
             return jsonify({'success': False, 'error': 'Bundle not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and bundle.company_id and user.company_id and bundle.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(bundle, user):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
 
         db.session.delete(bundle)
@@ -137776,7 +137792,7 @@ def dm_add_documents_to_bundle(bundle_id):
             return jsonify({'success': False, 'error': 'Bundle not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and bundle.company_id and user.company_id and bundle.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(bundle, user):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
         if bundle.is_locked and not is_super_admin:
             return jsonify({'success': False, 'error': 'Bundle is locked', 'code': 'BUNDLE_LOCKED'}), 409
@@ -137792,7 +137808,7 @@ def dm_add_documents_to_bundle(bundle_id):
             doc = Document.query.get(doc_id)
             if not doc:
                 continue
-            if not is_super_admin and doc.company_id and user.company_id and doc.company_id != user.company_id:
+            if not is_super_admin and not _dm_mine(doc, user):
                 continue
             existing = BundleDocument.query.filter_by(bundle_id=bundle_id, document_id=doc_id).first()
             if existing:
@@ -137832,7 +137848,7 @@ def dm_remove_document_from_bundle(bundle_id, document_id):
             return jsonify({'success': False, 'error': 'Bundle not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and bundle.company_id and user.company_id and bundle.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(bundle, user):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
         if bundle.is_locked and not is_super_admin:
             return jsonify({'success': False, 'error': 'Bundle is locked', 'code': 'BUNDLE_LOCKED'}), 409
@@ -137891,7 +137907,7 @@ def dm_share_bundle(bundle_id):
             return jsonify({'success': False, 'error': 'Bundle not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and bundle.company_id and user.company_id and bundle.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(bundle, user):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
 
         data = request.get_json() or {}
@@ -137941,7 +137957,7 @@ def dm_lock_bundle(bundle_id):
             return jsonify({'success': False, 'error': 'Bundle not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and bundle.company_id and user.company_id and bundle.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(bundle, user):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
 
         data = request.get_json() or {}
@@ -138025,14 +138041,14 @@ def dm_create_share():
             doc = Document.query.get(document_id)
             if not doc:
                 return jsonify({'success': False, 'error': 'Document not found'}), 404
-            if not is_super_admin and doc.company_id and user.company_id and doc.company_id != user.company_id:
+            if not is_super_admin and not _dm_mine(doc, user):
                 if doc.user_id != user.id:
                     return jsonify({'success': False, 'error': 'Access denied'}), 403
         else:
             bundle = DocumentBundle.query.get(bundle_id)
             if not bundle:
                 return jsonify({'success': False, 'error': 'Bundle not found'}), 404
-            if not is_super_admin and bundle.company_id and user.company_id and bundle.company_id != user.company_id:
+            if not is_super_admin and not _dm_mine(bundle, user):
                 return jsonify({'success': False, 'error': 'Access denied'}), 403
 
         import uuid
@@ -138089,7 +138105,7 @@ def dm_revoke_share(share_id):
             return jsonify({'success': False, 'error': 'Share not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and share.company_id and user.company_id and share.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(share, user):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
 
         share.status = 'revoked'
@@ -138116,7 +138132,7 @@ def dm_extend_share_expiry(share_id):
             return jsonify({'success': False, 'error': 'Share not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and share.company_id and user.company_id and share.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(share, user):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
 
         data = request.get_json() or {}
@@ -138294,7 +138310,7 @@ def dm_get_intake_status(item_id):
             return jsonify({'success': False, 'error': 'Item not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and item.company_id and user.company_id and item.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(item, user):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
 
         return jsonify({'success': True, 'item': item.to_dict()})
@@ -138376,7 +138392,7 @@ def dm_reject_intake_item(item_id):
             return jsonify({'success': False, 'error': 'Item not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and item.company_id and user.company_id and item.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(item, user):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
 
         data = request.get_json() or {}
@@ -138871,7 +138887,7 @@ def dm_save_detection_rule():
             rule = DetectionRule.query.get(rule_id)
             if not rule:
                 return jsonify({'success': False, 'error': 'Rule not found'}), 404
-            if not is_super_admin and rule.company_id and user.company_id and rule.company_id != user.company_id:
+            if not is_super_admin and not _dm_mine(rule, user):
                 return jsonify({'success': False, 'error': 'Access denied'}), 403
             is_new = False
         else:
@@ -138908,7 +138924,7 @@ def dm_toggle_detection_rule(rule_id):
             return jsonify({'success': False, 'error': 'Rule not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and rule.company_id and user.company_id and rule.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(rule, user):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
 
         data = request.get_json() or {}
@@ -138937,7 +138953,7 @@ def dm_delete_detection_rule(rule_id):
             return jsonify({'success': False, 'error': 'Rule not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and rule.company_id and user.company_id and rule.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(rule, user):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
 
         db.session.delete(rule)
@@ -138986,7 +139002,7 @@ def dm_resolve_anomaly(anomaly_id):
             return jsonify({'success': False, 'error': 'Anomaly not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and anomaly.company_id and user.company_id and anomaly.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(anomaly, user):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
 
         anomaly.status = 'resolved'
@@ -139015,7 +139031,7 @@ def dm_mark_false_positive(anomaly_id):
             return jsonify({'success': False, 'error': 'Anomaly not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and anomaly.company_id and user.company_id and anomaly.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(anomaly, user):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
 
         anomaly.status = 'false_positive'
@@ -139093,7 +139109,7 @@ def dm_bulk_anomaly_action():
             a = Anomaly.query.get(aid)
             if not a:
                 continue
-            if not is_super_admin and a.company_id and user.company_id and a.company_id != user.company_id:
+            if not is_super_admin and not _dm_mine(a, user):
                 continue
             if action == 'resolve':
                 a.status = 'resolved'
@@ -139503,7 +139519,7 @@ def dm_get_quality_record(record_id):
             return jsonify({'success': False, 'error': 'Record not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and rec.company_id and user.company_id and rec.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(rec, user):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
 
         return jsonify({'success': True, 'record': rec.to_dict()})
@@ -139576,7 +139592,7 @@ def dm_update_quality_record(record_id):
             return jsonify({'success': False, 'error': 'Record not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and rec.company_id and user.company_id and rec.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(rec, user):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
 
         data = request.get_json() or {}
@@ -139615,7 +139631,7 @@ def dm_update_quality_record_status(record_id):
             return jsonify({'success': False, 'error': 'Record not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and rec.company_id and user.company_id and rec.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(rec, user):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
 
         data = request.get_json() or {}
@@ -139664,7 +139680,7 @@ def dm_delete_quality_record(record_id):
             return jsonify({'success': False, 'error': 'Record not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and rec.company_id and user.company_id and rec.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(rec, user):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
 
         db.session.delete(rec)
@@ -139819,7 +139835,7 @@ def dm_save_rca(record_id):
             return jsonify({'success': False, 'error': 'Record not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and rec.company_id and user.company_id and rec.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(rec, user):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
 
         data = request.get_json() or {}
@@ -139861,7 +139877,7 @@ def dm_add_quality_action(record_id):
             return jsonify({'success': False, 'error': 'Record not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and rec.company_id and user.company_id and rec.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(rec, user):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
 
         data = request.get_json() or {}
@@ -139913,7 +139929,7 @@ def dm_verify_quality_action(record_id):
             return jsonify({'success': False, 'error': 'Record not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and rec.company_id and user.company_id and rec.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(rec, user):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
 
         data = request.get_json() or {}
@@ -139970,7 +139986,7 @@ def dm_bulk_quality_action():
             rec = QualityRecord.query.get(rid)
             if not rec:
                 continue
-            if not is_super_admin and rec.company_id and user.company_id and rec.company_id != user.company_id:
+            if not is_super_admin and not _dm_mine(rec, user):
                 continue
             if action == 'close':
                 rec.status = 'closed'
@@ -140042,7 +140058,7 @@ def dm_download_for_offline():
             doc = Document.query.get(doc_id)
             if not doc:
                 continue
-            if not is_super_admin and doc.company_id and user.company_id and doc.company_id != user.company_id:
+            if not is_super_admin and not _dm_mine(doc, user):
                 if doc.user_id != user.id:
                     continue
             existing = OfflineDocument.query.filter_by(user_id=user.id, document_id=doc_id).first()
@@ -140354,6 +140370,21 @@ def dm_clear_offline_cache():
 # INTEGRATION HUB ENDPOINTS
 # ============================================================
 
+def _dm_hooks_of(model, user):
+    """Connections of the person's company; someone without a company has only their own."""
+    if user.company_id:
+        return model.query.filter(model.company_id == user.company_id)
+    return model.query.filter(model.company_id.is_(None), (model.connected_by if model is Integration else model.created_by) == user.id)
+
+
+def _dm_hook_may(user):
+    """In a company only an administrator changes where its documents are announced."""
+    return not user.company_id or _ak_admin()[0] is not None or check_super_admin()
+
+
+DM_HOOK_NO = 'Only an administrator of your company can change connections.'
+
+
 @app.route('/api/dm-documents/integrations', methods=['GET'])
 @jwt_required
 @cross_origin()
@@ -140365,9 +140396,7 @@ def dm_get_integrations():
             return jsonify({'success': False, 'error': 'Not authenticated'}), 401
 
         is_super_admin = check_super_admin()
-        q = Integration.query
-        if not is_super_admin:
-            q = q.filter_by(company_id=user.company_id)
+        q = Integration.query if is_super_admin else _dm_hooks_of(Integration, user)
 
         for f in ['category', 'status']:
             v = request.args.get(f)
@@ -140394,6 +140423,8 @@ def dm_connect_integration():
             return jsonify({'success': False, 'error': 'Plan does not include integrations', 'code': 'FEATURE_NOT_AVAILABLE'}), 403
         data = request.get_json() or {}
         iid = str(data.get('integration_id') or '')
+        if not _dm_hook_may(user):
+            return jsonify({'success': False, 'error': DM_HOOK_NO}), 403
         if iid not in DM_URL_CONNECTORS:
             return jsonify({'success': False, 'code': 'NOT_AVAILABLE',
                             'error': 'This connector is not available yet. Slack, Microsoft Teams, Zapier, Make and webhooks work today.'}), 400
@@ -140404,7 +140435,7 @@ def dm_connect_integration():
             return jsonify({'success': False, 'error': why, 'code': 'VALIDATION_ERROR'}), 400
         clean = {'url': url[:500], 'events': [e for e in (cfg.get('events') or []) if isinstance(e, str)][:10],
                  'secret': str(cfg.get('secret') or cfg.get('api_secret') or '')[:200] or None}
-        integ = Integration.query.filter_by(integration_id=iid, company_id=user.company_id).first()
+        integ = _dm_hooks_of(Integration, user).filter_by(integration_id=iid).first()
         is_new = integ is None
         if is_new:
             integ = Integration(integration_id=iid, company_id=user.company_id)
@@ -140433,10 +140464,9 @@ def dm_disconnect_integration(integration_id):
             return jsonify({'success': False, 'error': 'Not authenticated'}), 401
 
         is_super_admin = check_super_admin()
-        q = Integration.query.filter_by(integration_id=integration_id)
-        if not is_super_admin:
-            q = q.filter_by(company_id=user.company_id)
-        integ = q.first()
+        if not _dm_hook_may(user):
+            return jsonify({'success': False, 'error': DM_HOOK_NO}), 403
+        integ = (Integration.query if is_super_admin and not user.company_id else _dm_hooks_of(Integration, user)).filter_by(integration_id=integration_id).first()
         if not integ:
             return jsonify({'success': False, 'error': 'Integration not found'}), 404
 
@@ -140459,7 +140489,7 @@ def dm_test_integration(integration_id):
         user, err = _dm_user_or_401()
         if err:
             return err
-        integ = Integration.query.filter_by(integration_id=integration_id, company_id=user.company_id).first()
+        integ = _dm_hooks_of(Integration, user).filter_by(integration_id=integration_id).first()
         if not integ:
             return jsonify({'success': False, 'error': 'Integration not found'}), 404
         if integ.integration_id not in DM_URL_CONNECTORS:
@@ -140486,7 +140516,7 @@ def dm_trigger_integration_sync(integration_id):
         user, err = _dm_user_or_401()
         if err:
             return err
-        integ = Integration.query.filter_by(integration_id=integration_id, company_id=user.company_id).first()
+        integ = _dm_hooks_of(Integration, user).filter_by(integration_id=integration_id).first()
         if not integ:
             return jsonify({'success': False, 'error': 'Integration not found'}), 404
         if integ.integration_id not in DM_URL_CONNECTORS:
@@ -140511,9 +140541,7 @@ def dm_get_webhooks():
             return jsonify({'success': False, 'error': 'Not authenticated'}), 401
 
         is_super_admin = check_super_admin()
-        q = Webhook.query
-        if not is_super_admin:
-            q = q.filter_by(company_id=user.company_id)
+        q = Webhook.query if is_super_admin else _dm_hooks_of(Webhook, user)
         items = q.order_by(Webhook.created_at.desc()).all()
         return jsonify({'success': True, 'webhooks': [w.to_dict() for w in items], 'total': len(items)})
     except Exception as e:
@@ -140537,9 +140565,14 @@ def dm_create_webhook():
             if user_plan not in ['pro', 'business', 'enterprise', 'custom']:
                 return jsonify({'success': False, 'error': 'Plan does not include webhooks', 'code': 'FEATURE_NOT_AVAILABLE'}), 403
 
+        if not _dm_hook_may(user):
+            return jsonify({'success': False, 'error': DM_HOOK_NO}), 403
         data = request.get_json() or {}
         if not data.get('name') or not data.get('url'):
             return jsonify({'success': False, 'error': 'name and url required', 'code': 'VALIDATION_ERROR'}), 400
+        ok, why = _dm_public_https_url(str(data['url']))
+        if not ok:
+            return jsonify({'success': False, 'error': why, 'code': 'VALIDATION_ERROR'}), 400
 
         wh = Webhook(
             name=data['name'],
@@ -140569,13 +140602,11 @@ def dm_toggle_webhook(webhook_id):
         if not user:
             return jsonify({'success': False, 'error': 'Not authenticated'}), 401
 
-        wh = Webhook.query.get(webhook_id)
+        wh = (Webhook.query if check_super_admin() else _dm_hooks_of(Webhook, user)).filter_by(id=webhook_id).first()
         if not wh:
             return jsonify({'success': False, 'error': 'Webhook not found'}), 404
-
-        is_super_admin = check_super_admin()
-        if not is_super_admin and wh.company_id and user.company_id and wh.company_id != user.company_id:
-            return jsonify({'success': False, 'error': 'Access denied'}), 403
+        if not _dm_hook_may(user):
+            return jsonify({'success': False, 'error': DM_HOOK_NO}), 403
 
         data = request.get_json() or {}
         wh.enabled = bool(data.get('enabled', not wh.enabled))
@@ -140598,13 +140629,11 @@ def dm_delete_webhook(webhook_id):
         if not user:
             return jsonify({'success': False, 'error': 'Not authenticated'}), 401
 
-        wh = Webhook.query.get(webhook_id)
+        wh = (Webhook.query if check_super_admin() else _dm_hooks_of(Webhook, user)).filter_by(id=webhook_id).first()
         if not wh:
             return jsonify({'success': False, 'error': 'Webhook not found'}), 404
-
-        is_super_admin = check_super_admin()
-        if not is_super_admin and wh.company_id and user.company_id and wh.company_id != user.company_id:
-            return jsonify({'success': False, 'error': 'Access denied'}), 403
+        if not _dm_hook_may(user):
+            return jsonify({'success': False, 'error': DM_HOOK_NO}), 403
 
         db.session.delete(wh)
         db.session.commit()
@@ -140624,8 +140653,8 @@ def dm_test_webhook(webhook_id):
         user, err = _dm_user_or_401()
         if err:
             return err
-        wh = Webhook.query.get(webhook_id)
-        if not wh or (not check_super_admin() and wh.company_id != user.company_id):
+        wh = (Webhook.query if check_super_admin() else _dm_hooks_of(Webhook, user)).filter_by(id=webhook_id).first()
+        if not wh:
             return jsonify({'success': False, 'error': 'Webhook not found'}), 404
         ok, msg = _dm_post(wh.url, {'event': 'test', 'document': None, 'actor': user.name,
                                     'sent_at': datetime.utcnow().isoformat() + 'Z', 'source': 'SafeTrack Pro Global'}, wh.secret)
@@ -140725,7 +140754,7 @@ def dm_revoke_api_key(key_id):
             return jsonify({'success': False, 'error': 'API key not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and key.company_id and user.company_id and key.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(key, user):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
 
         key.revoked = True
@@ -140749,8 +140778,8 @@ def dm_get_integration_activity():
 
         is_super_admin = check_super_admin()
         q = IntegrationActivity.query
-        if not is_super_admin:
-            q = q.filter_by(company_id=user.company_id)
+        if not is_super_admin:                                 # without a company: nothing, the rows do not say whose they are
+            q = q.filter(IntegrationActivity.company_id == user.company_id, IntegrationActivity.company_id.isnot(None))
 
         iid = request.args.get('integration_id')
         if iid:
@@ -140778,27 +140807,27 @@ def dm_get_integration_stats():
             return jsonify({'success': False, 'error': 'Not authenticated'}), 401
 
         is_super_admin = check_super_admin()
-        iq = Integration.query
-        if not is_super_admin:
-            iq = iq.filter_by(company_id=user.company_id)
+        iq = Integration.query if is_super_admin else _dm_hooks_of(Integration, user)
 
         ints = iq.all()
         by_status = {}
         for i in ints:
             by_status[i.status] = by_status.get(i.status, 0) + 1
 
-        aq = IntegrationActivity.query
+        aq = db.session.query(IntegrationActivity.status, func.count(IntegrationActivity.id))
         if not is_super_admin:
-            aq = aq.filter_by(company_id=user.company_id)
-        acts = aq.all()
-        success = sum(1 for a in acts if a.status == 'success')
-        failed = sum(1 for a in acts if a.status == 'failed')
+            aq = aq.filter(IntegrationActivity.company_id == user.company_id, IntegrationActivity.company_id.isnot(None))
+        acts = dict(aq.group_by(IntegrationActivity.status).all())
+        success, failed = acts.get('success', 0), acts.get('failed', 0)
+        moved = db.session.query(func.count(CompanyConnectionItem.id)).join(CompanyConnection, CompanyConnection.id == CompanyConnectionItem.connection_id).filter(
+            CompanyConnection.company_id == user.company_id, CompanyConnection.kind == 'doc', CompanyConnectionItem.local_id.isnot(None)).scalar() or 0
 
         return jsonify({
             'success': True,
             'total_integrations': len(ints),
             'by_status': by_status,
-            'total_activities': len(acts),
+            'total_activities': sum(acts.values()),
+            'documents_moved': moved,
             'success_count': success,
             'failed_count': failed
         })
@@ -140868,7 +140897,7 @@ def dm_save_custom_report():
             report = CustomReport.query.get(report_id)
             if not report:
                 return jsonify({'success': False, 'error': 'Report not found'}), 404
-            if not is_super_admin and report.company_id and user.company_id and report.company_id != user.company_id:
+            if not is_super_admin and not _dm_mine(report, user):
                 return jsonify({'success': False, 'error': 'Access denied'}), 403
             is_new = False
         else:
@@ -140910,7 +140939,7 @@ def dm_delete_custom_report(report_id):
             return jsonify({'success': False, 'error': 'Report not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and report.company_id and user.company_id and report.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(report, user):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
 
         db.session.delete(report)
@@ -141130,6 +141159,9 @@ def dm_get_bi_top_contributors():
                 by_user[uid] = {'user_id': uid, 'count': 0}
             by_user[uid]['count'] += 1
         contrib = sorted(by_user.values(), key=lambda x: x['count'], reverse=True)[:10]
+        names = {u.id: (u.name or 'Someone') for u in User.query.filter(User.id.in_([c['user_id'] for c in contrib])).all()} if contrib else {}
+        for c in contrib:
+            c['name'] = names.get(c['user_id'], 'Removed account')
         return jsonify({'success': True, 'contributors': contrib})
     except Exception as e:
         current_app.logger.error(f"dm_get_bi_top_contributors error: {str(e)}")
@@ -141211,7 +141243,7 @@ def dm_save_bi_dashboard():
             dash = BIDashboard.query.get(dash_id)
             if not dash:
                 return jsonify({'success': False, 'error': 'Dashboard not found'}), 404
-            if not is_super_admin and dash.company_id and user.company_id and dash.company_id != user.company_id:
+            if not is_super_admin and not _dm_mine(dash, user):
                 return jsonify({'success': False, 'error': 'Access denied'}), 403
             is_new = False
         else:
@@ -141255,7 +141287,7 @@ def dm_share_bi_dashboard():
             return jsonify({'success': False, 'error': 'Dashboard not found'}), 404
 
         is_super_admin = check_super_admin()
-        if not is_super_admin and dash.company_id and user.company_id and dash.company_id != user.company_id:
+        if not is_super_admin and not _dm_mine(dash, user):
             return jsonify({'success': False, 'error': 'Access denied'}), 403
 
         share = BIDashboardShare(
@@ -161510,7 +161542,28 @@ DM_URL_CONNECTORS = {'webhook', 'slack', 'teams', 'zapier', 'make'}
 DM_EVENT_FOR_ACTION = {'create': 'document.created', 'update': 'document.updated', 'new_version': 'document.updated',
                        'text_edit': 'document.updated', 'pdf_edit': 'document.updated', 'rollback': 'document.updated',
                        'archive': 'document.deleted', 'delete': 'document.deleted', 'approve': 'document.approved',
-                       'publish': 'document.approved', 'share': 'document.shared'}
+                       'publish': 'document.approved', 'share': 'document.shared', 'sign': 'signature.completed', 'signed': 'signature.completed'}
+
+
+def _dm_activity(company_id, key, name, action, text, ok=True):
+    """One line on the Activity tab of the connections. The caller commits."""
+    if company_id:
+        db.session.add(IntegrationActivity(company_id=company_id, integration_id=str(key)[:50], integration_name=str(name or key)[:255], action=action, description=str(text)[:1000], status='success' if ok else 'failed'))
+
+
+@db.event.listens_for(_DmUser, 'after_insert')
+def _dm_user_created(_mapper, connection, u):
+    """user.created for webhooks that ask for it. Sends the number and role of the person, no name or e-mail."""
+    try:
+        if not u.company_id:
+            return
+        t = _DmWebhook.__table__
+        hooks = [(h.url, h.secret) for h in connection.execute(t.select().where(t.c.company_id == u.company_id, t.c.enabled.is_(True))) if 'user.created' in (h.events or '')]
+        if hooks:
+            what = {'event': 'user.created', 'user': {'id': u.id, 'role': u.role}, 'sent_at': datetime.utcnow().isoformat() + 'Z', 'source': 'SafeTrack Pro Global'}
+            _dm_threading.Thread(target=lambda: [_dm_post(url, what, key) for url, key in hooks], daemon=True).start()
+    except Exception as e:
+        logger.warning(f'user.created not sent: {type(e).__name__}')
 
 
 def _dm_public_https_url(url):
@@ -161567,22 +161620,25 @@ def _dm_emit_event(document_id, user_id, action):
         try:
             with app.app_context():
                 d = _DmDoc.query.get(document_id)
-                if not d or not d.company_id:
+                own = d.user_id if d else None
+                if not d or not (d.company_id or own):
                     return
                 u = _DmUser.query.get(user_id) if user_id else None
                 doc = {'id': d.id, 'title': d.title, 'type': d.document_type, 'status': d.status, 'version': d.version}
-                for wh in _DmWebhook.query.filter_by(company_id=d.company_id, enabled=True).all():
+                for wh in _DmWebhook.query.filter_by(company_id=d.company_id, enabled=True, **({} if d.company_id else {'created_by': own})).all():
                     try:
                         evs = json.loads(wh.events or '[]')
                     except Exception:
                         evs = []
-                    if evs and event not in evs:
+                    say = 'workflow.completed' if action == 'approve' and 'workflow.completed' in evs and event not in evs else event      # the approval was the last step
+                    if evs and say not in evs:
                         continue
-                    ok, _m = _dm_post(wh.url, _dm_connector_payload('webhook', event, doc, getattr(u, 'name', None)), wh.secret)
+                    ok, _m = _dm_post(wh.url, _dm_connector_payload('webhook', say, doc, getattr(u, 'name', None)), wh.secret)
+                    _dm_activity(d.company_id, 'webhook', wh.name, say, f'{d.title}' + ('' if ok else f': {_m}'), ok)
                     if ok:
                         wh.last_triggered_at = datetime.utcnow()
                         wh.trigger_count = (wh.trigger_count or 0) + 1
-                for it in _DmIntegration.query.filter_by(company_id=d.company_id, status='connected').all():
+                for it in _DmIntegration.query.filter_by(company_id=d.company_id, status='connected', **({} if d.company_id else {'connected_by': own})).all():
                     if it.integration_id not in DM_URL_CONNECTORS:
                         continue
                     try:
@@ -161592,6 +161648,7 @@ def _dm_emit_event(document_id, user_id, action):
                     if cfg.get('events') and event not in cfg['events']:
                         continue
                     ok, _m = _dm_post(cfg.get('url'), _dm_connector_payload(it.integration_id, event, doc, getattr(u, 'name', None)), cfg.get('secret'))
+                    _dm_activity(d.company_id, it.integration_id, it.name, event, f'{d.title}' + ('' if ok else f': {_m}'), ok)
                     if ok:
                         it.last_sync_at = datetime.utcnow()
                         it.documents_synced = (it.documents_synced or 0) + 1
@@ -226018,7 +226075,7 @@ HPP_LIMITS = {'pro': (15, 100, 250), 'business': (30, 200, 400), 'enterprise': (
 HPP_FORMATS = {'docx': 'Word', 'pdf': 'PDF', 'xlsx': 'Excel', 'pptx': 'PowerPoint', 'csv': 'CSV', 'html': 'Web page', 'txt': 'Plain text', 'md': 'Markdown'}
 HPP_LETTER = (('name', 200), ('address', 300), ('phone', 60), ('email', 120), ('website', 200), ('reg_no', 120), ('doc_prefix', 20))
 HPP_STALE = timedelta(minutes=3)
-HPP_MAX_FILES = 5
+HPP_MAX_FILES = 10
 HPP_KIND = {'plan': 0, 'document': 1, 'ask': 2}
 HPP_LANGS = ('English', 'Arabic', 'French', 'Spanish', 'Portuguese', 'German', 'Italian', 'Turkish', 'Hindi', 'Urdu', 'Bengali', 'Indonesian', 'Swahili', 'Russian', 'Chinese')
 
@@ -227179,7 +227236,8 @@ def hpp_file_add(pid):
     name = _hpp._txt(os.path.basename(f.filename.replace('\\', '/')), 200) or 'file'
     ext = os.path.splitext(name)[1].lower()
     if ext not in _hpp.FILE_TYPES:
-        return _hpp_bad('Upload a PDF, Word (.docx), Excel (.xlsx), text file or picture. Save older .doc and .xls files in the new format first.')
+        return _hpp_bad('A Microsoft Project .mpp file can only be opened by Microsoft Project. Open it there, choose File, Save As, XML Format, and upload the .xml file.' if ext == '.mpp' else
+                        'Upload a PDF, Word (.docx), PowerPoint (.pptx), Excel, text file, picture, or a schedule from Primavera P6 (.xer, .xml) or Microsoft Project (.xml). Save older .doc and .ppt files in the new format first.')
     have = HppFile.query.filter_by(project_id=p.id).all()
     if len(have) >= HPP_MAX_FILES:
         return _hpp_bad(f'A project can have up to {HPP_MAX_FILES} scope files.', 409)
@@ -229400,15 +229458,24 @@ def hpp_import(pid):
     no = _hpp_pro(user)
     if no:
         return no
-    f = request.files.get('file')
-    if not f or not f.filename:
-        return _hpp_bad('Choose a file.')
-    raw, o = f.read(25 * 1024 * 1024 + 1), _tbt_json(request.form.get('options'), {})
+    f, o, kept = request.files.get('file'), _tbt_json(request.form.get('options'), {}), None
     o = o if isinstance(o, dict) else {}
+    if not f and str(request.form.get('file_id') or '').isdigit():       # a schedule that already stands in the files of the project
+        kept = HppFile.query.filter_by(id=int(request.form['file_id']), project_id=p.id).first()
+        if not kept or not os.path.isfile(_hpp_path(kept)):
+            return _hpp_bad('This file is no longer in the project.', 404)
+    if not kept and (not f or not f.filename):
+        return _hpp_bad('Choose a file.')
+    if kept:
+        with open(_hpp_path(kept), 'rb') as fh:
+            raw = fh.read()
+    else:
+        raw = f.read(25 * 1024 * 1024 + 1)
+    fname = kept.filename if kept else f.filename
     if len(raw) > 25 * 1024 * 1024 or not raw:
         return _hpp_bad('This file is too large. The limit is 25 MB.' if raw else 'This file is empty.', 422)
     try:
-        x = _hpp.read_schedule(raw, os.path.splitext(f.filename)[1].lower(), o.get('columns'), o.get('order') if o.get('order') in ('dmy', 'mdy') else None)
+        x = _hpp.read_schedule(raw, os.path.splitext(fname)[1].lower(), o.get('columns'), o.get('order') if o.get('order') in ('dmy', 'mdy') else None)
     except _hpp.PlannerError as e:
         return _hpp_bad(str(e), 422)
     except Exception as e:
@@ -229510,14 +229577,151 @@ def hpp_import(pid):
         notes.append(f'{len(held)} blocked activities kept their progress: ' + '; '.join(held[:5]))
     if short:
         notes.append(f'{short} activities have no subcontractor, because a project can have up to 60.')
-    no_ = _hpp_baseline(p, user, why or f'Schedule taken over from {f.filename[:100]}')
-    _hpp_log(p, user, 'start' if begin else 'baseline', (f'Project started on {p.started_on.isoformat()} from the schedule' if begin else 'Schedule taken over') + f' "{_hpp._txt(f.filename, 120)}": {info["new"]} new, {info["changed"]} changed, '
+    no_ = _hpp_baseline(p, user, why or f'Schedule taken over from {fname[:100]}')
+    _hpp_log(p, user, 'start' if begin else 'baseline', (f'Project started on {p.started_on.isoformat()} from the schedule' if begin else 'Schedule taken over') + f' "{_hpp._txt(fname, 120)}": {info["new"]} new, {info["changed"]} changed, '
              f'{len(drop)} taken out. Baseline {no_} recorded.', why)
     _hpp_mark(p, today)
     p.updated_at = datetime.utcnow()
     db.session.commit()
     return jsonify({'success': True, 'data': {'site': _hpp_site(user, p), 'notes': notes, 'new': info['new'], 'changed': info['changed'], 'removed': len(drop)}}), 201
 
+
+# ---------------------------------------------------------------- a whole project from the files of other programs
+import project_import as _pimp
+
+HPP_READ_TYPES = tuple(dict.fromkeys((*_hpp.IMPORT_TYPES, *_pimp.MAP_TYPES, '.txt', '.md')))
+HPP_MAP_BYTES = 25 * 1024 * 1024
+
+
+def _hpp_read_one(raw, name):
+    """One file -> what it holds. Nothing is saved."""
+    ext = os.path.splitext(name)[1].lower()
+    one = {'name': name, 'size': len(raw), 'keep': ext in _hpp.FILE_TYPES, 'schedule': None, 'sites': 0, 'characters': 0, 'error': None}
+    text, tables, title, sites, det = '', [], '', [], {}
+    if ext in _pimp.MAP_TYPES:
+        sites = _pimp.sites_of_map(raw, ext, name)
+        one['sites'] = len(sites)
+        return one, text, sites, det
+    if ext in _hpp.FILE_TYPES and ext not in _hpp.IMPORT_TYPES and ext not in ('.txt', '.md'):
+        return one, text, sites, det                           # a picture: the plan can look at it, there are no words to read
+    if ext not in HPP_READ_TYPES:
+        raise _hpp.PlannerError('A Microsoft Project .mpp file can only be opened by Microsoft Project. Open it there, choose File, Save As, XML Format, and choose the .xml file.' if ext == '.mpp' else
+                                f'This is an old {ext} file. Save it as {ext}x and choose the new copy.' if ext in ('.ppt', '.doc') else 'This kind of file cannot be read.')
+    if ext == '.pptx':
+        text, tables, title, silent = _pimp.read_pptx(raw)
+        if silent:
+            one['note'] = f'{len(silent)} slides have only pictures. Their content is not read.'
+    elif ext == '.docx':
+        text, tables, title = _pimp.read_docx(raw)
+    elif ext == '.pdf':
+        text, _t, _n = _pimp.read_pdf(raw, want_tables=False)
+        if len(text.strip()) < 40:
+            one['note'] = 'This PDF is a scan. The AI that writes the plan can look at it, but its words cannot be read here.'
+    elif ext in ('.txt', '.md'):
+        text = _hpp._decode(raw)
+    elif ext in ('.xlsx', '.xlsm', '.xls', '.csv'):
+        tables = _hpp._sheet_rows(raw, ext)
+        say = (lambda c: c.strftime('%Y-%m-%d') if isinstance(c, _hpp.date) else str(c))
+        text = '\n'.join(' | '.join(say(c) for c in r if c not in (None, '')) for _n, rows in tables for r in rows[:400])
+        text = '\n'.join(re.sub(r'^([^|:]{3,40}) \| ([^|]+)$', r'\1: \2', x) for x in text.splitlines())      # a form: label in one cell, answer in the next
+    elif ext == '.xer':
+        det = _hpp.schedule_about(raw, ext)
+    elif ext == '.xml':
+        det = _hpp.schedule_about(raw, ext)
+    if tables:
+        sites = _pimp.sites_of_tables(tables, name)
+        one['sites'] = len(sites)
+    if text:
+        one['characters'] = len(text)
+        det = _pimp.details(text, _hpp.read_date, title)
+    if ext in _hpp.IMPORT_TYPES:
+        try:
+            x = _hpp.read_schedule(raw, ext)
+            if x['rows']:
+                one['schedule'] = {'total': len(x['rows']), 'first': min(r['start'] for r in x['rows']).isoformat(), 'last': max(r['end'] for r in x['rows']).isoformat(),
+                                   'ask_order': bool(x['ask_order']), 'phases': len({r['phase'] for r in x['rows']})}
+        except _hpp.PlannerError as e:
+            if ext in ('.xer', '.xml'):
+                raise
+            logger.info(f'project import: no schedule in {ext}: {e}')
+    return one, text, sites, det
+
+
+@app.route('/api/planner/import/read', methods=['POST'])
+@jwt_required
+@limiter.limit('30 per minute')
+def hpp_import_read():
+    """Files of a project -> what they say, for the person to check. Nothing is saved; ai=1 also lets the AI read the free text (counts as one question)."""
+    user = request.user
+    no = _hpp_deny(user) or _hpp_pro(user)
+    if no:
+        return no
+    files = request.files.getlist('files')[:12]
+    if not files:
+        return _hpp_bad('Choose a file.')
+    ai = request.form.get('ai') == '1'
+    if ai:
+        a = _hpp_allowance(user)
+        if a['ask']['used'] >= a['ask']['limit']:
+            return _hpp_bad(f'You have used all {a["ask"]["limit"]} planner questions of this month. Fill in the details yourself, or choose a larger plan.', 402)
+    out, texts, sites, det, src, size = [], [], [], {}, {}, 0
+    for f in files:
+        name = _hpp._txt(os.path.basename((f.filename or '').replace('\\', '/')), 200) or 'file'
+        raw = f.read(25 * 1024 * 1024 + 1)
+        size += len(raw)
+        try:
+            if not raw or len(raw) > 25 * 1024 * 1024:
+                raise _hpp.PlannerError('This file is too large. The limit is 25 MB.' if raw else 'This file is empty.')
+            if size > 60 * 1024 * 1024:
+                raise _hpp.PlannerError('Together the files are too large. The limit is 60 MB.')
+            one, text, st, d = _hpp_read_one(raw, name)
+        except (_hpp.PlannerError, _pimp.ImportError_) as e:
+            one, text, st, d = {'name': name, 'size': len(raw), 'keep': False, 'schedule': None, 'sites': 0, 'characters': 0, 'error': str(e)}, '', [], {}
+        except Exception as e:
+            logger.warning(f'project import: {type(e).__name__}: {str(e)[:200]}')
+            one, text, st, d = {'name': name, 'size': len(raw), 'keep': False, 'schedule': None, 'sites': 0, 'characters': 0, 'error': 'This file could not be read. It may be damaged. Save it again and choose the new copy.'}, '', [], {}
+        out.append(one)
+        if text:
+            texts.append((name, text))
+        known = {x['name'].lower() for x in sites}
+        sites += [x for x in st if x['name'].lower() not in known]
+        for k, v in d.items():
+            if k not in det:
+                det[k], src[k] = v, name
+    acts, gone = [], 0
+    if ai:
+        words = '\n\n'.join(f'File: {n}\n{t}' for n, t in texts)
+        if len(words) < 40:
+            return _hpp_bad('There is no text in these files for the AI to read.', 422)
+        cid, uid = user.company_id, user.id
+        job = HppUsage(job=uuid.uuid4().hex, company_id=cid, user_id=uid, kind='ask', status='running')
+        db.session.add(job)
+        db.session.commit()
+        jid = job.id
+        try:
+            reply, info, usage, _ms = call_gemini(_pimp.ai_task(words), system_instruction=_pimp.AI_SYSTEM, json_mode=True, temperature=0.0, max_tokens=12000, feature='hse_planner',
+                                                  sub_feature='import', use_cache=False, current_user=user, company_id=cid)
+            reply = _hpp.parse_json(reply) if isinstance(reply, str) else reply
+            d, acts, st, gone = _pimp.ai_check(reply, words[:60200], _hpp.read_date)
+        except Exception as e:
+            db.session.rollback()
+            HppUsage.query.filter_by(id=jid).update({'status': 'failed'})
+            db.session.commit()
+            logger.error(f'project import: AI failed: {type(e).__name__}: {str(e)[:300]}')
+            return _hpp_bad('The AI could not read the files now. Fill in the details yourself, or try again in a few minutes.', 503)
+        HppUsage.query.filter_by(id=jid).update({'status': 'done', 'model': str(info.get('name') or 'deepseek')[:80], 'tokens': int(usage.get('total_tokens') or 0)})
+        db.session.commit()
+        for k, v in d.items():
+            if k not in det:
+                det[k], src[k] = v, 'AI'
+        known = {x['name'].lower() for x in sites}
+        sites += [x for x in st if x['name'].lower() not in known]
+    days = [v for x in out if x['schedule'] and not x['schedule']['ask_order'] for v in (x['schedule']['first'], x['schedule']['last'])] + [a[k] for a in acts for k in ('start', 'end')]
+    if days and not {'start_date', 'end_date'} & set(det):
+        det['start_date'], det['end_date'] = min(days), max(days)
+        src['start_date'] = src['end_date'] = 'schedule'
+    return jsonify({'success': True, 'data': {'files': out, 'details': det, 'sources': src, 'sites': sites[:_pimp.MAX_SITES], 'activities': acts, 'left_out': gone, 'ai': ai, 'has_text': bool(texts),
+                                              'questions_left': max(0, (lambda a: a['ask']['limit'] - a['ask']['used'])(_hpp_allowance(user)))}}), 200
 
 # ---------------------------------------------------------------- photos of the daily log
 HPP_DAY_PHOTOS, HPP_MAX_PHOTOS = 20, 1000
@@ -233118,7 +233322,8 @@ def tn_list():
         name = _hpp._txt(os.path.basename(f.filename.replace('\\', '/')), 200) or 'file'
         ext = os.path.splitext(name)[1].lower()
         if ext not in _hpp.FILE_TYPES:
-            return _hpp_bad('Upload a PDF, Word (.docx), Excel (.xlsx), text file or picture. Save older .doc and .xls files in the new format first.')
+            return _hpp_bad('A Microsoft Project .mpp file can only be opened by Microsoft Project. Open it there, choose File, Save As, XML Format, and upload the .xml file.' if ext == '.mpp' else
+                        'Upload a PDF, Word (.docx), PowerPoint (.pptx), Excel, text file, picture, or a schedule from Primavera P6 (.xer, .xml) or Microsoft Project (.xml). Save older .doc and .ppt files in the new format first.')
         folder = os.path.join(os.path.abspath(_dm_upload_root()), 'tenders')
         os.makedirs(folder, exist_ok=True)
         path = os.path.join(folder, uuid.uuid4().hex + ext)
@@ -233490,7 +233695,7 @@ def _cx_note(c, err=None, result=None):
             c.active, tell = False, True
         if tell:
             to = [(u.id, u.email) for u in User.query.filter(User.company_id == c.company_id, User.user_type == 'admin', User.is_active.is_(True)).limit(5).all()]
-            _in_notify(to, f'The connection "{c.name}" {"was switched off" if not c.active else "has a problem"}', str(err)[:300], '/settings/connections', 'medium')
+            _in_notify(to, f'The connection "{c.name}" {"was switched off" if not c.active else "has a problem"}', str(err)[:300], '/document-management?tab=integrations' if c.kind in ('doc', 'feed') else '/settings/connections', 'medium')
     db.session.commit()
 
 
@@ -233899,7 +234104,7 @@ def _cx_deliver(it, c):
 def cx_run_due(only=None):
     """Everything that is due now. Returns what was done (used by the tests)."""
     now, done = datetime.utcnow(), {'sent': 0, 'runs': 0}
-    q = CompanyConnection.query.filter(CompanyConnection.active.is_(True), CompanyConnection.next_run_at.isnot(None), CompanyConnection.next_run_at <= now)
+    q = CompanyConnection.query.filter(CompanyConnection.kind.in_(tuple(CX_KINDS)), CompanyConnection.active.is_(True), CompanyConnection.next_run_at.isnot(None), CompanyConnection.next_run_at <= now)
     for cid in [x.id for x in (q.filter(CompanyConnection.id == only) if only else q).order_by(CompanyConnection.next_run_at).limit(20).all()]:
         c = db.session.get(CompanyConnection, cid)
         conf = _cx_conf(c)
@@ -234123,14 +234328,14 @@ def cx_list_route():
     if err:
         return err
     if request.method == 'GET':
-        return jsonify({'success': True, 'data': [_cx_dict(c) for c in CompanyConnection.query.filter_by(company_id=u.company_id).order_by(CompanyConnection.id).all()], 'enterprise': _es_enterprise(u),
+        return jsonify({'success': True, 'data': [_cx_dict(c) for c in CompanyConnection.query.filter(CompanyConnection.company_id == u.company_id, CompanyConnection.kind.in_(tuple(CX_KINDS))).order_by(CompanyConnection.id).all()], 'enterprise': _es_enterprise(u),
                         'chat': {k: {'label': v['label'], 'help': v['help']} for k, v in _cx.CHAT.items()}, 'topics': {k: v[0] for k, v in _cx.TOPICS.items()}, 'auths': _cx.AUTHS,
                         'presets': _cx.PRESETS, 'lists': {k: {'label': v['label'], 'columns': [x for x in v['columns'] if x != 'company_role'], 'required': v['required']} for k, v in IM_KINDS.items()},
                         'wo_fields': _cx.WO_FIELDS, 'wo_body': _cx.WO_BODY, 'badge_fields': list(_cx.BADGE_GUESS), 'every': list(CX_EVERY),
                         'gates': [{'id': p.id, 'name': p.name, 'site': p.site} for p in SitePoint.query.filter_by(company_id=u.company_id, active=True).order_by(SitePoint.name).all()]}), 200
     if kind not in CX_KINDS:
         return _cx_bad('Choose what to connect.')
-    if CompanyConnection.query.filter_by(company_id=u.company_id).count() >= CX_MAX:
+    if CompanyConnection.query.filter(CompanyConnection.company_id == u.company_id, CompanyConnection.kind.in_(tuple(CX_KINDS))).count() >= CX_MAX:
         return _cx_bad(f'Up to {CX_MAX} connections.')
     try:
         conf = _cx_clean(kind, b, None, u)
@@ -234163,7 +234368,7 @@ def cx_one_route(xid):
     u, err = _cx_guard()
     if err:
         return err
-    c = CompanyConnection.query.filter_by(id=xid, company_id=u.company_id).first()
+    c = CompanyConnection.query.filter(CompanyConnection.id == xid, CompanyConnection.company_id == u.company_id, CompanyConnection.kind.in_(tuple(CX_KINDS))).first()
     if not c:
         return _cx_bad('Connection not found.', 404)
     if request.method == 'DELETE':
@@ -234263,7 +234468,7 @@ def cx_act_route(xid, act):
     u, err = _cx_guard()
     if err:
         return err
-    c = CompanyConnection.query.filter_by(id=xid, company_id=u.company_id).first()
+    c = CompanyConnection.query.filter(CompanyConnection.id == xid, CompanyConnection.company_id == u.company_id, CompanyConnection.kind.in_(tuple(CX_KINDS))).first()
     if not c:
         return _cx_bad('Connection not found.', 404)
     _u, err = _cx_guard(c.kind)
@@ -234313,7 +234518,7 @@ def cx_items_route(xid):
     u, err = _cx_guard()
     if err:
         return err
-    c = CompanyConnection.query.filter_by(id=xid, company_id=u.company_id).first()
+    c = CompanyConnection.query.filter(CompanyConnection.id == xid, CompanyConnection.company_id == u.company_id, CompanyConnection.kind.in_(tuple(CX_KINDS))).first()
     if not c:
         return _cx_bad('Connection not found.', 404)
     q = CompanyConnectionItem.query.filter(CompanyConnectionItem.connection_id == c.id, CompanyConnectionItem.kind.in_(('msg', 'wo')))
@@ -235109,6 +235314,836 @@ if os.environ.get('READY_CHECK_WATCHER', '1') == '1':
     threading.Thread(target=_rg_loop, name='registers', daemon=True).start()
     if os.environ.get('LAW_WATCH', '1') == '1':
         threading.Thread(target=_lw_loop, name='law-updates', daemon=True).start()
+
+
+# =====================================================================================================
+# DOCUMENT CONTROL LINKS (2027-01-01)   engine: doc_links.py   no new tables: company_connections (kind 'doc' | 'feed') and its items
+#   files  SharePoint, OneDrive, Google Drive, Dropbox: new files there come in as drafts, approved documents go out. Nothing is deleted on either side.
+#   mail   Outlook, Gmail: attachments of one mail folder come in as drafts.
+#   sign   DocuSign, Adobe Acrobat Sign: a document goes out for signature, the signed PDF comes back.
+#   crm    Salesforce, HubSpot: approved documents go to their files; one document can be put on a record.
+#   feed   Power BI, Tableau, Excel: a secret read-only address with tables (OData 4.0 or CSV). No names of people.
+# Confidential documents never leave. Secrets are encrypted and never sent back. Worker: DOC_LINKS_WORKER=0 switches it off.
+# =====================================================================================================
+import doc_links as _dl
+
+DL_RUN_FILES, DL_MAX = 40, 20
+DL_OUT_STATES = ('approved', 'published')
+DL_PLANS = ['pro', 'business', 'enterprise', 'custom']
+FEED_PAGE = 5000
+
+
+def _dl_http():
+    return _wh_requests.Session()
+
+
+def _dl_check(url):
+    try:
+        _es.public_https_url(url)
+    except _es.SSOError as e:
+        raise _dl.LinkError('This address is not allowed.', False) from e
+
+
+def _dl_sec(c):
+    return _tbt_json(_cx_secret(c), {}) or {}
+
+
+def _dl_seal(sec):
+    return _es_fernet().encrypt(json.dumps(sec).encode()).decode() if sec else None
+
+
+def _dl_open(c):
+    conf = _cx_conf(c)
+    return _dl.make(conf['provider'], conf, _dl_sec(c), _dl_http(), _dl_check)
+
+
+def _dl_kept(c, x):
+    """Dropbox: the one-time code is spent after the first sign-in, so the lasting key is saved at once."""
+    if x.new_secret:
+        c.secret_enc, x.new_secret = _dl_seal(x.new_secret), None
+        db.session.commit()
+
+
+def _dl_guard(admin=True):
+    u = request.user
+    if not getattr(u, 'company_id', None):
+        return None, _cx_bad('These connections belong to a company. Add your company under Settings first.', 403)
+    if admin:
+        _u, err = _ak_admin()
+        if err:
+            return None, _cx_bad('Only an administrator of your company can change connections.', 403)
+    elif request.environ.get('api_key_id') or not _rc_staff(u):
+        return None, _cx_bad('Only HSE staff of your company can do this.', 403)
+    if request.method != 'GET' and not _dm_plan_ok(u, DL_PLANS):
+        return None, _cx_bad('Connections are part of the Pro plan and higher.', 402)
+    return u, None
+
+
+def _dl_dict(c, full=True):
+    conf = _cx_conf(c)
+    p = conf.get('provider')
+    out = {'id': c.id, 'kind': c.kind, 'provider': p, 'type': _dl.PROVIDERS[p]['kind'] if p in _dl.PROVIDERS else 'feed', 'name': c.name, 'active': bool(c.active)}
+    if not full:
+        return out
+    n = dict(db.session.query(CompanyConnectionItem.kind, db.func.count(CompanyConnectionItem.id)).filter(CompanyConnectionItem.connection_id == c.id, CompanyConnectionItem.local_id.isnot(None)).group_by(CompanyConnectionItem.kind).all())
+    out.update({'config': {k: v for k, v in conf.items() if k != 'provider'}, 'problem': c.problem, 'state': 'off' if not c.active else 'problem' if c.failure_count else 'ok' if c.last_ok_at else 'new',
+                'last_ok_at': _in_iso(c.last_ok_at), 'last_run_at': _in_iso(c.last_run_at), 'result': _tbt_json(c.last_result, None), 'counts': {'in': n.get('in', 0), 'out': n.get('out', 0), 'sign': n.get('sign', 0)}})
+    if p == 'docusign':
+        out['permit_url'] = _dl.make(p, conf, {}, None, None).consent_url()
+    return out
+
+
+# ---- documents of SafeTrack
+def _dl_doc_file(d):
+    """(bytes, extension, type) of a document, or None when it has neither a file nor text."""
+    p = _dm_abs_file(d)
+    if p and os.path.splitext(p)[1].lower() in _dl.TYPES:
+        if os.path.getsize(p) > _dl.MAX_FILE:
+            return None
+        ext = os.path.splitext(p)[1].lower()
+        with open(p, 'rb') as f:
+            return f.read(), ext, _dl.TYPES[ext]
+    try:
+        raw = _dm_document_pdf_bytes(d)
+    except Exception as e:
+        logger.warning(f'document link: document {d.id} as PDF: {type(e).__name__}')
+        raw = None
+    return (raw, '.pdf', 'application/pdf') if raw and len(raw) <= _dl.MAX_FILE else None
+
+
+def _dl_store(raw, ext):
+    folder = os.path.join(os.path.abspath(_dm_upload_root()), 'documents')
+    os.makedirs(folder, exist_ok=True)
+    name = f'{uuid.uuid4().hex[:16]}{ext}'
+    with open(os.path.join(folder, name), 'wb') as f:
+        f.write(raw)
+    return f'/uploads/documents/{name}'
+
+
+def _dl_file_ok(ext, raw):
+    return raw[:4] == b'PK\x03\x04' if ext == '.pptx' else _dm_file_kind_ok(ext, raw[:512])
+
+
+def _dl_room(cid, user):
+    """Bytes that still fit in the storage of the plan."""
+    used = db.session.query(db.func.coalesce(db.func.sum(_DmDoc.file_size), 0)).filter(_DmDoc.company_id == cid, db.func.coalesce(_DmDoc.status, 'draft') != 'deleted').scalar() or 0
+    try:
+        return int(get_plan_storage_limit(user)) - int(used)
+    except Exception:
+        return 1 << 50
+
+
+def _dl_take_in(c, label, f, raw, user, it):
+    """One file from outside -> a draft. A draft that nobody touched here gets the new file as its next version; anything else gets a new draft beside it."""
+    ext, sha = os.path.splitext(f['name'])[1].lower(), hashlib.sha256(raw).hexdigest()
+    old = db.session.get(_DmDoc, it.local_id) if it and it.local_id else None
+    if old is not None and old.file_hash == sha:
+        return old.id, False
+    url, title = _dl_store(raw, ext), _rc_text(os.path.splitext(f['name'])[0], 250) or 'Document'
+    about = f'From {label}' + (f', e-mail "{f["subject"]}" of {f["from"]}' if f.get('subject') or f.get('from') else '')
+    vals = {'file_url': url, 'file_name': _rc_text(f['name'], 250), 'file_size': len(raw), 'file_hash': sha, 'mime_type': _dl.TYPES[ext]}
+    gone = None
+    if old is not None and old.company_id == c.company_id and old.status == 'draft' and old.editing_source == 'doc_link' and not old.updated_by:
+        gone = _dm_abs_file(old)
+        for k, v in vals.items():
+            setattr(old, k, v)
+        old.version, old.updated_at = int(old.version or 1) + 1, datetime.utcnow()
+        d, act = old, 'new_version'
+    else:
+        note = f'. A newer file than document {old.id} ("{old.title}", {old.status})' if old is not None and old.status != 'deleted' else ''
+        d, act = _DmDoc(user_id=user.id, created_by=user.id, company_id=c.company_id, title=title, description=(about + note)[:1000], document_type='general', category='general', module='general', status='draft', version=1,
+                        tags=json.dumps([label]), editing_source='doc_link', **vals), 'create'
+        db.session.add(d)
+        if old is not None:                                    # the older one also came from there: it is never sent back
+            _dl_item(c, 'was', str(old.id))
+    db.session.commit()
+    if gone and os.path.isfile(gone):
+        os.remove(gone)
+    try:
+        create_audit_log(document_id=d.id, user_id=user.id, action=act, details={'source': 'doc_link', 'from': label})
+    except Exception:
+        db.session.rollback()
+    return d.id, True
+
+
+def _dl_item(c, kind, ext_id, **kw):
+    it = CompanyConnectionItem.query.filter_by(connection_id=c.id, kind=kind, ext_id=ext_id).first()
+    if it is None:
+        it = CompanyConnectionItem(connection_id=c.id, kind=kind, ext_id=ext_id, state='ok')
+        db.session.add(it)
+    for k, v in kw.items():
+        setattr(it, k, v)
+    it.updated_at = datetime.utcnow()
+    return it
+
+
+def _dl_sync(c):
+    """One round. At most DL_RUN_FILES files, the rest follows in the next round two minutes later."""
+    conf, cid = _cx_conf(c), c.id
+    spec, way = _dl.PROVIDERS[conf['provider']], conf.get('way')
+    user = db.session.get(User, c.created_by) if c.created_by else None
+    if user is None or not user.is_active or user.company_id != c.company_id:
+        user = User.query.filter(User.company_id == c.company_id, User.user_type == 'admin', User.is_active.is_(True)).order_by(User.id).first()
+    if user is None:
+        raise _dl.LinkError('Your company has no active administrator.', False)
+    if not _dm_company_plan_ok(user):
+        raise _dl.LinkError('The plan of your company does not include connections now.', False)
+    x, res, left, new = _dl_open(c), {'in': 0, 'out': 0, 'skipped': 0, 'left': 0, 'problems': []}, DL_RUN_FILES, []
+    x.token() if spec['kind'] != 'mail' or conf['provider'] == 'outlook' else None
+    _dl_kept(c, x)
+    label = spec['label']
+    if way in ('in', 'both'):
+        since = max(c.created_at - timedelta(days=30), (c.last_ok_at or c.created_at) - timedelta(days=2))
+        files = x.mails(since) if spec['kind'] == 'mail' else x.files()
+        have = {i.ext_id: i for i in CompanyConnectionItem.query.filter_by(connection_id=cid, kind='in').all()}
+        ours = {i.remote_id for i in CompanyConnectionItem.query.filter_by(connection_id=cid, kind='out').all()}
+        room = _dl_room(c.company_id, user)
+        for f in files:
+            key = hashlib.sha256(f['id'].encode()).hexdigest()
+            it, ext = have.get(key), os.path.splitext(f['name'])[1].lower()
+            if f['id'] in ours or (it is not None and it.hash == f['rev'][:64]):
+                continue
+            why = f'{ext or "this kind of"} files are not taken over' if ext not in _dl.TYPES else 'larger than 25 MB' if f['size'] > _dl.MAX_FILE else None
+            if why:
+                _dl_item(c, 'in', key, hash=f['rev'][:64], title=_rc_text(f['name'], 200), state='skipped', error=why)
+                res['skipped'] += 1
+                continue
+            if left <= 0:
+                res['left'] += 1
+                continue
+            if f['size'] > room:
+                raise _dl.LinkError('The storage of your plan is full. Delete old documents or choose a larger plan.', False)
+            left -= 1
+            raw = x.read(f)
+            if not raw or not _dl_file_ok(ext, raw):
+                _dl_item(c, 'in', key, hash=f['rev'][:64], title=_rc_text(f['name'], 200), state='skipped', error='empty, or not the kind of file its name says')
+                res['skipped'] += 1
+                db.session.commit()
+                continue
+            did, changed = _dl_take_in(c, label, f, raw, user, it)
+            room -= len(raw)
+            _dl_item(c, 'in', key, hash=f['rev'][:64], local_id=did, remote_id=f['id'][:200], title=_rc_text(f['name'], 200), state='ok', error=None)
+            db.session.commit()
+            if changed:
+                res['in'] += 1
+                new.append(f['name'])
+    if way in ('out', 'both'):
+        sent = {i.ext_id for i in CompanyConnectionItem.query.filter_by(connection_id=cid, kind='out').all()}
+        came = {i.local_id for i in CompanyConnectionItem.query.filter_by(connection_id=cid, kind='in').all()} | {int(i.ext_id) for i in CompanyConnectionItem.query.filter_by(connection_id=cid, kind='was').all()}
+        q = _DmDoc.query.filter(_DmDoc.company_id == c.company_id, _DmDoc.status.in_(DL_OUT_STATES), db.or_(_DmDoc.is_confidential.is_(None), _DmDoc.is_confidential.is_(False))).order_by(_DmDoc.id)
+        for did, ver, title in [(d.id, d.version or 1, d.title) for d in q.with_entities(_DmDoc.id, _DmDoc.version, _DmDoc.title).limit(20000).all()]:
+            if did in came or f'{did}:{ver}' in sent:
+                continue
+            if left <= 0:
+                res['left'] += 1
+                continue
+            left -= 1
+            got = _dl_doc_file(db.session.get(_DmDoc, did))
+            if got is None:
+                _dl_item(c, 'out', f'{did}:{ver}', title=_rc_text(title, 200), state='skipped', error='no file, or larger than 25 MB')
+                res['skipped'] += 1
+                db.session.commit()
+                continue
+            rid = x.put(_dl.file_name(title, ver, got[1]), got[0], got[2])
+            _dl_item(c, 'out', f'{did}:{ver}', local_id=did, remote_id=str(rid)[:200], title=_rc_text(title, 200), state='ok', error=None)
+            db.session.commit()
+            res['out'] += 1
+    db.session.commit()
+    if new:
+        text = ', '.join(new[:3]) + (f' and {len(new) - 3} more' if len(new) > 3 else '')
+        _in_notify([(user.id, None)], f'{len(new)} new document{"s" if len(new) > 1 else ""} from {label}', f'{text}. They wait as drafts in Document control.'[:400], '/document-management?tab=documents')
+    return res
+
+
+def _dm_company_plan_ok(user):
+    try:
+        return (resolve_effective_plan(user).get('plan') or 'free').lower() in DL_PLANS
+    except Exception:
+        return False
+
+
+# ---- signatures
+def _dl_sign_check(c):
+    """Looks at every document that waits for signatures. The signed file comes back as a new document beside the first one."""
+    rows = CompanyConnectionItem.query.filter_by(connection_id=c.id, kind='sign', state='waiting').order_by(CompanyConnectionItem.updated_at).limit(50).all()
+    if not rows:
+        return {'waiting': 0}
+    x, done = _dl_open(c), 0
+    for iid in [r.id for r in rows]:
+        it = db.session.get(CompanyConnectionItem, iid)
+        pay = _tbt_json(it.payload, {})
+        s = x.state(it.ext_id)
+        it.updated_at = datetime.utcnow()
+        if s == 'waiting':
+            db.session.commit()
+            continue
+        by = db.session.get(User, pay.get('by') or 0)
+        src = db.session.get(_DmDoc, it.local_id) if it.local_id else None
+        link = '/document-management?tab=documents'
+        if s == 'signed':
+            raw = x.signed(it.ext_id)
+            if raw[:5] != b'%PDF-':
+                raise _dl.LinkError(f'{x.label} did not give the signed PDF. We try again later.')
+            own = by or db.session.get(User, c.created_by)
+            if own is None:
+                raise _dl.LinkError('The person who sent this document no longer exists.', False)
+            title = f'{it.title} (signed)'[:250]
+            d = _DmDoc(user_id=own.id, created_by=own.id, company_id=c.company_id, title=title, description=f'Signed with {x.label} by {", ".join(p["name"] for p in pay.get("signers") or [])}'[:1000], document_type=src.document_type if src else 'general',
+                       category=src.category if src else 'general', module=(src.module if src else None) or 'general', status=src.status if src and src.status in DL_OUT_STATES else 'draft', version=1, is_confidential=bool(src and src.is_confidential),
+                       tags=json.dumps([x.label, 'signed']), editing_source='doc_link', file_url=_dl_store(raw, '.pdf'), file_name=f'{_rc_text(title, 240)}.pdf', file_size=len(raw), file_hash=hashlib.sha256(raw).hexdigest(), mime_type='application/pdf',
+                       parent_document_id=src.id if src else None)
+            db.session.add(d)
+            db.session.flush()
+            it.remote_id = str(d.id)
+            try:
+                create_audit_log(document_id=src.id if src else d.id, user_id=own.id, action='signed', details={'source': 'doc_link', 'with': x.label, 'signed_document': d.id})
+            except Exception:
+                db.session.rollback()
+                raise
+        it = db.session.get(CompanyConnectionItem, iid)
+        it.state = s
+        db.session.commit()
+        done += 1
+        if by:
+            _in_notify([(by.id, None)], f'{it.title}: {"all signatures are in" if s == "signed" else "signature " + s}', f'{"The signed PDF is in Document control." if s == "signed" else "Nobody signed this document. Talk to the signers."}', link, 'medium' if s == 'signed' else 'high')
+    return {'waiting': len(rows) - done, 'done': done}
+
+
+# ---- the worker: its own thread, so a large folder never holds up a safety message of the other connections
+def dl_run_due(only=None):
+    now, ran = datetime.utcnow(), 0
+    q = CompanyConnection.query.filter(CompanyConnection.kind == 'doc', CompanyConnection.active.is_(True), CompanyConnection.next_run_at.isnot(None), CompanyConnection.next_run_at <= now)
+    for cid in [i for i, in (q.filter(CompanyConnection.id == only) if only else q).order_by(CompanyConnection.next_run_at).with_entities(CompanyConnection.id).limit(10).all()]:
+        c = db.session.get(CompanyConnection, cid)
+        conf = _cx_conf(c)
+        sign = _dl.PROVIDERS[conf['provider']]['kind'] == 'sign'
+        step = timedelta(minutes=15) if sign else timedelta(hours=conf.get('every') or 6)
+        got = CompanyConnection.query.filter(CompanyConnection.id == cid, CompanyConnection.next_run_at == c.next_run_at).update({'next_run_at': now + step}, synchronize_session=False)
+        db.session.commit()
+        if got != 1:
+            continue
+        ran += 1
+        try:
+            res = _dl_sign_check(db.session.get(CompanyConnection, cid)) if sign else _dl_sync(db.session.get(CompanyConnection, cid))
+            c = db.session.get(CompanyConnection, cid)
+            if res.get('left'):
+                c.next_run_at = datetime.utcnow() + timedelta(minutes=2)
+            n = [f'{res[k]} {w}' for k, w in (('in', 'came in'), ('out', 'sent'), ('done', 'back from signing')) if res.get(k)]
+            if n:
+                _dm_activity(c.company_id, conf['provider'], c.name, 'sync', ', '.join(n))
+            _cx_note(c, None, res)
+        except _dl.LinkError as e:
+            db.session.rollback()
+            _dl_failed(cid, e)
+        except Exception as e:
+            db.session.rollback()
+            logger.exception(f'document link {cid}: {type(e).__name__}')
+            _dl_failed(cid, 'Something went wrong on our side.')
+    return ran
+
+
+def _dl_failed(cid, err):
+    c = db.session.get(CompanyConnection, cid)
+    if c is not None:
+        _dm_activity(c.company_id, _cx_conf(c).get('provider'), c.name, 'sync', err, False)
+        _cx_note(c, err)
+
+
+_DL_EVENT = threading.Event()
+
+
+def _dl_loop():
+    time.sleep(60)
+    while True:
+        _DL_EVENT.wait(60)
+        _DL_EVENT.clear()
+        try:
+            with app.app_context():
+                try:
+                    dl_run_due()
+                    dm_expiry_due()
+                finally:
+                    db.session.remove()
+        except Exception as e:
+            logger.error(f'document links loop: {type(e).__name__}: {str(e)[:200]}')
+
+
+if os.environ.get('DOC_LINKS_WORKER', '1') == '1' and os.environ.get('READY_CHECK_WATCHER', '1') == '1':
+    threading.Thread(target=_dl_loop, name='doc-links', daemon=True).start()
+
+
+# ---- routes (under /api/dm-documents, so the company roles for documents count)
+@app.route('/api/dm-documents/links', methods=['GET', 'POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def dl_list_route():
+    if request.method == 'GET':
+        u = request.user
+        if not getattr(u, 'company_id', None):
+            return jsonify({'success': True, 'data': [], 'admin': False, 'staff': False, 'plan': False, 'has_company': False, 'providers': {}}), 200
+        admin, staff = _ak_admin()[0] is not None, _rc_staff(u)
+        rows = CompanyConnection.query.filter(CompanyConnection.company_id == u.company_id, CompanyConnection.kind.in_(('doc', 'feed'))).order_by(CompanyConnection.id).all()
+        return jsonify({'success': True, 'admin': admin, 'staff': staff, 'plan': _dm_plan_ok(u, DL_PLANS), 'has_company': True, 'data': [_dl_dict(c, admin) for c in rows if admin or (staff and c.kind == 'doc')],
+                        'providers': {k: {'label': v['label'], 'kind': v['kind'], 'ways': v['ways'], 'steps': v['steps'], 'fields': [dict(zip(('key', 'label', 'secret', 'help', 'required'), f)) for f in v['fields']]} for k, v in _dl.PROVIDERS.items()}}), 200
+    u, err = _dl_guard()
+    if err:
+        return err
+    b = request.get_json(silent=True) or {}
+    p = b.get('provider')
+    if CompanyConnection.query.filter(CompanyConnection.company_id == u.company_id, CompanyConnection.kind.in_(('doc', 'feed'))).count() >= DL_MAX:
+        return _cx_bad(f'Up to {DL_MAX} connections.')
+    if p == 'feed':
+        token = 'fd_' + secrets.token_urlsafe(32)
+        c = CompanyConnection(company_id=u.company_id, kind='feed', name=_rc_text(b.get('name'), 120) or 'Reporting feed', created_by=u.id, active=True, config='{}', token_hash=hashlib.sha256(token.encode()).hexdigest())
+        db.session.add(c)
+        db.session.commit()
+        log_admin_action(u.id, f'Reporting feed made: {c.name}', resource_type='connection', resource_id=c.id)
+        return jsonify({'success': True, 'data': _dl_dict(c), 'address': f'{_es_base()}/api/public/feed/{token}/'}), 201
+    if p not in _dl.PROVIDERS:
+        return _cx_bad('Choose what to connect.')
+    try:
+        conf, sec = _dl.clean(p, b)
+    except _dl.LinkError as e:
+        return _cx_bad(str(e))
+    need = _dl.missing(p, sec)
+    if need:
+        return _cx_bad(f'Fill in: {", ".join(need)}.')
+    conf['provider'] = p
+    c = CompanyConnection(company_id=u.company_id, kind='doc', name=_rc_text(b.get('name'), 120) or _dl.PROVIDERS[p]['label'], created_by=u.id, active=True, config=json.dumps(conf), secret_enc=_dl_seal(sec))
+    try:                                                       # a wrong key is told now, not tomorrow
+        x = _dl.make(p, conf, sec, _dl_http(), _dl_check)
+        said = x.test()
+        if x.new_secret:
+            c.secret_enc = _dl_seal(x.new_secret)
+    except _dl.LinkError as e:
+        if p != 'docusign' or 'waits for your permission' not in str(e):
+            return _cx_bad(str(e), 422)
+        said, c.failure_count, c.problem = None, 1, str(e)
+    except Exception as e:
+        logger.exception(f'document link test {p}: {type(e).__name__}')
+        return _cx_bad('The answer of the other system could not be read. Check the details.', 422)
+    if said:
+        c.last_ok_at = None
+        c.next_run_at = datetime.utcnow()
+    db.session.add(c)
+    db.session.commit()
+    log_admin_action(u.id, f'Document connection added: {c.name} ({_dl.PROVIDERS[p]["label"]})', resource_type='connection', resource_id=c.id)
+    _DL_EVENT.set()
+    return jsonify({'success': True, 'data': _dl_dict(c), 'reached': said}), 201
+
+
+@app.route('/api/dm-documents/links/<int:xid>', methods=['PUT', 'DELETE'])
+@jwt_required
+@limiter.limit('60 per minute')
+def dl_one_route(xid):
+    u, err = _dl_guard()
+    c = None if err else CompanyConnection.query.filter(CompanyConnection.id == xid, CompanyConnection.company_id == u.company_id, CompanyConnection.kind.in_(('doc', 'feed'))).first()
+    if err and request.method == 'DELETE' and _ak_admin()[0] is not None and request.user.company_id:        # also without the plan a connection can be taken away
+        u, err = request.user, None
+        c = CompanyConnection.query.filter(CompanyConnection.id == xid, CompanyConnection.company_id == u.company_id, CompanyConnection.kind.in_(('doc', 'feed'))).first()
+    if err:
+        return err
+    if not c:
+        return _cx_bad('Connection not found.', 404)
+    if request.method == 'DELETE':
+        name = c.name
+        CompanyConnectionItem.query.filter_by(connection_id=c.id).delete(synchronize_session=False)
+        db.session.delete(c)
+        db.session.commit()
+        log_admin_action(u.id, f'Document connection removed: {name}', resource_type='connection', resource_id=xid)
+        return jsonify({'success': True}), 200
+    b = request.get_json(silent=True) or {}
+    if c.kind == 'doc' and set(b) - {'active', 'name'}:
+        old = _cx_conf(c)
+        p = old['provider']
+        try:
+            conf, sec = _dl.clean(p, b, old)
+            kept = _dl_sec(c)
+            if any(conf.get(k) != old.get(k) for k in ('tenant', 'site', 'client', 'user', 'demo')) and not sec:
+                return _cx_bad('The account changed. Fill in the secret again.')
+            if sec.get('code'):
+                kept.pop('refresh', None)
+            sec = {**kept, **sec}
+            need = _dl.missing(p, sec)
+            if need:
+                return _cx_bad(f'Fill in: {", ".join(need)}.')
+            conf['provider'] = p
+            x = _dl.make(p, conf, sec, _dl_http(), _dl_check)
+            x.test()
+            c.secret_enc = _dl_seal(x.new_secret or sec)
+        except _dl.LinkError as e:
+            db.session.rollback()
+            return _cx_bad(str(e), 422)
+        c.config = json.dumps(conf)
+    if b.get('name'):
+        c.name = _rc_text(b['name'], 120) or c.name
+    if 'active' in b:
+        c.active = b['active'] is True
+    c.failure_count, c.problem = 0, None
+    if c.active and c.kind == 'doc':
+        c.next_run_at = datetime.utcnow()
+    db.session.commit()
+    log_admin_action(u.id, f'Document connection changed: {c.name}', resource_type='connection', resource_id=c.id)
+    _DL_EVENT.set()
+    return jsonify({'success': True, 'data': _dl_dict(c)}), 200
+
+
+@app.route('/api/dm-documents/links/<int:xid>/<act>', methods=['POST'])
+@jwt_required
+@limiter.limit('60 per hour')
+def dl_act_route(xid, act):
+    """test, run, address (a new address for a feed): administrators. send (signature or record), cancel, check: HSE staff."""
+    u, err = _dl_guard(admin=act not in ('send', 'cancel', 'check'))
+    if err:
+        return err
+    c = CompanyConnection.query.filter(CompanyConnection.id == xid, CompanyConnection.company_id == u.company_id, CompanyConnection.kind.in_(('doc', 'feed'))).first()
+    if not c:
+        return _cx_bad('Connection not found.', 404)
+    b = request.get_json(silent=True) or {}
+    if act == 'address' and c.kind == 'feed':
+        token = 'fd_' + secrets.token_urlsafe(32)
+        c.token_hash = hashlib.sha256(token.encode()).hexdigest()
+        db.session.commit()
+        log_admin_action(u.id, f'Reporting feed {c.name}: new address made, the old one stopped', resource_type='connection', resource_id=c.id)
+        return jsonify({'success': True, 'address': f'{_es_base()}/api/public/feed/{token}/'}), 200
+    if c.kind != 'doc':
+        return _cx_bad('This cannot be done for this connection.')
+    kind = _dl.PROVIDERS[_cx_conf(c)['provider']]['kind']
+    if act in ('run', 'check', 'send') and not c.active:
+        return _cx_bad('This connection is switched off.')
+    if act == 'run':
+        c.next_run_at = datetime.utcnow()
+        db.session.commit()
+        _DL_EVENT.set()
+        return jsonify({'success': True}), 202
+    try:
+        if act == 'test':
+            x = _dl_open(c)
+            said = x.test()
+            _dl_kept(c, x)
+            c.failure_count, c.problem = 0, None
+            c.next_run_at = datetime.utcnow() if c.active else c.next_run_at
+            db.session.commit()
+            return jsonify({'success': True, 'reached': said, 'data': _dl_dict(c)}), 200
+        if act == 'check' and kind == 'sign':
+            _cx_note(c, None, _dl_sign_check(c))
+            return jsonify({'success': True, 'items': _dl_items(c)}), 200
+        if act == 'cancel' and kind == 'sign':
+            it = CompanyConnectionItem.query.filter_by(id=b.get('item') if isinstance(b.get('item'), int) else 0, connection_id=c.id, kind='sign', state='waiting').first()
+            if not it:
+                return _cx_bad('This document is not waiting for a signature.', 404)
+            _dl_open(c).cancel(it.ext_id)
+            it.state = 'cancelled'
+            db.session.commit()
+            return jsonify({'success': True, 'items': _dl_items(c)}), 200
+        if act == 'send' and kind in ('sign', 'crm'):
+            d = _DmDoc.query.filter_by(id=b.get('document_id') if isinstance(b.get('document_id'), int) else 0, company_id=u.company_id).first()
+            if not d or d.status == 'deleted':
+                return _cx_bad('Choose a document.', 404)
+            if d.is_confidential:
+                return _cx_bad('This document is marked confidential, so it is not sent to another system.', 403)
+            got = _dl_doc_file(d)
+            if got is None:
+                return _cx_bad('This document has no file that can be sent.', 422)
+            name = _dl.file_name(d.title, d.version or 1, got[1])
+            if kind == 'crm':
+                rid = _dl_open(c).attach(str(b.get('record') or '').strip()[:60], name, got[0], got[2])
+                _dl_item(c, 'rec', f'{d.id}:{d.version or 1}:{str(b.get("record"))[:60]}', local_id=d.id, remote_id=str(rid)[:200], title=_rc_text(d.title, 200), state='ok')
+                _dm_activity(u.company_id, _cx_conf(c)['provider'], c.name, 'send', f'{d.title}: put on a record')
+                db.session.commit()
+                create_audit_log(document_id=d.id, user_id=u.id, action='share', details={'source': 'doc_link', 'to': c.name, 'record': str(b.get('record'))[:60]})
+                return jsonify({'success': True}), 200
+            signers = [{'name': _rc_text(s.get('name'), 100), 'email': str(s.get('email') or '').strip()[:200]} for s in (b.get('signers') if isinstance(b.get('signers'), list) else [])[:10] if isinstance(s, dict)]
+            if not signers or any(len(s['name']) < 2 or not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', s['email']) for s in signers):
+                return _cx_bad('Every signer needs a name and a whole e-mail address.')
+            rid = _dl_open(c).send(_rc_text(d.title, 200), name, got[0], signers, _rc_text(b.get('message'), 1000))
+            _dl_item(c, 'sign', str(rid)[:200], local_id=d.id, title=_rc_text(d.title, 200), state='waiting', payload=json.dumps({'signers': signers, 'by': u.id, 'version': d.version or 1}))
+            c.next_run_at = datetime.utcnow() + timedelta(minutes=15)
+            _dm_activity(u.company_id, _cx_conf(c)['provider'], c.name, 'send', f'{d.title}: sent for signature')
+            db.session.commit()
+            create_audit_log(document_id=d.id, user_id=u.id, action='share', details={'source': 'doc_link', 'for': 'signature', 'to': [s['email'] for s in signers]})
+            return jsonify({'success': True, 'items': _dl_items(c)}), 201
+    except _dl.LinkError as e:
+        db.session.rollback()
+        return _cx_bad(str(e), 422)
+    except Exception as e:
+        db.session.rollback()
+        logger.exception(f'document link {xid} {act}: {type(e).__name__}')
+        return _cx_bad('The answer of the other system could not be read. Look there before you try again.', 502)
+    return _cx_bad('This cannot be done for this connection.')
+
+
+def _dl_items(c):
+    rows = CompanyConnectionItem.query.filter(CompanyConnectionItem.connection_id == c.id, CompanyConnectionItem.kind != 'was').order_by(CompanyConnectionItem.updated_at.desc()).limit(100).all()
+    return [{'id': i.id, 'kind': i.kind, 'title': i.title, 'state': i.state, 'error': i.error, 'document_id': i.local_id, 'signed_document_id': int(i.remote_id) if i.kind == 'sign' and str(i.remote_id or '').isdigit() else None,
+             'signers': [s['name'] for s in _tbt_json(i.payload, {}).get('signers') or []] if i.kind == 'sign' else None, 'at': _in_iso(i.updated_at)} for i in rows]
+
+
+@app.route('/api/dm-documents/links/<int:xid>/items', methods=['GET'])
+@jwt_required
+@limiter.limit('60 per minute')
+def dl_items_route(xid):
+    u, err = _dl_guard(admin=False)
+    if err:
+        return err
+    c = CompanyConnection.query.filter_by(id=xid, company_id=u.company_id, kind='doc').first()
+    return (jsonify({'success': True, 'data': _dl_items(c)}), 200) if c else _cx_bad('Connection not found.', 404)
+
+
+# ---- tables for Power BI, Tableau and Excel
+FEED_TABLES = {'Documents': (('id', 'n'), ('title', 's'), ('type', 's'), ('module', 's'), ('status', 's'), ('version', 'n'), ('created_at', 't'), ('updated_at', 't'), ('expires_at', 't'), ('next_review_at', 't')),
+               'Incidents': (('id', 'n'), ('number', 's'), ('type', 's'), ('severity', 's'), ('status', 's'), ('location', 's'), ('department', 's'), ('occurred_at', 't'), ('reported_at', 't'), ('closed_at', 't')),
+               'Permits': (('id', 'n'), ('number', 's'), ('type', 's'), ('status', 's'), ('risk', 's'), ('location', 's'), ('department', 's'), ('start_at', 't'), ('end_at', 't')),
+               'Actions': (('id', 'n'), ('number', 's'), ('kind', 's'), ('source', 's'), ('priority', 's'), ('status', 's'), ('progress', 'n'), ('due_at', 't'), ('completed_at', 't'), ('created_at', 't'))}
+
+
+def _feed_query(name, cid):
+    """(query, {column of the feed: column of the table}). No titles of incidents and actions: people write names in them."""
+    if name == 'Documents':
+        m = _DmDoc
+        return m.query.filter(m.company_id == cid, db.func.coalesce(m.status, 'draft') != 'deleted', db.or_(m.is_confidential.is_(None), m.is_confidential.is_(False))), \
+            {'id': m.id, 'title': m.title, 'type': m.document_type, 'module': m.module, 'status': m.status, 'version': m.version, 'created_at': m.created_at, 'updated_at': m.updated_at, 'expires_at': m.expires_at, 'next_review_at': m.next_review_date}
+    if name == 'Incidents':
+        m = _DmIncident
+        return m.query.filter(m.company_id == cid), {'id': m.id, 'number': m.incident_number, 'type': m.incident_type, 'severity': m.severity, 'status': m.status, 'location': m.location, 'department': m.department, 'occurred_at': m.date_occurred,
+                                                     'reported_at': m.date_reported, 'closed_at': m.resolution_date}
+    if name == 'Permits':
+        m = Permit
+        return m.query.filter(m.applicant_id.in_(db.session.query(_DmUser.id).filter(_DmUser.company_id == cid))), {'id': m.id, 'number': m.permit_number, 'type': m.permit_type, 'status': m.status, 'risk': m.risk_level, 'location': m.location,
+                                                                                                                    'department': m.department, 'start_at': m.start_date, 'end_at': m.end_date}
+    m = CorrectiveAction
+    return m.query.filter(m.company_id == cid), {'id': m.id, 'number': m.action_number, 'kind': m.action_type, 'source': m.source_type, 'priority': m.priority, 'status': m.status, 'progress': m.progress_percentage, 'due_at': m.due_date,
+                                                 'completed_at': m.completion_date, 'created_at': m.created_at}
+
+
+def _feed_filter(text, cols, types):
+    """The simple filters that Power BI and Tableau push down: "status eq 'open' and due_at ge 2027-01-01T00:00:00Z". None: not understood."""
+    import operator
+    ops, out = {'eq': operator.eq, 'ne': operator.ne, 'gt': operator.gt, 'ge': operator.ge, 'lt': operator.lt, 'le': operator.le}, []
+    for part in re.split(r"\s+and\s+(?=(?:[^']*'[^']*')*[^']*$)", text.strip()):
+        m = re.fullmatch(r"\(*\s*(\w+)\s+(eq|ne|gt|ge|lt|le)\s+('(?:[^']|'')*'|[\w:.+-]+)\s*\)*", part.strip())
+        if not m or m[1] not in cols:
+            return None
+        v, t = m[3], types[m[1]]
+        if v == 'null':
+            val = None
+            if m[2] not in ('eq', 'ne'):
+                return None
+        elif t == 's' and v.startswith("'"):
+            val = v[1:-1].replace("''", "'")
+        elif t == 'n' and re.fullmatch(r'-?\d{1,15}', v):
+            val = int(v)
+        elif t == 't' and re.match(r'\d{4}-\d\d-\d\d', v):
+            try:
+                val = datetime.fromisoformat(v.replace('Z', '+00:00'))
+                val = val.astimezone(_dm_dt_tz.utc).replace(tzinfo=None) if val.tzinfo else val
+            except ValueError:
+                return None
+        else:
+            return None
+        out.append(cols[m[1]].is_(None) if val is None and m[2] == 'eq' else cols[m[1]].isnot(None) if val is None else ops[m[2]](cols[m[1]], val))
+    return out
+
+
+@app.route('/api/public/feed/<token>/', methods=['GET'], strict_slashes=False)
+@app.route('/api/public/feed/<token>/<part>', methods=['GET'])
+@limiter.limit('120 per minute')
+def feed_route(token, part=''):
+    """Read only. The token in the address is the key."""
+    c = CompanyConnection.query.filter_by(token_hash=hashlib.sha256(token.encode()).hexdigest(), kind='feed', active=True).first() if re.fullmatch(r'fd_[A-Za-z0-9_-]{30,60}', token) else None
+    no = (lambda code, t: (jsonify({'error': {'code': str(code), 'message': t}}), code, {'OData-Version': '4.0', 'Cache-Control': 'no-store'}))
+    if c is None:
+        return no(404, 'This address is not in use.')
+    own = User.query.filter(User.company_id == c.company_id, User.user_type == 'admin', User.is_active.is_(True)).order_by(User.id).first()
+    if own is None or not _dm_company_plan_ok(own):
+        return no(402, 'The plan of this company does not include the reporting feed now.')
+    if not c.last_ok_at or datetime.utcnow() - c.last_ok_at > timedelta(minutes=5):
+        c.last_ok_at = datetime.utcnow()
+        db.session.commit()
+    base, head = f'{_es_base()}/api/public/feed/{token}', {'OData-Version': '4.0', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex'}
+    if part == '':
+        return jsonify({'@odata.context': f'{base}/$metadata', 'value': [{'name': k, 'kind': 'EntitySet', 'url': k} for k in FEED_TABLES]}), 200, head
+    if part == '$metadata':
+        return Response(_dl.odata_metadata(FEED_TABLES), 200, {**head, 'Content-Type': 'application/xml'})
+    csv_, name = part.endswith('.csv'), part[:-4] if part.endswith('.csv') else part
+    if name not in FEED_TABLES:
+        return no(404, 'There is no table with this name.')
+    types = dict(FEED_TABLES[name])
+    q, cols = _feed_query(name, c.company_id)
+    a = request.args
+    if any(k.startswith('$') and k not in ('$top', '$skip', '$select', '$count', '$orderby', '$filter', '$format') for k in a):
+        return no(501, 'This option is not supported.')
+    if a.get('$filter'):
+        f = _feed_filter(a['$filter'], cols, types)
+        if f is None:
+            return no(501, 'This filter is not supported.')
+        q = q.filter(*f)
+    total = q.count() if a.get('$count') == 'true' else None
+    want = [x.strip() for x in a['$select'].split(',')] if a.get('$select') and a['$select'] != '*' else list(types)
+    order = [x.split() for x in (a.get('$orderby') or '').split(',') if x.strip()]
+    if any(x not in types for x in want) or any(o[0] not in types or (len(o) > 1 and o[1] not in ('asc', 'desc')) or len(o) > 2 for o in order):
+        return no(400, 'There is no column with this name.')
+    try:
+        top, skip = (int(a['$top']) if '$top' in a else None), int(a.get('$skip') or 0)
+        if skip < 0 or (top or 0) < 0:
+            raise ValueError
+    except ValueError:
+        return no(400, '$top and $skip are numbers.')
+    size = 50000 if csv_ else FEED_PAGE
+    rows = q.order_by(*[cols[o[0]].desc() if o[1:] == ['desc'] else cols[o[0]] for o in order], cols['id']).with_entities(*[cols[x] for x in want]).offset(skip).limit(size if top is None else min(top, size)).all()
+    say = (lambda v: v.replace(microsecond=0).isoformat() + 'Z' if isinstance(v, datetime) else v)
+    if csv_:
+        import csv as _csv
+        buf = io.StringIO()
+        w = _csv.writer(buf)
+        w.writerow(want)
+        for r in rows:                                         # a text that starts like a formula must stay a text in Excel
+            w.writerow(['' if v is None else "'" + v if isinstance(v, str) and v[:1] in '=+-@\t\r' else v for v in map(say, r)])
+        return Response('\ufeff' + buf.getvalue(), 200, {**head, 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': f'inline; filename="{name}.csv"'})
+    out = {'@odata.context': f'{base}/$metadata#{name}' + (f'({",".join(want)})' if a.get('$select') else '')}
+    if total is not None:
+        out['@odata.count'] = total
+    out['value'] = [dict(zip(want, map(say, r))) for r in rows]
+    if len(rows) == size and (top is None or top > size):
+        from urllib.parse import urlencode as _ue
+        nxt = {k: v for k, v in a.items() if k not in ('$skip', '$top', '$count')}
+        nxt['$skip'] = skip + size
+        if top is not None:
+            nxt['$top'] = top - size
+        out['@odata.nextLink'] = f'{base}/{name}?' + _ue(nxt)
+    return jsonify(out), 200, head
+
+
+# =====================================================================================================
+# DOCUMENT CONTROL: the last unfinished buttons (2027-01-01)
+#   expiry reminders by themselves (company_connections kind 'expiry', one row per company; the doc-links worker runs it), export history of a person,
+#   public description of the API (OpenAPI), ownership check used by the dm-documents routes.
+# =====================================================================================================
+def _dm_mine(row, user):
+    """May this person touch the record? Company records: only people of that company. Records without a company: only who made them."""
+    if row.company_id:
+        return row.company_id == user.company_id
+    for a in ('created_by', 'user_id', 'owner_id', 'connected_by', 'uploaded_by'):
+        v = getattr(row, a, None)
+        if isinstance(v, int):
+            return v == user.id
+    return True
+
+
+DM_EXPIRY_DAYS = (90, 60, 30, 14, 7, 1)
+
+
+@app.route('/api/dm-documents/expiry-reminders', methods=['GET', 'PUT'])
+@jwt_required
+def dm_expiry_reminders_route():
+    u = request.user
+    if not getattr(u, 'company_id', None):
+        return _cx_bad('Reminders belong to a company. Add your company under Settings first.', 403)
+    c = CompanyConnection.query.filter_by(company_id=u.company_id, kind='expiry').first()
+    if request.method == 'PUT':
+        if not _rc_staff(u):
+            return _cx_bad('Only HSE staff can change the reminders.', 403)
+        b = _in_body()
+        days = sorted({d for d in (b.get('days') if isinstance(b.get('days'), list) else []) if d in DM_EXPIRY_DAYS}, reverse=True)
+        if b.get('active') is True and not days:
+            return _cx_bad('Choose at least one moment.')
+        if c is None:
+            c = CompanyConnection(company_id=u.company_id, kind='expiry', name='Expiry reminders', created_by=u.id, config='{}')
+            db.session.add(c)
+        c.config = json.dumps({'days': days or [30, 7, 1], 'admins': b.get('admins') is True, 'email': b.get('email') is True})
+        c.active = b.get('active') is True
+        c.next_run_at = datetime.utcnow() if c.active else None
+        db.session.commit()
+        _DL_EVENT.set()
+    conf = _cx_conf(c) if c else {}
+    return jsonify({'success': True, 'data': {'active': bool(c and c.active), 'days': conf.get('days') or [30, 7, 1], 'admins': conf.get('admins', True), 'email': conf.get('email', True), 'choices': list(DM_EXPIRY_DAYS),
+                                              'last_run_at': _in_iso(c.last_run_at) if c else None, 'sent': (_tbt_json(c.last_result, {}) or {}).get('sent') if c else None, 'may_change': _rc_staff(u)}}), 200
+
+
+def dm_expiry_due():
+    """Once a day for each company: tells the owner of a document (or of an environmental report), and the administrators if chosen, before the day and on the day itself."""
+    now = datetime.utcnow()
+    for cid, nxt in CompanyConnection.query.filter(CompanyConnection.kind.in_(('expiry', 'envrule')), CompanyConnection.active.is_(True), CompanyConnection.next_run_at <= now).with_entities(CompanyConnection.id, CompanyConnection.next_run_at).limit(50).all():
+        got = CompanyConnection.query.filter(CompanyConnection.id == cid, CompanyConnection.next_run_at == nxt).update({'next_run_at': now + timedelta(hours=24)}, synchronize_session=False)
+        db.session.commit()
+        if got != 1:
+            continue
+        c = db.session.get(CompanyConnection, cid)
+        conf = _cx_conf(c)
+        steps = sorted(conf.get('days') or [])
+        people = {u.id: u for u in User.query.filter(User.company_id == c.company_id, User.is_active.is_(True)).all()}
+        admins = [i for i, u in people.items() if u.user_type == 'admin']
+        told = {i for i, in CompanyConnectionItem.query.filter_by(connection_id=cid, kind='rem').with_entities(CompanyConnectionItem.ext_id).all()}
+        todo = {}
+        env, last, old = c.kind == 'envrule', now + timedelta(days=max(steps or [1])), now - timedelta(days=7)
+        if env:
+            m = ComplianceReport
+            found = [(r_.id, f'{r_.report_type}, {r_.period} ({r_.agency})', r_.next_submission, r_.created_by) for r_ in m.query.filter(m.company_id == c.company_id, m.next_submission > old, m.next_submission <= last, m.status.notin_(('submitted', 'approved'))).order_by(m.next_submission).limit(500).all()]
+        else:
+            found = [(d.id, d.title, d.expires_at, d.user_id) for d in _DmDoc.query.filter(_DmDoc.company_id == c.company_id, _DmDoc.expires_at.isnot(None), _DmDoc.expires_at > old, _DmDoc.expires_at <= last,
+                                                                                           db.func.coalesce(_DmDoc.status, 'draft').notin_(('deleted', 'archived'))).order_by(_DmDoc.expires_at).limit(2000).all()]
+        was, will = ('was due', 'is due') if env else ('expired', 'expires')
+        for did, title, day, owner in found:
+            left = (day.date() - now.date()).days
+            step = 0 if left <= 0 else next((x for x in steps if left <= x), None)
+            key = f'{did}:{day:%Y%m%d}:{step}'
+            if step is None or key in told:
+                continue
+            db.session.add(CompanyConnectionItem(connection_id=cid, kind='rem', ext_id=key, local_id=did, title=_rc_text(title, 200), state='ok'))
+            line = f'{title}: ' + (was if left < 0 else f'{will} today' if left == 0 else f'{will} tomorrow' if left == 1 else f'{will} in {left} days')
+            for uid in {owner} | set(admins if conf.get('admins') or owner not in people else []):
+                if uid in people:
+                    todo.setdefault(uid, []).append((left, line))
+        for uid, rows in todo.items():
+            text = '; '.join(x for _l, x in rows[:10]) + (f'; and {len(rows) - 10} more' if len(rows) > 10 else '')
+            _in_notify([(uid, people[uid].email)], f'{len(rows)} {"environmental report" if env else "document"}{"s" if len(rows) > 1 else ""} to {"submit" if env else "renew"}', text, '/environmental' if env else '/document-management?tab=expiry', 'high' if min(l for l, _x in rows) <= 7 else 'medium', email=bool(conf.get('email')))
+        c.last_run_at, c.last_ok_at, c.last_result = now, now, json.dumps({'sent': sum(len(r) for r in todo.values())})
+        db.session.commit()
+
+
+@app.route('/api/reports/export-history', methods=['GET', 'POST', 'DELETE'])
+@jwt_required
+def rp_export_history_route():
+    """The last reports this person downloaded from the report builder: name, format, number of rows and the filters, so the report can be made again. No rows are kept."""
+    u = request.user
+    if request.method == 'DELETE':
+        _dmg_user_save('report_exports', u, [])
+        return jsonify({'success': True, 'data': []}), 200
+    items = _dmg_user_list('report_exports', u)
+    if request.method == 'POST':
+        b = _in_body()
+        if b.get('format') not in ('pdf', 'excel', 'csv', 'print') or b.get('type') not in ('incidents', 'documents'):
+            return jsonify({'success': False, 'error': 'Unknown report.'}), 400
+        f = b.get('filters') if isinstance(b.get('filters'), dict) else {}
+        items = [{'id': secrets.token_hex(5), 'type': b['type'], 'format': b['format'], 'rows': b['rows'] if isinstance(b.get('rows'), int) and 0 <= b['rows'] < 10**7 else None, 'filters': f if len(json.dumps(f)) < 500 else {},
+                  'at': datetime.utcnow().isoformat() + 'Z'}] + items
+        _dmg_user_save('report_exports', u, items[:20])
+    return jsonify({'success': True, 'data': items[:20]}), 200
+
+
+# ---- the public description of the API. Only routes that a key can call; test_doc_extra.py calls every one of them.
+API_DOC = [
+    ('incidents', '/incidents', 'get', 'List incidents', {'module': 'string', 'project_id': 'integer'}), ('incidents', '/incidents/{id}', 'get', 'One incident', {}), ('incidents', '/capa', 'get', 'List corrective actions', {}), ('incidents', '/capa/{id}', 'get', 'One corrective action', {}),
+    ('documents', '/documents', 'get', 'List documents', {'search': 'string', 'status': 'string', 'limit': 'integer', 'offset': 'integer'}), ('documents', '/documents/{id}', 'get', 'One document', {}),
+    ('permits', '/work-permits', 'get', 'List permits to work', {}), ('inspections', '/inspections', 'get', 'List inspections', {}), ('inspections', '/equipment', 'get', 'List equipment', {}),
+    ('inspections', '/equipment/{id}', 'get', 'One piece of equipment', {}), ('risk', '/risk-assessments/', 'get', 'List risk assessments', {}), ('chemical', '/chem/items', 'get', 'The chemical register', {}), ('people', '/toolbox-talks', 'get', 'List toolbox talks', {}),
+]
+
+
+@app.route('/api/public/openapi.json', methods=['GET'])
+@limiter.limit('60 per minute')
+def api_openapi_route():
+    paths = {}
+    for area, path, method, text, query in API_DOC:
+        ps = [{'name': 'id', 'in': 'path', 'required': True, 'schema': {'type': 'integer'}}] if '{id}' in path else []
+        ps += [{'name': k, 'in': 'query', 'schema': {'type': t}} for k, t in query.items()]
+        paths.setdefault(path, {})[method] = {'tags': [area], 'summary': text, 'parameters': ps, 'security': [{'key': []}], 'responses': {
+            '200': {'description': 'JSON with "success": true', 'content': {'application/json': {'schema': {'type': 'object'}}}}, '401': {'description': 'The key is wrong, expired or revoked'}, '403': {'description': 'The key has no access to this area'}, '429': {'description': f'More than {AK_RATE} requests in a minute'}}}
+    r = jsonify({'openapi': '3.0.3', 'info': {'title': 'SafeTrack Pro Global API', 'version': '1.0', 'description': 'Read your own safety records with an API key. A company administrator makes the key under Settings, API and webhooks, and chooses the areas it can reach.'},
+                 'servers': [{'url': f'{_es_base()}/api'}], 'tags': [{'name': k, 'description': l} for k, l, _p in CR_AREAS if any(x[0] == k for x in API_DOC)],
+                 'components': {'securitySchemes': {'key': {'type': 'http', 'scheme': 'bearer', 'description': 'Authorization: Bearer stp_live_...'}}}, 'paths': paths})
+    r.headers['Cache-Control'] = 'public, max-age=3600'
+    return r, 200
 
 
 if __name__ == '__main__':

@@ -5969,7 +5969,8 @@ class Integration(db.Model):
             'integration_id': self.integration_id,
             'name': self.name,
             'category': self.category,
-            'config': cf,
+            # the address of a channel works like a key: only its host is shown
+            'config': {'events': cf.get('events') or [], 'host': (str(cf.get('url') or '').split('/') + ['', '', ''])[2], 'secret_set': bool(cf.get('secret'))},
             'status': self.status,
             'connected_at': self.connected_at.isoformat() if self.connected_at else None,
             'last_sync_at': self.last_sync_at.isoformat() if self.last_sync_at else None,

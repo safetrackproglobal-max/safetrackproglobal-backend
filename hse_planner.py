@@ -22,6 +22,8 @@ import unicodedata
 import uuid
 from datetime import date, datetime, timedelta
 
+import project_import as _pi
+
 DEFAULT_MODEL = 'claude-opus-5-6'
 # US dollars per million tokens: input, output, cache read (cache writes cost 1.25 x input). Used for the daily spending cap.
 PRICES = {'claude-opus-5': (4.0, 20.0, 0.20), 'claude-sonnet-5': (2.0, 10.0, 0.10), 'claude-haiku-5': (0.5, 2.5, 0.05),
@@ -476,7 +478,8 @@ def clean_markdown(text):
 
 # ------------------------------------------------------------------ scope files
 FILE_TYPES = {'.pdf': 'application/pdf', '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-              '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', '.txt': 'text/plain', '.md': 'text/plain', '.csv': 'text/csv',
+              '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', '.xlsm': 'application/vnd.ms-excel.sheet.macroEnabled.12', '.xls': 'application/vnd.ms-excel',
+              '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation', '.xer': 'text/plain', '.xml': 'application/xml', '.txt': 'text/plain', '.md': 'text/plain', '.csv': 'text/csv',
               '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp'}
 
 
@@ -523,7 +526,21 @@ def read_file(path, ext):
                                 cells.append(c.text)
                         parts.append(' | '.join(cells))
             return _checked('\n'.join(parts), None)
-        if ext == '.xlsx':
+        if ext == '.pptx':
+            with open(path, 'rb') as f:
+                text, _t, _n, silent = _pi.read_pptx(f.read())
+            n = text.count('Slide ')
+            if silent and len(silent) * 2 > n and len(text) - 10 * n < 200:
+                raise PlannerError('The slides of this presentation are pictures. Save it as PDF and upload the PDF, so the AI can look at the pages.')
+            return _checked(text, n)
+        if ext in ('.xer', '.xml'):
+            with open(path, 'rb') as f:
+                return _checked(schedule_text(read_schedule(f.read(), ext)['rows']), None)
+        if ext == '.xls':
+            with open(path, 'rb') as f:
+                got = _pi.xls_rows(f.read())
+            return _checked('\n'.join(x for name, rows in got for x in (f'Sheet: {name}', *(' | '.join(str(c) for c in r if c is not None) for r in rows)) if x), None)
+        if ext in ('.xlsx', '.xlsm'):
             import openpyxl
             wb, parts, size = openpyxl.load_workbook(path, read_only=True, data_only=True), [], 0
             try:
@@ -553,8 +570,25 @@ def read_file(path, ext):
         return {'text': '', 'pages': 1, 'mode': 'native'}
     except PlannerError:
         raise
+    except _pi.ImportError_ as e:
+        raise PlannerError(str(e)) from e
     except Exception as e:
         raise PlannerError('This file could not be read. It may be damaged. Save it again and upload the new copy.') from e
+
+
+def schedule_text(rows):
+    """A schedule in words, for the AI that writes the plan. A long one is shortened in the open: the text says so."""
+    phases = {}
+    for r in rows:
+        phases.setdefault(r['phase'], []).append(r)
+    most = max(5, 2500 // max(1, len(phases)))
+    out = [f'Work schedule with {len(rows):,} activities, from {min(r["start"] for r in rows):%d %B %Y} to {max(r["end"] for r in rows):%d %B %Y}.'] if rows else []
+    for name, mine in phases.items():
+        out.append(f'\nPhase: {name} ({len(mine)} activities, {min(r["start"] for r in mine):%d %B %Y} to {max(r["end"] for r in mine):%d %B %Y})')
+        out += [f'- {r["title"]}: {r["start"]:%d %b %Y} to {r["end"]:%d %b %Y}' for r in mine[:most]]
+        if len(mine) > most:
+            out.append(f'(and {len(mine) - most} more activities in this phase)')
+    return '\n'.join(out)[:200_000]
 
 
 def _checked(text, pages):
@@ -2116,7 +2150,7 @@ def contractor_state(acts, checks, logs, started, today, work_days):
 
 
 # ------------------------------------------------------------------ reading a schedule made in another program
-IMPORT_TYPES = ('.xer', '.xml', '.xlsx', '.csv')
+IMPORT_TYPES = ('.xer', '.xml', '.xlsx', '.xlsm', '.xls', '.csv', '.pptx', '.docx', '.pdf')
 IMPORT_FIELDS = {'key': 'Activity ID', 'title': 'Activity name', 'start': 'Start', 'end': 'Finish', 'days': 'Duration (days)', 'percent': 'Percent done', 'after': 'Predecessors', 'phase': 'Phase or WBS', 'area': 'Area',
                  'owner': 'Responsible', 'contractor': 'Subcontractor', 'level': 'Outline level', 'summary': 'Summary row (yes or no)'}
 _IMPORT_WORDS = {
@@ -2263,6 +2297,53 @@ def _read_xer(raw):
     return rows, notes
 
 
+def _read_pmxml(root):
+    """Primavera P6 in its own XML format (File, Export, Primavera P6 XML)."""
+    g = (lambda el, k: (el.findtext(k) or '').strip())
+    num = (lambda v: float(v) if re.fullmatch(r'-?\d+(?:\.\d+)?', v or '') else 0.0)
+    projects = root.findall('./Project') or root.findall('.//Project')
+    notes, rows, effort, wbs, hours = [], [], 0, {}, {}
+    for w in root.iter('WBS'):
+        wbs[g(w, 'ObjectId')] = (g(w, 'Name') or g(w, 'Code'), g(w, 'ParentObjectId'))
+    for c in root.iter('Calendar'):
+        hours[g(c, 'ObjectId')] = num(g(c, 'HoursPerDay')) or 8
+    if len(projects) > 1:
+        notes.append('The file has more than one project. The activities of all of them are listed.')
+
+    def path(i):
+        out, seen = [], set()
+        while i in wbs and i not in seen:
+            seen.add(i)
+            out.append(wbs[i][0])
+            i = wbs[i][1]
+        return out[::-1]
+    at = {}
+    for pr in projects:
+        for a in pr.findall('./Activity'):
+            if g(a, 'Type') in ('Level of Effort', 'WBS Summary'):
+                effort += 1
+                continue
+            s = next((d for d in (read_date(g(a, k)) for k in ('ActualStartDate', 'StartDate', 'RemainingEarlyStartDate', 'PlannedStartDate')) if d), None)
+            e = next((d for d in (read_date(g(a, k)) for k in ('ActualFinishDate', 'FinishDate', 'RemainingEarlyFinishDate', 'PlannedFinishDate')) if d), None)
+            state = g(a, 'Status')
+            pc = 100 if state == 'Completed' else 0 if state == 'Not Started' else 100 * num(g(a, 'PercentComplete') or g(a, 'PhysicalPercentComplete'))
+            at[g(a, 'ObjectId')] = x = {'key': g(a, 'ObjectId'), 'ext': g(a, 'Id') or g(a, 'ObjectId'), 'title': g(a, 'Name'), 'start': s or e, 'end': e or s, 'percent': pc, 'path': path(g(a, 'WBSObjectId')), 'after': [], 'cal': g(a, 'CalendarObjectId')}
+            rows.append(x)
+            if len(rows) > 60000:
+                raise PlannerError('This schedule is too large. Export only the part you need.')
+    if not rows:
+        raise PlannerError('There are no activities in this Primavera file.')
+    for r in root.iter('Relationship'):
+        kind = {'Finish to Start': 'FS', 'Start to Start': 'SS', 'Finish to Finish': 'FF', 'Start to Finish': 'SF'}.get(g(r, 'Type'), 'FS')
+        x = at.get(g(r, 'SuccessorActivityObjectId'))
+        if x is not None and g(r, 'PredecessorActivityObjectId') in at:
+            lag = num(g(r, 'Lag')) / (hours.get(x['cal']) or 8)
+            x['after'].append((g(r, 'PredecessorActivityObjectId'), kind, int(math.copysign(math.ceil(abs(lag)), lag))))
+    if effort:
+        notes.append(f'{effort} summary and level-of-effort lines were left out.')
+    return rows, notes
+
+
 def _read_mspdi(raw):
     import xml.etree.ElementTree as ET
     if re.search(rb'<!\s*(DOCTYPE|ENTITY)', raw[:200000].replace(b'\x00', b''), re.I):
@@ -2272,7 +2353,9 @@ def _read_mspdi(raw):
     except ET.ParseError as e:
         raise PlannerError('This XML file could not be read. In Microsoft Project use Save As, XML Format.') from e
     for el in root.iter():
-        el.tag = el.tag.rsplit('}', 1)[-1]
+        el.tag = el.tag.rsplit('}', 1)[-1] if isinstance(el.tag, str) else ''
+    if root.tag == 'APIBusinessObjects' or root.find('./Project/Activity') is not None:
+        return _read_pmxml(root)
     tasks = root.findall('./Tasks/Task')
     if not tasks:
         raise PlannerError('There are no tasks in this XML file. In Microsoft Project use Save As, XML Format.')
@@ -2298,6 +2381,43 @@ def _read_mspdi(raw):
     return rows, []
 
 
+def schedule_about(raw, ext):
+    """The name and the dates of the project inside a P6 or Microsoft Project file."""
+    out = {}
+    if ext == '.xer':
+        head, name, root, pr = [], None, [], []
+        for line in _decode(raw).splitlines():
+            c = line.split('\t')
+            if c[0] == '%T':
+                name = c[1].strip() if len(c) > 1 else ''
+            elif c[0] == '%F':
+                head = [x.strip() for x in c[1:]]
+            elif c[0] == '%R' and name in ('PROJWBS', 'PROJECT'):
+                (root if name == 'PROJWBS' else pr).append(dict(zip(head, c[1:])))
+        top = next((w for w in root if w.get('proj_node_flag') == 'Y'), {})
+        out = {'name': top.get('wbs_name') or (pr[0].get('proj_short_name') if pr else '')}
+        s, e = (read_date(pr[0].get('plan_start_date')), read_date(pr[0].get('scd_end_date') or pr[0].get('plan_end_date'))) if pr else (None, None)
+    else:
+        import xml.etree.ElementTree as ET
+        if re.search(rb'<!\s*(DOCTYPE|ENTITY)', raw[:200000].replace(b'\x00', b''), re.I):
+            return {}
+        try:
+            root = ET.fromstring(raw)
+        except ET.ParseError:
+            return {}
+        kids = (lambda el: {k.tag.rsplit('}', 1)[-1]: (k.text or '').strip() for k in el if isinstance(k.tag, str)})
+        g, p6 = kids(root), next((k for k in root if isinstance(k.tag, str) and k.tag.rsplit('}', 1)[-1] == 'Project'), None)
+        if p6 is not None:
+            g = kids(p6)
+            out, s, e = {'name': g.get('Name') or g.get('Id')}, read_date(g.get('PlannedStartDate') or g.get('StartDate')), read_date(g.get('ScheduledFinishDate') or g.get('FinishDate') or g.get('MustFinishByDate'))
+        else:
+            out, s, e = {'name': g.get('Title') or re.sub(r'\.(?:mpp|xml)$', '', g.get('Name') or '', flags=re.I)}, read_date(g.get('StartDate')), read_date(g.get('FinishDate'))
+    out = {k: _txt(v, 200) for k, v in out.items() if len(_txt(v, 200)) >= 3}
+    if s and e and e >= s:
+        out['start_date'], out['end_date'] = s.isoformat(), e.isoformat()
+    return out
+
+
 def _sheet_rows(raw, ext):
     """[(sheet name, rows)] of a spreadsheet or CSV file."""
     if ext == '.csv':
@@ -2306,6 +2426,20 @@ def _sheet_rows(raw, ext):
         head = '\n'.join(text.splitlines()[:15])
         sep = max(',;\t|', key=head.count)
         return [('CSV', [r for _i, r in zip(range(MAX_IMPORT_ROWS + 20), csv.reader(io.StringIO(text), delimiter=sep))])]
+    if ext in ('.xls', *_pi.OFFICE_TYPES):
+        try:
+            if ext == '.xls':
+                return _pi.xls_rows(raw)
+            got = {'.pptx': _pi.read_pptx, '.docx': _pi.read_docx, '.pdf': _pi.read_pdf}[ext](raw)
+        except _pi.ImportError_ as e:
+            raise PlannerError(str(e)) from e
+        except Exception as e:
+            raise PlannerError('This file could not be read. It may be damaged. Save it again and upload the new copy.') from e
+        tables = _pi.join_tables(got[1])
+        if any({'title', 'start'} <= set(g) and {'end', 'days'} & set(g) for _n, rows in tables for g in map(_guess_columns, rows[:15])):
+            return tables
+        loose = _pi.dated_lines(got[0])                          # a printed schedule without table lines, or a list with dates
+        return [*tables, *([('Lines with dates', loose)] if loose else [])]
     import openpyxl
     import zipfile
     try:
@@ -2345,10 +2479,14 @@ def read_schedule(raw, ext, columns=None, order=None):
         rows, notes = _read_xer(raw)
     elif ext == '.xml':
         rows, notes = _read_mspdi(raw)
-    elif ext in ('.xlsx', '.csv'):
+    elif ext in IMPORT_TYPES:
         rows, notes = _read_table(raw, ext, columns, out)
+    elif ext == '.mpp':
+        raise PlannerError('A Microsoft Project .mpp file can only be opened by Microsoft Project. Open it there, choose File, Save As, XML Format, and upload the .xml file.')
+    elif ext in ('.ppt', '.doc'):
+        raise PlannerError(f'This is an old {ext} file. Save it as {ext}x and upload the new copy.')
     else:
-        raise PlannerError('Use a Primavera .xer, a Microsoft Project .xml, an Excel .xlsx or a .csv file. Save an .mpp file as XML first.')
+        raise PlannerError('Use Primavera P6 (.xer or .xml), Microsoft Project (.xml), Excel, CSV, PowerPoint (.pptx), Word (.docx) or PDF.')
     if len(rows) > MAX_IMPORT_ROWS:
         raise PlannerError(f'This schedule has more than {MAX_IMPORT_ROWS:,} activities. Export only the part you need.')
     good, seen, undated, twice, lost = [], {}, 0, 0, set()
@@ -2398,10 +2536,12 @@ def _read_table(raw, ext, columns, out):
         for i, r in enumerate(rows[:15]):
             g = _guess_columns(r)
             score = len(g) + (3 if 'title' in g else 0) + (3 if 'start' in g else 0)
+            if ext in _pi.OFFICE_TYPES and {'title', 'start'} <= set(g) and {'end', 'days'} & set(g):
+                score += min(len(rows) - i - 1, 200) / 10                # several tables in a document: the longest one that is a schedule
             if best is None or score > best[0]:
                 best = (score, name, i, g, rows)
     if not best or not best[4]:
-        raise PlannerError('This file is empty.')
+        raise PlannerError('This file is empty.' if ext not in _pi.OFFICE_TYPES else 'There is no table with dates in this file.')
     _s, out['sheet'], at, guess, rows = best
     head, body = rows[at], rows[at + 1:]
     if len(body) > MAX_IMPORT_ROWS:
@@ -2430,7 +2570,7 @@ def _read_table(raw, ext, columns, out):
     for r in body:
         m = re.fullmatch(r'(-?\d+(?:[.,]\d+)?)\s*(%?)', text(get(r, 'percent')) if not isinstance(get(r, 'percent'), float) else repr(get(r, 'percent')))
         nums.append((float(m[1].replace(',', '.')), bool(m[2])) if m else (0.0, False))
-    share = ext == '.xlsx' and any(0 < n for n, _p in nums) and all(n <= 1 and not p for n, p in nums)       # Excel keeps 45% as 0.45
+    share = ext in ('.xlsx', '.xlsm', '.xls') and any(0 < n for n, _p in nums) and all(n <= 1 and not p for n, p in nums)       # Excel keeps 45% as 0.45
     keys = {text(get(r, 'key')) for r in body} - {''}
     rows, bad, trail, notes = [], [], {}, []
     levels = [_int(get(r, 'level'), 0, 100, 0) for r in body] if 'level' in col else None

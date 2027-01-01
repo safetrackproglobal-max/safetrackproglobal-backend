@@ -33,6 +33,8 @@
 !sat_engine.py
 !esrs_xbrl.py
 !hse_planner.py
+!project_import.py
+!doc_links.py
 !tender_helper.py
 !site_watch.py
 !site_brief.py
