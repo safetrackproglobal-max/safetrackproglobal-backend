@@ -87730,7 +87730,7 @@ class CSPExamConfig:
     # Exam Format
     DEFAULT_QUESTIONS = 100         # CSP exam has ~200, but 100 is manageable practice
     DEFAULT_TIME_MINUTES = 240      # CSP exam is 4 hours (240 minutes)
-    PASSING_SCORE = 75              # BCSP uses scaled scoring, but 75% is benchmark
+    PASSING_SCORE = 70              # our own pass mark, as published on the site
 
 def get_domain_name(domain_code: str) -> str:
     """Get domain name from domain code"""
@@ -88566,6 +88566,8 @@ def generate_professional_certificate_html(certificate_data: Dict[str, Any]) -> 
     issue_date = certificate_data.get('issue_date', datetime.now().strftime('%Y-%m-%d'))
     from html import escape as _ce
     recipient_html = _ce(str(certificate_data.get('recipient_name') or 'Professional'))
+    _nl = len(str(certificate_data.get('recipient_name') or ''))
+    name_px = 38 if _nl <= 20 else 30 if _nl <= 26 else 24 if _nl <= 34 else 18 if _nl <= 50 else 13   # a long name stays inside the sheet
     credential_name = _ce(str(credential_name))
     certificate_id = _ce(str(certificate_id))
     issue_date = _ce(str(issue_date))
@@ -88620,11 +88622,14 @@ def generate_professional_certificate_html(certificate_data: Dict[str, Any]) -> 
     
     _sig_d, _sig_e = _cert_sig_img('director'), _cert_sig_img('examiner')
     if _sig_d:
-        signature_director = f'<img class="sig-img" src="{_sig_d}" alt="Signature of Dr. Adam Fusheini"/>'
+        signature_director = f'<img class="sig-img" src="{_sig_d}" alt="Signature of the director"/>'
     if _sig_e:
-        signature_examiner = f'<img class="sig-img" src="{_sig_e}" alt="Signature of Mr. Isaac Andoh"/>'
-    seal_html = (f'<img class="qr-img" src="{qr_uri}" alt="QR code: verify this certificate"/>' if qr_uri
-                 else '<div class="seal-container"><span class="seal-icon">STP</span></div>')
+        signature_examiner = f'<img class="sig-img" src="{_sig_e}" alt="Signature of the practice exam reviewer"/>'
+    # drawn here, because the PDF maker has no emoji font
+    trophy = f'''<svg class="trophy" width="34" height="38" viewBox="0 0 34 38" xmlns="http://www.w3.org/2000/svg"><g fill="none" stroke="{credential_color}" stroke-width="2.6"><path d="M8 4H3v4c0 5 3 8 7 8M26 4h5v4c0 5-3 8-7 8"/><path d="M8.5 2h17v10c0 6-3.500 9.500-8.500 9.500S8.500 18 8.500 12z"/></g><path fill="{credential_color}" d="M15 21h4v6h-4zM9 27h16l3 10H6z"/></svg>'''
+    shield = f'''<svg class="shield" width="46" height="54" viewBox="0 0 46 54" xmlns="http://www.w3.org/2000/svg"><path d="M23 3l17 6v16c0 13-7 21-17 26C13 46 6 38 6 25V9z" fill="#fff" stroke="{credential_color}" stroke-width="3.500"/><path d="M23 3v48C13 46 6 38 6 25V9z" fill="{credential_color}"/></svg>'''
+    seal_html = f'<div class="seal-container">{shield}</div>'
+    qr_html = (f'<div class="qr-box"><img class="qr-img" src="{qr_uri}" alt="QR code: verify this certificate"/>Scan to verify</div>' if qr_uri else '')
 
     html = f'''<!DOCTYPE html>
 <html>
@@ -88648,35 +88653,25 @@ def generate_professional_certificate_html(certificate_data: Dict[str, Any]) -> 
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
             background: white;
             width: 100%;
-            height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
         }}
         
         .certificate-container {{
             width: 100%;
-            height: 100%;
             max-width: 1100px;
             margin: 0 auto;
             padding: 20px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
         }}
         
         .certificate {{
             border: 3px solid {credential_color};
-            padding: 50px 60px 35px 60px;
+            padding: 44px 60px 20px 60px;
             text-align: center;
             background: #ffffff;
             border-radius: 16px;
             position: relative;
             overflow: hidden;
             width: 100%;
-            min-height: 700px;
-            display: flex;
-            flex-direction: column;
+            height: 1014px;
         }}
         
         .watermark {{
@@ -88684,8 +88679,8 @@ def generate_professional_certificate_html(certificate_data: Dict[str, Any]) -> 
             top: 50%;
             left: 50%;
             transform: translate(-50%, -50%) rotate(-45deg);
-            font-size: 100px;
-            color: {credential_color}08;
+            font-size: 96px;
+            color: {credential_color}0d;
             font-weight: bold;
             white-space: nowrap;
             z-index: 0;
@@ -88695,14 +88690,11 @@ def generate_professional_certificate_html(certificate_data: Dict[str, Any]) -> 
         .content {{
             position: relative;
             z-index: 1;
-            flex: 1;
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
+
         }}
         
         .header {{
-            margin-bottom: 30px;
+            margin-bottom: 18px;
         }}
         
         .accreditation {{
@@ -88712,19 +88704,14 @@ def generate_professional_certificate_html(certificate_data: Dict[str, Any]) -> 
             letter-spacing: 2px;
         }}
         
-        .iso-badge {{
-            font-size: 11px;
-            color: #999;
-            margin-bottom: 12px;
-        }}
-        
         h1 {{
             margin: 0;
             color: {credential_color};
-            font-size: 32px;
+            font-size: 29px;
+            white-space: nowrap;
             font-weight: bold;
             text-transform: uppercase;
-            letter-spacing: 2px;
+            letter-spacing: 1px;
         }}
         
         .subtitle {{
@@ -88736,8 +88723,7 @@ def generate_professional_certificate_html(certificate_data: Dict[str, Any]) -> 
         }}
         
         .main-content {{
-            margin: 40px 0;
-            flex: 1;
+            margin: 34px 0 0;
         }}
         
         .presented-text {{
@@ -88748,11 +88734,13 @@ def generate_professional_certificate_html(certificate_data: Dict[str, Any]) -> 
         }}
         
         .recipient-name {{
-            font-size: 38px;
+            font-size: {name_px}px;
+            max-width: 100%;
+            overflow-wrap: anywhere;
             font-weight: bold;
             color: {credential_color};
-            margin: 25px 0;
-            padding: 18px;
+            margin: 16px 0;
+            padding: 16px 18px;
             border-top: 2px solid {credential_color};
             border-bottom: 2px solid {credential_color};
             display: inline-block;
@@ -88762,15 +88750,15 @@ def generate_professional_certificate_html(certificate_data: Dict[str, Any]) -> 
         .for-text {{
             font-size: 14px;
             color: #666;
-            margin: 20px 0;
+            margin: 12px 0;
         }}
         
         .course-name {{
             font-size: 22px;
             font-weight: bold;
             color: {credential_color};
-            margin: 20px 0;
-            padding: 15px 25px;
+            margin: 14px 0;
+            padding: 16px 28px;
             background-color: {credential_color}10;
             border-radius: 10px;
             display: inline-block;
@@ -88779,7 +88767,7 @@ def generate_professional_certificate_html(certificate_data: Dict[str, Any]) -> 
         
         .credential-badge {{
             display: inline-block;
-            margin: 20px auto;
+            margin: 12px auto 8px;
             padding: 10px 30px;
             background-color: {credential_color};
             color: white;
@@ -88789,25 +88777,26 @@ def generate_professional_certificate_html(certificate_data: Dict[str, Any]) -> 
         }}
         
         .certificate-details {{
-            margin-top: 25px;
-            padding: 18px;
+            margin-top: 18px;
+            padding: 16px 18px;
             background-color: #fafafa;
             border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
             text-align: left;
             border: 1px solid {credential_color}30;
         }}
         
-        .certificate-details .row {{
-            display: flex;
-            flex-wrap: wrap;
-            gap: 25px;
-            justify-content: center;
-        }}
+        .certificate-details p {{ margin: 8px 0; }}
+        .qr-box {{ flex: 0 0 auto; text-align: center; font-size: 11px; color: #555; }}
         
         .certificate-details .col {{
             flex: 1;
-            min-width: 220px;
             text-align: left;
+            font-size: 13px;
+            color: #333;
+            white-space: nowrap;
         }}
         
         .certificate-details strong {{
@@ -88823,8 +88812,8 @@ def generate_professional_certificate_html(certificate_data: Dict[str, Any]) -> 
         }}
         
         .footer {{
-            margin-top: 30px;
-            padding-top: 20px;
+            margin-top: 20px;
+            padding-top: 16px;
             border-top: 1px solid {credential_color}30;
         }}
         
@@ -88832,9 +88821,9 @@ def generate_professional_certificate_html(certificate_data: Dict[str, Any]) -> 
             display: flex;
             justify-content: space-between;
             align-items: flex-end;
-            gap: 100px;
+            gap: 30px;
             flex-wrap: nowrap;
-            margin-bottom: 25px;
+            margin-bottom: 16px;
         }}
         
         .signature-box {{
@@ -88857,7 +88846,7 @@ def generate_professional_certificate_html(certificate_data: Dict[str, Any]) -> 
         }}
         
         .signature-image {{
-            height: 100px;
+            height: 92px;
             margin-bottom: 4px;
             display: flex;
             align-items: center;
@@ -88878,19 +88867,19 @@ def generate_professional_certificate_html(certificate_data: Dict[str, Any]) -> 
         
         .signature-image svg {{
             max-height: 95px;
-            width: auto;
+            width: 210px;
         }}
         .sig-img {{
             max-height: 90px;
-            max-width: 260px;
+            max-width: 200px;
             width: auto;
             height: auto;
         }}
         .qr-img {{
-            width: 108px;
-            height: 108px;
+            width: 104px;
+            height: 104px;
             display: block;
-            margin: 0 auto 6px;
+            margin: 0 auto 4px;
         }}
         
         .signature-name {{
@@ -88907,9 +88896,11 @@ def generate_professional_certificate_html(certificate_data: Dict[str, Any]) -> 
         }}
         
         .seal-container {{
-            width: 90px;
-            height: 90px;
-            margin: 0 auto 15px;
+            flex: 0 0 96px;
+            min-width: 96px;
+            width: 96px;
+            height: 96px;
+            margin: 0 auto 8px;
             border: 2px solid {credential_color};
             border-radius: 50%;
             display: flex;
@@ -88918,10 +88909,7 @@ def generate_professional_certificate_html(certificate_data: Dict[str, Any]) -> 
             background-color: #fafafa;
         }}
         
-        .seal-icon {{
-            font-size: 45px;
-            color: {credential_color};
-        }}
+        .trophy {{ vertical-align: -6px; margin: 0 8px; }}
         
         .verification {{
             margin-top: 20px;
@@ -88944,13 +88932,12 @@ def generate_professional_certificate_html(certificate_data: Dict[str, Any]) -> 
 <body>
     <div class="certificate-container">
         <div class="certificate">
-            <div class="watermark">PRACTICE EXAM</div>
+            <div class="watermark">{_ce(str(credential_level))} LEVEL</div>
             
             <div class="content">
                 <div class="header">
                     <div class="accreditation">SAFETRACK PRO GLOBAL</div>
-                    <div class="iso-badge">PRACTICE EXAM - NOT AN ACCREDITED CERTIFICATION</div>
-                    <h1>CERTIFICATE OF COMPLETION</h1>
+                    <h1>{trophy} CERTIFICATE OF COMPLETION {trophy}</h1>
                     <div class="subtitle">Safety Professional Practice Exam (CSP-style)</div>
                 </div>
                 
@@ -88966,15 +88953,12 @@ def generate_professional_certificate_html(certificate_data: Dict[str, Any]) -> 
                     <div class="credential-badge">{credential_name}</div>
                     
                     <div class="certificate-details">
-                        <div class="row">
-                            <div class="col">
-                                <strong>Certificate ID:</strong> <span class="monospace">{certificate_id}</span>
-                            </div>
-                            <div class="col">
-                                <strong>Issue Date:</strong> {issue_date}
-                            </div>
-                            {f'<div class="col"><strong>Score:</strong> {score_html}</div>' if score_html else ''}
+                        <div class="col">
+                            <p><strong>Certificate ID:</strong> <span class="monospace">{certificate_id}</span></p>
+                            <p><strong>Issue Date:</strong> {issue_date}</p>
+                            {f'<p><strong>Score:</strong> {score_html}</p>' if score_html else ''}
                         </div>
+                        {qr_html}
                     </div>
                 </div>
                 
@@ -88983,23 +88967,20 @@ def generate_professional_certificate_html(certificate_data: Dict[str, Any]) -> 
                         <!-- LEFT: Dr. Adam Fusheini -->
                         <div class="signature-box">
                             <div class="signature-image">{signature_director}</div>
-                            <div class="signature-name">Dr. Adam Fusheini</div>
-                            <div class="signature-title">Director</div>
+                            <div class="signature-name">Director</div>
                             <div class="signature-title">SafeTrack Pro Global</div>
                         </div>
                         
                         <!-- CENTER: Official Digital Seal -->
                         <div class="signature-box seal-box">
                             {seal_html}
-                            <div class="signature-name">Scan to verify</div>
-                            <div class="signature-title">SafeTrack Pro Global record</div>
+                            <div class="signature-name">SafeTrack Pro Global</div>
                         </div>
                         
                         <!-- RIGHT: Mr. Isaac Andoh -->
                         <div class="signature-box">
                             <div class="signature-image">{signature_examiner}</div>
-                            <div class="signature-name">Mr. Isaac Andoh</div>
-                            <div class="signature-title">Practice Exam Reviewer</div>
+                            <div class="signature-name">Practice Exam Reviewer</div>
                             <div class="signature-title">SafeTrack Pro Global</div>
                         </div>
                     </div>
@@ -89061,7 +89042,7 @@ def generate_professional_certificate_knowledge(session: Dict[str, Any],
             credential_level = 'Bronze'
             credential_color = '#d48806'
         elif score >= 70:
-            credential_level = 'Competent'
+            credential_level = 'Pass'
             credential_color = '#389e0d'
         else:
             credential_level = 'Completed'
@@ -89260,7 +89241,7 @@ def grade_csp_exam_knowledge_with_answers(session: Dict[str, Any], user_answers:
             })
         
         percentage = (correct_answers / total_questions * 100) if total_questions > 0 else 0
-        passing_score = exam_data.get('passing_score', 75)
+        passing_score = exam_data.get('passing_score', 70)
         passed = percentage >= passing_score
         
         # Calculate domain scores
@@ -91090,7 +91071,7 @@ class AdvancedCSPKnowledgeSystem:
                 'exam_id': exam_id,
                 'total_questions': len(formatted_questions),
                 'time_limit_minutes': time_limit,
-                'passing_score': 75,
+                'passing_score': 70,
                 'questions': formatted_questions,
                 'generated_at': datetime.now().isoformat()
             }
@@ -91198,7 +91179,7 @@ def get_system_status():
         'active_sessions': len(exam_sessions),
         'csp_blueprint': {
             'domains': 10,
-            'passing_score': 75,
+            'passing_score': 70,
             'default_questions': 20,
             'default_time_minutes': 40
         }
@@ -91401,7 +91382,7 @@ def start_exam_flow():
             'start_time': None,
             'end_time': None,
             'time_limit_minutes': time_limit,
-            'passing_score': 75,
+            'passing_score': 70,
             'progress': {
                 'answered': 0,
                 'total': 0,
@@ -91438,7 +91419,7 @@ def start_exam_flow():
                 'domain_name': domain_name,
                 'num_questions': num_questions,
                 'time_limit': '4 hours',
-                'passing_score': '75%',
+                'passing_score': '70%',
                 'credential_eligible': True
             },
             'timestamp': datetime.now().isoformat()
@@ -91592,7 +91573,7 @@ def generate_exam_for_flow():
                 'total_questions': len(questions),
                 'total_points': sum(q.get('points', 1) for q in questions),
                 'time_limit_minutes': session.get('time_limit_minutes', 240),
-                'passing_score': session.get('passing_score', 75),
+                'passing_score': session.get('passing_score', 70),
                 'course': session.get('course'),
                 'domain': domain,
                 'difficulty': 'CSP Full Exam',
@@ -91980,11 +91961,10 @@ def generate_exam_certificate():
         user = request.user
         
         # Check if certificate already exists
-        result_id = grading_result.get('result_id') or session_id
         existing_cert = AICertificateGeneration.query.filter_by(
             user_id=user.id,
-            certificate_id=result_id
-        ).first()
+            certificate_id=session['certificate_id']
+        ).first() if session.get('certificate_id') else None
         
         # Generate certificate data
         user_name = session.get('user_name', user.name)
@@ -92004,14 +91984,15 @@ def generate_exam_certificate():
             credential_level = 'Bronze'
             credential_color = '#d48806'
         elif score >= 70:
-            credential_level = 'Competent'
+            credential_level = 'Pass'
             credential_color = '#389e0d'
         else:
             credential_level = 'Completed'
             credential_color = '#1890ff'
         
         # Generate unique certificate ID
-        certificate_id = f"STP-{credential_level[:3].upper()}-{uuid.uuid4().hex[:12].upper()}"
+        # (pressing the button again for the same exam keeps the ID, so a shared link stays valid)
+        certificate_id = existing_cert.certificate_id if existing_cert else f"STP-{credential_level[:3].upper()}-{uuid.uuid4().hex[:12].upper()}"
         
         # Get base URL
         base_url = request.host_url.rstrip('/')
@@ -92046,6 +92027,7 @@ def generate_exam_certificate():
         
         # Generate HTML certificate
         certificate_html = generate_professional_certificate_html(certificate_data)
+        certificate_html = _exam_transcript_embed(certificate_html, _exam_transcript_data(session, certificate_id))
         
         # Generate PDF and save to file
         pdf_path = None
@@ -92100,6 +92082,7 @@ def generate_exam_certificate():
             db.session.add(cert_record)
             db.session.commit()
             print(f"✅ New certificate saved: {certificate_id}")
+        session['certificate_id'] = certificate_id
         
         return jsonify({
             'success': True,
@@ -92179,7 +92162,7 @@ def verify_certificate(certificate_id):
             if cert_record.certificate_html:
                 # Extract credential level from HTML
                 import re
-                level_match = re.search(r'credential-badge.*?>(.*?)LEVEL', cert_record.certificate_html, re.DOTALL)
+                level_match = re.search(r'class="credential-badge">(.{1,40}?)LEVEL', cert_record.certificate_html, re.DOTALL)
                 credential_level = level_match.group(1).strip() if level_match else 'Completed'
                 
         except Exception as e:
@@ -92730,9 +92713,133 @@ def get_certificate_by_id(certificate_id):
     
 @app.route('/generated_certificates/<path:filename>')
 def serve_certificate(filename):
-    """Serve generated certificate PDFs"""
+    """Serve generated certificate PDFs. The folder is emptied by every deploy: a missing file is rebuilt from the saved record."""
     from flask import send_from_directory
-    return send_from_directory('generated_certificates', filename)
+    if re.fullmatch(r'certificate_[A-Za-z0-9_-]{4,120}\.pdf', filename) and not os.path.exists(os.path.join('generated_certificates', filename)):
+        rec = AICertificateGeneration.query.filter_by(certificate_pdf_path=f'/generated_certificates/{filename}').first()
+        if rec and rec.certificate_html:
+            from weasyprint import HTML
+            os.makedirs('generated_certificates', exist_ok=True)
+            tmp = os.path.join('generated_certificates', f'{uuid.uuid4().hex}.tmp')
+            HTML(string=rec.certificate_html).write_pdf(tmp)
+            os.replace(tmp, os.path.join('generated_certificates', filename))
+    return send_from_directory(os.path.abspath('generated_certificates'), filename)
+
+
+# ============================================================================
+# EXAM TRANSCRIPT (PDF): the score per topic, from the answers graded on this server
+# ============================================================================
+def _exam_band(score):
+    for low, name, colour in ((90, 'Platinum', '#722ed1'), (85, 'Gold', '#b45309'), (80, 'Silver', '#616b78'), (75, 'Bronze', '#a16207'), (70, 'Pass', '#237804')):
+        if score >= low:
+            return name, colour
+    return 'Not passed', '#b42318'
+
+
+def _exam_transcript_data(session, certificate_id=None):
+    """What the transcript shows. Kept with the certificate, so it can be downloaded again later."""
+    g = session.get('grading_result') or {}
+    rows = g.get('detailed_results') or []
+
+    def when(key):
+        try:
+            return datetime.fromisoformat(str(session.get(key)))
+        except ValueError:
+            return None
+    start, end = when('start_time'), when('end_time')
+    limit = int(session.get('time_limit_minutes') or 240)
+    topics = [{'name': get_domain_name(str(k)), 'correct': v.get('correct', 0), 'total': v.get('total', 0), 'pct': v.get('percentage', 0)}
+              for k, v in (g.get('domain_scores') or {}).items()]
+    return {'id': 'STP-TR-' + hashlib.sha256(str(session.get('session_id')).encode()).hexdigest()[:12].upper(),
+            'name': str(session.get('user_name') or '')[:120], 'date': (end or datetime.now()).strftime('%Y-%m-%d'),
+            'minutes': max(1, min(limit, round((end - start).total_seconds() / 60))) if start and end and end >= start else None, 'limit': limit,
+            'total': g.get('total_questions', 0), 'correct': g.get('correct_answers', 0), 'score': g.get('percentage', 0),
+            'pass_mark': g.get('passing_score', 70), 'passed': bool(g.get('passed')),
+            'blank': sum(1 for r in rows if not r.get('user_answer')),
+            'topics': sorted(topics, key=lambda t: [int(x) if x.isdigit() else x for x in re.split(r'(\d+)', t['name'])]),
+            'answers': ''.join('1' if r.get('is_correct') else ('-' if not r.get('user_answer') else '0') for r in rows),
+            'certificate_id': certificate_id or session.get('certificate_id')}
+
+
+def _exam_transcript_embed(html, data):
+    from html import escape
+    return html.replace('<title>', f'<meta name="stp-transcript" content="{escape(json.dumps(data))}">\n    <title>', 1)
+
+
+def _exam_transcript_html(d):
+    from html import escape
+    e = lambda v: escape(str(v if v is not None else ''))
+    band, colour = _exam_band(float(d.get('score') or 0))
+    if not d.get('passed'):
+        band, colour = 'Not passed', '#b42318'
+    num = lambda v: f'{float(v or 0):g}'
+    facts = [('Name', d.get('name')), ('Exam', 'Safety Professional Practice Exam (CSP-style)'), ('Date', d.get('date')), ('Transcript ID', d.get('id'))]
+    if d.get('minutes'):
+        facts.append(('Time used', f"{d['minutes']} of {d['limit']} minutes"))
+    if d.get('certificate_id'):
+        facts.append(('Certificate ID', d['certificate_id']))
+    nums = [(f"{num(d.get('score'))}%", 'Score'), (f"{d.get('correct')} of {d.get('total')}", 'Correct answers'), (f"{num(d.get('pass_mark'))}%", 'Needed to pass'), (band, 'Result')]
+    topics = ''.join(f'<tr><td>{e(t["name"])}</td><td class="n">{e(t["correct"])} of {e(t["total"])}</td><td class="n">{num(t["pct"])}%</td>'
+                     f'<td class="b"><div class="bar"><i style="width:{max(0, min(100, float(t["pct"] or 0))):g}%"></i></div></td></tr>' for t in d.get('topics') or [])
+    weak = [t['name'] for t in (d.get('topics') or []) if float(t['pct'] or 0) < float(d.get('pass_mark') or 70)]
+    mark = {'1': ('ok', 'Right'), '0': ('no', 'Wrong'), '-': ('bl', 'Blank')}
+    cells = ''.join(f'<span class="q {mark.get(a, mark["0"])[0]}"><b>{i}</b> {mark.get(a, mark["0"])[1]}</span>' for i, a in enumerate(d.get('answers') or '', 1))
+    check = ''
+    if d.get('certificate_id'):
+        url = _cert_verify_url(d['certificate_id']); qr = _cert_qr_data_uri(url)
+        check = (f'<div class="chk">{f"""<img src="{qr}" alt="QR code: check the certificate"/>""" if qr else ""}<br/>'
+                 f'<a href="{e(url)}">Check the certificate</a></div>')
+    return f"""<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>Practice exam transcript</title><style>
+@page {{ size: A4; margin: 11mm 15mm 14mm; @bottom-left {{ content: "{e(d.get('id'))}"; font: 8pt 'DejaVu Sans', sans-serif; color: #50627a; }} @bottom-right {{ content: "Page " counter(page) " of " counter(pages); font: 8pt 'DejaVu Sans', sans-serif; color: #50627a; }} }}
+* {{ box-sizing: border-box; }} body {{ margin: 0; font: 9.5pt/1.45 'Segoe UI', 'DejaVu Sans', sans-serif; color: #1c2b3d; }}
+.top {{ border-bottom: 3px solid #0c2340; padding-bottom: 8px; }} .top small {{ color: #50627a; }} h1 {{ font-size: 19pt; margin: 2px 0; color: #0c2340; }}
+h2 {{ font-size: 12pt; color: #0c2340; margin: 12px 0 5px; break-after: avoid; }}
+table {{ width: 100%; border-collapse: collapse; }} .facts td {{ padding: 1.5px 0; vertical-align: top; }} .facts td:first-child {{ width: 32mm; color: #50627a; }}
+.nums {{ display: flex; gap: 8px; margin-top: 12px; }} .nums div {{ flex: 1; border: 1px solid #dfe7f0; border-radius: 6px; padding: 9px 10px; }} .nums b {{ display: block; font-size: 15pt; color: #0c2340; white-space: nowrap; }} .nums div:last-child b {{ color: {colour}; }} .nums span {{ color: #50627a; font-size: 8.5pt; }}
+.t th {{ text-align: left; background: #0c2340; color: #fff; padding: 6px 8px; font-size: 9pt; }} .t td {{ border-bottom: 1px solid #dfe7f0; padding: 4.5px 8px; }} .t tr {{ break-inside: avoid; }} .t .n {{ white-space: nowrap; }} .t .b {{ width: 42mm; }}
+.bar {{ height: 8px; background: #e6edf5; border-radius: 4px; }} .bar i {{ display: block; height: 8px; background: #1558d6; border-radius: 4px; }}
+.qs {{ font-size: 0; }} .q {{ display: inline-block; width: 10%; font-size: 7.5pt; padding: 1.5px 4px; border: 1px solid #fff; white-space: nowrap; }} .ok {{ background: #e3f4e6; color: #14532d; }} .no {{ background: #fde5e1; color: #8a1c10; }} .bl {{ background: #edf0f4; color: #41526a; }}
+.head {{ display: flex; gap: 14px; margin-top: 10px; }} .head .facts {{ flex: 1; }} .chk {{ text-align: center; font-size: 8.5pt; }} .chk img {{ width: 27mm; height: 27mm; }} a {{ color: #1558d6; }}
+.note {{ margin-top: 11px; padding: 7px 11px; background: #fff4dd; border-radius: 6px; font-size: 8.5pt; break-inside: avoid; }}
+</style></head><body>
+<div class="top"><small>SafeTrack Pro Global</small><h1>Practice exam transcript</h1></div>
+<div class="head"><table class="facts">{''.join(f'<tr><td>{e(a)}</td><td><b>{e(b)}</b></td></tr>' for a, b in facts)}</table>{check}</div>
+<div class="nums">{''.join(f'<div><b>{e(a)}</b><span>{e(b)}</span></div>' for a, b in nums)}</div>
+<h2>Score for each topic</h2>
+<table class="t"><thead><tr><th>Topic</th><th>Correct</th><th>Score</th><th></th></tr></thead><tbody>{topics}</tbody></table>
+{f'<p><b>Study next:</b> {e("; ".join(weak))}</p>' if weak else ''}
+{f'<h2>Every question</h2><div class="qs">{cells}</div>' if cells else ''}
+<div class="note">{e(_EXAM_PRACTICE_DISCLAIMER.replace('This is a certificate of completion for', 'This transcript shows the result of'))} Result bands are our own labels: Pass 70%, Bronze 75%, Silver 80%, Gold 85%, Platinum 90%.</div>
+</body></html>"""
+
+
+@app.route('/api/ai/exam/flow/transcript', methods=['GET'])
+@jwt_required
+@cross_origin()
+def exam_transcript_pdf():
+    """PDF transcript of the caller's own exam: ?session_id= right after the exam, ?certificate_id= at any later time."""
+    data = None
+    session = _exam_session_for(request.args.get('session_id'))
+    if session and session.get('grading_result'):
+        data = _exam_transcript_data(session)
+    elif request.args.get('certificate_id'):
+        rec = AICertificateGeneration.query.filter_by(certificate_id=str(request.args['certificate_id'])[:100], user_id=request.user.id).first()
+        m = re.search(r'<meta name="stp-transcript" content="([^"]*)"', (rec.certificate_html or '') if rec else '')
+        if m:
+            from html import unescape
+            data = json.loads(unescape(m.group(1)))
+    if not data:
+        return jsonify({'success': False, 'code': 'TRANSCRIPT_NOT_FOUND',
+                        'error': 'This exam result is no longer open on our server. Take the exam again to get a transcript.'}), 404
+    if not _exam_paid(request.user):
+        return jsonify({'success': False, 'code': 'UPGRADE_REQUIRED', 'error': 'Your result is free. Choose any paid plan to download the transcript.'}), 402
+    try:
+        from weasyprint import HTML
+        pdf = HTML(string=_exam_transcript_html(data)).write_pdf()
+    except Exception:
+        logger.exception('exam transcript PDF failed')
+        return jsonify({'success': False, 'error': 'The transcript could not be made. Please try again.'}), 500
+    return Response(pdf, mimetype='application/pdf', headers={'Content-Disposition': f'attachment; filename="Transcript_{data["id"]}.pdf"', 'Cache-Control': 'private, no-store'})
 # ===== HELPER FUNCTIONS =====
 
 def generate_fallback_exam_data(domain: str, num_questions: int, difficulty: str, session_id: str) -> Dict:
@@ -158415,9 +158522,9 @@ def _exam_register(session_id, user, data, topic, difficulty, questions):
         'user_email': user.email, 'course': str(data.get('course') or 'CSP Exam Preparation (practice)')[:150],
         'topic': topic, 'domain': 'Domain 2', 'difficulty': difficulty, 'num_questions': len(qs), 'status': 'active',
         'current_step': 'taking_exam', 'answers': {}, 'created_at': datetime.now().isoformat(),
-        'start_time': datetime.now().isoformat(), 'end_time': None, 'time_limit_minutes': 240, 'passing_score': 75,
+        'start_time': datetime.now().isoformat(), 'end_time': None, 'time_limit_minutes': 240, 'passing_score': 70,
         'progress': {'answered': 0, 'total': len(qs), 'percentage': 0}, 'metadata': {}, 'exam_id': session_id,
-        'exam_data': {'exam_id': session_id, 'questions': qs, 'total_questions': len(qs), 'passing_score': 75},
+        'exam_data': {'exam_id': session_id, 'questions': qs, 'total_questions': len(qs), 'passing_score': 70},
     }
 
 
