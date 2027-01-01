@@ -71,6 +71,7 @@ COPY site_brief.py .
 COPY site_ready.py .
 COPY site_week.py .
 COPY site_work.py .
+COPY connectors.py .
 COPY web_push.py .
 COPY sql/ ./sql/
 COPY detector/ ./detector/

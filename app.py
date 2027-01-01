@@ -180190,7 +180190,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql', '2026-12-27_construction_doc_control.sql', '2026-12-27_enterprise_polish.sql', '2026-12-27_help_feedback.sql', '2026-12-27_esg_value_chain.sql', '2026-12-27_esg_score_basis.sql', '2026-12-28_esg_pro.sql', '2026-12-28_chemical_part5.sql', '2026-12-28_chemical_part6.sql', '2026-12-28_esg_part7.sql', '2026-12-30_hse_planner.sql', '2026-12-31_ads.sql', '2026-12-31_tenders.sql', '2026-12-31_site_watch.sql', '2026-12-31_site_brief.sql', '2026-12-31_site_ready.sql', '2027-01-01_site_week.sql', '2027-01-02_site_work.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql', '2026-12-27_construction_doc_control.sql', '2026-12-27_enterprise_polish.sql', '2026-12-27_help_feedback.sql', '2026-12-27_esg_value_chain.sql', '2026-12-27_esg_score_basis.sql', '2026-12-28_esg_pro.sql', '2026-12-28_chemical_part5.sql', '2026-12-28_chemical_part6.sql', '2026-12-28_esg_part7.sql', '2026-12-30_hse_planner.sql', '2026-12-31_ads.sql', '2026-12-31_tenders.sql', '2026-12-31_site_watch.sql', '2026-12-31_site_brief.sql', '2026-12-31_site_ready.sql', '2027-01-01_site_week.sql', '2027-01-02_site_work.sql', '2027-01-03_connections.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -209240,7 +209240,60 @@ IM_KINDS = {
                     'columns': ['name', 'trade', 'contact_name', 'contact_email', 'contact_phone', 'notes'],
                     'aliases': {'company': 'name', 'firm': 'name', 'contractor': 'name', 'service': 'trade', 'contact': 'contact_name',
                                 'contact person': 'contact_name', 'email': 'contact_email', 'phone': 'contact_phone'}},
+    'training': {'label': 'Training records', 'required': ['course'],
+                 'columns': ['name', 'email', 'employee_id', 'course', 'number', 'provider', 'issued_on', 'expires_on'],
+                 'aliases': {'full name': 'name', 'person': 'name', 'employee name': 'name', 'e-mail': 'email', 'email address': 'email', 'work email': 'email',
+                             'staff id': 'employee_id', 'employee number': 'employee_id', 'employee id': 'employee_id', 'training': 'course', 'competence': 'course',
+                             'course name': 'course', 'certificate number': 'number', 'certificate no': 'number', 'issuer': 'provider', 'completed': 'issued_on',
+                             'issue date': 'issued_on', 'completion date': 'issued_on', 'expiry date': 'expires_on', 'expires': 'expires_on', 'valid until': 'expires_on'}},
 }
+
+
+def _im_training(d, cid, commit, user, msgs):
+    """One training record into the competence register. The person must be known already."""
+    from sqlalchemy import func as _f
+    uid = wid = None
+    if d.get('email'):
+        u = User.query.filter(User.company_id == cid, _f.lower(User.email) == d['email'].lower()).first()
+        uid = u.id if u else None
+    if uid is None and d.get('employee_id'):
+        u = User.query.filter(User.company_id == cid, User.employee_id == d['employee_id'][:50]).first()
+        uid = u.id if u else None
+    if uid is None and d.get('name') and not d.get('email') and not d.get('employee_id'):
+        hits = [f'u{u.id}' for u in User.query.filter(User.company_id == cid, _f.lower(User.name) == d['name'].lower()).limit(3).all()]
+        w = _sv_worker_match(cid, d['name'])
+        hits += [f'w{w.id}'] if w else []
+        if len(hits) > 1:
+            raise ValueError(f"More than one person is called {d['name']}: add an e-mail or a staff ID.")
+        if hits:
+            uid, wid = (int(hits[0][1:]), None) if hits[0][0] == 'u' else (None, int(hits[0][1:]))
+    if uid is None and wid is None:
+        raise ValueError('This person is not in SafeTrack yet. Add the person first.')
+    course = _rc_text(d.get('course'), 120)
+    if len(course) < 2:
+        raise ValueError('The name of the course is missing.')
+    types = _cm_types(cid)
+    key = next((k for k, v in types.items() if _cm_norm(v[0]) == _cm_norm(course)), None)
+    if key is None:
+        if CmType.query.filter(CmType.company_id == cid).count() >= 300:
+            raise ValueError('There are already 300 own courses. Use the names that exist.')
+        msgs.append(f'New course "{course}" is added to your list.')
+        if commit:
+            t = CmType(company_id=cid, name=course, grp='Company')
+            db.session.add(t)
+            db.session.flush()
+            key = f'c{t.id}'
+            types = {**types, key: (course, 'Company')}
+    r = CmRecord(company_id=cid, user_id=uid, worker_id=wid, created_by=user.id if user else None, notified_stage=0, archived=False)
+    _cm_apply(r, {'type_key': key or next(iter(types)), 'number': d.get('number'), 'provider': d.get('provider'), 'issued_on': d.get('issued_on'),
+                  'expires_on': d.get('expires_on')}, types, True)
+    if key and CmRecord.query.filter(CmRecord.company_id == cid, CmRecord.user_id == uid, CmRecord.worker_id == wid, CmRecord.type_key == key, CmRecord.archived.is_(False),
+                                     CmRecord.issued_on == r.issued_on, CmRecord.expires_on == r.expires_on).first():
+        raise ValueError('This record is already in the register.')
+    if commit:
+        db.session.add(r)
+        db.session.flush()
+        d['_id'] = r.id
 
 
 def _im_header(h, kind):
@@ -209455,6 +209508,9 @@ def _im_check(kind, rows, cid, commit=False, user=None, opts=None):
                                                   contact_phone=_rc_text(d.get('contact_phone'), 40) or None, notes=_rc_text(d.get('notes'), 4000) or None,
                                                   status='pending', created_by=user.id if user else None))
                     db.session.flush()
+            elif kind == 'training':
+                with db.session.no_autoflush:
+                    _im_training(d, cid, commit, user, msgs)
         except ValueError as ex:
             ok = False
             msgs = [str(ex)] + msgs
@@ -209480,7 +209536,8 @@ def im_template_route(kind):
     ex = {'people': ['Ama Mensah', 'ama@yourcompany.com', 'Rigger', 'Operations', 'EMP-104', '+233200000000', 'Tema Port', 'Site worker'],
           'sites': ['Tema Port', 'site', 'Ghana', 'TEMA-01', 'Tema harbour; Tema terminal', 'Port Road, Tema', '5.6300', '0.0170'],
           'equipment': ['Forklift 2.5 t', 'forklift', 'Toyota', '8FD25', 'SN12345', 'Tema Port', 'owned', '', '30', 'Thorough examination', '2027-03-01'],
-          'contractors': ['Akwaaba Scaffolding Ltd', 'Scaffolding', 'Kojo Asante', 'kojo@example.com', '+233240000000', '']}[kind]
+          'contractors': ['Akwaaba Scaffolding Ltd', 'Scaffolding', 'Kojo Asante', 'kojo@example.com', '+233240000000', ''],
+          'training': ['Ama Mensah', 'ama@yourcompany.com', 'EMP-104', 'First aid at work', 'FA-2231', 'Red Cross', '2026-11-02', '2029-11-02']}[kind]
     buf = _im_io.StringIO()
     w = _im_csv.writer(buf)
     w.writerow(IM_KINDS[kind]['columns'])
@@ -233328,6 +233385,965 @@ def tn_file(tid):
     table = '<table>' + ''.join('<tr>' + ''.join(f'<{"th" if i % 2 == 0 else "td"}>{_dl_html.escape(c) or "&#160;"}</{"th" if i % 2 == 0 else "td"}>' for i, c in enumerate(row)) + '</tr>' for row in meta['rows']) + '</table>'
     return _hpp_send(_doclib_pdf(title, (f'<p>{_dl_html.escape(line)}</p>' if line else '') + table + _hpp.to_html(blocks), letter.get('name') or '', t.title, meta['logo'], meta['footer']), title, 'pdf')
 
+
+# =====================================================================================================
+# CONNECTIONS (2027-01-03): chat channels, HR / ERP lists, maintenance work orders, badge readers
+# Settings > Connections, company administrator only. Engine: connectors.py. Tables: sql/2027-01-03_connections.sql.
+#   chat   every company plan: urgent and important notices of chosen topics go to a Slack / Teams / Google Chat channel.
+#          One message per event (not per person); private notices go without details; health and voice pages never.
+#   pull   Enterprise: reads people, training, equipment, contractors or sites from another system on a schedule, through the
+#          same checks as Settings > Import. Never gives access rights. Can switch off people who left (with a brake).
+#   work   Enterprise: new corrective actions and equipment taken out of service become work orders in the other system;
+#          its state is read back. SafeTrack never closes an action by itself: a person checks the fix.
+#   badge  Enterprise: a badge system posts entries and exits to our address (or we read its list): they become site sign-ins.
+# Secrets are encrypted, never sent back. Addresses: https on public hosts only, no redirects.
+# Worker: every 30 s (CONNECTIONS_WORKER=0 switches it off). A connection is claimed by moving next_run_at, so two workers never run the same one.
+# =====================================================================================================
+import connectors as _cx
+
+CX_KINDS = {'chat': 'Chat channel', 'pull': 'List from another system', 'work': 'Work orders', 'badge': 'Badge readers'}
+CX_EVERY = (1, 6, 12, 24, 168)
+CX_MAX = 30
+CX_OFF_AFTER = 20
+CX_UPDATE = {'people': ('department', 'phone'), 'equipment': ('name', 'make', 'model', 'serial_no', 'location', 'supplier'),
+             'contractors': ('trade', 'contact_name', 'contact_email', 'contact_phone')}
+
+
+class CompanyConnection(db.Model):
+    __tablename__ = 'company_connections'
+    __table_args__ = {'extend_existing': True}
+    id = db.Column(db.Integer, primary_key=True)
+    company_id = db.Column(db.Integer, db.ForeignKey('companies.id', ondelete='CASCADE'), nullable=False, index=True)
+    kind = db.Column(db.String(10), nullable=False)
+    name = db.Column(db.String(120), nullable=False)
+    config = db.Column(db.Text, nullable=False, default='{}')
+    secret_enc = db.Column(db.Text)
+    token_hash = db.Column(db.String(64), unique=True)                     # badge: address the reader posts to
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    cursor = db.Column(db.Integer, nullable=False, default=0)              # work: last corrective action seen
+    failure_count = db.Column(db.Integer, nullable=False, default=0)
+    problem = db.Column(db.String(300))
+    next_run_at = db.Column(db.DateTime, index=True)
+    last_run_at = db.Column(db.DateTime)
+    last_ok_at = db.Column(db.DateTime)
+    last_result = db.Column(db.Text)
+    created_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='SET NULL'))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class CompanyConnectionItem(db.Model):
+    __tablename__ = 'company_connection_items'
+    __table_args__ = (db.UniqueConstraint('connection_id', 'kind', 'ext_id', name='uq_company_connection_items'), {'extend_existing': True})
+    id = db.Column(db.Integer, primary_key=True)
+    connection_id = db.Column(db.Integer, db.ForeignKey('company_connections.id', ondelete='CASCADE'), nullable=False, index=True)
+    kind = db.Column(db.String(8), nullable=False)                         # msg | rec | wo | visit | evt
+    ext_id = db.Column(db.String(200), nullable=False)
+    local_id = db.Column(db.Integer)
+    remote_id = db.Column(db.String(200))
+    remote_state = db.Column(db.String(80))
+    hash = db.Column(db.String(64))
+    title = db.Column(db.String(200))
+    payload = db.Column(db.Text)
+    state = db.Column(db.String(10), nullable=False, default='ok')         # ok | pending | sending | sent | failed | done
+    attempts = db.Column(db.Integer, nullable=False, default=0)
+    next_attempt_at = db.Column(db.DateTime)
+    error = db.Column(db.String(300))
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+def _cx_conf(c):
+    return _tbt_json(c.config, {}) or {}
+
+
+def _cx_secret(c):
+    return _es_fernet().decrypt(c.secret_enc.encode()).decode() if c.secret_enc else ''
+
+
+def _cx_check(url):
+    try:
+        _es.public_https_url(url)
+    except _es.SSOError as e:
+        raise _cx.ConnError(e.detail or 'This address is not allowed.', retry=False)
+
+
+def _cx_http():
+    return _wh_requests.Session()
+
+
+def _cx_bad(text, code=400):
+    return jsonify({'success': False, 'error': text}), code
+
+
+# ---- what happened: one place for good and bad runs
+def _cx_note(c, err=None, result=None):
+    now = datetime.utcnow()
+    c.last_run_at = now
+    if result is not None:
+        c.last_result = json.dumps(result)[:60000]
+    if err is None:
+        c.failure_count, c.problem, c.last_ok_at = 0, None, now
+    else:
+        c.failure_count, c.problem = (c.failure_count or 0) + 1, str(err)[:300]
+        tell = c.failure_count == 3
+        if c.failure_count >= CX_OFF_AFTER:
+            c.active, tell = False, True
+        if tell:
+            to = [(u.id, u.email) for u in User.query.filter(User.company_id == c.company_id, User.user_type == 'admin', User.is_active.is_(True)).limit(5).all()]
+            _in_notify(to, f'The connection "{c.name}" {"was switched off" if not c.active else "has a problem"}', str(err)[:300], '/settings/connections', 'medium')
+    db.session.commit()
+
+
+# ---- chat channels
+def _cx_chat_feed(user_id, title, message, priority, path):
+    """A notice of one person -> at most one message per channel. Runs in the request, so it only writes a row."""
+    topic = _cx.topic_of(path) if priority in _cx.LEVELS else None
+    if not topic:
+        return
+    cid = db.session.query(User.company_id).filter(User.id == user_id).scalar()
+    chans = CompanyConnection.query.filter_by(company_id=cid, kind='chat', active=True).all() if cid else []
+    now = datetime.utcnow()
+    for c in chans:
+        conf = _cx_conf(c)
+        if topic not in (conf.get('topics') or []) or (conf.get('level') == 'critical' and priority != 'critical'):
+            continue
+        t, x = _cx.safe_text(*_cx.english_only(title, message), topic)
+        key = _cx.dedupe_key(path, t, x)
+        if db.session.query(CompanyConnectionItem.id).filter(CompanyConnectionItem.connection_id == c.id, CompanyConnectionItem.kind == 'msg', CompanyConnectionItem.hash == key,
+                                                             CompanyConnectionItem.created_at > now - timedelta(minutes=10)).first():
+            continue
+        link = f'{_wf_frontend_url()}{path}' if str(path).startswith('/') else ''
+        row = CompanyConnectionItem(connection_id=c.id, kind='msg', ext_id=f'{key}:{int(now.timestamp()) // 600}', hash=key, title=str(t)[:200], state='pending', next_attempt_at=now,
+                                    payload=json.dumps(_cx.chat_payload(conf.get('provider'), t, x, link, priority, c.name)))
+        try:
+            with db.session.begin_nested():
+                db.session.add(row)
+        except Exception:                      # another worker wrote the same message in this moment
+            continue
+        db.session.commit()
+        _cx_kick()
+
+
+_cx_notification_before = create_notification
+
+
+def create_notification(user_id, title, message, type="info", priority="medium", action_url=None, expires_in_hours=24):   # noqa: F811
+    """Urgent and important notices can also go to the chat channel of the company."""
+    n = _cx_notification_before(user_id, title, message, type, priority, action_url, expires_in_hours)
+    if n is not None and priority in _cx.LEVELS and not (has_request_context() and request.endpoint == 'create_notification_route'):
+        try:
+            _cx_chat_feed(user_id, title, message, priority, action_url)
+        except Exception as e:
+            db.session.rollback()
+            logger.warning(f'chat channel: {e}')
+    return n
+
+
+def _cx_send_chat(c, it):
+    url = _cx_secret(c)
+    if not _cx.chat_url_ok(_cx_conf(c).get('provider'), url):
+        raise _cx.ConnError('The channel address is missing or wrong.', retry=False)
+    _cx.call(_cx_http(), _cx_check, 'POST', url, {}, json.loads(it.payload), timeout=10)
+
+
+# ---- work orders
+def _cx_wo_values(c, it_kind, obj):
+    base = _wf_frontend_url()
+    if it_kind == 'capa':
+        who = db.session.get(User, obj.assigned_to) if obj.assigned_to else None
+        return {'reference': obj.action_number, 'title': obj.title, 'description': obj.description or obj.title, 'priority': obj.priority or 'medium',
+                'due_date': obj.due_date.date().isoformat() if obj.due_date else '', 'assigned_to': who.name if who else '', 'link': f'{base}/capa?open={obj.id}'}
+    return {'reference': f'{obj.tag_no}-{(obj.updated_at or datetime.utcnow()).strftime("%Y%m%d%H%M")}', 'title': f'Out of service: {obj.name}', 'description': obj.status_reason or 'Taken out of service',
+            'priority': 'high', 'due_date': '', 'equipment': obj.name, 'equipment_tag': obj.tag_no, 'serial_no': obj.serial_no or '', 'location': obj.location or '',
+            'link': f'{base}/inspections?tab=equipment&eq={obj.id}'}
+
+
+def _cx_actions_q(cid):
+    return CorrectiveAction.query.join(User, User.id == CorrectiveAction.assigned_to).filter(User.company_id == cid)
+
+
+def _cx_collect_work(c):
+    """New problems -> rows to send."""
+    conf, now = _cx_conf(c), datetime.utcnow()
+    what = conf.get('what') or []
+    rank = {'low': 0, 'medium': 1, 'high': 2, 'critical': 3}
+    new = []
+    if 'actions' in what:
+        for a in _cx_actions_q(c.company_id).filter(CorrectiveAction.id > (c.cursor or 0)).order_by(CorrectiveAction.id).limit(50).all():
+            c.cursor = a.id
+            if rank.get(a.priority or 'medium', 1) >= rank.get(conf.get('min_priority') or 'low', 0) and (a.status or 'open') not in ('completed', 'closed', 'verified', 'cancelled'):
+                new.append(('capa', a.id, f'capa:{a.id}', _cx_wo_values(c, 'capa', a)))
+    if 'equipment' in what:
+        known = {i.local_id: i for i in CompanyConnectionItem.query.filter(CompanyConnectionItem.connection_id == c.id, CompanyConnectionItem.kind == 'wo', CompanyConnectionItem.ext_id.like('eq:%')).order_by(CompanyConnectionItem.id).all()}
+        down = EquipmentItem.query.filter(EquipmentItem.company_id == c.company_id, EquipmentItem.status == 'out_of_service').limit(500).all()
+        ids = {e.id for e in down}
+        for lid, i in known.items():                       # back in service: the next breakdown is a new work order
+            if lid not in ids and i.hash != 'back':
+                i.hash = 'back'
+        for e in down:
+            i = known.get(e.id)
+            if i is None and conf.get('down_at_start') and e.id in conf['down_at_start']:
+                continue
+            if i is None or i.hash == 'back':
+                new.append(('eq', e.id, f'eq:{e.id}:{secrets.token_hex(6)}', _cx_wo_values(c, 'eq', e)))
+        start = [x for x in conf.get('down_at_start') or [] if x in ids]
+        if start != (conf.get('down_at_start') or []):
+            conf['down_at_start'] = start
+            c.config = json.dumps(conf)
+    for _k, lid, ext, vals in new:
+        db.session.add(CompanyConnectionItem(connection_id=c.id, kind='wo', ext_id=ext, local_id=lid, title=str(vals['title'])[:200], state='pending', next_attempt_at=now,
+                                             payload=json.dumps(_cx.fill(conf.get('body') or _cx.WO_BODY, vals))))
+    db.session.commit()
+    return len(new)
+
+
+def _cx_send_work(c, it):
+    conf, http = _cx_conf(c), _cx_http()
+    head = _cx.auth_headers(conf, _cx_secret(c), http, _cx_check)
+    head['Idempotency-Key'] = f'safetrack-{c.id}-{it.ext_id}'
+    _s, doc = _cx.call(http, _cx_check, conf.get('method') or 'POST', conf['url'], head, json.loads(it.payload))
+    rid = _cx.get_path(doc, conf.get('id_path') or 'id | number | key | d.id | data.id') if isinstance(doc, (dict, list)) else None
+    it.remote_id = str(rid)[:200] if rid not in (None, '') and not isinstance(rid, (dict, list)) else None
+
+
+def _cx_check_work(c):
+    """Read the state of open work orders. Done there: tell the person in charge here to check the fix."""
+    from urllib.parse import quote
+    conf = _cx_conf(c)
+    if not conf.get('status_url') or not conf.get('status_path'):
+        return 0
+    now, http, n = datetime.utcnow(), _cx_http(), 0
+    rows = CompanyConnectionItem.query.filter(CompanyConnectionItem.connection_id == c.id, CompanyConnectionItem.kind == 'wo', CompanyConnectionItem.state == 'sent', CompanyConnectionItem.remote_id.isnot(None),
+                                              CompanyConnectionItem.created_at > now - timedelta(days=365)).order_by(CompanyConnectionItem.updated_at).limit(40).all()
+    head = _cx.auth_headers(conf, _cx_secret(c), http, _cx_check) if rows else {}
+    for it in rows:
+        it.updated_at = now
+        try:
+            _s, doc = _cx.call(http, _cx_check, 'GET', conf['status_url'].replace('{id}', quote(it.remote_id, safe='')), head)
+        except _cx.ConnError as e:
+            it.error = f'State could not be read: {e}'[:300]
+            if e.code in (401, 403):
+                db.session.commit()
+                raise
+            continue
+        v = _cx.get_path(doc, conf['status_path']) if isinstance(doc, (dict, list)) else None
+        it.remote_state, it.error = (str(v)[:80] if v not in (None, '') else None), None
+        if _cx.same(v, conf.get('done_values') or 'done, closed, completed'):
+            it.state, n = 'done', n + 1
+            if it.ext_id.startswith('capa:'):
+                a = _cx_actions_q(c.company_id).filter(CorrectiveAction.id == it.local_id).first()
+                if a:
+                    _in_notify(_in_user_target(a.assigned_to), f'Work order {it.remote_id} is done: check the fix', f'{a.action_number}: {a.title}. {c.name} says the work is done. Look at the fix, then close the action.', f'/capa?open={a.id}', 'high')
+            else:
+                e = EquipmentItem.query.filter_by(id=it.local_id, company_id=c.company_id).first()
+                if e:
+                    to = _in_user_target(e.created_by) or _in_user_target(c.created_by)
+                    _in_notify(to, f'Repair of {e.tag_no} is done: inspect it before use', f'{e.name}. {c.name} says the work is done. Inspect it, then put it back in service.', f'/inspections?tab=equipment&eq={e.id}', 'high')
+    db.session.commit()
+    return n
+
+
+# ---- lists from HR, ERP and maintenance systems
+def _cx_local(kind, d, cid):
+    """The record we already have for this row, or None."""
+    from sqlalchemy import func as _f
+    if kind == 'people':
+        u = User.query.filter(User.company_id == cid, _f.lower(User.email) == d['email'].lower()).first() if d.get('email') else None
+        return u or (User.query.filter(User.company_id == cid, User.employee_id == d['employee_id'][:50]).first() if d.get('employee_id') else None)
+    if kind == 'equipment':
+        if d.get('serial_no'):
+            return EquipmentItem.query.filter(EquipmentItem.company_id == cid, _f.lower(EquipmentItem.serial_no) == d['serial_no'].lower()).first()
+        return None
+    if kind == 'contractors':
+        return ContractorFirm.query.filter(ContractorFirm.company_id == cid, _f.lower(ContractorFirm.name) == str(d.get('name') or '').lower()).first()
+    if kind == 'sites':
+        k = _ou_norm(d.get('name'))
+        return next((x for x in OrgUnit.query.filter_by(company_id=cid).all() if k and k in _ou_keys(x)), None)
+    return None
+
+
+def _cx_update(kind, x, d, user):
+    """Only plain details, and only when they changed in the other system. Names, e-mail, job title and access stay with the company."""
+    if kind == 'equipment':
+        _eq_apply(x, {k: d[k] for k in CX_UPDATE[kind] if d.get(k)}, user)
+        return
+    for k in CX_UPDATE.get(kind, ()):
+        if d.get(k):
+            v = _rc_text(d[k], {'phone': 20, 'contact_phone': 40, 'department': 100}.get(k, 120))
+            if k == 'contact_email' and not _es.EMAIL_RE.match(v.lower()):
+                continue
+            setattr(x, k, v)
+
+
+def _cx_pull(c, user):
+    conf, kind = _cx_conf(c), _cx_conf(c).get('list')
+    cid = c.company_id
+    recs, more = _cx.fetch(conf, _cx_secret(c), _cx_http(), _cx_check)
+    res = {'at': datetime.utcnow().isoformat(), 'found': len(recs), 'added': 0, 'updated': 0, 'same': 0, 'left': 0, 'skipped': 0, 'problems': [], 'more': more}
+    items = {i.ext_id: i for i in CompanyConnectionItem.query.filter_by(connection_id=c.id, kind='rec').all()}
+    conn_id, leavers = c.id, []
+
+    def problem(d, text):
+        res['skipped'] += 1
+        if len(res['problems']) < 50:
+            res['problems'].append({'who': (d.get('name') or d.get('email') or d.get('course') or '?')[:80], 'why': text[:200]})
+    for rec in recs:
+        d = {k: v for k, v in _cx.map_row(rec, conf.get('mapping')).items() if k in IM_KINDS[kind]['columns'] and k != 'company_role'}
+        if conf.get('only_path') and not _cx.same(_cx.text_of(_cx.get_path(rec, conf['only_path'])), conf.get('only_values')):
+            continue
+        gone = bool(conf.get('left_path')) and _cx.same(_cx.text_of(_cx.get_path(rec, conf['left_path'])), conf.get('left_values'))
+        ext = (_cx.text_of(_cx.get_path(rec, conf['ext_path'])) if conf.get('ext_path') else '') or '|'.join(str(d.get(k) or '') for k in (
+            ('email', 'employee_id') if kind == 'people' else ('serial_no', 'name') if kind == 'equipment' else ('email', 'employee_id', 'name', 'course', 'issued_on', 'expires_on') if kind == 'training' else ('name',)))
+        ext = ext.strip('|')[:200]
+        if not ext:
+            problem(d, 'No name, number or e-mail in this record.')
+            continue
+        h = _cx.row_hash({**d, '_gone': gone})
+        it = items.get(ext)
+        if it is not None and it.hash == h and it.state == 'ok':
+            res['same'] += 1
+            continue
+        try:
+            x = _cx_local(kind, d, cid)
+            new_id = None
+            if gone:
+                if kind == 'people' and x is not None and conf.get('switch_off') and x.is_active and x.user_type != 'admin' and not _sa_is_system(x):
+                    leavers.append((x.id, ext, h))
+                    continue
+                res['same'] += 1
+                new_id = x.id if x is not None else None
+            elif x is not None:
+                if it is not None and it.local_id == x.id and CX_UPDATE.get(kind):
+                    _cx_update(kind, x, d, user)
+                    res['updated'] += 1
+                else:
+                    res['same'] += 1                       # known already: linked, nothing overwritten
+                new_id = x.id
+            else:
+                if kind == 'equipment' and it is not None and it.local_id:
+                    x = EquipmentItem.query.filter_by(id=it.local_id, company_id=cid).first()
+                    if x is not None:
+                        _cx_update(kind, x, d, user)
+                        res['updated'] += 1
+                        new_id = x.id
+                if new_id is None:
+                    row = dict(d)
+                    r = _im_check(kind, [row], cid, True, user, {'send_welcome': bool(conf.get('send_welcome'))})[0]
+                    if r['status'] != 'ok':
+                        if kind == 'training' and 'already in the register' in r['messages'][0]:
+                            res['same'] += 1
+                        else:
+                            raise ValueError(r['messages'][0] if r['messages'] else 'Could not be saved.')
+                    else:
+                        res['added'] += 1
+                        if kind == 'equipment':
+                            new_id = db.session.query(db.func.max(EquipmentItem.id)).filter(EquipmentItem.company_id == cid).scalar()
+                        else:
+                            x = _cx_local(kind, d, cid)
+                            new_id = row.get('_id') or (x.id if x is not None else None)
+            if it is None:
+                it = CompanyConnectionItem(connection_id=conn_id, kind='rec', ext_id=ext)
+                db.session.add(it)
+                items[ext] = it
+            it.hash, it.local_id, it.state, it.title = h, new_id, 'ok', (d.get('name') or d.get('course') or ext)[:200]
+            db.session.commit()
+        except ValueError as e:
+            db.session.rollback()
+            problem(d, str(e))
+        except Exception as e:
+            db.session.rollback()
+            logger.error(f'connection {conn_id}: {e}')
+            problem(d, 'Could not be saved.')
+    if leavers:
+        staff = User.query.filter(User.company_id == cid, User.is_active.is_(True)).count()
+        if len(leavers) > max(5, staff // 5):
+            res['brake'] = f'{len(leavers)} people would lose their access in one go. That looks like a mistake, so nobody was switched off. Check the "left" setting.'
+        else:
+            for uid, ext, h in leavers:
+                x = db.session.get(User, uid)
+                _scim_set_active(x, False)
+                it = items.get(ext) or CompanyConnectionItem(connection_id=conn_id, kind='rec', ext_id=ext)
+                it.hash, it.local_id, it.state, it.title = h, uid, 'ok', (x.name or '')[:200]
+                db.session.add(it)
+                res['left'] += 1
+            db.session.commit()
+    if res['added'] or res['updated'] or res['left']:
+        log_admin_action(user.id if user else None, f'Connection "{c.name}": {res["added"]} added, {res["updated"]} updated, {res["left"]} switched off', resource_type='connection', resource_id=conn_id)
+    return res
+
+
+# ---- badge readers
+def _cx_badge_take(c, recs):
+    """Entries and exits -> site sign-ins at the gate of this connection."""
+    from sqlalchemy import func as _f
+    conf, cid, now = _cx_conf(c), c.company_id, datetime.utcnow()
+    res = {'at': now.isoformat(), 'found': len(recs), 'in': 0, 'out': 0, 'same': 0, 'skipped': 0, 'problems': []}
+    p = SitePoint.query.filter_by(id=conf.get('point_id'), company_id=cid).first()
+    if p is None:
+        raise _cx.ConnError('Choose the gate these readers belong to.', retry=False)
+    evs = [_cx.badge_event(r, conf) for r in recs]
+    conn_id, pid = c.id, p.id
+
+    def problem(e, why):
+        res['skipped'] += 1
+        if len(res['problems']) < 30:
+            res['problems'].append({'who': (e['name'] or e['badge'] or e['employee_id'] or '?')[:80], 'why': why})
+    for e in sorted(evs, key=lambda x: x['at'] or now):
+        at = e['at'] or now
+        who = e['badge'] or e['employee_id'] or e['name']
+        if not who:
+            problem(e, 'No badge number, staff number or name.')
+            continue
+        if at > now + timedelta(minutes=10) or at < now - timedelta(hours=24):
+            problem(e, 'The time is in the future or more than 24 hours ago. Check the time zone.')
+            continue
+        at = min(at, now)
+        eid = (e['id'] or f'{who}|{e["raw_way"]}|{at.isoformat() if e["at"] else ""}')[:200]
+        try:
+            if e['id'] or e['at']:
+                if db.session.query(CompanyConnectionItem.id).filter_by(connection_id=conn_id, kind='evt', ext_id=eid).first():
+                    res['same'] += 1
+                    continue
+                db.session.add(CompanyConnectionItem(connection_id=conn_id, kind='evt', ext_id=eid))
+                db.session.flush()
+            u = User.query.filter(User.company_id == cid, User.employee_id == e['employee_id'][:50]).first() if e['employee_id'] else None
+            if u is None and e['name'] and not e['company']:
+                hit = User.query.filter(User.company_id == cid, _f.lower(User.name) == e['name'].lower()).limit(2).all()
+                u = hit[0] if len(hit) == 1 else None
+            it = CompanyConnectionItem.query.filter_by(connection_id=conn_id, kind='visit', ext_id=who[:200]).first()
+            cur = _sv_on_site_q(cid, now).filter(SiteVisit.id == it.local_id).first() if it is not None and it.local_id else None
+            if cur is None and u is not None:
+                cur = _sv_on_site_q(cid, now).filter(SiteVisit.user_id == u.id).order_by(SiteVisit.signed_in_at.desc()).first()
+            way = e['way'] or (('out' if cur is not None else 'in') if conf.get('toggle') else None)
+            if way is None:
+                problem(e, f'Not clear if this is an entry or an exit ("{e["raw_way"][:40]}").')
+                db.session.commit()
+                continue
+            if way == 'out':
+                if cur is None or at < cur.signed_in_at:
+                    res['same'] += 1
+                else:
+                    cur.signed_out_at, cur.out_by = at, 'badge'
+                    res['out'] += 1
+            elif cur is not None:
+                res['same'] += 1
+            else:
+                name = (u.name if u is not None else e['name']) or f'Badge {who}'
+                w = _sv_worker_match(cid, name) if u is None and e['name'] else None
+                firm = db.session.get(ContractorFirm, w.firm_id) if w is not None else None
+                v = SiteVisit(company_id=cid, point_id=pid, kind='employee' if u is not None else 'contractor' if (w is not None or e['company']) else 'visitor', name=_rc_text(name, 160) or 'Badge',
+                              org=(_rc_text(e['company'], 160) or (firm.name if firm is not None else None)) if u is None else None, user_id=u.id if u is not None else None,
+                              worker_id=w.id if w is not None else None, purpose='Badge reader', rules_ack=False, signed_in_at=at)
+                db.session.add(v)
+                db.session.flush()
+                if it is None:
+                    it = CompanyConnectionItem(connection_id=conn_id, kind='visit', ext_id=who[:200])
+                    db.session.add(it)
+                it.local_id, it.title = v.id, v.name[:200]
+                res['in'] += 1
+            db.session.commit()
+        except Exception as ex:
+            db.session.rollback()
+            logger.error(f'badge connection {conn_id}: {ex}')
+            problem(e, 'Could not be saved.')
+    return res
+
+
+@app.route('/api/public/badge/<token>', methods=['POST'])
+@limiter.limit('240 per minute')
+def cx_badge_route(token):
+    """The badge system posts one event, a list, or {events: [...]}. The token in the address is the key."""
+    c = CompanyConnection.query.filter_by(token_hash=hashlib.sha256(token.encode()).hexdigest(), kind='badge').first() if re.fullmatch(r'bdg_[A-Za-z0-9_-]{30,60}', token) else None
+    if c is None or not c.active:
+        return _cx_bad('This address is not in use.', 404)
+    if (request.content_length or 0) > 1024 * 1024:
+        return _cx_bad('At most 1 MB in one message.', 413)
+    doc = request.get_json(silent=True)
+    if not isinstance(doc, (dict, list)) or not doc:
+        return _cx_bad('Send JSON.')
+    try:
+        recs = _cx.events_of(doc, _cx_conf(c).get('items_path') or '')
+        if len(recs) > 500:
+            return _cx_bad('At most 500 events in one message.')
+        res = _cx_badge_take(c, recs)
+    except _cx.ConnError as e:
+        _cx_note(c, e)
+        return _cx_bad(str(e))
+    bad = res['skipped'] and not (res['in'] or res['out'] or res['same'])
+    _cx_note(c, None, res)
+    return jsonify({'success': not bad, 'in': res['in'], 'out': res['out'], 'known': res['same'], 'skipped': res['skipped'], 'problems': [x['why'] for x in res['problems'][:5]]}), 200
+
+
+# ---- the worker
+def _cx_deliver(it, c):
+    """One try for one row that is already claimed."""
+    now = datetime.utcnow()
+    it.attempts += 1
+    try:
+        (_cx_send_chat if it.kind == 'msg' else _cx_send_work)(c, it)
+        it.state, it.error, it.next_attempt_at = 'sent', None, None
+        err = None
+    except _cx.ConnError as e:
+        err = e
+        again = e.retry and it.attempts < 6
+        it.state, it.error, it.next_attempt_at = ('pending' if again else 'failed'), str(e)[:300], (now + _cx.backoff(it.attempts) if again else None)
+    except Exception as e:
+        logger.error(f'connection {c.id}: {e}')
+        err = 'Something went wrong on our side.'
+        it.state, it.error = 'failed', err
+    db.session.commit()
+    _cx_note(c, err)
+    return err
+
+
+def cx_run_due(only=None):
+    """Everything that is due now. Returns what was done (used by the tests)."""
+    now, done = datetime.utcnow(), {'sent': 0, 'runs': 0}
+    q = CompanyConnection.query.filter(CompanyConnection.active.is_(True), CompanyConnection.next_run_at.isnot(None), CompanyConnection.next_run_at <= now)
+    for cid in [x.id for x in (q.filter(CompanyConnection.id == only) if only else q).order_by(CompanyConnection.next_run_at).limit(20).all()]:
+        c = db.session.get(CompanyConnection, cid)
+        conf = _cx_conf(c)
+        step = timedelta(minutes=5) if c.kind == 'work' else timedelta(minutes=max(5, int(conf.get('every_min') or 5))) if c.kind == 'badge' else timedelta(hours=int(conf.get('every') or 24))
+        got = CompanyConnection.query.filter(CompanyConnection.id == cid, CompanyConnection.next_run_at == c.next_run_at).update({'next_run_at': now + step}, synchronize_session=False)
+        db.session.commit()
+        if got != 1:
+            continue
+        c = db.session.get(CompanyConnection, cid)
+        user = db.session.get(User, c.created_by) if c.created_by else None
+        done['runs'] += 1
+        try:
+            if c.kind == 'pull':
+                res = _cx_pull(c, user)
+                _cx_note(db.session.get(CompanyConnection, cid), None, res)
+            elif c.kind == 'badge':
+                since = (c.last_ok_at or now - timedelta(hours=1)) - timedelta(minutes=5)
+                recs, _more = _cx.fetch(conf, _cx_secret(c), _cx_http(), _cx_check, since=max(since, now - timedelta(hours=20)))
+                res = _cx_badge_take(c, recs)
+                _cx_note(db.session.get(CompanyConnection, cid), None, res)
+            elif c.kind == 'work':
+                _cx_collect_work(c)
+                _cx_check_work(c)
+        except _cx.ConnError as e:
+            db.session.rollback()
+            _cx_note(db.session.get(CompanyConnection, cid), e)
+        except Exception as e:
+            db.session.rollback()
+            logger.error(f'connection {cid}: {e}')
+            _cx_note(db.session.get(CompanyConnection, cid), 'Something went wrong on our side.')
+    now = datetime.utcnow()
+    for iid in [x[0] for x in db.session.query(CompanyConnectionItem.id).filter(CompanyConnectionItem.state == 'pending', CompanyConnectionItem.next_attempt_at <= now).order_by(CompanyConnectionItem.id).limit(60).all()]:
+        got = CompanyConnectionItem.query.filter(CompanyConnectionItem.id == iid, CompanyConnectionItem.state == 'pending').update({'state': 'sending', 'updated_at': now}, synchronize_session=False)
+        db.session.commit()
+        if got != 1:
+            continue
+        it = db.session.get(CompanyConnectionItem, iid)
+        c = db.session.get(CompanyConnection, it.connection_id)
+        if not c.active:
+            it.state, it.error = 'failed', 'The connection is switched off.'
+            db.session.commit()
+            continue
+        if _cx_deliver(it, c) is None:
+            done['sent'] += 1
+    # a worker that stopped in the middle; old messages and events
+    CompanyConnectionItem.query.filter(CompanyConnectionItem.state == 'sending', CompanyConnectionItem.updated_at < now - timedelta(minutes=10)).update({'state': 'pending'}, synchronize_session=False)
+    CompanyConnectionItem.query.filter(CompanyConnectionItem.kind.in_(('msg', 'evt')), CompanyConnectionItem.created_at < now - timedelta(days=30)).delete(synchronize_session=False)
+    db.session.commit()
+    return done
+
+
+_CX_EVENT = threading.Event()
+
+
+def _cx_kick():
+    _CX_EVENT.set()
+
+
+def _cx_loop():
+    time.sleep(45)
+    while True:
+        _CX_EVENT.wait(30)
+        _CX_EVENT.clear()
+        try:
+            with app.app_context():
+                try:
+                    cx_run_due()
+                finally:
+                    db.session.remove()
+        except Exception as e:
+            logger.error(f'connections loop: {e}')
+
+
+if os.environ.get('CONNECTIONS_WORKER', '1') == '1' and os.environ.get('READY_CHECK_WATCHER', '1') == '1':
+    threading.Thread(target=_cx_loop, name='connections', daemon=True).start()
+
+
+# ---- settings
+def _cx_host(url):
+    from urllib.parse import urlparse
+    return urlparse(str(url or '')).hostname or ''
+
+
+def _cx_dict(c, full=False):
+    conf = _cx_conf(c)
+    n = dict(db.session.query(CompanyConnectionItem.state, db.func.count(CompanyConnectionItem.id)).filter(CompanyConnectionItem.connection_id == c.id, CompanyConnectionItem.kind.in_(('msg', 'wo'))).group_by(CompanyConnectionItem.state).all())
+    out = {'id': c.id, 'kind': c.kind, 'name': c.name, 'active': bool(c.active), 'problem': c.problem, 'failure_count': c.failure_count or 0,
+           'state': 'off' if not c.active else 'problem' if c.failure_count else 'ok' if c.last_ok_at else 'new',
+           'last_run_at': _in_iso(c.last_run_at), 'last_ok_at': _in_iso(c.last_ok_at), 'next_run_at': _in_iso(c.next_run_at) if c.active else None,
+           'result': _tbt_json(c.last_result, None), 'counts': n, 'config': {k: v for k, v in conf.items() if k != 'down_at_start'}, 'secret_set': bool(c.secret_enc)}
+    if c.kind == 'chat':
+        out['host'] = _cx_host(_cx_secret(c))
+    return out
+
+
+def _cx_clean(kind, b, old, u):
+    """Body of the form -> (name, config). Raises ConnError with a text for the person."""
+    conf, bad = {}, (lambda t: _cx.ConnError(t, retry=False))
+
+    def txt(k, n):
+        v = b.get(k, (old or {}).get(k))
+        return str(v if v is not None else '').strip()[:n]
+
+    def paths(v, n=30, size=200):
+        return {str(k)[:60]: str(x)[:size] for k, x in list((v or {}).items())[:n] if str(k).strip() and str(x).strip()} if isinstance(v, dict) else {}
+    if kind == 'chat':
+        conf['provider'] = txt('provider', 10)
+        if conf['provider'] not in _cx.CHAT:
+            raise bad('Choose Slack, Microsoft Teams or Google Chat.')
+        tp = b.get('topics', (old or {}).get('topics'))
+        conf['topics'] = [t for t in (tp if isinstance(tp, list) else list(_cx.TOPICS)) if t in _cx.TOPICS]
+        if not conf['topics']:
+            raise bad('Choose at least one topic.')
+        conf['level'] = 'critical' if txt('level', 10) == 'critical' else 'high'
+        return conf
+    if kind in ('pull', 'work') or txt('url', 1000):
+        conf['url'] = txt('url', 1000)
+        conf['auth'] = txt('auth', 10) or 'none'
+        if conf['auth'] not in _cx.AUTHS:
+            raise bad('Choose how to sign in.')
+        for k, n in (('username', 255), ('token_url', 1000), ('scope', 300)):
+            if txt(k, n):
+                conf[k] = txt(k, n)
+        if conf['auth'] == 'header':
+            conf['header'] = txt('header', 60) or 'X-API-Key'
+            if not re.fullmatch(r'[A-Za-z0-9-]+', conf['header']) or conf['header'].lower() in ('host', 'content-length', 'transfer-encoding', 'connection'):
+                raise bad('The name of the header is not valid.')
+        for a in [conf['url']] + ([conf.get('token_url')] if conf['auth'] == 'oauth2' else []):
+            if not str(a or '').startswith('https://'):
+                raise bad('Fill in the full address, starting with https://.')
+            if 'YOUR-' in a:
+                raise bad('Replace the parts of the address that start with YOUR- by your own.')
+            _cx_check(a.replace('{since}', ''))
+        if txt('items_path', 200):
+            conf['items_path'] = txt('items_path', 200)
+    if kind == 'pull':
+        conf['list'] = txt('list', 20)
+        if conf['list'] not in IM_KINDS:
+            raise bad('Choose what to read.')
+        conf['mapping'] = {k: v for k, v in paths(b.get('mapping', (old or {}).get('mapping'))).items() if k in IM_KINDS[conf['list']]['columns'] and k != 'company_role'}
+        need = [x for x in IM_KINDS[conf['list']]['required'] if not conf['mapping'].get(x)]
+        if need:
+            raise bad(f'Choose the field for: {", ".join(x.replace("_", " ") for x in need)}.')
+        if conf['list'] == 'training' and not any(conf['mapping'].get(x) for x in ('email', 'employee_id', 'name')):
+            raise bad('Choose the field that says who the person is: e-mail, staff ID or name.')
+        ev = b.get('every', (old or {}).get('every', 24))
+        conf['every'] = ev if ev in CX_EVERY else 24
+        for k in ('ext_path', 'only_path', 'only_values', 'left_path', 'left_values', 'preset'):
+            if txt(k, 200):
+                conf[k] = txt(k, 200)
+        if conf['list'] == 'people':
+            for k in ('send_welcome', 'switch_off'):
+                conf[k] = b.get(k, (old or {}).get(k)) is True
+            if conf['switch_off'] and not (conf.get('left_path') and conf.get('left_values')):
+                raise bad('To switch off people who left, fill in the field and the values that say a person left.')
+    if kind == 'work':
+        conf['method'] = txt('method', 6).upper() if txt('method', 6).upper() in ('POST', 'PUT') else 'POST'
+        w = b.get('what', (old or {}).get('what'))
+        conf['what'] = [x for x in (w if isinstance(w, list) else ['actions', 'equipment']) if x in ('actions', 'equipment')]
+        if not conf['what']:
+            raise bad('Choose what becomes a work order.')
+        conf['min_priority'] = txt('min_priority', 10) if txt('min_priority', 10) in ('low', 'medium', 'high', 'critical') else 'low'
+        conf['body'] = paths(b.get('body', (old or {}).get('body')), 40, 1000) or dict(_cx.WO_BODY)
+        for k in ('id_path', 'status_path', 'done_values'):
+            if txt(k, 200):
+                conf[k] = txt(k, 200)
+        if txt('status_url', 1000):
+            conf['status_url'] = txt('status_url', 1000)
+            if '{id}' not in conf['status_url'] or not conf.get('status_path'):
+                raise bad('To read the state back, put {id} in the address and fill in the field with the state.')
+            if _cx_host(conf['status_url'].replace('{id}', '1')) != _cx_host(conf['url']):
+                raise bad('The address for the state must be on the same host, because the sign-in details go with it.')
+            _cx_check(conf['status_url'].replace('{id}', '1'))
+    if kind == 'badge':
+        p = SitePoint.query.filter_by(id=b.get('point_id', (old or {}).get('point_id')) if isinstance(b.get('point_id', (old or {}).get('point_id')), int) else 0, company_id=u.company_id).first()
+        if p is None:
+            raise bad('Choose the gate these readers belong to. Gates are made under Site sign-in.')
+        conf['point_id'] = p.id
+        conf['mapping'] = {k: v for k, v in paths(b.get('mapping', (old or {}).get('mapping'))).items() if k in _cx.BADGE_GUESS}
+        for k in ('in_values', 'out_values', 'tz', 'items_path'):
+            if txt(k, 200):
+                conf[k] = txt(k, 200)
+        if conf.get('tz'):
+            try:
+                from zoneinfo import ZoneInfo
+                ZoneInfo(conf['tz'])
+            except Exception:
+                raise bad('This time zone is not known. Write it like Africa/Accra.')
+        conf['toggle'] = b.get('toggle', (old or {}).get('toggle')) is True
+        if conf.get('url'):
+            conf['every_min'] = 5
+    return conf
+
+
+def _cx_guard(kind=None):
+    u, err = _ak_admin()
+    if err:
+        return None, err
+    if kind and kind != 'chat' and not _es_enterprise(u):
+        return None, _cx_bad('HR, ERP, maintenance and badge connections are part of the Enterprise plan. Chat channels are in every company plan.', 402)
+    return u, None
+
+
+def _cx_secret_from(b, kind, conf):
+    s = b.get('secret')
+    s = str(s).strip()[:4000] if s not in (None, '') else ''
+    if kind == 'chat' and s:
+        if not _cx.chat_url_ok(conf['provider'], s):
+            raise _cx.ConnError(f'This is not a {_cx.CHAT[conf["provider"]]["label"]} channel address. {_cx.CHAT[conf["provider"]]["help"]}', retry=False)
+        _cx_check(s)
+    return s
+
+
+@app.route('/api/enterprise/connections', methods=['GET', 'POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cx_list_route():
+    b = request.get_json(silent=True) or {} if request.method == 'POST' else {}
+    kind = b.get('kind') if isinstance(b.get('kind'), str) else None
+    u, err = _cx_guard(kind)
+    if err:
+        return err
+    if request.method == 'GET':
+        return jsonify({'success': True, 'data': [_cx_dict(c) for c in CompanyConnection.query.filter_by(company_id=u.company_id).order_by(CompanyConnection.id).all()], 'enterprise': _es_enterprise(u),
+                        'chat': {k: {'label': v['label'], 'help': v['help']} for k, v in _cx.CHAT.items()}, 'topics': {k: v[0] for k, v in _cx.TOPICS.items()}, 'auths': _cx.AUTHS,
+                        'presets': _cx.PRESETS, 'lists': {k: {'label': v['label'], 'columns': [x for x in v['columns'] if x != 'company_role'], 'required': v['required']} for k, v in IM_KINDS.items()},
+                        'wo_fields': _cx.WO_FIELDS, 'wo_body': _cx.WO_BODY, 'badge_fields': list(_cx.BADGE_GUESS), 'every': list(CX_EVERY),
+                        'gates': [{'id': p.id, 'name': p.name, 'site': p.site} for p in SitePoint.query.filter_by(company_id=u.company_id, active=True).order_by(SitePoint.name).all()]}), 200
+    if kind not in CX_KINDS:
+        return _cx_bad('Choose what to connect.')
+    if CompanyConnection.query.filter_by(company_id=u.company_id).count() >= CX_MAX:
+        return _cx_bad(f'Up to {CX_MAX} connections.')
+    try:
+        conf = _cx_clean(kind, b, None, u)
+        sec = _cx_secret_from(b, kind, conf)
+    except _cx.ConnError as e:
+        return _cx_bad(str(e))
+    if not sec and (kind == 'chat' or conf.get('auth', 'none') != 'none'):
+        return _cx_bad('Paste the address of the channel.' if kind == 'chat' else 'Fill in the password, key or token.')
+    now, token = datetime.utcnow(), None
+    c = CompanyConnection(company_id=u.company_id, kind=kind, name=_rc_text(b.get('name'), 120) or CX_KINDS[kind], created_by=u.id, active=True,
+                          secret_enc=_es_fernet().encrypt(sec.encode()).decode() if sec else None, next_run_at=now if kind in ('pull', 'work') or conf.get('url') else None)
+    if kind == 'work':                                   # only problems from now on, not the whole past
+        c.cursor = db.session.query(db.func.max(CorrectiveAction.id)).scalar() or 0
+        conf['down_at_start'] = [x[0] for x in db.session.query(EquipmentItem.id).filter(EquipmentItem.company_id == u.company_id, EquipmentItem.status == 'out_of_service').limit(500).all()]
+    if kind == 'badge' and not conf.get('url'):
+        token = 'bdg_' + secrets.token_urlsafe(30)
+        c.token_hash = hashlib.sha256(token.encode()).hexdigest()
+    c.config = json.dumps(conf)
+    db.session.add(c)
+    db.session.commit()
+    log_admin_action(u.id, f'Connection added: {c.name} ({CX_KINDS[kind].lower()})', resource_type='connection', resource_id=c.id)
+    _cx_kick()
+    return jsonify({'success': True, 'data': _cx_dict(c), 'address': f'{_es_base()}/api/public/badge/{token}' if token else None}), 201
+
+
+@app.route('/api/enterprise/connections/<int:xid>', methods=['PUT', 'DELETE'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cx_one_route(xid):
+    u, err = _cx_guard()
+    if err:
+        return err
+    c = CompanyConnection.query.filter_by(id=xid, company_id=u.company_id).first()
+    if not c:
+        return _cx_bad('Connection not found.', 404)
+    if request.method == 'DELETE':
+        name = c.name
+        CompanyConnectionItem.query.filter_by(connection_id=c.id).delete(synchronize_session=False)
+        db.session.delete(c)
+        db.session.commit()
+        log_admin_action(u.id, f'Connection removed: {name}', resource_type='connection', resource_id=xid)
+        return jsonify({'success': True}), 200
+    b = request.get_json(silent=True) or {}
+    old = _cx_conf(c)
+    only_switch = not set(b) - {'active', 'name'}
+    if b.get('active') is not False:
+        _u, err = _cx_guard(c.kind)
+        if err:
+            return err
+    if not only_switch:
+        try:
+            conf = _cx_clean(c.kind, b, old, u)
+            sec = _cx_secret_from(b, c.kind, conf)
+            # a stored secret never travels to a new address: it has to be typed again
+            moved = any(_cx_host(str(conf.get(k) or '').replace('{id}', '1')) != _cx_host(str(old.get(k) or '').replace('{id}', '1')) for k in ('url', 'token_url')) or conf.get('provider') != old.get('provider')
+            if not sec and c.secret_enc and moved:
+                return _cx_bad('The address changed. Fill in the password, key or channel address again.')
+            if not sec and not c.secret_enc and conf.get('auth', 'none') != 'none':
+                return _cx_bad('Fill in the password, key or token.')
+        except _cx.ConnError as e:
+            return _cx_bad(str(e))
+        if c.kind == 'work':
+            conf['down_at_start'] = old.get('down_at_start') or []
+        if conf.get('mapping') != old.get('mapping') and c.kind == 'pull':      # other fields chosen: look at every record again
+            CompanyConnectionItem.query.filter_by(connection_id=c.id, kind='rec').update({'hash': ''}, synchronize_session=False)
+        c.config = json.dumps(conf)
+        if sec:
+            c.secret_enc = _es_fernet().encrypt(sec.encode()).decode()
+    if b.get('name'):
+        c.name = _rc_text(b['name'], 120) or c.name
+    if 'active' in b:
+        c.active = b['active'] is True
+    c.failure_count, c.problem = 0, None
+    if c.active and (c.kind in ('pull', 'work') or _cx_conf(c).get('url')):
+        c.next_run_at = datetime.utcnow()
+    db.session.commit()
+    log_admin_action(u.id, f'Connection {"switched " + ("on" if c.active else "off") if only_switch and "active" in b else "changed"}: {c.name}', resource_type='connection', resource_id=c.id)
+    _cx_kick()
+    return jsonify({'success': True, 'data': _cx_dict(c)}), 200
+
+
+@app.route('/api/enterprise/connections/try', methods=['POST'])
+@jwt_required
+@limiter.limit('30 per hour')
+def cx_try_route():
+    """Look before saving: reads the first page and shows the fields, the suggested mapping and how 5 records would look. Saves nothing."""
+    b = request.get_json(silent=True) or {}
+    kind = b.get('kind') if b.get('kind') in ('pull', 'badge') else 'pull'
+    u, err = _cx_guard(kind)
+    if err:
+        return err
+    c = CompanyConnection.query.filter_by(id=b['id'], company_id=u.company_id).first() if isinstance(b.get('id'), int) else None
+    conf = {k: str(b.get(k) or '').strip()[:1000] for k in ('url', 'auth', 'username', 'token_url', 'scope', 'header', 'items_path')}
+    lst = b.get('list') if b.get('list') in IM_KINDS else 'people'
+    sec = str(b.get('secret') or '').strip()[:4000]
+    if not sec and c is not None and c.secret_enc:
+        old = _cx_conf(c)
+        if _cx_host(conf['url']) != _cx_host(old.get('url')) or _cx_host(conf['token_url']) != _cx_host(old.get('token_url')):
+            return _cx_bad('The address changed. Fill in the password, key or token again.')
+        sec = _cx_secret(c)
+    if conf['header'] and not re.fullmatch(r'[A-Za-z0-9-]{1,60}', conf['header']):
+        return _cx_bad('The name of the header is not valid.')
+    try:
+        if not conf['url'].startswith('https://'):
+            raise _cx.ConnError('Fill in the full address, starting with https://.')
+        recs, more = _cx.fetch(conf, sec, _cx_http(), _cx_check, one_page=True)
+    except _cx.ConnError as e:
+        return _cx_bad(str(e), 422)
+    if not recs:
+        return jsonify({'success': True, 'found': 0, 'fields': {}, 'mapping': {}, 'sample': []}), 200
+    fields = {}
+    for r in recs[:20]:
+        for k, v in _cx.fields_of(r).items():
+            fields[k] = fields.get(k) or v
+    if kind == 'badge':
+        return jsonify({'success': True, 'found': len(recs), 'fields': fields, 'mapping': {}, 'sample': []}), 200
+    cols = [x for x in IM_KINDS[lst]['columns'] if x != 'company_role']
+    have = {k: str(v)[:200] for k, v in (b.get('mapping') or {}).items() if k in cols and v} if isinstance(b.get('mapping'), dict) else {}
+    found = [p for p in have if any(_cx.text_of(_cx.get_path(r, have[p])) for r in recs[:20])]
+    m = _cx.guess_mapping(fields, cols, {k: have[k] for k in found} if found else {})
+    sample = [_cx.map_row(r, m) for r in recs[:5]]
+    return jsonify({'success': True, 'found': len(recs), 'more': more, 'fields': fields, 'mapping': m, 'not_found': [k for k in have if k not in found], 'sample': sample}), 200
+
+
+@app.route('/api/enterprise/connections/<int:xid>/<act>', methods=['POST'])
+@jwt_required
+@limiter.limit('30 per hour')
+def cx_act_route(xid, act):
+    """run: read now. test: a test message or a test work order. address: a new address for the badge system (the old one stops)."""
+    u, err = _cx_guard()
+    if err:
+        return err
+    c = CompanyConnection.query.filter_by(id=xid, company_id=u.company_id).first()
+    if not c:
+        return _cx_bad('Connection not found.', 404)
+    _u, err = _cx_guard(c.kind)
+    if err:
+        return err
+    if act == 'run' and (c.kind in ('pull', 'work') or _cx_conf(c).get('url')):
+        if not c.active:
+            return _cx_bad('Switch the connection on first.')
+        c.next_run_at = datetime.utcnow()
+        db.session.commit()
+        _cx_kick()
+        return jsonify({'success': True}), 202
+    if act == 'test' and c.kind in ('chat', 'work'):
+        conf = _cx_conf(c)
+        if c.kind == 'chat':
+            pl = _cx.chat_payload(conf['provider'], 'Test message', f'{u.name or "Your administrator"} connected this channel to SafeTrack. Safety notices will come here.', f'{_wf_frontend_url()}/settings/connections', 'info', c.name)
+        else:
+            pl = _cx.fill(conf.get('body') or _cx.WO_BODY, {'reference': f'TEST-{secrets.token_hex(3)}', 'title': 'Test from SafeTrack: please delete', 'description': 'This is a test work order. Nothing has to be repaired.', 'priority': 'low', 'link': _wf_frontend_url()})
+        it = CompanyConnectionItem(connection_id=c.id, kind='msg', ext_id=f'test:{secrets.token_hex(8)}', title='Test', state='sending', attempts=5, payload=json.dumps(pl))
+        db.session.add(it)
+        db.session.commit()
+        try:
+            (_cx_send_chat if c.kind == 'chat' else _cx_send_work)(c, it)
+        except _cx.ConnError as e:
+            it.state, it.error = 'failed', str(e)[:300]
+            db.session.commit()
+            return _cx_bad(str(e), 422)
+        it.state = 'sent'
+        db.session.commit()
+        if c.active:
+            _cx_note(c)
+        return jsonify({'success': True, 'remote_id': it.remote_id}), 200
+    if act == 'address' and c.kind == 'badge' and c.token_hash:
+        token = 'bdg_' + secrets.token_urlsafe(30)
+        c.token_hash = hashlib.sha256(token.encode()).hexdigest()
+        db.session.commit()
+        log_admin_action(u.id, f'Connection {c.name}: new address made, the old one stopped', resource_type='connection', resource_id=c.id)
+        return jsonify({'success': True, 'address': f'{_es_base()}/api/public/badge/{token}'}), 200
+    return _cx_bad('This cannot be done for this connection.')
+
+
+@app.route('/api/enterprise/connections/<int:xid>/items', methods=['GET', 'POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def cx_items_route(xid):
+    """What was sent. POST {id}: send a failed one again."""
+    u, err = _cx_guard()
+    if err:
+        return err
+    c = CompanyConnection.query.filter_by(id=xid, company_id=u.company_id).first()
+    if not c:
+        return _cx_bad('Connection not found.', 404)
+    q = CompanyConnectionItem.query.filter(CompanyConnectionItem.connection_id == c.id, CompanyConnectionItem.kind.in_(('msg', 'wo')))
+    if request.method == 'POST':
+        b = request.get_json(silent=True) or {}
+        it = q.filter(CompanyConnectionItem.id == b['id'], CompanyConnectionItem.state == 'failed').first() if isinstance(b.get('id'), int) else None
+        if not it:
+            return _cx_bad('Only a message that failed can be sent again.', 404)
+        it.state, it.attempts, it.next_attempt_at = 'pending', 0, datetime.utcnow()
+        db.session.commit()
+        _cx_kick()
+        return jsonify({'success': True}), 200
+    return jsonify({'success': True, 'data': [{'id': i.id, 'title': i.title, 'state': i.state, 'tries': i.attempts, 'error': i.error, 'remote_id': i.remote_id, 'remote_state': i.remote_state, 'at': _in_iso(i.created_at)}
+                                              for i in q.order_by(CompanyConnectionItem.id.desc()).limit(100).all()]}), 200
+
+
+@app.route('/api/connections/work-order', methods=['GET'])
+@jwt_required
+@limiter.limit('120 per minute')
+def cx_order_route():
+    """?capa=ID or ?equipment=ID: the work orders of this record in the other system (shown on the record)."""
+    u = request.user
+    if not getattr(u, 'company_id', None):
+        return jsonify({'success': True, 'data': []}), 200
+    a, e = request.args.get('capa', type=int), request.args.get('equipment', type=int)
+    q = CompanyConnectionItem.query.join(CompanyConnection, CompanyConnection.id == CompanyConnectionItem.connection_id).filter(CompanyConnection.company_id == u.company_id, CompanyConnectionItem.kind == 'wo')
+    q = q.filter(CompanyConnectionItem.ext_id == f'capa:{a}') if a else q.filter(CompanyConnectionItem.ext_id.like(f'eq:{e or 0}:%'))
+    names = {c.id: c.name for c in CompanyConnection.query.filter_by(company_id=u.company_id, kind='work').all()}
+    return jsonify({'success': True, 'data': [{'system': names.get(i.connection_id), 'number': i.remote_id, 'state': i.remote_state or {'pending': 'waiting to be sent', 'sending': 'being sent', 'sent': 'sent', 'failed': 'not sent', 'done': 'done'}.get(i.state),
+                                              'done': i.state == 'done', 'at': _in_iso(i.created_at)} for i in q.order_by(CompanyConnectionItem.id.desc()).limit(5).all()]}), 200
 
 
 if __name__ == '__main__':

@@ -39,6 +39,7 @@
 !site_ready.py
 !site_week.py
 !site_work.py
+!connectors.py
 !web_push.py
 !industry_hazards.py
 !ghs_labels.py
