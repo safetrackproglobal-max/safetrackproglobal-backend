@@ -69,6 +69,7 @@ COPY tender_helper.py .
 COPY site_watch.py .
 COPY site_brief.py .
 COPY site_ready.py .
+COPY site_week.py .
 COPY web_push.py .
 COPY sql/ ./sql/
 COPY detector/ ./detector/

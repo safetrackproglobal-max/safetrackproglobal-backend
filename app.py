@@ -180190,7 +180190,7 @@ def lift_quick_route():
 #   - a failing statement is logged and the file is retried on the next start
 # Set AUTO_MIGRATE=0 on Railway to switch this off.
 # =====================================================================================================
-AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql', '2026-12-27_construction_doc_control.sql', '2026-12-27_enterprise_polish.sql', '2026-12-27_help_feedback.sql', '2026-12-27_esg_value_chain.sql', '2026-12-27_esg_score_basis.sql', '2026-12-28_esg_pro.sql', '2026-12-28_chemical_part5.sql', '2026-12-28_chemical_part6.sql', '2026-12-28_esg_part7.sql', '2026-12-30_hse_planner.sql', '2026-12-31_ads.sql', '2026-12-31_tenders.sql', '2026-12-31_site_watch.sql', '2026-12-31_site_brief.sql', '2026-12-31_site_ready.sql')
+AUTO_MIGRATIONS = ('DEPLOY_2026-11-23_FULL.sql', '2026-11-24_company_quotes.sql', '2026-11-25_ready_checks.sql', '2026-11-26_muster_contractors.sql', '2026-11-27_document_control_plus.sql', '2026-11-27_inspections.sql', '2026-11-27_chemical_safety.sql', '2026-11-27_chemical_waste.sql', '2026-11-27_equipment.sql', '2026-11-27_incident_outcomes.sql', '2026-11-27_oil_gas.sql', '2026-11-27_vision_reports.sql', '2026-11-27_mining.sql', '2026-11-27_mfg_wh.sql', '2026-11-27_og_part2.sql', '2026-11-27_mining_part2.sql', '2026-11-27_chemical_part3.sql', '2026-11-28_capa.sql', '2026-11-28_lab.sql', '2026-11-28_construction.sql', '2026-11-28_maritime.sql', '2026-11-28_shares.sql', '2026-11-30_injury_cases.sql', '2026-11-30_ehs_gaps.sql', '2026-12-02_social_login.sql', '2026-12-02_lifting.sql', '2026-12-03_lift_permits.sql', '2026-12-04_lift_crane_models.sql', '2026-12-05_lift_live.sql', '2026-12-06_lift_templates_cards_revisions.sql', '2026-12-07_vision_issues.sql', '2026-12-08_og_part3.sql', '2026-12-09_og_integrity.sql', '2026-12-10_temporary_works.sql', '2026-12-11_competence.sql', '2026-12-11_sif.sql', '2026-12-11_site_signin.sql', '2026-12-12_esg_advanced.sql', '2026-12-12_satellite.sql', '2026-12-12_esrs.sql', '2026-12-12_tailings.sql', '2026-12-13_construction2.sql', '2026-12-13_first_aid.sql', '2026-12-14_og_part5.sql', '2026-12-15_promo_codes.sql', '2026-12-16_id_sequences.sql', '2026-12-16_sds_register.sql', '2026-12-16_frameworks.sql', '2026-12-16_sds_part2.sql', '2026-12-16_sds_part3.sql', '2026-12-17_env_location_checks.sql', '2026-12-18_env_monitoring_complaints.sql', '2026-12-19_satellite_pro.sql', '2026-12-20_flood_planning.sql', '2026-12-22_tr_cache.sql', '2026-12-23_email_digest.sql', '2026-12-24_chemical_part4.sql', '2026-12-26_mining_feeds.sql', '2026-12-27_mining_proximity.sql', '2026-12-30_lift3d.sql', '2026-12-18_construction3.sql', '2026-12-18_construction4.sql', '2026-12-18_insights.sql', '2026-12-18_login_guard.sql', '2026-12-18_signin_signals.sql', '2026-12-24_incident_triage.sql', '2026-12-24_env_live.sql', '2026-12-25_lift_site.sql', '2026-12-25_lift_shares.sql', '2026-12-25_lift_mats.sql', '2026-12-26_enterprise_sso.sql', '2026-12-26_company_audit.sql', '2026-12-26_company_roles.sql', '2026-12-26_org_units.sql', '2026-12-26_api_webhooks.sql', '2026-12-26_status_ip.sql', '2026-12-26_iso14001.sql', '2026-12-26_aviation_sms.sql', '2026-12-26_contractor_portal.sql', '2026-12-26_incident_offline.sql', '2026-12-26_equipment_maintenance.sql', '2026-12-26_mfg_noise_dust.sql', '2026-12-26_hospital_accounts.sql', '2026-12-26_hospital_records.sql', '2026-12-26_patient_encryption.sql', '2026-12-26_hospital_department_fks.sql', '2026-12-27_hospital_ops.sql', '2026-12-27_hospital_meds.sql', '2026-12-27_construction_doc_control.sql', '2026-12-27_enterprise_polish.sql', '2026-12-27_help_feedback.sql', '2026-12-27_esg_value_chain.sql', '2026-12-27_esg_score_basis.sql', '2026-12-28_esg_pro.sql', '2026-12-28_chemical_part5.sql', '2026-12-28_chemical_part6.sql', '2026-12-28_esg_part7.sql', '2026-12-30_hse_planner.sql', '2026-12-31_ads.sql', '2026-12-31_tenders.sql', '2026-12-31_site_watch.sql', '2026-12-31_site_brief.sql', '2026-12-31_site_ready.sql', '2027-01-01_site_week.sql')
 _MIGRATION_LOCK_KEY = 74230115
 
 
@@ -195981,7 +195981,7 @@ def cn_health_route():
     y0 = _xdate(today.year, 1, 1)
     sil = _silica_rows(cid, y0, today)
     resp_days = {}
-    for r in sil:
+    for r in _silica_rows(cid, today - timedelta(days=365), today):          # the last 12 months: nobody drops off the list on 1 January
         if (r['required_apf'] or 0) > 0:
             resp_days.setdefault(r['person'], {'worker': r['worker'], 'days': set()})['days'].add(r['day'])
     med = sorted(({'worker': v['worker'], 'days': len(v['days'])} for v in resp_days.values() if len(v['days']) >= SILICA_MED_DAYS), key=lambda x: -x['days'])
@@ -196016,7 +196016,7 @@ def cn_health_route():
                    'log': sil[:500], 'medical_surveillance': med, 'issues': sum(1 for r in sil if not r['compliant']),
                    'fit_missing': sum(1 for r in sil if r['fit_test'] == 'missing'),
                    'rule': 'OSHA 29 CFR 1926.1153 Table 1 (construction). When a worker does Table 1 tasks for more than 4 hours in total in a shift, '
-                           'the ">4 hours" respirator applies to each task. A worker required to wear a respirator on 30 or more days a year needs '
+                           'the ">4 hours" respirator applies to each task. A worker required to wear a respirator on 30 or more days a year (counted here over the last 12 months) needs '
                            'medical surveillance (1926.1153(h)). Respirators need a fit test before use and at least every year (1910.134). Tasks outside '
                            'Table 1 need an exposure assessment (1926.1153(d)): sample with the exposure tools and record the reference. Check the full '
                            'Table 1 conditions in the standard.'},
@@ -228466,7 +228466,7 @@ def hpp_report(pid):
     days, tl = _hpp_days(p, last)
     history = {h.day: h.percent for h in HppProgress.query.filter_by(project_id=p.id).all()}
     figures = _hpp.report_figures(acts, days, tl, history, first, last, wd)
-    figures += _hpp_end_rows(acts, today, wd)
+    figures += _hpp_end_rows(acts, today, wd) + _sk_report(p, first, last)
     phases = []
     for ph in (_tbt_json(p.plan, None) or {}).get('phases') or []:
         mine = [a for a in acts if a['phase'] == ph['name']]
@@ -228966,7 +228966,7 @@ def _hpp_facts(user, p):
     history = {h.day: h.percent for h in HppProgress.query.filter_by(project_id=p.id).all()}
     names = {a.id: a.title for a in rows}
     holds = [f'{names[k]}: {x["text"]}' for k, v in _hpp_holds(user, p, rows).items() for x in v if x['effect'] == 'block' and not x['released']]
-    return _hpp.run_facts(today, acts, days[::-1], _hpp_link_rows(p), _hpp.report_figures([a for a in acts if not a['cancelled']], days, tl, history, today - timedelta(days=29), today, wd) + _hpp_end_rows([a for a in acts if not a['cancelled']], today, wd), holds,
+    return _hpp.run_facts(today, acts, days[::-1], _hpp_link_rows(p), _hpp.report_figures([a for a in acts if not a['cancelled']], days, tl, history, today - timedelta(days=29), today, wd) + _hpp_end_rows([a for a in acts if not a['cancelled']], today, wd) + _sk_report(p, today - timedelta(days=29), today), holds,
                           _hpp_firm_lines(p, [a for a in acts if not a['cancelled']], today))
 
 
@@ -229729,6 +229729,7 @@ class HppSite(db.Model):
     tz = db.Column(db.String(60))
     watch = db.Column(db.Boolean, default=True, nullable=False)
     brief = db.Column(db.Boolean, default=True, nullable=False)            # morning brief before the shift
+    weekly = db.Column(db.Boolean, default=True, nullable=False)           # look back on Monday
     always = db.Column(db.Boolean, default=False, nullable=False)          # day and night
     hours_from = db.Column(db.String(5), default='07:00', nullable=False)
     hours_to = db.Column(db.String(5), default='17:00', nullable=False)
@@ -229995,7 +229996,7 @@ def _sw_send(items):
             for _uid, em, title, text, path, _u, lang in done:
                 if em and not em.lower().endswith(('@example.com', '@example.org', '.invalid')):      # demo people have no mailbox
                     try:
-                        send_email(to=em, subject=title, body=''.join(f'<p{chr(32) + "dir=" + chr(34) + "rtl" + chr(34) if lang in RTL_LANGS and not x.startswith("English: ") else ""}>{_esc(x)}</p>' for x in text.split('\n') if x) + f'<p><a href="{_esc(base + path)}">{"Open the brief" if path.startswith("/site-brief") else "Open and answer in SafeTrack Pro"}</a></p>', category='brief' if path.startswith('/site-brief') else 'danger')
+                        send_email(to=em, subject=title, body=''.join(f'<p{chr(32) + "dir=" + chr(34) + "rtl" + chr(34) if lang in RTL_LANGS and not x.startswith("English: ") else ""}>{_esc(x)}</p>' for x in text.split('\n') if x) + f'<p><a href="{_esc(base + path)}">{"Open the brief" if path.startswith("/site-brief") else "Open the look back" if path.startswith("/site-week") else "Open and answer in SafeTrack Pro"}</a></p>', category='brief' if path.startswith(('/site-brief', '/site-week')) else 'danger')
                     except Exception as e:
                         logger.error(f'site watch e-mail: {e}')
         finally:
@@ -230337,7 +230338,7 @@ def _sw_fields(s, b, p):
             s.weather_at = s.status = s.slow = s.tz = s.country = None              # another place: nothing known yet
     if 'kind' in b:
         s.kind = b['kind'] if b['kind'] in _swe.KINDS else 'other'
-    for k in ('watch', 'always', 'brief'):
+    for k in ('watch', 'always', 'brief', 'weekly'):
         if k in b:
             setattr(s, k, b[k] is True)
     for k in ('hours_from', 'hours_to'):
@@ -230387,7 +230388,7 @@ def hpp_sites(pid):
         return _hpp_bad('This project is finished.', 409)
     if HppSite.query.filter_by(project_id=p.id).count() >= SW_MAX_SITES:
         return _hpp_bad(f'A project can have up to {SW_MAX_SITES} sites.', 409)
-    s = HppSite(project_id=p.id, company_id=p.company_id, days=p.work_days or '01234', hours_from='07:00', hours_to='17:00', watch=True, brief=True, always=False, kind='other', created_by=user.id)
+    s = HppSite(project_id=p.id, company_id=p.company_id, days=p.work_days or '01234', hours_from='07:00', hours_to='17:00', watch=True, brief=True, weekly=True, always=False, kind='other', created_by=user.id)
     try:
         _sw_fields(s, _hpp_body(), p)
     except _swe.SiteError as e:
@@ -230453,7 +230454,7 @@ def _sw_delete(ids):
     al = [x for (x,) in db.session.query(HppSiteAlert.id).filter(HppSiteAlert.site_id.in_(ids or [0])).all()]
     HppSiteEvent.query.filter(HppSiteEvent.alert_id.in_(al or [0])).delete(synchronize_session=False)
     HppSiteAlert.query.filter(HppSiteAlert.id.in_(al or [0])).delete(synchronize_session=False)
-    for m in (HppSiteItem, HppSiteBrief, HppSitePlace, HppSiteWind):
+    for m in (HppSiteItem, HppSiteBrief, HppSitePlace, HppSiteWind, HppSiteWeek):
         m.query.filter(m.site_id.in_(ids or [0])).delete(synchronize_session=False)
     HppSite.query.filter(HppSite.id.in_(ids or [0])).delete(synchronize_session=False)
 
@@ -232002,6 +232003,272 @@ def _sw_page(user, p):   # noqa: F811
         x['emergency'] = {'missing': missing, 'number': plan.get('number'), 'assembly': next((y['name'] for y in pl if y['kind'] == 'assembly'), None), 'hospital': next((y['name'] for y in pl if y['kind'] == 'hospital'), None),
                           'places': [{k: y[k] for k in ('id', 'kind', 'label', 'name', 'lat', 'lon')} for y in pl]}
         x['measured'] = _wm_dict(last[s.id], names) if s.id in last else None
+    return d
+
+
+# ============================================================================
+# WEEKLY LOOK BACK OF A SITE (2027-01-01, engine site_week.py): the alerts of a week, how fast people answered, what came back, what stood on the morning brief for days, and what to change.
+# Made from the records each time it is opened, so a late confirmation shows. On Monday morning the HSE staff of the site get one message. A suggestion can become a corrective action.
+# ============================================================================
+import site_week as _sk
+SK_HOURS = (7, 20)                                             # Monday, site time, when the message may go out
+SK_BACK = 26                                                   # weeks one can look back
+
+
+class HppSiteWeek(db.Model):
+    """What people added to a week: the decision, the actions made from it, who read it. The numbers are not stored."""
+    __tablename__ = 'hpp_site_weeks'
+    __table_args__ = (db.UniqueConstraint('site_id', 'week', name='uq_hpp_site_weeks'), {'extend_existing': True})
+    id = db.Column(db.Integer, primary_key=True)
+    site_id = db.Column(db.Integer, db.ForeignKey('hpp_sites.id', ondelete='CASCADE'), nullable=False, index=True)
+    week = db.Column(db.Date, nullable=False)                              # the Monday, in site time
+    sent = db.Column(db.Boolean, default=False, nullable=False)            # the Monday round looked at this week
+    note = db.Column(db.Text)
+    note_by = db.Column(db.String(160))
+    note_at = db.Column(db.DateTime)
+    actions = db.Column(db.Text)                                           # {key of the suggestion: id of the corrective action}
+    read_by = db.Column(db.Text)                                           # [{id, name, at}]
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+
+def _sk_today(s, now):
+    return now.replace(tzinfo=_sw_dtz.utc).astimezone(_sw_zone(s)).date()
+
+
+def _sk_utc(s, day):
+    """Midnight of a day at the site, as the UTC time of the database."""
+    return datetime.combine(day, datetime.min.time()).replace(tzinfo=_sw_zone(s)).astimezone(_sw_dtz.utc).replace(tzinfo=None)
+
+
+def _sk_alerts(rows):
+    """The alerts with their steps, as the engine wants them."""
+    steps = {}
+    for i in range(0, len(rows), 400):
+        for e in HppSiteEvent.query.filter(HppSiteEvent.alert_id.in_([a.id for a in rows[i:i + 400]])).order_by(HppSiteEvent.id).all():
+            steps.setdefault(e.alert_id, []).append((_sw_ts(e.at), e.user_name, e.what))
+    return [{'id': a.id, 'family': a.family, 'level': a.level, 'title': a.title, 'start': _sw_ts(a.created_at), 'end': _sw_ts(a.cleared_at), 'events': steps.get(a.id, []), 'decision': a.decision, 'note': a.note,
+             'restarted': bool(a.restarted_at), 'restart': bool(_tbt_json(a.data, {}).get('restart'))} for a in rows]
+
+
+def _sk_first(s):
+    return _sk.monday(_sk_today(s, s.created_at))
+
+
+def _sk_build(s, week, now):
+    """The look back of one site for the week that starts on this Monday."""
+    tz, lo, hi, first = _sw_zone(s), _sk_utc(s, week), _sk_utc(s, week + timedelta(days=7)), _sk_first(s)
+    rows = HppSiteAlert.query.filter(HppSiteAlert.site_id == s.id, HppSiteAlert.created_at >= lo, HppSiteAlert.created_at < hi).order_by(HppSiteAlert.id).limit(2000).all()
+    carried = HppSiteAlert.query.filter(HppSiteAlert.site_id == s.id, HppSiteAlert.created_at < lo, or_(HppSiteAlert.cleared_at.is_(None), HppSiteAlert.cleared_at >= lo)).count()
+    old = max(first, week - timedelta(days=7 * (_sk.TREND - 1)))
+    totals = {old + timedelta(days=7 * i): {} for i in range((week - old).days // 7 + 1)}
+    for fam, at in db.session.query(HppSiteAlert.family, HppSiteAlert.created_at).filter(HppSiteAlert.site_id == s.id, HppSiteAlert.created_at >= _sk_utc(s, old), HppSiteAlert.created_at < hi).limit(20000).all():
+        t = totals.get(_sk.monday(_sk_today(s, at)))
+        if t is not None:
+            t[fam] = t.get(fam, 0) + 1
+    briefs = [{'day': b.day, 'gaps': _tbt_json(b.data, {}).get('gaps') or [], 'read': bool(_tbt_json(b.read_by, []))} for b in HppSiteBrief.query.filter(HppSiteBrief.site_id == s.id, HppSiteBrief.day >= week, HppSiteBrief.day < week + timedelta(days=7), HppSiteBrief.data.isnot(None)).order_by(HppSiteBrief.day).all()]
+    return _sk.build(s.name, week, tz, _sk_alerts(rows), briefs, totals, _sw_ts(now), carried)
+
+
+def _sk_report(p, first, last):
+    """Rows for the weekly and monthly report of a project and for "Ask the planner"; nothing when it has no sites."""
+    if not HppSite.query.filter_by(project_id=p.id).first():
+        return []
+    now = datetime.utcnow()
+    rows = [_sk.look(a, _sw_ts(now)) for a in _sk_alerts(HppSiteAlert.query.filter(HppSiteAlert.project_id == p.id, HppSiteAlert.created_at < datetime.combine(last + timedelta(days=1), datetime.min.time())).order_by(HppSiteAlert.id.desc()).limit(5000).all())]
+    lo = datetime.combine(first, datetime.min.time()).replace(tzinfo=_sw_dtz.utc).timestamp()
+    return _sk.report_rows([r for r in rows if r['start'] >= lo], rows)
+
+
+def _sk_row(sid, week, lock=False):
+    q = HppSiteWeek.query.filter_by(site_id=sid, week=week)
+    return (q.with_for_update() if lock else q).first()
+
+
+def _sk_make(sid, week):
+    """The row of this week, locked. Two people who press at the same time get the same row."""
+    if not _sk_row(sid, week):
+        try:
+            with db.session.begin_nested():
+                db.session.add(HppSiteWeek(site_id=sid, week=week))
+                db.session.flush()
+        except _SwIntegrityError:
+            pass
+    return _sk_row(sid, week, True)
+
+
+def _sk_actions(cid, row):
+    """{key: the corrective action with its state now}."""
+    ids = _tbt_json(row.actions, {}) if row else {}
+    if not ids or not cid:
+        return {}
+    got = {c.id: c for c in _CapaCA.query.filter(_CapaCA.company_id == cid, _CapaCA.id.in_(list(ids.values()))).all()}
+    dets = {d.capa_id: d for d in CapaDetail.query.filter(CapaDetail.capa_id.in_(list(got) or [0])).all()}
+    names, today = _in_names([c.assigned_to for c in got.values()]), datetime.utcnow().date()
+    return {k: {**{x: v[x] for x in ('id', 'number', 'title', 'state', 'owner', 'due_date')}, 'url': f'/capa?open={i}'} for k, i in ids.items() if i in got for v in [_capa_dict(got[i], dets.get(i), names, today)]}
+
+
+def _sk_people(s, p):
+    """Who gets the message: the HSE staff on the list of the site, else the person who made the project."""
+    staff = {p.user_id, *(u.id for u in _rc_staff_users(s.company_id))}
+    ids = [i for i in _sw_people(s, p) if i in staff]
+    if ids:
+        return ids
+    u = db.session.get(_TbtUser, p.user_id) if p.user_id else None
+    return [u.id] if u and getattr(u, 'is_active', True) is not False and (not s.company_id or u.company_id == s.company_id) else []
+
+
+def _sk_round(now=None):
+    """Monday morning: last week, one message per person. A week without anything to report sends nothing."""
+    now, box, n = now or datetime.utcnow(), {}, 0
+    due = {}
+    for s in HppSite.query.join(HppProject, HppProject.id == HppSite.project_id).filter(HppSite.watch.is_(True), HppSite.weekly.is_(True), HppProject.archived.is_(False), HppProject.finished_on.is_(None)).limit(5000).all():
+        loc = now.replace(tzinfo=_sw_dtz.utc).astimezone(_sw_zone(s))
+        if loc.weekday() == 0 and SK_HOURS[0] <= loc.hour < SK_HOURS[1] and _sk_first(s) < loc.date():
+            due[s.id] = loc.date() - timedelta(days=7)
+    done = {(a, b) for a, b in db.session.query(HppSiteWeek.site_id, HppSiteWeek.week).filter(HppSiteWeek.site_id.in_(list(due) or [0]), HppSiteWeek.sent.is_(True), HppSiteWeek.week >= now.date() - timedelta(days=10)).all()}
+    for sid, week in due.items():
+        if (sid, week) in done:
+            continue
+        try:
+            row = _sk_make(sid, week)
+            if row.sent:
+                db.session.rollback()
+                continue
+            row.sent = True
+            db.session.commit()                                # another server cannot send the same week
+            s = db.session.get(HppSite, sid)
+            p = db.session.get(HppProject, s.project_id)
+            d = _sk_build(s, week, now)
+            if _sk.quiet(d):
+                continue
+            for uid in _sk_people(s, p):
+                box.setdefault(uid, []).append((not d['answer']['missed'], -d['alerts'], sid, d['title'], ' '.join(d['lines']), week, _sk_names(s, p, d)))
+            db.session.commit()
+            n += 1
+        except Exception as e:
+            db.session.rollback()
+            logger.error(f'site week {sid}: {e}')
+    if box:
+        mails = {u.id: getattr(u, 'email', None) for u in _TbtUser.query.filter(_TbtUser.id.in_(list(box))).all()}
+        out = []
+        for uid, rows in box.items():
+            rows.sort(key=lambda x: x[:3])
+            one = len(rows) == 1
+            out.append((uid, mails.get(uid), (f'Last week at {rows[0][3]}' if one else f'Last week at your {len(rows)} sites')[:200], (rows[0][4] if one else '\n'.join(f'{r[3]}. {r[4]}' for r in rows))[:900],
+                        f'/site-week/{rows[0][2]}?week={rows[0][5].isoformat()}', False, [x for r in rows for x in r[6]]))
+        threading.Thread(target=_sw_send, args=(out,), daemon=True).start()
+    return n
+
+
+def _sk_loop():
+    time.sleep(260)
+    while True:
+        try:
+            with app.app_context():
+                try:
+                    _sk_round()
+                finally:
+                    db.session.remove()
+        except Exception as e:
+            logger.error(f'site week loop: {e}')
+        time.sleep(300)
+
+
+if os.environ.get('READY_CHECK_WATCHER', '1') == '1':
+    threading.Thread(target=_sk_loop, name='site-week', daemon=True).start()
+
+
+def _sk_names(s, p, d):
+    """Names that a translation leaves alone: also those on the records that stood on the brief."""
+    return [n for n in dict.fromkeys([*_sl_names(s, p), *(x['title'] for x in d['stuck'])]) if n]
+
+
+@app.route('/api/site-week/<int:sid>', methods=['GET', 'POST'])
+@jwt_required
+@limiter.limit('60 per minute')
+def site_week(sid):
+    """The look back of a site, for the HSE staff. ?week=: any day of the week, else the last full week. POST {action: read | note | capa}."""
+    user = request.user
+    s, p = _sw_site(user, sid)
+    if not s:
+        return _hpp_bad('Site not found.', 404)
+    b = _hpp_body() if request.method == 'POST' else {}
+    now = datetime.utcnow()
+    this, first = _sk.monday(_sk_today(s, now)), _sk_first(s)
+    low = max(first, this - timedelta(days=7 * SK_BACK))
+    raw = request.args.get('week')
+    day = _hpp_day_arg(raw) if raw else max(low, this - timedelta(days=7))
+    if not day:
+        return _hpp_bad('This week is not a date.')
+    week = _sk.monday(day)
+    if not low <= week <= this:
+        return _hpp_bad('There is no look back for this week.', 404)
+    d = _sk_build(s, week, now)
+    if request.method == 'POST':
+        act, row = b.get('action'), _sk_make(s.id, week)
+        if act == 'read':
+            seen = _tbt_json(row.read_by, [])
+            if user.id not in [x['id'] for x in seen]:
+                row.read_by = json.dumps((seen + [{'id': user.id, 'name': user.name, 'at': _hpp_iso(now)}])[:200], ensure_ascii=False)
+        elif act == 'note':
+            row.note = _hpp._txt(b.get('note'), 1500) or None
+            row.note_by, row.note_at = (_hpp_who(user)[1], now) if row.note else (None, None)
+            _hpp_log(p, user, 'site', f'{s.name}: decision for the week of {week:%d %b %Y} ' + ('saved' if row.note else 'removed'), row.note)
+        elif act == 'capa':
+            x, have = next((x for x in d['next'] if x['key'] == b.get('key')), None), _tbt_json(row.actions, {})
+            err = None
+            if not p.company_id:
+                err = ('Actions need a company account.', 409)
+            elif not x:
+                err = ('This suggestion is not there any more. Refresh the page.', 404)
+            elif have.get(x['key']) and _CapaCA.query.filter_by(company_id=p.company_id, id=have[x['key']]).first():
+                err = ('There is already an action for this.', 409)
+            else:
+                try:
+                    title, owner, due, priority = _capa_parse_new(user, {'title': b.get('title') or x['text'], 'owner_id': b.get('owner_id'), 'due_date': b.get('due_date'), 'priority': x['priority']})
+                    if due < _sk_today(s, now):
+                        raise ValueError('The due date is in the past.')
+                except ValueError as e:
+                    err = (str(e), 400)
+            if err:
+                db.session.rollback()
+                return _hpp_bad(*err)
+            ca, _det = _capa_new(user, title, owner, due, priority, 'observation', None, f'{s.name}, week of {week:%d %b %Y}. {x["why"]} {x["text"]}.', f'site_week:{s.id}:{week}:{x["key"]}'[:160], 'preventive')
+            row.actions = json.dumps({**have, x['key']: ca.id})
+            db.session.add(HppSiteItem(site_id=s.id, kind='capa', ref_id=ca.id, off=False, added_by=user.id, at=now))      # late actions stand on the morning brief
+            _hpp_log(p, user, 'link', f'{s.name}: action "{title}" made from the weekly look back')
+        else:
+            db.session.rollback()
+            return _hpp_bad('Choose what to do.')
+        db.session.commit()
+        if act == 'capa' and owner != user.id:
+            _in_notify([(owner, getattr(db.session.get(_TbtUser, owner), 'email', None))], f'Action for you: {title}'[:200], f'{s.name}. Due {due.isoformat()}.', f'/capa?open={ca.id}', 'high' if priority == 'high' else 'medium')
+    row, last = _sk_row(s.id, week), _sk_row(s.id, week - timedelta(days=7))
+    acts, seen = _sk_actions(p.company_id, row), _tbt_json(row.read_by, []) if row else []
+    for x in d['next']:
+        x['action'] = acts.get(x['key'])
+    shown = {x['key'] for x in d['next']}
+    sites = HppSite.query.filter_by(project_id=p.id).order_by(HppSite.id).all()
+    counts = {}
+    for x in sites:
+        if x.id != s.id:
+            counts[x.id] = HppSiteAlert.query.filter(HppSiteAlert.site_id == x.id, HppSiteAlert.created_at >= _sk_utc(x, week), HppSiteAlert.created_at < _sk_utc(x, week + timedelta(days=7))).count()
+    d = {**d, 'site': s.name, 'site_id': s.id, 'project': p.name, 'project_id': p.id, 'tz': str(_sw_zone(s)), 'running': week == this, 'prev': (week - timedelta(days=7)).isoformat() if week > low else None, 'next_week': (week + timedelta(days=7)).isoformat() if week < this else None,
+         'first': week == first, 'on': bool(s.weekly and s.watch), 'company': bool(p.company_id), 'people': [{'id': x['id'], 'name': x['name']} for x in _hpp_people(p.company_id)], 'me': user.id, 'today': _sk_today(s, now).isoformat(),
+         'note': {'text': row.note, 'by': row.note_by, 'at': _hpp_iso(row.note_at)} if row and row.note else None, 'more_actions': [v for k, v in acts.items() if k not in shown], 'last': {'note': last.note, 'actions': list(_sk_actions(p.company_id, last).values())} if last and (last.note or last.actions) else None,
+         'read_by': [{'name': x['name'], 'at': x['at']} for x in seen], 'read': user.id in [x['id'] for x in seen], 'others': [{'id': x.id, 'name': x.name, 'alerts': counts[x.id]} for x in sites if x.id in counts]}
+    texts = [*d['lines'], *(v for x in d['next'] for v in (x['text'], x['why'])), *(v for x in d['again'] for v in (x['name'], x['text'])), *(x['why'] for x in d['stuck']), *(f['name'] for f in d['families']), *_sk.LABELS]
+    return jsonify({'success': True, 'data': _sl_reply(user, d, texts, _sk_names(s, p, d))}), 200
+
+
+_sw_page_before_sk = _sw_page
+
+
+def _sw_page(user, p):   # noqa: F811
+    d = _sw_page_before_sk(user, p)
+    on = dict(db.session.query(HppSite.id, HppSite.weekly).filter(HppSite.project_id == p.id).all())
+    for x in d['sites']:
+        x['weekly'] = bool(on.get(x['id'], True))
     return d
 
 
