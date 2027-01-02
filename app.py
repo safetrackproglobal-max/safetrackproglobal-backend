@@ -182053,6 +182053,7 @@ ONB_WHATSAPP = ('+974 3325 1705', '97433251705')
 ONB_VIDEOS = [
     ('Product tour (English, 2:58)', '2_Ttf7_f4uI'), ('Visite du produit (Français, 3:11)', '1Z2-Xcj8spk'), ('جولة في المنصة (العربية، 4:28)', '2x9FcgHHfqE'),
     ('Create your free account (1:48)', 'I5GcL7fvnu8'), ('Set up your company (3:31)', 'MGGJT73M5tk'),
+    ('Run a project: sites, daily work, alerts and analysis (7:23)', 'w02bbOY6p6k'),
     ('Plan a crane lift, start to finish (3:01)', 'UPaHF7f334w'), ('SafeTrack AI live check on real site video (0:42)', 'Os6AXVK-ll0'),
 ]
 
