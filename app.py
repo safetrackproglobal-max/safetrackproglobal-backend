@@ -232136,7 +232136,7 @@ def _se_places(ids):
     return out
 
 
-def _se_dict(r, geom):
+def _sep_dict(r, geom):
     km, side = _swe.nearest(geom, r.lat, r.lon)
     return {**{k: getattr(r, k) for k in ('id', 'kind', 'name', 'lat', 'lon', 'phone', 'address', 'note', 'minutes', 'source')}, 'label': _sr.PLACES.get(r.kind, _sr.PLACES['other'])[0], 'here': _sr.PLACES.get(r.kind, _sr.PLACES['other'])[1], 'km': round(km, 2), 'side': side}
 
@@ -232144,7 +232144,7 @@ def _se_dict(r, geom):
 def _se_plan(s, places=None, types=()):
     """(plan, places as dicts, what is missing)."""
     plan, geom = _tbt_json(s.emergency, {}), _tbt_json(s.geometry, {})
-    rows = [_se_dict(r, geom) for r in (places if places is not None else _se_places([s.id]).get(s.id, []))]
+    rows = [_sep_dict(r, geom) for r in (places if places is not None else _se_places([s.id]).get(s.id, []))]
     order = list(_sr.PLACES)
     rows.sort(key=lambda x: (order.index(x['kind']) if x['kind'] in order else 99, x['km']))
     return plan, rows, _sr.plan_missing(plan, rows, types, datetime.utcnow().date())
@@ -233101,7 +233101,7 @@ def hpp_photo_site(fid):
 # LOOK-AHEAD, SCORE, TEMPLATES, SITES ON THE CLIENT LINK (2027-01-02 part 2; rules in site_ahead.py, site_score.py, project_templates.py): the next 7 days of a site against its limits and its planned
 # work, a score from the records of four weeks to compare sites (never people), and projects that start from a ready-made or an earlier plan.
 # ============================================================================
-import site_ahead as _sa
+import site_ahead as _sah
 import site_score as _ss
 import project_templates as _pt6
 
@@ -233118,7 +233118,7 @@ def _sa_point(lat, lon):
     if hit and time.time() - hit[0] < (SA_CACHE_H * 3600 if hit[1] else SA_FAIL_MIN * 60):
         return hit[1]
     try:
-        v = _sa.read(_sat._om('api.open-meteo.com', '/v1/forecast', {'latitude': k[0], 'longitude': k[1], 'timezone': 'auto', 'timeformat': 'unixtime', 'forecast_days': _sa.DAYS + 2, 'wind_speed_unit': 'ms', 'hourly': _sa.FIELDS}))
+        v = _sah.read(_sat._om('api.open-meteo.com', '/v1/forecast', {'latitude': k[0], 'longitude': k[1], 'timezone': 'auto', 'timeformat': 'unixtime', 'forecast_days': _sah.DAYS + 2, 'wind_speed_unit': 'ms', 'hourly': _sah.FIELDS}))
     except Exception as e:
         logger.info(f'site look-ahead: {e}')
         v = None
@@ -233146,7 +233146,7 @@ def _sa_records(s, now):
     """(permits and lift plans on this site in the coming days, in every state before the end; activities of the project here)."""
     tz = _sw_zone(s)
     lo = now.replace(tzinfo=_sw_dtz.utc).astimezone(tz).replace(tzinfo=None)
-    hi, known, out = lo + timedelta(days=_sa.DAYS + 2), (*_sv.GOOD, *(k for k in _sv.WAIT if k != 'rejected')), []
+    hi, known, out = lo + timedelta(days=_sah.DAYS + 2), (*_sv.GOOD, *(k for k in _sv.WAIT if k != 'rejected')), []
     if s.company_id:
         recs = {('permit', r.id): r for r in _TdPermit.query.filter(_TdPermit.company_id == s.company_id, _TdPermit.status.in_(known), _TdPermit.status.notin_(('closed', 'completed')), _TdPermit.start_at < hi, or_(_TdPermit.end_at.is_(None), _TdPermit.end_at > lo)).order_by(_TdPermit.start_at).limit(1000).all()}
         recs.update({('lift', r.id): r for r in LiftPlan.query.filter(LiftPlan.company_id == s.company_id, LiftPlan.status.in_(known), LiftPlan.status.notin_(('closed', 'completed')), LiftPlan.planned_start < hi, LiftPlan.planned_start > lo - timedelta(days=2)).order_by(LiftPlan.planned_start).limit(1000).all()})
@@ -233176,7 +233176,7 @@ def _sa_build(s, now=None, wait=15):
         here, day = [x for x in recs if x['start'] < b and x['end'] > a], datetime.fromtimestamp(a, tz).date()
         mine = [x for x in acts if x['start'] <= day <= x['end'] and day.weekday() in wd] if working else []
         return here + _sv.works(mine, here, a, b)
-    return _sa.build(_sa_weather(pts, wait), _sw_ts(now), tz, shift, usual, works_of, own, country)
+    return _sah.build(_sa_weather(pts, wait), _sw_ts(now), tz, shift, usual, works_of, own, country)
 
 
 @app.route('/api/planner/sites/<int:sid>/ahead', methods=['GET'])
@@ -233205,7 +233205,7 @@ def _sb_build(s, p, now=None):   # noqa: F811
     try:
         got = _sa_build(s, now, 10)
         if got:
-            d['ahead'] = _sa.line(got)
+            d['ahead'] = _sah.line(got)
             d['names'] = list(dict.fromkeys([*d['names'], *(x['name'] for x in got['moves'])]))
     except Exception as e:
         db.session.rollback()
@@ -236660,6 +236660,354 @@ def api_openapi_route():
                  'components': {'securitySchemes': {'key': {'type': 'http', 'scheme': 'bearer', 'description': 'Authorization: Bearer stp_live_...'}}}, 'paths': paths})
     r.headers['Cache-Control'] = 'public, max-age=3600'
     return r, 200
+
+
+# =====================================================================================================
+# START HERE (2027-01-02): "What do you want to do first?" on the dashboard.
+#   Five goals with 3 or 4 steps. A step is ticked only when the real record exists, never because somebody pressed a button.
+#   Safety staff see what their company has; other people see only what they made themselves.
+#   The choice, the short menu and "hide this card" are kept per person. The short menu only tidies: it gives or takes no access.
+#   The platform team sees for every account the last finished step and the next one (/api/admin/insights/start).
+# =====================================================================================================
+SH_GOALS = ('site', 'permit', 'incident', 'equipment', 'chemical')
+SH_DEFAULT = {'goal': None, 'simple': False, 'hidden': False}
+
+
+def _sh_staff(u):
+    """From the row itself (the platform list asks this about other people, so the current request must not count)."""
+    kind = (getattr(u, 'user_type', None) or '').strip().lower()
+    role = (getattr(u, 'role', None) or '').strip().lower().replace(' ', '_')
+    return bool(u.company_id) and (kind in OV_COMPANY_TYPES or kind in INC_STAFF_ROLES or role in INC_STAFF_ROLES)
+
+
+def _sh_any(q):
+    return db.session.query(q.exists()).scalar()
+
+
+def _sh_goals(u):
+    """[{key, locked, steps: [{key, done, path}]}] from the records this person works with."""
+    cid, staff = u.company_id, _sh_staff(u)
+    own = not staff
+    out = []
+
+    def add(key, steps, locked=None):
+        out.append({'key': key, 'locked': locked, 'steps': [{'key': k, 'done': bool(d), 'path': p} for k, d, p in steps]})
+
+    # ---- project and site: HSE staff, or a person without a company
+    if staff or not cid:
+        pq = HppProject.query.filter(HppProject.company_id == cid) if cid else HppProject.query.filter(HppProject.company_id.is_(None), HppProject.user_id == u.id)
+        p = pq.filter(HppProject.archived.is_(False)).order_by(HppProject.id.desc()).first()
+        ids = pq.with_entities(HppProject.id)
+        base = f'/project-planner?id={p.id}' if p else '/project-planner'
+        sq = HppSite.query.filter(HppSite.project_id.in_(ids))
+        add('site', [('project', p or _sh_any(pq), '/project-planner'),
+                     ('place', _sh_any(sq), f'{base}&tab=sites' if p else base),
+                     ('people', _sh_any(sq.filter(HppSite.people.isnot(None), HppSite.people.notin_(('', '[]', 'null')))), f'{base}&tab=sites' if p else base),
+                     ('work', _sh_any(sq.filter(HppSite.works.isnot(None), HppSite.works.notin_(('', '[]', 'null')))) or _sh_any(HppActivity.query.filter(HppActivity.project_id.in_(ids))),
+                      f'{base}&tab=sites' if p else base)],
+            None if _hpp_limits(_hpp_plan_name(u)) else 'plan')
+    # ---- permit to work
+    if cid:
+        wq = WorkPermit.query.filter(WorkPermit.company_id == cid)
+        if own:
+            wq = wq.filter(WorkPermit.created_by == u.id)
+        ptw = '/document-management?tab=ptw'
+        add('permit', [('create', _sh_any(wq), ptw),
+                       ('approve', _sh_any(wq.filter(or_(WorkPermit.activated_at.isnot(None), WorkPermit.status.in_(('in_approval', 'approved', 'active', 'suspended', 'closed', 'rejected'))))), ptw),
+                       ('start', _sh_any(wq.filter(WorkPermit.activated_at.isnot(None))), ptw),
+                       ('close', _sh_any(wq.filter(WorkPermit.closed_at.isnot(None))), ptw)])
+    # ---- incident
+    iq = Incident.query.filter(Incident.company_id == cid) if cid else Incident.query.filter(Incident.reported_by == u.id)
+    if cid and own:
+        iq = iq.filter(Incident.reported_by == u.id)
+    iids = iq.with_entities(Incident.id)
+    ist = func.lower(func.coalesce(Incident.status, 'reported'))
+    add('incident', [('report', _sh_any(iq), '/incidents'),
+                     ('look', _sh_any(iq.filter(ist.notin_(('reported', 'open', 'new', 'pending')))) or _sh_any(InvestigationTeamMember.query.filter(InvestigationTeamMember.incident_id.in_(iids)))
+                      or _sh_any(CorrectiveAction.query.filter(CorrectiveAction.source_type == 'incident', CorrectiveAction.source_id.in_(iids))), '/reports' if staff else '/incidents'),
+                     ('close', _sh_any(iq.filter(ist.in_(('resolved', 'closed', 'completed')))), '/incidents')])
+    if cid and staff:
+        eq = EquipmentItem.query.filter(EquipmentItem.company_id == cid)
+        done = db.session.query(EquipmentInspection.inspection_id).join(Inspection, Inspection.id == EquipmentInspection.inspection_id).filter(
+            EquipmentInspection.company_id == cid, Inspection.status == 'completed')
+        add('equipment', [('add', _sh_any(eq), '/inspections?tab=equipment'),
+                          ('check', _sh_any(done), '/inspections?tab=equipment'),
+                          ('repeat', _sh_any(eq.filter(or_(EquipmentItem.inspect_every_days.isnot(None), EquipmentItem.next_due.isnot(None)))), '/inspections?tab=equipment')])
+        cq = ChemItem.query.filter(ChemItem.company_id == cid)
+        add('chemical', [('add', _sh_any(cq), '/chemicals?tab=register'),
+                         ('sheet', _sh_any(cq.filter(ChemItem.sds_file.isnot(None))) or _sh_any(SdsLink.query.filter(SdsLink.company_id == cid)), '/chemicals?tab=register'),
+                         ('group', _sh_any(cq.filter(ChemItem.groups_confirmed.is_(True))), '/chemicals?tab=register'),
+                         ('assess', _sh_any(ChemAssessment.query.filter(ChemAssessment.company_id == cid)), '/chemicals?tab=assessment')])
+    elif cid:
+        mine = Inspection.query.filter(Inspection.company_id == cid, Inspection.inspector_id == u.id)
+        add('equipment', [('begin', _sh_any(mine), '/inspections'), ('finish', _sh_any(mine.filter(Inspection.status == 'completed')), '/inspections')])
+    return out
+
+
+def _sh_state(uid):
+    s = _dm_setting_get('start_here', uid, SH_DEFAULT)
+    return {'goal': s.get('goal') if s.get('goal') in SH_GOALS else None, 'simple': s.get('simple') is True, 'hidden': s.get('hidden') is True}
+
+
+def _sh_reply(u):
+    goals = _sh_goals(u)
+    s = _sh_state(u.id)
+    if s['goal'] not in [g['key'] for g in goals]:          # the role changed, or the company was left
+        s['goal'], s['simple'] = None, False
+    return {**s, 'goals': goals, 'fresh': not any(x['done'] for g in goals for x in g['steps']), 'staff': _sh_staff(u), 'company': bool(u.company_id)}
+
+
+@app.route('/api/start-here', methods=['GET', 'PUT'])
+@jwt_required
+@limiter.limit('120 per minute')
+def sh_route():
+    u = _acct_db_user()
+    if not u:
+        return jsonify({'success': False, 'error': 'Access denied'}), 403
+    if request.method == 'PUT':
+        b = request.get_json(silent=True)
+        if not isinstance(b, dict):
+            return jsonify({'success': False, 'error': 'Nothing to save.'}), 400
+        s = _sh_state(u.id)
+        if 'goal' in b:
+            if b['goal'] is not None and b['goal'] not in [g['key'] for g in _sh_goals(u)]:
+                return jsonify({'success': False, 'error': 'This start is not open to your account.'}), 400
+            s['goal'] = b['goal']
+        for k in ('simple', 'hidden'):
+            if isinstance(b.get(k), bool):
+                s[k] = b[k]
+        if not s['goal']:
+            s['simple'] = False
+        _dm_setting_put('start_here', u.id, {**s, 'at': datetime.utcnow().isoformat()}, u.id)
+        db.session.commit()
+    return jsonify({'success': True, 'data': _sh_reply(u)}), 200
+
+
+@app.route('/api/admin/insights/start', methods=['GET'])
+@jwt_required
+@limiter.limit('20 per minute')
+def sh_admin_route():
+    if not _pi_platform():
+        return jsonify({'success': False, 'error': 'Access denied'}), 403
+    users = User.query.filter(User.is_active.is_(True), or_(User.is_super_admin.is_(None), User.is_super_admin.is_(False)),
+                              or_(User.is_platform_owner.is_(None), User.is_platform_owner.is_(False))).order_by(User.id.desc()).limit(400).all()
+    users = [u for u in users if (u.user_type or '').lower() not in _COMPANY_FREE_TYPES and getattr(u, 'verified', True) is not False]
+    seen = {}
+    for k, v in db.session.query(PvEvent.user_id, func.max(PvEvent.at)).filter(PvEvent.user_id.isnot(None)).group_by(PvEvent.user_id).all():
+        seen[k] = datetime.fromisoformat(v[:26]) if isinstance(v, str) else v
+    comp = {c.id: c.name for c in Company.query.filter(Company.id.in_(list({u.company_id for u in users if u.company_id}) or [0])).all()}
+    chosen = {}
+    for r in _DmSettings.query.filter(_DmSettings.setting_key.like('start_here:%')).all():
+        try:
+            chosen[int(r.setting_key.split(':')[1])] = (json.loads(r.setting_value or '{}') or {}).get('goal')
+        except (ValueError, IndexError, AttributeError):
+            continue
+    shared, rows = {}, []
+    now = datetime.utcnow()
+    for u in users:
+        key = (u.company_id, _hpp_plan_name(u)) if _sh_staff(u) else None      # staff of one company see the same records: ask once
+        goals = shared.get(key) if key else None
+        if goals is None:
+            goals = _sh_goals(u)
+            if key:
+                shared[key] = goals
+        pick = chosen.get(u.id)
+        g = next((x for x in goals if x['key'] == pick), None) or max(goals, key=lambda x: sum(s['done'] for s in x['steps']), default=None)
+        done = [s['key'] for s in g['steps'] if s['done']] if g else []
+        nxt = next((s['key'] for s in g['steps'] if not s['done']), None) if g else None
+        last = max([x for x in (seen.get(u.id), u.last_login) if x], default=None)
+        rows.append({'id': u.id, 'name': u.name, 'email': u.email, 'company': comp.get(u.company_id), 'staff': _sh_staff(u), 'chosen': pick,
+                     'goal': g['key'] if g and (pick or done) else None, 'last': done[-1] if done else None, 'next': nxt, 'done': len(done), 'of': len(g['steps']) if g else 0,
+                     'locked': g['locked'] if g else None, 'last_seen': _in_iso(last), 'days_away': (now - last).days if last else None,
+                     'state': 'not_started' if not done else 'finished' if nxt is None else 'part'})
+    rows.sort(key=lambda r: ({'not_started': 0, 'part': 1, 'finished': 2}[r['state']], -(r['days_away'] if r['days_away'] is not None else 99999)))
+    return jsonify({'success': True, 'data': {'items': rows, 'counts': {k: sum(r['state'] == k for r in rows) for k in ('not_started', 'part', 'finished')},
+                                              'note': 'A step counts when the real record exists. For administrators and safety staff the records of their whole company count; for other people only their own.'}}), 200
+
+
+# =====================================================================================================
+# WHAT'S NEW E-MAIL (2027-01-02)
+#   One issue at a time, written here. Nothing is sent before the platform owner switches it on (setting news_mail:0).
+#   Gets it: a confirmed, active account of an adult who ticked "Email me product news", is an administrator, safety staff or has no
+#   company (they can make projects), and joined at least NM_WAIT days ago. Once per person and issue: the claim is saved before sending.
+#   Everybody else of that group gets a notice inside the app, not an e-mail. Every e-mail has a stop link that needs no login.
+# =====================================================================================================
+NM_ISSUE = '2027-01-projects'
+NM_WAIT = 3
+NM_BATCH = 20
+NM_SUBJECT = 'New: get warned before weather stops your work'
+NM_TITLE = "What's new: projects and sites"
+NM_NOTICE = 'Put your sites on the map and get warned about wind, heat, rain, flood and fire near your work. Three steps to set it up.'
+NM_STEPS = (('Make a project', 'A name is enough. You can also start from a template, or bring in a plan from PowerPoint, Excel or Primavera P6.'),
+            ('Put your site on the map', 'Search for the place or press on the map. Add as many sites as the project has.'),
+            ('Say who is told and what work is done', 'For example: warn the site supervisor first, and watch lifting work.'))
+NM_MORE = (('Site Check', 'Take a photo of the site. The AI marks missing helmets, vests and other risks for you to check.', '/site-check'),
+           ('Workplace Voice', 'Workers scan a QR code and report a danger. They need no account and can stay anonymous.', '/workplace-voice'),
+           ('Equipment tags', 'Give each tool a QR label. Scan it to do the check on your phone.', '/inspections?tab=equipment'),
+           ('Chemical mixing check', 'See which chemicals must not be stored together, and keep the safety data sheets in one place.', '/chemicals?tab=register'),
+           ('Toolbox talks', 'Get a short safety talk for today, written for your type of work.', '/toolbox-talks'),
+           ('Tender helper', 'Answer HSE questions in a tender from your own company records.', '/tenders'))
+
+
+def _nm_token(uid):
+    return _pi_hmac.new((app.config.get('SECRET_KEY') or 'pi').encode(), f'news-stop|{uid}'.encode(), _pi_hash.sha256).hexdigest()[:32]
+
+
+def _nm_html(name, stop):
+    e = _dm_html.escape
+    a = 'color:#1258b8;font-weight:600'
+    first = e(str(name or '').strip().split(' ')[0] or 'there')
+    steps = ''.join(f'<tr><td style="padding:8px 12px 8px 0;vertical-align:top"><div style="width:28px;height:28px;line-height:28px;border-radius:14px;background:#1258b8;color:#ffffff;text-align:center;font-weight:700">{i}</div></td>'
+                    f'<td style="padding:8px 0"><b>{e(t)}</b><br>{e(x)}</td></tr>' for i, (t, x) in enumerate(NM_STEPS, 1))
+    more = ''.join(f'<p style="margin:0 0 12px"><a href="{ONB_SITE}{p}" style="{a}">{e(t)}</a><br>{e(x)}</p>' for t, x, p in NM_MORE)
+    return f"""<div style="font-family:Segoe UI,Arial,sans-serif;font-size:16px;line-height:1.5;max-width:620px;margin:auto;color:#17324d">
+<div style="background:#0d2c4f;color:#ffffff;padding:22px 24px;border-radius:12px 12px 0 0"><div style="font-size:22px;font-weight:700">Get warned before weather stops your work</div>
+<div style="margin-top:4px;color:#d5e3f3">New on SafeTrackPro Global: projects and sites</div></div>
+<div style="background:#ffffff;border:1px solid #e3eaf2;border-top:0;padding:20px 24px;border-radius:0 0 12px 12px">
+<p style="margin-top:0">Hello {first},</p>
+<p>Picture this: a crane lift is planned for 14:00, and the forecast says strong wind at 15:00. You want to know that in the morning, not at the crane.</p>
+<p>That is what projects and sites do. Put each site on the map and say what work is done there. SafeTrack checks the weather every 15 minutes in your working hours. It tells your team when wind, heat, rain, flood or fire could make the work unsafe. If nobody answers in 15 minutes, the next person is told.</p>
+<h2 style="font-size:18px;margin:22px 0 6px">Three steps to set it up</h2>
+<table role="presentation" style="border-collapse:collapse;font-size:16px;line-height:1.5">{steps}</table>
+<p style="margin:20px 0"><a href="{ONB_SITE}/project-planner" style="background:#1258b8;color:#ffffff;padding:13px 22px;border-radius:10px;text-decoration:none;font-weight:600;display:inline-block">Make my first project</a></p>
+<p>Want to see it first? <a href="https://youtu.be/w02bbOY6p6k" style="{a}">Watch the video (7 minutes)</a>.</p>
+<h2 style="font-size:18px;margin:24px 0 10px">Six tools many people have not found yet</h2>
+{more}
+<p>Not sure where to begin? Your dashboard now has a <b>Start here</b> card. Choose one task and follow the steps.</p>
+<p>Stuck? Reply to this e-mail or write to us on <a href="https://wa.me/{ONB_WHATSAPP[1]}" style="{a}">WhatsApp</a>. We will help you set it up.</p>
+<p style="font-size:13px;color:#4a5b70;border-top:1px solid #e3eaf2;padding-top:14px">Good to know: projects, sites and the tender helper depend on your plan. Equipment, chemicals, Workplace Voice and tenders need a company account. Weather comes from a forecast service, and fire data from satellites can be hours late. Warnings help your team decide. They do not replace your own checks.</p>
+<p style="font-size:13px;color:#4a5b70;margin-bottom:0">You get this because you asked for product news when you signed up at www.safetrackproglobal.com. <a href="{e(stop)}" style="color:#1258b8">Stop these e-mails</a></p>
+</div></div>"""
+
+
+def _nm_consent(u, on, source):
+    u.marketing_consent = on
+    db.session.add(ConsentRecord(user_id=u.id, doc_type='marketing', version=None, accepted=on, accepted_at=datetime.utcnow(), ip_address=request.remote_addr,
+                                 user_agent=(request.headers.get('User-Agent') or '')[:250], source=source))
+
+
+def _nm_state():
+    return _dm_setting_get('news_mail', 0, {'on': False, 'at': None})
+
+
+def _nm_people(now=None):
+    """Everyone the issue is for, with the reason when they get no e-mail: ok | no_consent | sent | email_off"""
+    now = now or datetime.utcnow()
+    done = {int(k.rsplit(':', 1)[1]): (json.loads(v or '{}') or {}).get('how') for k, v in db.session.query(_DmSettings.setting_key, _DmSettings.setting_value).filter(
+        _DmSettings.setting_key.like(f'news_{NM_ISSUE}:%')).all()}
+    off = {i for i, in db.session.query(UserPreferences.user_id).filter(UserPreferences.email_notifications.is_(False)).all()}
+    out = []
+    for u in User.query.filter(User.is_active.is_(True), User.verified.is_(True), User.email.isnot(None)).order_by(User.id).limit(20000).all():
+        kind, mail = (u.user_type or '').lower(), (u.email or '').lower()
+        if kind in _COMPANY_FREE_TYPES or u.is_super_admin or u.is_platform_owner or getattr(u, 'is_minor', False) or (getattr(u, 'approval_status', None) or 'approved') != 'approved':
+            continue
+        if not re.fullmatch(r'[^@\s]+@[^@\s]+\.[a-z]{2,}', mail) or re.search(r'(@|\.)example\.(com|org|net)$|\.(test|invalid|example)$', mail):
+            continue
+        if u.company_id and not _sh_staff(u):
+            continue
+        if u.created_at and u.created_at > now - timedelta(days=NM_WAIT):
+            continue
+        out.append((u, 'sent' if done.get(u.id) == 'email' else 'failed' if done.get(u.id) == 'failed' else 'told' if u.id in done else 'email_off' if u.id in off else 'ok' if u.marketing_consent else 'no_consent'))
+    return out
+
+
+def _nm_claim(uid, how):
+    """True for the one caller who may send: the key is unique in the database."""
+    try:
+        db.session.add(_DmSettings(setting_key=f'news_{NM_ISSUE}:{uid}', setting_value=json.dumps({'how': how, 'at': datetime.utcnow().isoformat()}), data_type='json',
+                                   category='document_settings', description='what is new e-mail', is_public=False))
+        db.session.commit()
+        return True
+    except Exception:
+        db.session.rollback()
+        return False
+
+
+def nm_run_due():
+    if _nm_state().get('on') is not True:
+        return 0
+    n = 0
+    for uid, mail, name, why in [(u.id, u.email, u.name, why) for u, why in _nm_people() if why in ('ok', 'no_consent', 'email_off')]:
+        if n >= NM_BATCH:
+            break
+        if not _nm_claim(uid, 'email' if why == 'ok' else 'app'):
+            continue
+        n += 1
+        if why == 'ok':
+            ok = send_email(to=mail, subject=NM_SUBJECT, body=_nm_html(name, f'{ONB_SITE}/news-off/{uid}/{_nm_token(uid)}'), category='account')      # consent was checked above; the stop link is in the text
+            if not ok:
+                _DmSettings.query.filter_by(setting_key=f'news_{NM_ISSUE}:{uid}').update({'setting_value': json.dumps({'how': 'failed', 'at': datetime.utcnow().isoformat()})}, synchronize_session=False)
+                db.session.commit()
+            logger.info(f'what is new e-mail to user {uid}: {"sent" if ok else "not sent"}')
+        else:
+            create_notification(uid, NM_TITLE, NM_NOTICE, type='info', priority='low', action_url='/project-planner', expires_in_hours=24 * 30)
+    return n
+
+
+def _nm_loop():
+    time.sleep(120)
+    while True:
+        try:
+            with app.app_context():
+                try:
+                    nm_run_due()
+                finally:
+                    db.session.remove()
+        except Exception as e:
+            logger.error(f'what is new e-mail loop: {type(e).__name__}: {str(e)[:200]}')
+        time.sleep(600)
+
+
+if os.environ.get('NEWS_MAIL_WORKER', '1') == '1' and os.environ.get('READY_CHECK_WATCHER', '1') == '1':
+    threading.Thread(target=_nm_loop, name='news-mail', daemon=True).start()
+
+
+@app.route('/api/admin/insights/news', methods=['GET', 'POST', 'PUT'])
+@jwt_required
+@limiter.limit('20 per minute')
+def nm_admin_route():
+    if not _pi_platform():
+        return jsonify({'success': False, 'error': 'Access denied'}), 403
+    me = _acct_db_user()
+    if request.method == 'POST':                       # a test copy, only ever to the person who asks
+        ok = send_email(to=me.email, subject='Test: ' + NM_SUBJECT, body=_nm_html(me.name, f'{ONB_SITE}/news-off/{me.id}/{_nm_token(me.id)}'), category='account')
+        return (jsonify({'success': True, 'message': 'A test copy is on its way to your own address.'}), 200) if ok else (jsonify({'success': False, 'error': 'The test copy could not be sent.'}), 502)
+    if request.method == 'PUT':
+        b = request.get_json(silent=True)
+        if not isinstance(b, dict) or not isinstance(b.get('on'), bool):
+            return jsonify({'success': False, 'error': 'Say on or off.'}), 400
+        _dm_setting_put('news_mail', 0, {'on': b['on'], 'at': datetime.utcnow().isoformat()}, me.id)
+        db.session.commit()
+    n = {}
+    for _u, why in _nm_people():
+        n[why] = n.get(why, 0) + 1
+    return jsonify({'success': True, 'data': {'on': _nm_state().get('on') is True, 'issue': NM_ISSUE, 'subject': NM_SUBJECT, 'html': _nm_html('Ama', '#'), 'notice': [NM_TITLE, NM_NOTICE],
+                                              'counts': {k: n.get(k, 0) for k in ('ok', 'no_consent', 'email_off', 'sent', 'told', 'failed')}, 'wait_days': NM_WAIT}}), 200
+
+
+@app.route('/api/public/news-stop/<int:uid>/<tok>', methods=['POST'])
+@limiter.limit('20 per minute')
+def nm_stop_route(uid, tok):
+    u = db.session.get(User, uid) if _pi_hmac.compare_digest(tok.encode(), _nm_token(uid).encode()) else None
+    if not u:
+        return jsonify({'success': False, 'error': 'This link is not valid.'}), 404
+    _nm_consent(u, False, 'stop_link')
+    db.session.commit()
+    return jsonify({'success': True, 'message': 'You will not get product news by e-mail again. You can turn it on again in Settings.'}), 200
+
+
+@app.route('/api/me/news-mail', methods=['GET', 'PUT'])
+@jwt_required
+@limiter.limit('30 per minute')
+def nm_me_route():
+    u = _acct_db_user()
+    if request.method == 'PUT':
+        b = request.get_json(silent=True)
+        if not isinstance(b, dict) or not isinstance(b.get('on'), bool):
+            return jsonify({'success': False, 'error': 'Say on or off.'}), 400
+        _nm_consent(u, b['on'], 'settings')
+        db.session.commit()
+    return jsonify({'success': True, 'data': {'on': bool(u.marketing_consent)}}), 200
 
 
 if __name__ == '__main__':
