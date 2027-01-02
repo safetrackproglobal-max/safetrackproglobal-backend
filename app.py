@@ -236827,12 +236827,13 @@ def sh_admin_route():
 
 # =====================================================================================================
 # WHAT'S NEW E-MAIL (2027-01-02)
-#   One issue at a time, written here. Nothing is sent before the platform owner switches it on (setting news_mail:0).
+#   One issue at a time, written here. Nothing is sent before the platform owner agreed (NM_ON) or while it is switched off (setting news_mail:0).
 #   Gets it: a confirmed, active account of an adult who ticked "Email me product news", is an administrator, safety staff or has no
 #   company (they can make projects), and joined at least NM_WAIT days ago. Once per person and issue: the claim is saved before sending.
 #   Everybody else of that group gets a notice inside the app, not an e-mail. Every e-mail has a stop link that needs no login.
 # =====================================================================================================
 NM_ISSUE = '2027-01-projects'
+NM_ON = True          # the owner read this issue and said yes on 2027-01-02. A new issue starts as False until it is read again.
 NM_WAIT = 3
 NM_BATCH = 20
 NM_SUBJECT = 'New: get warned before weather stops your work'
@@ -236874,7 +236875,7 @@ def _nm_html(name, stop):
 <h2 style="font-size:18px;margin:24px 0 10px">Six tools many people have not found yet</h2>
 {more}
 <p>Not sure where to begin? Your dashboard now has a <b>Start here</b> card. Choose one task and follow the steps.</p>
-<p>Stuck? Reply to this e-mail or write to us on <a href="https://wa.me/{ONB_WHATSAPP[1]}" style="{a}">WhatsApp</a>. We will help you set it up.</p>
+<p>Stuck? Write to <a href="mailto:{ONB_SUPPORT_EMAIL}" style="{a}">{ONB_SUPPORT_EMAIL}</a> or on <a href="https://wa.me/{ONB_WHATSAPP[1]}" style="{a}">WhatsApp</a>. We will help you set it up.</p>
 <p style="font-size:13px;color:#4a5b70;border-top:1px solid #e3eaf2;padding-top:14px">Good to know: projects, sites and the tender helper depend on your plan. Equipment, chemicals, Workplace Voice and tenders need a company account. Weather comes from a forecast service, and fire data from satellites can be hours late. Warnings help your team decide. They do not replace your own checks.</p>
 <p style="font-size:13px;color:#4a5b70;margin-bottom:0">You get this because you asked for product news when you signed up at www.safetrackproglobal.com. <a href="{e(stop)}" style="color:#1258b8">Stop these e-mails</a></p>
 </div></div>"""
@@ -236887,7 +236888,7 @@ def _nm_consent(u, on, source):
 
 
 def _nm_state():
-    return _dm_setting_get('news_mail', 0, {'on': False, 'at': None})
+    return _dm_setting_get('news_mail', 0, {'on': NM_ON, 'at': None})
 
 
 def _nm_people(now=None):
